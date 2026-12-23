@@ -59,3 +59,4 @@ pub mod extension_status_bar;
 pub mod web_card_frame;
 pub mod extension_widgets;
 pub mod tool_definitions_panel;
+pub mod mcp_sign_in_comp;

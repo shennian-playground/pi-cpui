@@ -25,8 +25,8 @@ pub const AMBER: u32 = 0xeab308;
 
 /// pi-web: --top-bar-height 36px (desktop).
 pub const TOP_BAR_H: i32 = 36;
-/// pi-web sidebar default 260, screenshot is wider (user-dragged).
-pub const SIDEBAR_W: i32 = 320;
+/// pi-web SIDEBAR_DEFAULT_WIDTH 260 (screenshot wider = user-dragged).
+pub const SIDEBAR_W: i32 = 260;
 /// pi-web: --chat-content-max-width 820px.
 pub const CONTENT_W: i32 = 820;
 /// pi-web ChatMinimap column.

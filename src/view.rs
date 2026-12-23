@@ -22,17 +22,23 @@ pub struct Layout {
 }
 
 pub fn layout(ui: &Ui<'_>, sidebar_open: bool) -> Layout {
+    // pi-web lib/panel-layout.ts, verbatim constants:
+    // MOBILE_MAX_WIDTH 640, SPLIT_PANEL_MIN_WIDTH 960,
+    // SIDEBAR 260 default / 180 min / 480 max,
+    // chat min width 320 compact / 420 desktop.
     let width = ui.window_size().0;
-    let mobile = width < 800.0;
-    let compact = (800.0..1200.0).contains(&width);
+    let mobile = width <= 640.0;
+    let compact = width < 960.0;
     let sidebar_w = if mobile {
-        if sidebar_open { 260 } else { 0 }
-    } else if compact {
-        260
+        // Mobile sidebar is a sheet over the chat, capped at 480.
+        if sidebar_open { (width as i32 - 40).min(480).max(260) } else { 0 }
+    } else if !sidebar_open {
+        0
     } else {
-        theme::SIDEBAR_W
+        let chat_min = if compact { 320 } else { 420 };
+        theme::SIDEBAR_W.min(width as i32 - chat_min).clamp(180, 480)
     };
-    let minimap = width >= 1200.0;
+    let minimap = !compact;
     let avail = width as i32 - sidebar_w - if minimap { theme::MINIMAP_W } else { 0 } - 32;
     let content_w = theme::CONTENT_W.min(avail).max(280);
     Layout { width, mobile, compact, sidebar_w, content_w, minimap }
@@ -123,7 +129,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     let (_, response) = ui
                         .row()
                         .w_fill()
-                        .h(28)
+                        .h(if lay.mobile { 44 } else { 28 })
                         .px(8)
                         .gap(6)
                         .items_center()
@@ -346,7 +352,7 @@ fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
 }
 
 pub fn minimap(ui: &mut Ui<'_>) {
-    if ui.window_size().0 < 1200.0 {
+    if ui.window_size().0 < 960.0 {
         return;
     }
     ui.column()

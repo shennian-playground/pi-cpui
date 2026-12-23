@@ -15,4 +15,3 @@ mod tests {
     }
 }
 
-pub fn page_hidden_for(hidden:bool,grace_over:bool)->bool{hidden&&grace_over}

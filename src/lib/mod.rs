@@ -197,3 +197,4 @@ pub mod mcp_config_key;
 pub mod mcp_config_values;
 pub mod mcp_entry_request;
 pub mod mcp_import_links;
+pub mod mcp_json_error;

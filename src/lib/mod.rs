@@ -26,3 +26,5 @@ pub mod stream_token_rate;
 pub mod chat_lazy_load;
 pub mod message_display;
 pub mod tool_result_display;
+pub mod image_content;
+pub mod tool_output_delta;

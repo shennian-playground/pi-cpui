@@ -274,3 +274,4 @@ pub mod session_view_prefetch;
 pub mod settings_draft;
 pub mod side_chat_client;
 pub mod side_session;
+pub mod side_tool_policy;

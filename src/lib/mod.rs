@@ -186,3 +186,4 @@ pub mod html_preview_sandbox;
 pub mod html_sandbox_polyfill;
 pub mod http_dispatcher;
 pub mod idle_message_read;
+pub mod is_record;

@@ -29,3 +29,4 @@ pub mod directory_picker;
 pub mod branch_navigator;
 pub mod mermaid_block;
 pub mod project_worktree_picker;
+pub mod agent_session_panel;

@@ -12,3 +12,4 @@ pub mod chat_phase_label;
 pub mod tool_clock;
 pub mod tool_names;
 pub mod composer_textarea;
+pub mod ansi;

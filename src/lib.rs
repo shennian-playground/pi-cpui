@@ -3,6 +3,7 @@
 //! for quantitative comparison against pi-web captures.
 
 pub mod app;
+pub mod components;
 pub mod markdown;
 pub mod model;
 pub mod theme;

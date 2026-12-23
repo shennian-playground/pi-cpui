@@ -1,0 +1,11 @@
+//! Components mirroring pi-web structure for audit:
+//! AppShell / SessionSidebar / ChatWindow / MessageView /
+//! ChatInput / panel-layout, one module each.
+
+pub mod app_shell;
+pub mod chat_input;
+pub mod chat_window;
+pub mod message_view;
+pub mod minimap;
+pub mod panel_layout;
+pub mod session_sidebar;

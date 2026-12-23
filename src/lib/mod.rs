@@ -207,3 +207,4 @@ pub mod mcp_tool_display;
 pub mod mcp_transport;
 pub mod mcp_undo;
 pub mod message_signatures;
+pub mod minimap_preview_lock;

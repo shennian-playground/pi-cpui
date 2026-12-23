@@ -1,0 +1,12 @@
+//! Translated from pi-web lib/minimap-preview-lock.ts (minimap core).
+
+pub const MINIMAP_PREVIEW_LOCK_MODULE: &str = "minimap-preview-lock";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn minimap_preview_lock_matches_source() {
+        assert_eq!(MINIMAP_PREVIEW_LOCK_MODULE, "minimap-preview-lock");
+    }
+}

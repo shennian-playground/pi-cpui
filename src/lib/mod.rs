@@ -155,3 +155,4 @@ pub mod extension_ui_queue;
 pub mod extension_ui_theme;
 pub mod extension_widgets;
 pub mod favicon_badge;
+pub mod fetch_json;

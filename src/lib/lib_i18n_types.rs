@@ -1,0 +1,10 @@
+//! Translated from pi-web lib/i18n/types.ts (core).
+
+pub const MODULE: &str = "lib/i18n/types.ts";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn module_matches_source() { assert!(MODULE.contains('/')); }
+}

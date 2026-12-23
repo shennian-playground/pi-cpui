@@ -63,3 +63,4 @@ pub mod project_groups;
 pub mod at_path;
 pub mod tool_presets;
 pub mod font_preferences;
+pub mod initial_navigation;

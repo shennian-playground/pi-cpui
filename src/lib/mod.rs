@@ -54,3 +54,5 @@ pub mod model_context;
 pub mod quoted_selection;
 pub mod theme_options;
 pub mod compaction_summary;
+pub mod errors;
+pub mod panel_tab_order;

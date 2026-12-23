@@ -26,3 +26,4 @@ pub mod project_trust_dialog;
 pub mod sidebar_icons;
 pub mod model_selector;
 pub mod directory_picker;
+pub mod branch_navigator;

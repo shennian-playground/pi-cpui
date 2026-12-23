@@ -38,3 +38,4 @@ pub mod composer_argument_completion;
 pub mod draft_store;
 pub mod enabled_models;
 pub mod session_fork_name;
+pub mod session_drag;

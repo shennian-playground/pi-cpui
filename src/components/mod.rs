@@ -71,3 +71,4 @@ pub mod file_text_editor;
 pub mod font_settings;
 pub mod frontmatter_card;
 pub mod new_session_context_bar;
+pub mod oauth_paste_panel;

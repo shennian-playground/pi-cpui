@@ -6,4 +6,5 @@ pub mod app;
 pub mod markdown;
 pub mod model;
 pub mod theme;
+pub mod tokens;
 pub mod view;

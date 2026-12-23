@@ -10,3 +10,8 @@ mod tests {
         assert_eq!(BROWSER_FLAG_MODULE, "browser-flag");
     }
 }
+
+// full logic
+
+pub fn load_browser_flag(stored: Option<&str>) -> bool { stored == Some("true") }
+pub fn save_browser_flag_value(on: bool) -> &'static str { if on { "true" } else { "false" } }

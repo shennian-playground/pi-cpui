@@ -293,3 +293,4 @@ pub mod subagent_queue;
 pub mod subagent_settings;
 pub mod subagent_skills;
 pub mod tab_session;
+pub mod terminal_client;

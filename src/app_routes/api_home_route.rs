@@ -8,3 +8,6 @@ mod tests {
     #[test]
     fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
 }
+
+pub const HOME_RESPONSE_KEY: &str = "home";
+pub fn home_response_key()->&'static str{HOME_RESPONSE_KEY}

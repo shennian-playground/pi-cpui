@@ -18,3 +18,4 @@ pub mod turn_written_files;
 pub mod image_preview;
 pub mod session_search;
 pub mod selector_row;
+pub mod tab_bar;

@@ -22,6 +22,9 @@ pub struct Shell {
     pub queue: Vec<String>,
     pub fps: f32,
     pub sidebar_open: bool,
+    /// pi-web lib/sidebar-open.ts: mobile sheet state separate
+    /// from desktop, defaults closed.
+    pub sidebar_open_mobile: bool,
     last: Instant,
 }
 
@@ -35,6 +38,7 @@ impl Default for Shell {
             queue: Vec::new(),
             fps: 60.0,
             sidebar_open: true,
+            sidebar_open_mobile: false,
             last: Instant::now(),
         }
     }

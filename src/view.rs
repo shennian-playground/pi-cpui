@@ -21,7 +21,7 @@ pub struct Layout {
     pub minimap: bool,
 }
 
-pub fn layout(ui: &Ui<'_>, sidebar_open: bool) -> Layout {
+pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
     // pi-web lib/panel-layout.ts, verbatim constants:
     // MOBILE_MAX_WIDTH 640, SPLIT_PANEL_MIN_WIDTH 960,
     // SIDEBAR 260 default / 180 min / 480 max,
@@ -31,8 +31,8 @@ pub fn layout(ui: &Ui<'_>, sidebar_open: bool) -> Layout {
     let compact = width < 960.0;
     let sidebar_w = if mobile {
         // Mobile sidebar is a sheet over the chat, capped at 480.
-        if sidebar_open { (width as i32 - 40).min(480).max(260) } else { 0 }
-    } else if !sidebar_open {
+        if shell.sidebar_open_mobile { (width as i32 - 40).min(480).max(260) } else { 0 }
+    } else if !shell.sidebar_open {
         0
     } else {
         let chat_min = if compact { 320 } else { 420 };
@@ -50,7 +50,7 @@ fn vsep(ui: &mut Ui<'_>) {
 
 pub fn topbar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let fps = shell.fps;
-    let lay = layout(ui, shell.sidebar_open);
+    let lay = layout(ui, shell);
     ui.row()
         .w_fill()
         .h(theme::TOP_BAR_H)
@@ -67,7 +67,11 @@ pub fn topbar(shell: &mut Shell, ui: &mut Ui<'_>) {
             ui.button("").icon(IconName::Search).ghost().small();
             ui.button("").icon(IconName::History).ghost().small();
             if ui.button("").icon(IconName::PanelRight).ghost().small().clicked() {
-                shell.sidebar_open = !shell.sidebar_open;
+                if lay.mobile {
+                    shell.sidebar_open_mobile = !shell.sidebar_open_mobile;
+                } else {
+                    shell.sidebar_open = !shell.sidebar_open;
+                }
             }
             vsep(ui);
             if !lay.mobile {
@@ -101,7 +105,7 @@ pub fn topbar(shell: &mut Shell, ui: &mut Ui<'_>) {
 }
 
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
-    let lay = layout(ui, shell.sidebar_open);
+    let lay = layout(ui, shell);
     if lay.sidebar_w == 0 {
         return;
     }
@@ -192,7 +196,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
 }
 
 pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
-    let lay = layout(ui, shell.sidebar_open);
+    let lay = layout(ui, shell);
     let messages = shell.messages.clone();
     let waiting = shell.waiting();
     let queued = shell.queue.len();
@@ -290,7 +294,7 @@ fn message(ui: &mut Ui<'_>, role: Role, text: &str) {
 }
 
 fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
-    let lay = layout(ui, shell.sidebar_open);
+    let lay = layout(ui, shell);
     let streaming = shell.stream.is_some();
     ui.row().w_fill().py(10).children(|ui| {
         ui.spacer();

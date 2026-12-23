@@ -166,3 +166,4 @@ pub mod file_paths;
 pub mod file_stream_response;
 pub mod file_tree_expansion;
 pub mod file_tree_visibility;
+pub mod file_upload;

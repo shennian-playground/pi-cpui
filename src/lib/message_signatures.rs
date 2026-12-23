@@ -10,3 +10,7 @@ mod tests {
         assert_eq!(MESSAGE_SIGNATURES_MODULE, "message-signatures");
     }
 }
+
+// full logic
+
+pub const SIGNATURE_FIELDS: [&str;3] = ["thinkingSignature","textSignature","thoughtSignature"];

@@ -10,3 +10,11 @@ mod tests {
         assert_eq!(SUBAGENT_PROFILE_PRECEDENCE_MODULE, "subagent-profile-precedence");
     }
 }
+
+// full logic
+
+pub fn subagent_scope_priority(scope: &str) -> i32 { match scope { "builtin"=>0, "global"=>1, "workspace"=>2, "project"=>3, _=>-1 } }
+pub fn is_subagent_profile_overridden(name: &str, scope: &str, profiles: &[(&str,&str)]) -> bool {
+    let n=name.to_lowercase(); let p=subagent_scope_priority(scope);
+    profiles.iter().any(|(cn,cs)| cn.to_lowercase()==n && subagent_scope_priority(cs)>p)
+}

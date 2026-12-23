@@ -10,3 +10,14 @@ mod tests {
         assert_eq!(NPM_SOURCE_MODULE, "npm-source");
     }
 }
+
+// full logic
+
+#[derive(Clone,PartialEq,Debug)] pub struct ParsedNpmSource { pub name:String, pub spec:String, pub version:Option<String> }
+pub fn parse_npm_source(source:&str)->Option<ParsedNpmSource>{
+    let spec=source.strip_prefix("npm:")?.trim().to_string();
+    // name is up to last @ that is not at position 0
+    let mut name=spec.clone(); let mut version=None;
+    if let Some(i)=spec.rfind('@') { if i>0 { name=spec[..i].into(); version=Some(spec[i+1..].into()); } }
+    Some(ParsedNpmSource{name,spec,version})
+}

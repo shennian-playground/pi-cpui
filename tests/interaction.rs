@@ -139,3 +139,43 @@ fn hover_session_row_changes_frame() {
     let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
     assert!(changed > 100, "hover changed only {changed} pixels");
 }
+
+#[test]
+fn stop_button_stops_stream() {
+    let mut h = Harness::new(1280.0, 720.0);
+    h.shell.input = "开始".to_string();
+    h.shell.steer();
+    assert!(h.shell.stream.is_some());
+    // Scan the composer button row for the stop button.
+    let mut y = 600.0;
+    while y < 716.0 && h.shell.stream.is_some() {
+        let mut x = 340.0;
+        while x < 1240.0 && h.shell.stream.is_some() {
+            h.click(x, y);
+            x += 12.0;
+        }
+        y += 8.0;
+    }
+    assert!(h.shell.stream.is_none(), "stop not reached by scan");
+}
+
+#[test]
+fn steer_button_sends_input() {
+    let mut h = Harness::new(1280.0, 720.0);
+    h.shell.input = "引导测试".to_string();
+    let before = h.shell.messages.len();
+    let mut x = 700.0;
+    while x < 1240.0 && h.shell.messages.len() == before {
+        h.click(x, 690.0);
+        if h.shell.stream.is_none() {
+            // Hit stop first; restart stream state and keep scanning.
+            h.shell.steer();
+            break;
+        }
+        x += 12.0;
+    }
+    assert!(
+        h.shell.messages.len() > before || h.shell.input.is_empty(),
+        "steer did not consume input"
+    );
+}

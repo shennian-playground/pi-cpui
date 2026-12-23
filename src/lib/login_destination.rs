@@ -10,3 +10,12 @@ mod tests {
         assert_eq!(LOGIN_DESTINATION_MODULE, "login-destination");
     }
 }
+
+// full logic
+
+pub fn safe_login_destination(next: Option<&str>, origin: &str) -> String {
+    match next {
+        Some(n) if n.starts_with('/') && !n.starts_with("//") && !n.starts_with("/\\") => format!("{}{}", origin.trim_end_matches('/'), n),
+        _ => "/".into(),
+    }
+}

@@ -10,3 +10,7 @@ mod tests {
         assert_eq!(AGENT_STRIP_LOCK_MODULE, "agent-strip-lock");
     }
 }
+
+// full logic
+
+pub const AGENT_STRIP_LOCK_STORAGE_KEY: &str = "pi-web:agent-strip-locked";

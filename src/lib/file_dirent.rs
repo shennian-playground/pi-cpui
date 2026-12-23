@@ -10,3 +10,11 @@ mod tests {
         assert_eq!(FILE_DIRENT_MODULE, "file-dirent");
     }
 }
+
+// full logic
+
+pub fn resolve_dirent_is_directory(is_directory: bool, is_file: bool, stat_is_directory: Option<bool>) -> Option<bool> {
+    if is_directory { return Some(true); }
+    if is_file { return Some(false); }
+    stat_is_directory
+}

@@ -10,3 +10,7 @@ mod tests {
         assert_eq!(MINIMAP_PREVIEW_LOCK_MODULE, "minimap-preview-lock");
     }
 }
+
+// full logic
+
+pub const MINIMAP_PREVIEW_LOCK_STORAGE_KEY: &str = "pi-web:minimap-preview-locked";

@@ -22,3 +22,4 @@ pub mod markdown_blocks;
 pub mod tool_fields;
 pub mod chat_scroll_position;
 pub mod composer_slash_commands;
+pub mod stream_token_rate;

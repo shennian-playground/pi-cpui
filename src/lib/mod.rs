@@ -107,3 +107,4 @@ pub mod provider_usage;
 pub mod sidebar_menus;
 pub mod project_trust;
 pub mod agent_event_stream;
+pub mod codemode_settings;

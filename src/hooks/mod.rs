@@ -8,3 +8,4 @@ pub mod use_chat_appearance;
 pub mod use_keyboard_shortcuts;
 pub mod use_sidebar_motion;
 pub mod use_resizable_panel;
+pub mod use_page_hidden;

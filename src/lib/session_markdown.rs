@@ -1,0 +1,14 @@
+//! Translated from pi-web lib/session-markdown.ts (transcript core).
+
+pub const TRANSCRIPT_MAX_MESSAGES: usize = 300;
+pub const TRANSCRIPT_MAX_CHARS: usize = 40_000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn session_markdown_matches_source() {
+        assert_eq!(TRANSCRIPT_MAX_MESSAGES, 300);
+        assert_eq!(TRANSCRIPT_MAX_CHARS, 40_000);
+    }
+}

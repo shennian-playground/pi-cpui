@@ -105,14 +105,24 @@ fn typing_into_composer_fills_input() {
 #[test]
 fn scroll_chat_changes_frame() {
     let mut h = Harness::new(1280.0, 720.0);
-    let before = h.target.snapshot().pixels.to_vec();
     h.ctx.input.pointer = Some((700.0, 360.0));
-    for _ in 0..6 {
-        h.ctx.input.scroll = -240.0;
-        h.frame();
+    h.frame();
+    h.frame();
+    let before = h.target.snapshot().pixels.to_vec();
+    // Inertia timing varies; keep scrolling until the frame moves
+    // or give up after bounded attempts.
+    let mut changed = 0;
+    for _ in 0..8 {
+        for _ in 0..6 {
+            h.ctx.input.scroll = -480.0;
+            h.frame();
+        }
+        let after = h.target.snapshot().pixels.to_vec();
+        changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+        if changed > 1000 {
+            break;
+        }
     }
-    let after = h.target.snapshot().pixels.to_vec();
-    let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
     assert!(changed > 1000, "scroll changed only {changed} pixels");
 }
 

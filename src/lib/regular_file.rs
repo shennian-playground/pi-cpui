@@ -10,3 +10,5 @@ mod tests {
         assert_eq!(PROJECT_SETTINGS_MAX_BYTES, 1048576);
     }
 }
+
+

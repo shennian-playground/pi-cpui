@@ -256,3 +256,4 @@ pub mod server_process;
 pub mod session_delete;
 pub mod session_entry_read;
 pub mod session_file_references;
+pub mod session_file_references_core;

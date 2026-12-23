@@ -12,3 +12,4 @@ pub mod use_page_hidden;
 pub mod use_viewport_height;
 pub mod use_theme;
 pub mod use_audio;
+pub mod use_group_drag;

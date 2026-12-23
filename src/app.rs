@@ -49,6 +49,7 @@ impl Default for Shell {
 impl Shell {
     fn start_reply(&mut self, text: String) {
         self.messages.push(Message { role: Role::User, text: text.clone() });
+        self.messages.push(Message::tool("bash|mock 工具调用：cargo test --release|0.4s"));
         self.messages.push(Message { role: Role::Assistant, text: String::new() });
         let full = format!(
             "收到：**{text}**\n\n流式 Markdown 回复中，验证边流边渲染不闪不跳：**粗体**、`inline code`、中文长文本自动换行，文本可选中复制。\n\n- 会话列表\n- 工具卡片\n- 引导 / 后续消息 / 停止\n\n```rust\nfn main() {{ println!(\"pi-cpui core\"); }}\n```\n\n纯前端阶段：不接真 agent，先把 UI 对着 pi-web 截图做对。"

@@ -57,3 +57,20 @@ description: Translate a web UI (React/Tailwind/inline styles) to native CPUI re
   默认值查源码。
 - 像素差只是辅助证据；内容不同（假数据 vs 真会话）时
   差异率无意义，先对齐状态再比。
+
+## 从 webclone 学的（2026-12-24）
+
+- 证据分级：数值标 MEASURED / INFERRED / UNKNOWN；推断规则
+  在第三个尺寸和断点附近复验，不拿两个样本当规律。
+- 按范围报 PASS / FAIL / BLOCKED / NOT_RUN：局部通过不扩展
+  成整页通过；没测的写 NOT_RUN，不许默默算过。
+- 互动清单列：验收清单必须有显式 interactions 列，
+  没勾互动不许标完成（webclone 教训：只写文档不够）。
+- 抽取数据落盘：数值进 JSON/生成文件作单一真源，
+  不靠提示词文本传数值（文本传值会近似化）。
+- 真实输入：hover/click 用真实指针注入，派发事件不算
+  证明 :hover；等状态出现，sleep 不证明任何事。
+- 同层比较：内层对内层、内容网格对内容网格，
+  不拿带 padding 的外壳比内层元素。
+- 原始误差保留：相对祖先的差只诊断父级漂移，
+  不覆盖 raw 失败。

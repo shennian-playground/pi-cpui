@@ -10,3 +10,16 @@ mod tests {
         assert_eq!(APP_UPDATE_MODULE, "app-update");
     }
 }
+
+// full logic
+
+pub fn parse_stable_version(v:&str)->Option<[u64;3]>{
+    let p:Vec<&str>=v.split('.').collect(); if p.len()!=3 { return None; }
+    let mut out=[0;3]; for i in 0..3 { out[i]=p[i].parse().ok()?; } Some(out)
+}
+pub fn is_newer_stable_version(candidate:&str,current:&str)->bool{
+    match (parse_stable_version(candidate),parse_stable_version(current)) { (Some(a),Some(b))=>a>b, _=>false }
+}
+pub fn get_pi_web_release_url(version:&str)->Option<String>{
+    parse_stable_version(version).map(|_| format!("https://github.com/agegr/pi-web/releases/tag/v{}",version))
+}

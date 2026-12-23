@@ -10,3 +10,7 @@ mod tests {
         assert_eq!(ALLOWED_ROOTS_MODULE, "allowed-roots");
     }
 }
+
+// full logic
+
+pub fn normalize_slashes(p:&str)->String{ p.replace('\\',"/") }

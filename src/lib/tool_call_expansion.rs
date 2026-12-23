@@ -39,3 +39,10 @@ mod tests {
         assert!(!expanded.is_expanded(Some("a")));
     }
 }
+
+// full logic
+
+pub fn is_tool_call_expanded(id: Option<&str>, expanded: &std::collections::HashSet<String>) -> bool { id.map(|i| expanded.contains(i)).unwrap_or(false) }
+pub fn set_tool_call_expanded(id: Option<&str>, on: bool, expanded: &mut std::collections::HashSet<String>) {
+    if let Some(i)=id { if !i.is_empty() { if on { expanded.insert(i.into()); } else { expanded.remove(i); } } }
+}

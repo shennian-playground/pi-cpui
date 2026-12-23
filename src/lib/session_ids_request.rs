@@ -10,3 +10,7 @@ mod tests {
         assert_eq!(SESSION_IDS_REQUEST_MODULE, "session-ids-request");
     }
 }
+
+// full logic
+
+pub const NO_STORE_CACHE_CONTROL: &str = "no-store";

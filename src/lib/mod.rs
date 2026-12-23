@@ -40,3 +40,4 @@ pub mod enabled_models;
 pub mod session_fork_name;
 pub mod session_drag;
 pub mod slash_display;
+pub mod notice_queue;

@@ -304,3 +304,4 @@ pub mod text_edit_write;
 pub mod text_editor;
 pub mod text_preview;
 pub mod theme;
+pub mod thinking_expansion_preference;

@@ -39,3 +39,4 @@ pub mod use_web_cards;
 pub mod use_worktree_listing;
 pub mod use_drop_read_marks;
 pub mod use_notification_preferences;
+pub mod use_i18n;

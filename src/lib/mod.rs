@@ -157,3 +157,4 @@ pub mod extension_widgets;
 pub mod favicon_badge;
 pub mod fetch_json;
 pub mod file_access;
+pub mod file_dirent;

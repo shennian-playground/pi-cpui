@@ -182,3 +182,4 @@ pub mod history_image_response;
 pub mod html_preview;
 pub mod html_preview_pick;
 pub mod html_preview_pick_client;
+pub mod html_preview_sandbox;

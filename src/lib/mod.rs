@@ -311,3 +311,4 @@ pub mod top_panel_dismiss;
 pub mod turn_views;
 pub mod turn_written_files;
 pub mod types;
+pub mod user_attention;

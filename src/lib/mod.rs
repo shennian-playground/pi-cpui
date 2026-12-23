@@ -211,3 +211,4 @@ pub mod minimap_preview_lock;
 pub mod missing_cwd;
 pub mod model_catalog_refresh;
 pub mod model_discovery;
+pub mod model_discovery_auth;

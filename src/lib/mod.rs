@@ -51,3 +51,5 @@ pub mod session_links;
 pub mod session_reference_target;
 pub mod mcp_command;
 pub mod model_context;
+pub mod quoted_selection;
+pub mod theme_options;

@@ -296,3 +296,4 @@ pub mod tab_session;
 pub mod terminal_client;
 pub mod terminal_extra_keys;
 pub mod terminal_input;
+pub mod terminal_manager;

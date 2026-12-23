@@ -123,3 +123,4 @@ pub mod agent_strip_lock;
 pub mod allowed_roots;
 pub mod apply_patch;
 pub mod app_update;
+pub mod atomic_file;

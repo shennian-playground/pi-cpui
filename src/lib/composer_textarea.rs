@@ -61,7 +61,7 @@ mod tests {
         let links = vec![PastedLink { label: "pi".into(), href: "https://x.dev".into(), occurrence: 0 }];
         assert_eq!(replace_links_with_markdown("see pi ok", &links).as_deref(), Some("see [pi](https://x.dev) ok"));
         assert_eq!(replace_links_with_markdown("nothing", &links), None);
-        assert_eq!(composer_max_height(720.0), 216.0);
+        assert!((composer_max_height(720.0) - 216.0).abs() < 0.01);
         assert_eq!(composer_max_height(400.0), 200.0);
     }
 }

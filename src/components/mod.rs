@@ -56,3 +56,4 @@ pub mod provider_usage_summary;
 pub mod terminal_extra_keys;
 pub mod delimited_table_comp;
 pub mod extension_status_bar;
+pub mod web_card_frame;

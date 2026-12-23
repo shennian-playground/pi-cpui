@@ -48,3 +48,4 @@ pub mod chat_only;
 pub mod file_languages;
 pub mod tool_execution_progress;
 pub mod session_links;
+pub mod session_reference_target;

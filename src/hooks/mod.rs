@@ -18,3 +18,4 @@ pub mod use_turn_navigation;
 pub mod use_custom_project_path;
 pub mod use_session_catalog;
 pub mod use_session_models;
+pub mod use_session_event_stream;

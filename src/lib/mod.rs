@@ -88,3 +88,4 @@ pub mod session_ui_state_shared;
 pub mod mcp_host;
 pub mod subagents;
 pub mod session_reader;
+pub mod agent_session_wrapper;

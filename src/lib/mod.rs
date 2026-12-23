@@ -279,3 +279,4 @@ pub mod sidebar_actions;
 pub mod skill_frontmatter;
 pub mod skill_lock;
 pub mod skill_updates;
+pub mod skills_service;

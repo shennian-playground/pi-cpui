@@ -28,3 +28,4 @@ pub mod use_horizontal_strip;
 pub mod use_notice_queue;
 pub mod use_scrollbar_visibility;
 pub mod use_session_ui_state;
+pub mod use_transcript_scroll;

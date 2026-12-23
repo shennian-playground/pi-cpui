@@ -91,3 +91,4 @@ pub mod session_reader;
 pub mod agent_session_wrapper;
 pub mod extension_ui_host;
 pub mod markdown_lib;
+pub mod rpc_manager;

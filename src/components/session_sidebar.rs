@@ -5,7 +5,7 @@ use cpui::{IconName, Ui};
 use crate::app::Shell;
 use crate::model::GROUPS;
 use crate::theme::{self, c};
-use super::panel_layout::layout;
+use crate::lib::panel_layout::layout;
 
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);

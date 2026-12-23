@@ -4,7 +4,7 @@ use cpui::{IconName, Ui};
 
 use crate::app::Shell;
 use crate::theme::{self, c};
-use super::panel_layout::layout;
+use crate::lib::panel_layout::layout;
 
 pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);

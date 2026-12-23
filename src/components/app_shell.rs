@@ -4,7 +4,7 @@ use cpui::{IconName, Ui};
 
 use crate::app::Shell;
 use crate::theme::{self, c};
-use super::panel_layout::layout;
+use crate::lib::panel_layout::layout;
 
 fn vsep(ui: &mut Ui<'_>) {
     ui.column().w(1).h(20).bg(c(theme::BORDER)).children(|_| {});

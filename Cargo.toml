@@ -19,3 +19,6 @@ opt-level = 3
 incremental = true
 lto = false
 codegen-units = 16
+
+[lib]
+path = "src/root.rs"

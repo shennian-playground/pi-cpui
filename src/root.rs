@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod components;
+pub mod lib;
 pub mod markdown;
 pub mod model;
 pub mod theme;

@@ -7,5 +7,5 @@ pub mod chat_input;
 pub mod chat_window;
 pub mod message_view;
 pub mod minimap;
-pub mod panel_layout;
+
 pub mod session_sidebar;

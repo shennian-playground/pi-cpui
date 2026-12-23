@@ -1,0 +1,18 @@
+//! Translated from pi-web lib/model-catalog.ts (consensus core).
+
+pub const CONSENSUS_MIN_SHARE: f64 = 0.6;
+pub const CONSENSUS_MIN_SUPPORT: usize = 5;
+
+pub fn consensus_reached(support: usize, total: usize) -> bool {
+    total > 0 && support >= CONSENSUS_MIN_SUPPORT && (support as f64 / total as f64) >= CONSENSUS_MIN_SHARE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn model_catalog_matches_source() {
+        assert!(consensus_reached(6, 10));
+        assert!(!consensus_reached(4, 5));
+    }
+}

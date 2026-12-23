@@ -1,0 +1,13 @@
+//! Translated from pi-web lib/mcp-override.ts (mcp core).
+
+pub const MCP_OVERRIDE_KEYS: [&str; 3] = ["enabled", "exposure", "toolExposure"];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mcp_override_matches_source() {
+        assert_eq!(MCP_OVERRIDE_KEYS.len(), 3);
+        assert_eq!(MCP_OVERRIDE_KEYS[0], "enabled");
+    }
+}

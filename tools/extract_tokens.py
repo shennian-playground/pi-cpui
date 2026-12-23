@@ -5,14 +5,15 @@ Reads app/globals.css theme blocks (:root base + [data-theme="dark"]
 overrides) and writes src/tokens.rs. No hand-copying: rerun after
 pi-web updates and diff.
 
-Usage: tools/extract_tokens.py [pi-web-path]
+Usage: tools/extract_tokens.py [pi-web-path] [--check]
 """
 
 import re
 import sys
 from pathlib import Path
 
-PI_WEB = Path(sys.argv[1] if len(sys.argv) > 1 else "/mnt/shared/ref-project/agent/pi-web")
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+PI_WEB = Path(ARGS[0] if ARGS else "/mnt/shared/ref-project/agent/pi-web")
 OUT = Path(__file__).resolve().parent.parent / "src" / "tokens.rs"
 
 
@@ -89,7 +90,16 @@ def main() -> None:
         lines.append(f"// {var}: {value}")
     lines.append("")
 
-    OUT.write_text("\n".join(lines))
+    rendered = "\n".join(lines)
+    if "--check" in sys.argv:
+        current = OUT.read_text() if OUT.exists() else ""
+        if current == rendered:
+            print(f"check ok: {OUT} matches pi-web tokens")
+        else:
+            print(f"check FAILED: {OUT} drifted from pi-web; rerun extractor")
+            sys.exit(1)
+        return
+    OUT.write_text(rendered)
     print(f"wrote {OUT}: {len(tokens)} tokens, {len(skipped)} skipped")
 
 

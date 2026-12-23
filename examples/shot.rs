@@ -1,0 +1,38 @@
+//! Offscreen render for measurement: no window, exact logical size
+//! and scale, PPM out. Usage: shot <width> <height> <scale> <out.ppm>
+//! Matches the user's 150% display: shot 1280 720 1.5 out.ppm gives
+//! a 1920x1080 frame directly comparable to a browser screenshot.
+
+use std::io::Write;
+
+use cpui::{Context, Offscreen, Theme};
+use pi_cpui::app::Shell;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().collect();
+    let width: f32 = args.get(1).map(|s| s.parse()).transpose()?.unwrap_or(1280.0);
+    let height: f32 = args.get(2).map(|s| s.parse()).transpose()?.unwrap_or(720.0);
+    let scale: f32 = args.get(3).map(|s| s.parse()).transpose()?.unwrap_or(1.5);
+    let out = args.get(4).map(String::as_str).unwrap_or("/tmp/pi-cpui-shot.ppm");
+
+    let mut app = Shell::default();
+    let mut target = Offscreen::new(width, height, scale)?;
+    let mut ctx = Context::new(Theme::dark());
+    // Two frames: layout settles, spinner/stream state advances.
+    ctx.frame(&mut target, &mut app);
+    ctx.frame(&mut target, &mut app);
+
+    let snapshot = target.snapshot();
+    let mut file = std::fs::File::create(out)?;
+    write!(file, "P6\n{} {}\n255\n", snapshot.width, snapshot.height)?;
+    let mut rgb = Vec::with_capacity(snapshot.pixels.len() * 3);
+    for pixel in &snapshot.pixels {
+        rgb.extend_from_slice(&[(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]);
+    }
+    file.write_all(&rgb)?;
+    println!(
+        "wrote {out} {}x{} (logical {width}x{height} @ {scale}x)",
+        snapshot.width, snapshot.height
+    );
+    Ok(())
+}

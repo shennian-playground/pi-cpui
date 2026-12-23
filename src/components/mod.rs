@@ -45,3 +45,4 @@ pub mod file_viewer;
 pub mod models_config;
 pub mod file_icons;
 pub mod svg_block;
+pub mod pi_web_title;

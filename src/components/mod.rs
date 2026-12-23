@@ -49,3 +49,4 @@ pub mod pi_web_title;
 pub mod long_lived_ui_tab;
 pub mod http_proxy_form;
 pub mod mobile_minimap;
+pub mod plant_uml_block;

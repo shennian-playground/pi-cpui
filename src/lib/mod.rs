@@ -118,3 +118,4 @@ pub mod patch;
 pub mod agent_client;
 pub mod agent_event_connection;
 pub mod agent_events;
+pub mod agent_event_wire;

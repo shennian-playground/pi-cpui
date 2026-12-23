@@ -267,3 +267,4 @@ pub mod session_reference_block;
 pub mod session_revision;
 pub mod session_row_context_menu;
 pub mod session_search_hit;
+pub mod session_tool_selection;

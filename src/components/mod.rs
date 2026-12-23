@@ -19,3 +19,4 @@ pub mod image_preview;
 pub mod session_search;
 pub mod selector_row;
 pub mod tab_bar;
+pub mod agent_mini_strip;

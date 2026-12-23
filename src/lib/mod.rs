@@ -6,3 +6,5 @@ pub mod sidebar_open;
 pub mod display_path;
 pub mod text_cut;
 pub mod thinking_levels;
+pub mod session_stats_format;
+pub mod turn_duration;

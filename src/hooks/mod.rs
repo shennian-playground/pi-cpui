@@ -26,3 +26,4 @@ pub mod use_extension_ui;
 pub mod use_font_preferences;
 pub mod use_horizontal_strip;
 pub mod use_notice_queue;
+pub mod use_scrollbar_visibility;

@@ -272,3 +272,4 @@ pub mod session_ui_state;
 pub mod session_view_cache;
 pub mod session_view_prefetch;
 pub mod settings_draft;
+pub mod side_chat_client;

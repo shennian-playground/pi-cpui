@@ -17,3 +17,5 @@ pub mod session_fuzzy;
 pub mod message_keys;
 pub mod composer_keys;
 pub mod composer_send;
+pub mod composer_menus;
+pub mod markdown_blocks;

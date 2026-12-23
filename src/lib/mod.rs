@@ -129,3 +129,4 @@ pub mod bash_output;
 pub mod bounded_form_data;
 pub mod browser_flag;
 pub mod browser_notifications;
+pub mod browser_storage;

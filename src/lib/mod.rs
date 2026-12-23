@@ -14,3 +14,4 @@ pub mod tool_names;
 pub mod composer_textarea;
 pub mod ansi;
 pub mod session_fuzzy;
+pub mod message_keys;

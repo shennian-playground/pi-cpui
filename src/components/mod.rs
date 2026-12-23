@@ -47,3 +47,4 @@ pub mod file_icons;
 pub mod svg_block;
 pub mod pi_web_title;
 pub mod long_lived_ui_tab;
+pub mod http_proxy_form;

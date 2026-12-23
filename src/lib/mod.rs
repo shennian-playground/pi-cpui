@@ -237,3 +237,4 @@ pub mod pi_types;
 pub mod plantuml;
 pub mod plugin_updates;
 pub mod powershell_settings;
+pub mod prism_languages;

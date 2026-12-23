@@ -31,3 +31,4 @@ pub mod mermaid_block;
 pub mod project_worktree_picker;
 pub mod agent_session_panel;
 pub mod chat_minimap;
+pub mod agents_config;

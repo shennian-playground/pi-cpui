@@ -108,3 +108,4 @@ pub mod sidebar_menus;
 pub mod project_trust;
 pub mod agent_event_stream;
 pub mod codemode_settings;
+pub mod transcript_notices_server;

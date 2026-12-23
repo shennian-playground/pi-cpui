@@ -85,3 +85,4 @@ pub mod builtin_extensions;
 pub mod mcp_secrets;
 pub mod subagent_extension;
 pub mod session_ui_state_shared;
+pub mod mcp_host;

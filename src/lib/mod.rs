@@ -8,3 +8,6 @@ pub mod text_cut;
 pub mod thinking_levels;
 pub mod session_stats_format;
 pub mod turn_duration;
+pub mod chat_phase_label;
+pub mod tool_clock;
+pub mod tool_names;

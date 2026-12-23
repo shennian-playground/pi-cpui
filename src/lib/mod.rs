@@ -261,3 +261,4 @@ pub mod session_file_write;
 pub mod session_fork;
 pub mod session_ids_request;
 pub mod session_liveness;
+pub mod session_path;

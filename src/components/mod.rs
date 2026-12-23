@@ -27,3 +27,4 @@ pub mod sidebar_icons;
 pub mod model_selector;
 pub mod directory_picker;
 pub mod branch_navigator;
+pub mod mermaid_block;

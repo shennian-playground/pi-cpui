@@ -233,3 +233,4 @@ pub mod path_security;
 pub mod paths;
 pub mod perf;
 pub mod pi_offline;
+pub mod pi_types;

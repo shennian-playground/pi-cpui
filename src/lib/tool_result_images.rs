@@ -10,3 +10,7 @@ mod tests {
         assert_eq!(MAX_TOOL_RESULT_IMAGE_BYTES, 10485760);
     }
 }
+
+// full logic
+
+pub const TOOL_RESULT_IMAGE_MIMES: [&str; 6] = ["image/png","image/jpeg","image/webp","image/gif","image/bmp","image/avif"];

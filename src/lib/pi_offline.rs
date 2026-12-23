@@ -10,3 +10,7 @@ mod tests {
         assert_eq!(PI_OFFLINE_MODULE, "pi-offline");
     }
 }
+
+// full logic
+
+pub fn is_pi_offline(env_value: Option<&str>) -> bool { env_value.is_some() }

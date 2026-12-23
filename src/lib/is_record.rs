@@ -10,3 +10,7 @@ mod tests {
         assert_eq!(IS_RECORD_MODULE, "is-record");
     }
 }
+
+// full logic
+
+pub fn is_record(is_object: bool, is_null: bool, is_array: bool) -> bool { is_object && !is_null && !is_array }

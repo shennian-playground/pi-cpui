@@ -10,3 +10,10 @@ mod tests {
         assert_eq!(SESSION_PATH_MODULE, "session-path");
     }
 }
+
+// full logic
+
+pub fn session_path_key(file_path: &str, platform: &str) -> String {
+    let normalized = file_path.replace('\\', "/");
+    if platform == "win32" { normalized.to_lowercase() } else { normalized }
+}

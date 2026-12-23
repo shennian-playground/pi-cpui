@@ -20,3 +20,5 @@ pub mod composer_send;
 pub mod composer_menus;
 pub mod markdown_blocks;
 pub mod tool_fields;
+pub mod chat_scroll_position;
+pub mod composer_slash_commands;

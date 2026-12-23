@@ -10,3 +10,5 @@ mod tests {
         assert_eq!(SIDE_TOOL_POLICY_EXTENSION_NAME, "pi-web-side-tool-policy");
     }
 }
+
+pub fn side_tool_block_reason(tool:&str,runnable:&[&str])->String{let runs=if runnable.is_empty(){"runs no tools".to_string()}else{format!("only runs {}",runnable.join(", "))};format!("\"{}\" was blocked: this side chat {} (ADR 0007).",tool,runs)}

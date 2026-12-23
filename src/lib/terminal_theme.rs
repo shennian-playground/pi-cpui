@@ -12,3 +12,5 @@ mod tests {
         assert_eq!(TERMINAL_THEME_DEFAULT, "dark");
     }
 }
+
+pub fn parse_terminal_theme(raw:Option<&str>)->&'static str{if raw==Some("light"){"light"}else{"dark"}}

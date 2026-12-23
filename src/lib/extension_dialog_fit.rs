@@ -10,3 +10,5 @@ mod tests {
         assert_eq!(EXTENSION_DIALOG_BASE_WIDTH, 560.0);
     }
 }
+
+pub fn fit_extension_dialog_width(dialog_width:f64,overflows:&[f64])->Option<f64>{let w=overflows.iter().cloned().filter(|o|*o>1.0).fold(0.0,f64::max);if w==0.0{None}else{Some(((dialog_width+w)/40.0).ceil()*40.0)}}

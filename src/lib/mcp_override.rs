@@ -11,3 +11,5 @@ mod tests {
         assert_eq!(MCP_OVERRIDE_KEYS[0], "enabled");
     }
 }
+
+pub fn is_mcp_override_entry(has_command:bool,has_url:bool,has_type:bool)->bool{!has_command&&!has_url&&!has_type}

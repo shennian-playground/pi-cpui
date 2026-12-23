@@ -24,3 +24,4 @@ pub mod quote_selection_popover;
 pub mod terminal_panel;
 pub mod project_trust_dialog;
 pub mod sidebar_icons;
+pub mod model_selector;

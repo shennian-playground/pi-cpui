@@ -10,3 +10,6 @@ mod tests {
         assert_eq!(AGENT_EVENTS_MODULE, "agent-events");
     }
 }
+
+pub const OMITTED_SDK_EVENT_TYPES: [&str;4] = ["turn_start","turn_end","entry_appended","bash_execution_update"];
+pub fn is_omitted_sdk_event_type(event_type:&str)->bool{ OMITTED_SDK_EVENT_TYPES.contains(&event_type) }

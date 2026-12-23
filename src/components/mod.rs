@@ -62,3 +62,4 @@ pub mod tool_definitions_panel;
 pub mod mcp_sign_in_comp;
 pub mod markdown_body;
 pub mod enabled_models_section;
+pub mod mcp_add_server;

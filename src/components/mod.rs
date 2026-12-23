@@ -66,3 +66,4 @@ pub mod mcp_add_server;
 pub mod ansi_text;
 pub mod codemode_tool_view;
 pub mod custom_ui_key_input;
+pub mod debug_panel_boundary;

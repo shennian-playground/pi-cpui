@@ -34,3 +34,4 @@ pub mod session_title;
 pub mod composer_images;
 pub mod image_attachments;
 pub mod session_stats;
+pub mod composer_argument_completion;

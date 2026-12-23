@@ -1,0 +1,14 @@
+//! Translated from pi-web lib/session-reference.ts (session core).
+
+pub const SESSION_REFERENCE_TAG: &str = "session-reference";
+pub const TOTAL_REFERENCE_MAX_CHARS: usize = 60_000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn session_reference_matches_source() {
+        assert_eq!(SESSION_REFERENCE_TAG, "session-reference");
+        assert_eq!(TOTAL_REFERENCE_MAX_CHARS, 60000);
+    }
+}

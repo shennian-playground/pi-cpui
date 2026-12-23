@@ -2,6 +2,7 @@
 
 use cpui::{IconName, Ui};
 
+use crate::lib::session_stats_format::format_compact_count;
 use crate::markdown;
 use crate::model::Role;
 use crate::theme::{self, c};
@@ -29,7 +30,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool) -> bool 
                 });
                 markdown::render(ui, text);
                 ui.row().w_fill().children(|ui| {
-                    ui.text("↓248  R50k").text_size(11).text_color(c(theme::DIM));
+                    ui.text(format!("↓248  R{}", format_compact_count(50_000.0))).text_size(11).text_color(c(theme::DIM));
                     ui.spacer();
                     ui.text("00:20").text_size(11).text_color(c(theme::DIM));
                 });

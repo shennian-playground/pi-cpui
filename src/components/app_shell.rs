@@ -5,6 +5,7 @@ use cpui::{IconName, Ui};
 use crate::app::Shell;
 use crate::theme::{self, c};
 use crate::lib::panel_layout::layout;
+use crate::lib::session_stats_format::format_compact_count;
 
 fn vsep(ui: &mut Ui<'_>) {
     ui.column().w(1).h(20).bg(c(theme::BORDER)).children(|_| {});
@@ -57,7 +58,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             ui.text(if lay.mobile {
                 format!("7% / 1.0M · {fps:.0} fps")
             } else {
-                format!("↑ 45.8M   ↓ 304k   ⟳ 735.5M   7% / 1.0M   ·   {fps:.0} fps")
+                format!("↑ {}   ↓ {}   ⟳ {}   7% / {}   ·   {fps:.0} fps", format_compact_count(45_800_000.0), format_compact_count(304_000.0), format_compact_count(735_500_000.0), format_compact_count(1_000_000.0))
             })
             .text_size(12)
             .text_color(c(theme::DIM));

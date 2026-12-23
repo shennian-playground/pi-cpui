@@ -263,3 +263,4 @@ pub mod session_ids_request;
 pub mod session_liveness;
 pub mod session_path;
 pub mod session_reference;
+pub mod session_reference_block;

@@ -51,3 +51,4 @@ pub mod http_proxy_form;
 pub mod mobile_minimap;
 pub mod plant_uml_block;
 pub mod sidebar_toast;
+pub mod get_started;

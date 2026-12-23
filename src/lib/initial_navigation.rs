@@ -41,3 +41,5 @@ mod tests {
         assert!(nav.sidebar_collapsed);
     }
 }
+
+pub fn without_cwd_parameter(search:&str)->String{ let s=search.trim_start_matches('?'); s.split('&').filter(|p|!p.is_empty()&&!p.starts_with("cwd=")&&*p!="cwd").collect::<Vec<_>>().join("&") }

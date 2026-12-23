@@ -121,3 +121,4 @@ pub mod agent_events;
 pub mod agent_event_wire;
 pub mod agent_strip_lock;
 pub mod allowed_roots;
+pub mod apply_patch;

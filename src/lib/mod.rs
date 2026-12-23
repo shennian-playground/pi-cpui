@@ -133,3 +133,4 @@ pub mod browser_storage;
 pub mod cancellable_delay;
 pub mod chat_drop;
 pub mod chat_toolbar_feed;
+pub mod clipboard;

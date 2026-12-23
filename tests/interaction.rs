@@ -1,0 +1,84 @@
+//! Interaction assertions: inject pointer input, assert state change.
+//!
+//! CPUI Input is a plain struct on Context: set pointer/pressed/
+//! released per frame. This is the native equivalent of Playwright
+//! state recipes: hover, click, scroll, type, then measure the frame.
+
+use cpui::{Context, Offscreen, Theme};
+use pi_cpui::app::Shell;
+
+struct Harness {
+    ctx: Context,
+    target: Offscreen,
+    shell: Shell,
+}
+
+impl Harness {
+    fn new(width: f32, height: f32) -> Self {
+        let mut h = Self {
+            ctx: Context::new(Theme::dark()),
+            target: Offscreen::new(width, height, 1.0).expect("offscreen"),
+            shell: Shell::default(),
+        };
+        h.frame();
+        h.frame();
+        h
+    }
+
+    fn frame(&mut self) {
+        self.ctx.frame(&mut self.target, &mut self.shell);
+        self.ctx.input.pressed = false;
+        self.ctx.input.released = false;
+        self.ctx.input.scroll = 0.0;
+    }
+
+    fn click(&mut self, x: f32, y: f32) {
+        self.ctx.input.pointer = Some((x, y));
+        self.frame();
+        self.ctx.input.pressed = true;
+        self.ctx.input.down = true;
+        self.frame();
+        self.ctx.input.released = true;
+        self.ctx.input.down = false;
+        self.frame();
+    }
+}
+
+#[test]
+fn click_session_row_selects_it() {
+    let mut h = Harness::new(1280.0, 720.0);
+    assert_eq!(h.shell.selected, 2);
+    // First session row under the top bar and group header.
+    h.click(120.0, 92.0);
+    assert_ne!(h.shell.selected, 2, "click did not change selection");
+}
+
+#[test]
+fn click_sidebar_toggle_closes_sidebar() {
+    let mut h = Harness::new(1280.0, 720.0);
+    assert!(h.shell.sidebar_open);
+    // Panel toggle in the top bar, after Pi Web / 新建 / search / history.
+    let mut toggled = false;
+    for x in (180..320).step_by(8) {
+        h.click(x as f32, 18.0);
+        if !h.shell.sidebar_open {
+            toggled = true;
+            break;
+        }
+    }
+    assert!(toggled, "sidebar toggle not found in top bar scan");
+}
+
+#[test]
+fn mobile_toggle_opens_sheet_not_desktop_state() {
+    let mut h = Harness::new(640.0, 800.0);
+    assert!(!h.shell.sidebar_open_mobile);
+    for x in (180..340).step_by(8) {
+        h.click(x as f32, 18.0);
+        if h.shell.sidebar_open_mobile {
+            break;
+        }
+    }
+    assert!(h.shell.sidebar_open_mobile, "mobile sheet did not open");
+    assert!(h.shell.sidebar_open, "desktop state must stay untouched");
+}

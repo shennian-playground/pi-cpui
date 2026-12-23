@@ -17,3 +17,4 @@ pub mod thinking_icon;
 pub mod turn_written_files;
 pub mod image_preview;
 pub mod session_search;
+pub mod selector_row;

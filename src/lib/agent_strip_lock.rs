@@ -14,3 +14,16 @@ mod tests {
 // full logic
 
 pub const AGENT_STRIP_LOCK_STORAGE_KEY: &str = "pi-web:agent-strip-locked";
+
+pub fn load_agent_strip_locked(stored:Option<bool>)->bool{ stored.unwrap_or(false) }
+pub fn save_agent_strip_locked(locked:bool)->(&'static str,bool){ (AGENT_STRIP_LOCK_STORAGE_KEY,locked) }
+#[cfg(test)]
+mod agent_strip_lock_extra_tests {
+    use super::*;
+    #[test]
+    fn strip_lock_defaults_unlocked() {
+        assert!(!load_agent_strip_locked(None));
+        assert!(load_agent_strip_locked(Some(true)));
+        assert_eq!(save_agent_strip_locked(true),("pi-web:agent-strip-locked",true));
+    }
+}

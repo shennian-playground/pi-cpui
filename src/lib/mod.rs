@@ -59,3 +59,4 @@ pub mod panel_tab_order;
 pub mod notification_preferences;
 pub mod file_viewer_state;
 pub mod search_tree;
+pub mod project_groups;

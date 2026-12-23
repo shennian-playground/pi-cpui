@@ -44,3 +44,4 @@ pub mod mcp_config_comp;
 pub mod file_viewer;
 pub mod models_config;
 pub mod file_icons;
+pub mod svg_block;

@@ -16,3 +16,4 @@ pub mod expandable_block;
 pub mod thinking_icon;
 pub mod turn_written_files;
 pub mod image_preview;
+pub mod session_search;

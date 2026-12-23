@@ -13,14 +13,18 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     let messages = shell.messages.clone();
     let waiting = shell.waiting();
     let queued = shell.queue.len();
+    let expanded = shell.expanded_tools.clone();
+    let mut toggled: Vec<usize> = Vec::new();
 
     ui.column().fill().children(|ui| {
         ui.scroll().fill().py(16).children(|ui| {
             ui.row().w_fill().children(|ui| {
                 ui.spacer();
                 ui.column().w(lay.content_w).gap(14).children(|ui| {
-                    for msg in &messages {
-                        message(ui, msg.role, &msg.text);
+                    for (index, msg) in messages.iter().enumerate() {
+                        if message(ui, msg.role, &msg.text, expanded.contains(&index)) {
+                            toggled.push(index);
+                        }
                     }
                     if waiting {
                         ui.row().gap(8).items_center().children(|ui| {
@@ -39,5 +43,9 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
         });
         composer(shell, ui);
     });
+    for index in toggled {
+        if !shell.expanded_tools.remove(&index) {
+            shell.expanded_tools.insert(index);
+        }
+    }
 }
-

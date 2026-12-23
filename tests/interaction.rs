@@ -200,3 +200,15 @@ fn new_session_clears() {
     assert!(h.shell.messages.is_empty());
     assert!(h.shell.stream.is_none());
 }
+
+#[test]
+fn tool_card_click_expands() {
+    let mut h = Harness::new(1280.0, 720.0);
+    assert!(h.shell.expanded_tools.is_empty());
+    let mut y = 80.0;
+    while y < 560.0 && h.shell.expanded_tools.is_empty() {
+        h.click(700.0, y);
+        y += 10.0;
+    }
+    assert!(!h.shell.expanded_tools.is_empty(), "tool card not reached");
+}

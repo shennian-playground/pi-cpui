@@ -6,7 +6,8 @@ use crate::markdown;
 use crate::model::Role;
 use crate::theme::{self, c};
 
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str) {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool) -> bool {
+    let mut clicked = false;
     match role {
         Role::User => {
             ui.column()
@@ -39,21 +40,21 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str) {
             let name = parts.next().unwrap_or("tool").to_owned();
             let detail = parts.next().unwrap_or("").to_owned();
             let duration = parts.next().unwrap_or("").to_owned();
-            ui.column()
+            let (_, response) = ui.column()
                 .w_fill()
                 .px(10)
                 .py(6)
                 .border(1, c(theme::TOOL_BORDER))
                 .rounded_md()
                 .bg(c(theme::TOOL_BG))
-                .children(|ui| {
+                .children_with_response(|ui| {
                     ui.row().w_fill().gap(10).items_center().children(|ui| {
                         ui.text(name)
                             .mono()
                             .text_size(11)
                             .font_bold()
                             .text_color(c(theme::SUCCESS));
-                        ui.text(detail)
+                        ui.text(detail.clone())
                             .mono()
                             .truncate()
                             .text_size(11)
@@ -62,12 +63,19 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str) {
                         if !duration.is_empty() {
                             ui.text(duration).text_size(11).text_color(c(theme::DIM));
                         }
-                        ui.icon(IconName::ChevronDown)
+                        ui.icon(if expanded { IconName::ChevronDown } else { IconName::ChevronRight })
                             .size(14)
                             .text_color(c(theme::DIM));
                     });
+                    if expanded {
+                        ui.text(detail.clone())
+                            .mono()
+                            .text_size(11)
+                            .text_color(c(theme::MUTED));
+                    }
                 });
+            clicked = response.clicked();
         }
     }
+    clicked
 }
-

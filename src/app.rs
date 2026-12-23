@@ -25,6 +25,7 @@ pub struct Shell {
     /// pi-web lib/sidebar-open.ts: mobile sheet state separate
     /// from desktop, defaults closed.
     pub sidebar_open_mobile: bool,
+    pub expanded_tools: std::collections::HashSet<usize>,
     last: Instant,
 }
 
@@ -39,6 +40,7 @@ impl Default for Shell {
             fps: 60.0,
             sidebar_open: true,
             sidebar_open_mobile: false,
+            expanded_tools: std::collections::HashSet::new(),
             last: Instant::now(),
         }
     }

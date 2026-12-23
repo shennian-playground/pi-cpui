@@ -6,6 +6,7 @@ use crate::app::Shell;
 use crate::model::GROUPS;
 use crate::theme::{self, c};
 use crate::lib::panel_layout::layout;
+use crate::lib::session_tree::{row_height, SidebarLayout, SidebarRowKind, GROUP_VISIBLE_LIMIT};
 
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
@@ -30,13 +31,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .font_bold()
                         .text_color(c(theme::MUTED));
                 });
-                for session in group.sessions {
+                for session in group.sessions.iter().take(GROUP_VISIBLE_LIMIT) {
                     let selected = shell.selected == index;
                     let bg = if selected { theme::SELECTED } else { theme::PANEL };
                     let (_, response) = ui
                         .row()
                         .w_fill()
-                        .h(if lay.mobile { 44 } else { 28 })
+                        .h(row_height(if lay.mobile { SidebarLayout::Mobile } else { SidebarLayout::Desktop }, SidebarRowKind::Session))
                         .px(8)
                         .gap(6)
                         .items_center()

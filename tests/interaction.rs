@@ -114,8 +114,9 @@ fn scroll_chat_changes_frame() {
     let mut changed = 0;
     for _ in 0..8 {
         for _ in 0..6 {
-            h.ctx.input.scroll = -480.0;
+            h.ctx.input.scroll = 480.0;
             h.frame();
+            std::thread::sleep(std::time::Duration::from_millis(16));
         }
         let after = h.target.snapshot().pixels.to_vec();
         changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();

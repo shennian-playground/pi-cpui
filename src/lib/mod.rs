@@ -89,3 +89,4 @@ pub mod mcp_host;
 pub mod subagents;
 pub mod session_reader;
 pub mod agent_session_wrapper;
+pub mod extension_ui_host;

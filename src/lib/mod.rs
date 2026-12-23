@@ -229,3 +229,4 @@ pub mod open_in_file_manager;
 pub mod page_debug;
 pub mod page_stream_registry;
 pub mod path_listing;
+pub mod path_security;

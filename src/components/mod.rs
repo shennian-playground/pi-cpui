@@ -9,3 +9,4 @@ pub mod message_view;
 pub mod minimap;
 
 pub mod session_sidebar;
+pub mod entry_label;

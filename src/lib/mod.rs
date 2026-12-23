@@ -288,3 +288,4 @@ pub mod stream_client;
 pub mod streaming_message;
 pub mod subagent_input;
 pub mod subagent_profile_precedence;
+pub mod subagent_prompt;

@@ -40,3 +40,4 @@ pub mod plugins_config;
 pub mod session_tree_comp;
 pub mod debug_panel;
 pub mod file_explorer;
+pub mod mcp_config_comp;

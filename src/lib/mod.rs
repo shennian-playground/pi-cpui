@@ -96,3 +96,4 @@ pub mod subagent_runtime;
 pub mod mcp_import_core;
 pub mod mcp_config_read;
 pub mod session_list_scanner;
+pub mod mcp_import_cli;

@@ -1,0 +1,21 @@
+[package]
+name = "pi-cpui"
+version = "0.1.0"
+edition = "2021"
+description = "pi-web core agent UI, native CPUI rendering + pi-rust core"
+license = "MIT"
+
+[dependencies]
+cpui = "0.4.3"
+
+# Fastest iteration: incremental everywhere, no LTO, many codegen units in dev.
+[profile.dev]
+incremental = true
+debug = 0
+codegen-units = 256
+
+[profile.release]
+opt-level = 3
+incremental = true
+lto = false
+codegen-units = 16

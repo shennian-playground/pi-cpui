@@ -94,3 +94,4 @@ pub mod markdown_lib;
 pub mod rpc_manager;
 pub mod subagent_runtime;
 pub mod mcp_import_core;
+pub mod mcp_config_read;

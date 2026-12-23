@@ -222,3 +222,4 @@ pub mod models_config_store;
 pub mod new_session_context;
 pub mod node_cli;
 pub mod normalize;
+pub mod npm_source;

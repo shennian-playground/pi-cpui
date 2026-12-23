@@ -10,3 +10,6 @@ mod tests {
         assert_eq!(FRAME_ANCESTORS_MODULE, "frame-ancestors");
     }
 }
+
+pub fn frame_ancestor_sources(value:Option<&str>)->Vec<String>{ value.unwrap_or("").split(',').map(|e|e.trim()).filter(|e|!e.is_empty()&&!e.contains([';',' '])).map(|e|e.to_string()).collect() }
+pub fn frame_ancestors_directive(value:Option<&str>)->String{ let mut p=vec!["frame-ancestors".to_string(),"'self'".into()]; p.extend(frame_ancestor_sources(value)); p.join(" ") }

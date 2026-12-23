@@ -86,6 +86,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .items_center()
                         .rounded_md()
                         .bg(c(bg))
+                        .hover(|s| s.bg(c(theme::HOVER)))
                         .children_with_response(|ui| {
                             ui.column()
                                 .w(3)
@@ -180,7 +181,7 @@ fn message(ui: &mut Ui<'_>, role: Role, text: &str) {
                 .w_fill()
                 .px(12)
                 .py(8)
-                .bordered()
+                .border(1, c(0x2c3e5a))
                 .rounded_lg()
                 .bg(c(theme::USER_BG))
                 .children(|ui| markdown::render(ui, text));
@@ -210,16 +211,21 @@ fn message(ui: &mut Ui<'_>, role: Role, text: &str) {
                 .w_fill()
                 .px(10)
                 .py(6)
-                .bordered()
+                .border(1, c(theme::TOOL_BORDER))
                 .rounded_md()
                 .bg(c(theme::TOOL_BG))
                 .children(|ui| {
                     ui.row().w_fill().gap(10).items_center().children(|ui| {
                         ui.text(name)
+                            .mono()
                             .text_size(11)
                             .font_bold()
                             .text_color(c(theme::SUCCESS));
-                        ui.text(detail).text_size(11).text_color(c(theme::DIM));
+                        ui.text(detail)
+                            .mono()
+                            .truncate()
+                            .text_size(11)
+                            .text_color(c(theme::DIM));
                         ui.spacer();
                         if !duration.is_empty() {
                             ui.text(duration).text_size(11).text_color(c(theme::DIM));
@@ -241,19 +247,10 @@ fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             .w(theme::CONTENT_W)
             .p(10)
             .gap(8)
-            .bordered()
+            .border(1, c(if streaming { theme::AMBER } else { theme::BORDER }))
             .rounded_lg()
             .bg(c(theme::PANEL))
             .children(|ui| {
-                if streaming {
-                    // pi-web streaming composer: amber border tint.
-                    ui.column()
-                        .w_fill()
-                        .h(2)
-                        .rounded_full()
-                        .bg(c(theme::AMBER))
-                        .children(|_| {});
-                }
                 ui.textarea(&mut shell.input)
                     .placeholder("立即引导 / 排队后续消息…")
                     .multiline(2);

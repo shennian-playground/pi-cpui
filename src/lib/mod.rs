@@ -50,3 +50,4 @@ pub mod tool_execution_progress;
 pub mod session_links;
 pub mod session_reference_target;
 pub mod mcp_command;
+pub mod model_context;

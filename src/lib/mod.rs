@@ -173,3 +173,4 @@ pub mod file_viewer_source;
 pub mod file_watch_registry;
 pub mod forget_requested_cwd;
 pub mod frame_ancestors;
+pub mod git_environment;

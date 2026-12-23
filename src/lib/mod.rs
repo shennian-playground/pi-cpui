@@ -78,3 +78,4 @@ pub mod shell_words;
 pub mod file_fuzzy;
 pub mod sidebar_prefs;
 pub mod session_search;
+pub mod git_changes;

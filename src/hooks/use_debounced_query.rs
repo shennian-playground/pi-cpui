@@ -30,3 +30,5 @@ mod tests {
         assert_eq!(DEBOUNCED_QUERY_DELAY_MS, 150);
     }
 }
+
+pub const DEBOUNCED_QUERY_DEFAULT_MS: u64 = 150;

@@ -69,3 +69,4 @@ pub mod notice_text;
 pub mod model_image_limits;
 pub mod transcript_notices;
 pub mod frontmatter;
+pub mod settings_navigation;

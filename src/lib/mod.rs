@@ -215,3 +215,4 @@ pub mod model_discovery_auth;
 pub mod model_onboarding;
 pub mod model_provider_check;
 pub mod model_runtime;
+pub mod model_sampling_params;

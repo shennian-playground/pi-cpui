@@ -306,3 +306,4 @@ pub mod text_preview;
 pub mod theme;
 pub mod thinking_expansion_preference;
 pub mod tool_preset_preference;
+pub mod tool_result_images;

@@ -178,3 +178,4 @@ pub mod git_status;
 pub mod git_types;
 pub mod global_settings_file;
 pub mod highlight_queue;
+pub mod history_image_response;

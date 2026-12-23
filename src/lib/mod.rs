@@ -277,3 +277,4 @@ pub mod side_session;
 pub mod side_tool_policy;
 pub mod sidebar_actions;
 pub mod skill_frontmatter;
+pub mod skill_lock;

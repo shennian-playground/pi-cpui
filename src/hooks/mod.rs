@@ -33,3 +33,4 @@ pub mod use_back_to_close;
 pub mod use_file_watch;
 pub mod use_math_plugins;
 pub mod use_terminal_columns;
+pub mod use_drag_drop;

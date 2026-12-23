@@ -36,3 +36,4 @@ pub mod image_attachments;
 pub mod session_stats;
 pub mod composer_argument_completion;
 pub mod draft_store;
+pub mod enabled_models;

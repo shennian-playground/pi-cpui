@@ -290,3 +290,4 @@ pub mod subagent_input;
 pub mod subagent_profile_precedence;
 pub mod subagent_prompt;
 pub mod subagent_queue;
+pub mod subagent_settings;

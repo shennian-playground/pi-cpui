@@ -1,0 +1,14 @@
+//! Translated from pi-web lib/subagent-settings.ts (session core).
+
+pub const DEFAULT_SUBAGENT_MAX_CONCURRENT: usize = 10;
+pub const MAX_SUBAGENT_MAX_CONCURRENT: usize = 32;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn subagent_settings_matches_source() {
+        assert_eq!(DEFAULT_SUBAGENT_MAX_CONCURRENT, 10);
+        assert_eq!(MAX_SUBAGENT_MAX_CONCURRENT, 32);
+    }
+}

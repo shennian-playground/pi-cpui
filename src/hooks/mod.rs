@@ -23,3 +23,4 @@ pub mod use_agent_session;
 pub mod use_streaming_selector;
 pub mod use_terminal_theme;
 pub mod use_extension_ui;
+pub mod use_font_preferences;

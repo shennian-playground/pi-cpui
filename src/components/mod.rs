@@ -73,3 +73,4 @@ pub mod frontmatter_card;
 pub mod new_session_context_bar;
 pub mod oauth_paste_panel;
 pub mod password_icons;
+pub mod plugin_tool_card;

@@ -65,3 +65,4 @@ pub mod tool_presets;
 pub mod font_preferences;
 pub mod initial_navigation;
 pub mod session_timing;
+pub mod notice_text;

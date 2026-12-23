@@ -10,3 +10,5 @@ mod tests {
         assert_eq!(MAX_INLINE_BASH_OUTPUT_BYTES, 5_242_880);
     }
 }
+
+pub fn resolve_bash_output_path(file_path:&str,temp_root:&str)->Option<String>{ if file_path.starts_with(temp_root){Some(file_path.into())}else{None} }

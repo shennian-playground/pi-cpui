@@ -10,3 +10,5 @@ mod tests {
         assert_eq!(EXTENSION_REPORTED_CODE, "extension_reported");
     }
 }
+
+pub fn agent_status_url(session_id:&str)->String{format!("/api/agent/{}/status",session_id)}

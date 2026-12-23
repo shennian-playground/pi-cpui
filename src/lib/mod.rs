@@ -28,3 +28,5 @@ pub mod message_display;
 pub mod tool_result_display;
 pub mod image_content;
 pub mod tool_output_delta;
+pub mod composer_paste;
+pub mod tool_call_expansion;

@@ -149,3 +149,4 @@ pub mod edit_preview;
 pub mod enabled_models_runtime;
 pub mod entry_labels;
 pub mod exact_system_prompt;
+pub mod extension_dialog_fit;

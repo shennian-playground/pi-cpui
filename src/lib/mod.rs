@@ -24,3 +24,5 @@ pub mod chat_scroll_position;
 pub mod composer_slash_commands;
 pub mod stream_token_rate;
 pub mod chat_lazy_load;
+pub mod message_display;
+pub mod tool_result_display;

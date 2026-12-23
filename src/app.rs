@@ -21,6 +21,7 @@ pub struct Shell {
     pub stream: Option<Stream>,
     pub queue: Vec<String>,
     pub fps: f32,
+    pub sidebar_open: bool,
     last: Instant,
 }
 
@@ -33,6 +34,7 @@ impl Default for Shell {
             stream: None,
             queue: Vec::new(),
             fps: 60.0,
+            sidebar_open: true,
             last: Instant::now(),
         }
     }

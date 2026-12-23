@@ -10,12 +10,41 @@ use crate::markdown;
 use crate::model::{Role, GROUPS};
 use crate::theme::{self, c};
 
+/// Responsive breakpoints, pi-web style: full / compact / mobile.
+/// Elastic: sidebar and content widths derive from the window width.
+pub struct Layout {
+    pub width: f32,
+    pub mobile: bool,
+    pub compact: bool,
+    pub sidebar_w: i32,
+    pub content_w: i32,
+    pub minimap: bool,
+}
+
+pub fn layout(ui: &Ui<'_>, sidebar_open: bool) -> Layout {
+    let width = ui.window_size().0;
+    let mobile = width < 800.0;
+    let compact = (800.0..1200.0).contains(&width);
+    let sidebar_w = if mobile {
+        if sidebar_open { 260 } else { 0 }
+    } else if compact {
+        260
+    } else {
+        theme::SIDEBAR_W
+    };
+    let minimap = width >= 1200.0;
+    let avail = width as i32 - sidebar_w - if minimap { theme::MINIMAP_W } else { 0 } - 32;
+    let content_w = theme::CONTENT_W.min(avail).max(280);
+    Layout { width, mobile, compact, sidebar_w, content_w, minimap }
+}
+
 fn vsep(ui: &mut Ui<'_>) {
     ui.column().w(1).h(20).bg(c(theme::BORDER)).children(|_| {});
 }
 
 pub fn topbar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let fps = shell.fps;
+    let lay = layout(ui, shell.sidebar_open);
     ui.row()
         .w_fill()
         .h(theme::TOP_BAR_H)
@@ -31,8 +60,11 @@ pub fn topbar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             ui.button("").icon(IconName::Search).ghost().small();
             ui.button("").icon(IconName::History).ghost().small();
-            ui.button("").icon(IconName::PanelRight).ghost().small();
+            if ui.button("").icon(IconName::PanelRight).ghost().small().clicked() {
+                shell.sidebar_open = !shell.sidebar_open;
+            }
             vsep(ui);
+            if !lay.mobile {
             for (icon, label) in [
                 (IconName::History, "完整历史"),
                 (IconName::Zap, "生成标题"),
@@ -41,13 +73,20 @@ pub fn topbar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 (IconName::Monitor, "系统"),
                 (IconName::Wrench, "工具"),
             ] {
-                ui.button(label).icon(icon).ghost().small();
+                if lay.compact {
+                    ui.button("").icon(icon).ghost().small();
+                } else {
+                    ui.button(label).icon(icon).ghost().small();
+                }
+            }
             }
             ui.spacer();
             ui.icon(IconName::Bug).size(14).text_color(c(theme::DIM));
-            ui.text(format_args!(
-                "↑ 45.8M   ↓ 304k   ⟳ 735.5M   7% / 1.0M   ·   {fps:.0} fps"
-            ))
+            ui.text(if lay.mobile {
+                format!("7% / 1.0M · {fps:.0} fps")
+            } else {
+                format!("↑ 45.8M   ↓ 304k   ⟳ 735.5M   7% / 1.0M   ·   {fps:.0} fps")
+            })
             .text_size(12)
             .text_color(c(theme::DIM));
             vsep(ui);
@@ -56,8 +95,12 @@ pub fn topbar(shell: &mut Shell, ui: &mut Ui<'_>) {
 }
 
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
+    let lay = layout(ui, shell.sidebar_open);
+    if lay.sidebar_w == 0 {
+        return;
+    }
     ui.column()
-        .w(theme::SIDEBAR_W)
+        .w(lay.sidebar_w)
         .h_fill()
         .p(10)
         .gap(2)
@@ -143,6 +186,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
 }
 
 pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
+    let lay = layout(ui, shell.sidebar_open);
     let messages = shell.messages.clone();
     let waiting = shell.waiting();
     let queued = shell.queue.len();
@@ -151,7 +195,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
         ui.scroll().fill().py(16).children(|ui| {
             ui.row().w_fill().children(|ui| {
                 ui.spacer();
-                ui.column().w(theme::CONTENT_W).gap(14).children(|ui| {
+                ui.column().w(lay.content_w).gap(14).children(|ui| {
                     for msg in &messages {
                         message(ui, msg.role, &msg.text);
                     }
@@ -240,11 +284,12 @@ fn message(ui: &mut Ui<'_>, role: Role, text: &str) {
 }
 
 fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
+    let lay = layout(ui, shell.sidebar_open);
     let streaming = shell.stream.is_some();
     ui.row().w_fill().py(10).children(|ui| {
         ui.spacer();
         ui.column()
-            .w(theme::CONTENT_W)
+            .w(lay.content_w)
             .p(10)
             .gap(8)
             .border(1, c(if streaming { theme::AMBER } else { theme::BORDER }))
@@ -257,10 +302,12 @@ fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.row().w_fill().gap(8).items_center().children(|ui| {
                     ui.button("").icon(IconName::Paperclip).ghost().small();
                     ui.button("").icon(IconName::Image).ghost().small();
-                    ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM));
-                    ui.text("agentline/muse-spark-1.3")
-                        .text_size(12)
-                        .text_color(c(theme::MUTED));
+                    if !lay.mobile {
+                        ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM));
+                        ui.text("agentline/muse-spark-1.3")
+                            .text_size(12)
+                            .text_color(c(theme::MUTED));
+                    }
                     ui.spacer();
                     ui.icon(IconName::Zap).size(13).text_color(c(theme::DIM));
                     ui.text("off").text_size(12).text_color(c(theme::DIM));
@@ -299,6 +346,9 @@ fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
 }
 
 pub fn minimap(ui: &mut Ui<'_>) {
+    if ui.window_size().0 < 1200.0 {
+        return;
+    }
     ui.column()
         .w(theme::MINIMAP_W)
         .h_fill()

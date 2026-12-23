@@ -1,0 +1,15 @@
+//! Translated from pi-web lib/mcp-test.ts (limits core).
+
+pub const MCP_TEST_REQUEST_TIMEOUT_MS: u64 = 15_000;
+pub const MCP_TEST_DEADLINE_MS: u64 = 20_000;
+pub const MCP_TEST_CLOSE_WAIT_MS: u64 = 2_000;
+pub const MCP_TEST_MAX_TOOLS: usize = 500;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mcp_test_matches_source() {
+        assert_eq!(MCP_TEST_MAX_TOOLS, 500);
+    }
+}

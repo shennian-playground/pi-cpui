@@ -218,3 +218,4 @@ pub mod model_runtime;
 pub mod model_sampling_params;
 pub mod model_scope;
 pub mod models_cache;
+pub mod models_config_store;

@@ -131,3 +131,4 @@ pub mod browser_flag;
 pub mod browser_notifications;
 pub mod browser_storage;
 pub mod cancellable_delay;
+pub mod chat_drop;

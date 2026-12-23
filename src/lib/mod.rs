@@ -194,3 +194,4 @@ pub mod login_destination;
 pub mod long_lived_ui_feed;
 pub mod mcp_add;
 pub mod mcp_config_key;
+pub mod mcp_config_values;

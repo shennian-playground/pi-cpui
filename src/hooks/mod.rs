@@ -31,3 +31,4 @@ pub mod use_session_ui_state;
 pub mod use_transcript_scroll;
 pub mod use_back_to_close;
 pub mod use_file_watch;
+pub mod use_math_plugins;

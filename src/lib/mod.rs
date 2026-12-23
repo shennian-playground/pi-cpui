@@ -67,3 +67,4 @@ pub mod initial_navigation;
 pub mod session_timing;
 pub mod notice_text;
 pub mod model_image_limits;
+pub mod transcript_notices;

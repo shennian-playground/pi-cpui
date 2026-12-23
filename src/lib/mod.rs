@@ -205,3 +205,4 @@ pub mod mcp_sign_out;
 pub mod mcp_status;
 pub mod mcp_tool_display;
 pub mod mcp_transport;
+pub mod mcp_undo;

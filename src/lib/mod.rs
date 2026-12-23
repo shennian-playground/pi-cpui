@@ -125,3 +125,4 @@ pub mod apply_patch;
 pub mod app_update;
 pub mod atomic_file;
 pub mod auth_throttle;
+pub mod bash_output;

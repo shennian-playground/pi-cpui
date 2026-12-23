@@ -14,6 +14,7 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
             ui.rich_text::<()>(|t| {
                 t.code(line);
             })
+            .w_fill()
             .selectable();
             continue;
         }
@@ -41,6 +42,7 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 }
             }
         })
+        .w_fill()
         .selectable();
     }
 }

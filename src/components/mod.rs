@@ -53,3 +53,4 @@ pub mod plant_uml_block;
 pub mod sidebar_toast;
 pub mod get_started;
 pub mod provider_usage_summary;
+pub mod terminal_extra_keys;

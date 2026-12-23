@@ -264,3 +264,4 @@ pub mod session_liveness;
 pub mod session_path;
 pub mod session_reference;
 pub mod session_reference_block;
+pub mod session_revision;

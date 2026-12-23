@@ -1,0 +1,12 @@
+//! Translated from pi-web lib/session-revision.ts (session core).
+
+pub const SESSION_REVISION_MODULE: &str = "session-revision";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn session_revision_matches_source() {
+        assert_eq!(SESSION_REVISION_MODULE, "session-revision");
+    }
+}

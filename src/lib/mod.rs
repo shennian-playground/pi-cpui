@@ -271,3 +271,4 @@ pub mod session_tool_selection;
 pub mod session_ui_state;
 pub mod session_view_cache;
 pub mod session_view_prefetch;
+pub mod settings_draft;

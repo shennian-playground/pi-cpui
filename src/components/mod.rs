@@ -79,3 +79,4 @@ pub mod provider_icon;
 pub mod pwa_registration;
 pub mod session_chat_panel;
 pub mod session_reference_block;
+pub mod settings_section_icon;

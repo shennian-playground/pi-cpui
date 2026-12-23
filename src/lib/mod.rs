@@ -57,3 +57,4 @@ pub mod compaction_summary;
 pub mod errors;
 pub mod panel_tab_order;
 pub mod notification_preferences;
+pub mod file_viewer_state;

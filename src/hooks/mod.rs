@@ -21,3 +21,4 @@ pub mod use_session_models;
 pub mod use_session_event_stream;
 pub mod use_agent_session;
 pub mod use_streaming_selector;
+pub mod use_terminal_theme;

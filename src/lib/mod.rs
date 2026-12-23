@@ -220,3 +220,4 @@ pub mod model_scope;
 pub mod models_cache;
 pub mod models_config_store;
 pub mod new_session_context;
+pub mod node_cli;

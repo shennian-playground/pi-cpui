@@ -184,3 +184,4 @@ pub mod html_preview_pick;
 pub mod html_preview_pick_client;
 pub mod html_preview_sandbox;
 pub mod html_sandbox_polyfill;
+pub mod http_dispatcher;

@@ -206,3 +206,4 @@ pub mod mcp_status;
 pub mod mcp_tool_display;
 pub mod mcp_transport;
 pub mod mcp_undo;
+pub mod message_signatures;

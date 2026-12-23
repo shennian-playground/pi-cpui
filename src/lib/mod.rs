@@ -104,3 +104,4 @@ pub mod mcp_import_json;
 pub mod mcp_config_file;
 pub mod mcp_import;
 pub mod provider_usage;
+pub mod sidebar_menus;

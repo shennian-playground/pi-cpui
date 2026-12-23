@@ -17,3 +17,6 @@ mod tests {
         assert_eq!(CODING_TOOL_NAMES.len(), 8);
     }
 }
+
+// extracted consts (gen_consts.py)
+pub const SDK_DEFAULT_THINKING_LEVEL: &str = "medium";

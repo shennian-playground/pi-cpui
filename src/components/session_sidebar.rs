@@ -50,7 +50,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .rounded_full()
                                 .bg(c(if selected { theme::ACCENT } else { theme::PANEL }))
                                 .children(|_| {});
-                            ui.text(session.title).text_size(13);
+                            ui.text(session.title).text_size(13).truncate();
                             ui.spacer();
                             if session.running {
                                 ui.spinner();

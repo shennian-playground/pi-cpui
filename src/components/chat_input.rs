@@ -21,7 +21,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             .children(|ui| {
                 ui.textarea(&mut shell.input)
                     .placeholder("立即引导 / 排队后续消息…")
-                    .multiline(2);
+                    .multiline(2)
+                    .unframed();
                 ui.row().w_fill().gap(8).items_center().children(|ui| {
                     ui.button("").icon(IconName::Paperclip).ghost().small();
                     ui.button("").icon(IconName::Image).ghost().small();

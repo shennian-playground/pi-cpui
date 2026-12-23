@@ -22,3 +22,4 @@ pub mod tab_bar;
 pub mod agent_mini_strip;
 pub mod quote_selection_popover;
 pub mod terminal_panel;
+pub mod project_trust_dialog;

@@ -142,3 +142,4 @@ pub mod debug_snapshot;
 pub mod debug_types;
 pub mod default_cwd;
 pub mod default_preferences;
+pub mod deferred_provider_models;

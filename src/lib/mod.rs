@@ -151,3 +151,4 @@ pub mod entry_labels;
 pub mod exact_system_prompt;
 pub mod extension_dialog_fit;
 pub mod extension_frame;
+pub mod extension_ui_queue;

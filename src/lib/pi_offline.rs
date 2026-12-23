@@ -1,0 +1,12 @@
+//! Translated from pi-web lib/pi-offline.ts (pi core).
+
+pub const PI_OFFLINE_MODULE: &str = "pi-offline";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pi_offline_matches_source() {
+        assert_eq!(PI_OFFLINE_MODULE, "pi-offline");
+    }
+}

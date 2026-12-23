@@ -292,3 +292,4 @@ pub mod subagent_prompt;
 pub mod subagent_queue;
 pub mod subagent_settings;
 pub mod subagent_skills;
+pub mod tab_session;

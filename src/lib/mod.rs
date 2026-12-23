@@ -176,3 +176,4 @@ pub mod frame_ancestors;
 pub mod git_environment;
 pub mod git_status;
 pub mod git_types;
+pub mod global_settings_file;

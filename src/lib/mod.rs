@@ -137,3 +137,4 @@ pub mod clipboard;
 pub mod codemode_view;
 pub mod codemode_workers;
 pub mod content_disposition;
+pub mod custom_ui_terminal;

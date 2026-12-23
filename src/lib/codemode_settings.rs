@@ -10,3 +10,6 @@ mod tests {
         assert_eq!(CODEMODE_INLINE_BUDGET_MAX, 1_000_000);
     }
 }
+
+pub const CODEMODE_PREFERENCES: [&str;2] = ["automatic","always"];
+pub fn is_codemode_preference(v:&str)->bool{ CODEMODE_PREFERENCES.contains(&v) }

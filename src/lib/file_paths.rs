@@ -10,3 +10,8 @@ mod tests {
         assert_eq!(FILE_PATHS_MODULE, "file-paths");
     }
 }
+
+pub fn normalize_file_path_slashes(p:&str)->String{ let b=p.as_bytes(); if (b.len()>=3&&b[1]==b':'&&(b[2]==b'\\'||b[2]==b'/'))||p.starts_with("\\\\") {p.replace('\\',"/")}else{p.into()} }
+pub fn get_file_name(p:&str)->String{ let n=normalize_file_path_slashes(p); let t=n.trim_end_matches('/'); t.rsplit('/').next().unwrap_or(t).into() }
+pub fn get_file_directory(p:&str)->String{ let n=normalize_file_path_slashes(p); let t=n.trim_end_matches('/'); match t.rfind('/'){None=>"".into(),Some(0)=>"/".into(),Some(i)=>t[..i].into()} }
+pub fn join_file_path(parent:&str,child:&str)->String{ format!("{}/{}",normalize_file_path_slashes(parent).trim_end_matches('/'),child) }

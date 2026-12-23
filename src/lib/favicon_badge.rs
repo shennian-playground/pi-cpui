@@ -11,3 +11,6 @@ mod tests {
         assert_eq!(FAVICON_BADGE_MAX_COUNT, 99);
     }
 }
+
+pub fn get_favicon_badge(awaiting:i64,unread:i64)->Option<(&'static str,i64)>{ let a=awaiting.max(0);let u=unread.max(0);let t=a+u; if t<=0{None}else{Some((if a>0{"awaiting"}else{"unread"},t.min(99)))} }
+pub fn favicon_badge_key(badge:Option<(&str,i64)>)->String{ match badge{Some((k,c))=>format!("{}:{}",k,c),None=>"none".into()} }

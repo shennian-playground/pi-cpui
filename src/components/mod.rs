@@ -13,3 +13,4 @@ pub mod entry_label;
 pub mod dismiss_button;
 pub mod lock_toggle;
 pub mod expandable_block;
+pub mod thinking_icon;

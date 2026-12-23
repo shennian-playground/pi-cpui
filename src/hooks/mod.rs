@@ -24,3 +24,4 @@ pub mod use_streaming_selector;
 pub mod use_terminal_theme;
 pub mod use_extension_ui;
 pub mod use_font_preferences;
+pub mod use_horizontal_strip;

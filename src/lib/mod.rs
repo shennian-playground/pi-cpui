@@ -301,3 +301,4 @@ pub mod terminal_theme;
 pub mod terminal_touch_paste;
 pub mod text_edit;
 pub mod text_edit_write;
+pub mod text_editor;

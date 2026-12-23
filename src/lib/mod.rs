@@ -168,3 +168,4 @@ pub mod file_tree_expansion;
 pub mod file_tree_visibility;
 pub mod file_upload;
 pub mod file_upload_client;
+pub mod file_version;

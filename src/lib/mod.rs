@@ -42,3 +42,6 @@ pub mod session_drag;
 pub mod slash_display;
 pub mod notice_queue;
 pub mod diff_lines;
+pub mod safe_decode;
+pub mod default_cwd_name;
+pub mod chat_only;

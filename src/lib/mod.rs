@@ -111,3 +111,4 @@ pub mod codemode_settings;
 pub mod transcript_notices_server;
 pub mod pi_sdk_internals;
 pub mod markdown_list_continuation;
+pub mod project_tree;

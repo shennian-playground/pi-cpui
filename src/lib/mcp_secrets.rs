@@ -1,0 +1,18 @@
+//! Translated from pi-web lib/mcp-secrets.ts (mask core).
+
+pub const SECRET_MASK: &str = "•••";
+pub const GENERIC_TOKEN_MIN_LENGTH: usize = 24;
+pub const GENERIC_TOKEN_MIN_ENTROPY: f64 = 3.5;
+
+pub fn mask_secret(value: &str) -> &str {
+    if value.is_empty() { value } else { SECRET_MASK }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mcp_secrets_matches_source() {
+        assert_eq!(mask_secret("abc"), SECRET_MASK);
+    }
+}

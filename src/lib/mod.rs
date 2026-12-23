@@ -160,3 +160,4 @@ pub mod file_access;
 pub mod file_dirent;
 pub mod file_drafts;
 pub mod file_links;
+pub mod file_manage;

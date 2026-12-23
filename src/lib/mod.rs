@@ -170,3 +170,4 @@ pub mod file_upload;
 pub mod file_upload_client;
 pub mod file_version;
 pub mod file_viewer_source;
+pub mod file_watch_registry;

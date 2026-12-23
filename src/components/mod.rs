@@ -68,3 +68,4 @@ pub mod codemode_tool_view;
 pub mod custom_ui_key_input;
 pub mod debug_panel_boundary;
 pub mod file_text_editor;
+pub mod font_settings;

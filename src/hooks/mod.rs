@@ -15,3 +15,4 @@ pub mod use_audio;
 pub mod use_group_drag;
 pub mod use_skip_offscreen_rows;
 pub mod use_turn_navigation;
+pub mod use_custom_project_path;

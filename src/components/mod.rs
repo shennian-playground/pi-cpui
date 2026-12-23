@@ -33,3 +33,4 @@ pub mod agent_session_panel;
 pub mod chat_minimap;
 pub mod agents_config;
 pub mod sidebar_menu;
+pub mod settings_ui;

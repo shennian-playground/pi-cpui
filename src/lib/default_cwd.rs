@@ -10,3 +10,5 @@ mod tests {
         assert_eq!(DEFAULT_CWD_MODULE, "default-cwd");
     }
 }
+
+pub fn default_cwd_path(home:&str,stamp:&str)->String{format!("{}/pi-cwd/{}",home.trim_end_matches('/'),stamp)}

@@ -74,3 +74,4 @@ pub mod file_types;
 pub mod unread_markers;
 pub mod session_family;
 pub mod delimited_table;
+pub mod shell_words;

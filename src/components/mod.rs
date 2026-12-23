@@ -64,3 +64,4 @@ pub mod markdown_body;
 pub mod enabled_models_section;
 pub mod mcp_add_server;
 pub mod ansi_text;
+pub mod codemode_tool_view;

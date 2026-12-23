@@ -163,3 +163,4 @@ pub mod file_links;
 pub mod file_manage;
 pub mod file_manage_client;
 pub mod file_paths;
+pub mod file_stream_response;

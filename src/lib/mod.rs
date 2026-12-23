@@ -241,3 +241,4 @@ pub mod prism_languages;
 pub mod project_command_env;
 pub mod project_identity;
 pub mod prompt_recovery;
+pub mod provider_credential_store;

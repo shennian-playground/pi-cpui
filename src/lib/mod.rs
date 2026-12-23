@@ -239,3 +239,4 @@ pub mod plugin_updates;
 pub mod powershell_settings;
 pub mod prism_languages;
 pub mod project_command_env;
+pub mod project_identity;

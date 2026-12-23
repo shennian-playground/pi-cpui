@@ -52,3 +52,4 @@ pub mod mobile_minimap;
 pub mod plant_uml_block;
 pub mod sidebar_toast;
 pub mod get_started;
+pub mod provider_usage_summary;

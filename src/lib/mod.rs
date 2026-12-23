@@ -31,3 +31,5 @@ pub mod tool_output_delta;
 pub mod composer_paste;
 pub mod tool_call_expansion;
 pub mod session_title;
+pub mod composer_images;
+pub mod image_attachments;

@@ -1,0 +1,14 @@
+//! Translated from pi-web lib/server-process.ts (server core).
+
+pub const LAUNCHER_IPC_ENV: &str = "PI_WEB_LAUNCHER_IPC";
+pub const LAUNCHER_GONE_EXIT_MS: u64 = 5_000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn server_process_matches_source() {
+        assert_eq!(LAUNCHER_IPC_ENV, "PI_WEB_LAUNCHER_IPC");
+        assert_eq!(LAUNCHER_GONE_EXIT_MS, 5000);
+    }
+}

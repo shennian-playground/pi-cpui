@@ -117,3 +117,4 @@ pub mod prism_language_table;
 pub mod patch;
 pub mod agent_client;
 pub mod agent_event_connection;
+pub mod agent_events;

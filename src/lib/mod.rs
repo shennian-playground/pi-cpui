@@ -297,3 +297,4 @@ pub mod terminal_client;
 pub mod terminal_extra_keys;
 pub mod terminal_input;
 pub mod terminal_manager;
+pub mod terminal_theme;

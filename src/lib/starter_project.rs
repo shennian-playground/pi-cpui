@@ -1,4 +1,4 @@
-//! Translated from pi-web lib/starter-project.ts (session core).
+//! Translated from pi-web lib/pi-cwd/starter.ts (session core).
 
 pub const STARTER_PROJECT_MODULE: &str = "starter-project";
 
@@ -11,4 +11,4 @@ mod tests {
     }
 }
 
-pub fn starter_project_path(home:&str)->String{format!("{}/starter-project",home.trim_end_matches('/'))}
+pub fn starter_project_path(home:&str)->String{format!("{}/pi-cwd/starter",home.trim_end_matches('/'))}

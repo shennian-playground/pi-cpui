@@ -38,3 +38,4 @@ pub mod settings_panel;
 pub mod skills_config;
 pub mod plugins_config;
 pub mod session_tree_comp;
+pub mod debug_panel;

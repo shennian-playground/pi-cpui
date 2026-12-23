@@ -147,3 +147,4 @@ pub mod directory_browser;
 pub mod done_chime;
 pub mod edit_preview;
 pub mod enabled_models_runtime;
+pub mod entry_labels;

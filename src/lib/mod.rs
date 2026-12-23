@@ -226,3 +226,4 @@ pub mod npm_source;
 pub mod npx;
 pub mod oauth_login_text;
 pub mod open_in_file_manager;
+pub mod page_debug;

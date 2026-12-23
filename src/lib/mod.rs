@@ -73,3 +73,4 @@ pub mod settings_navigation;
 pub mod file_types;
 pub mod unread_markers;
 pub mod session_family;
+pub mod delimited_table;

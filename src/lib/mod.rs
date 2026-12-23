@@ -127,3 +127,4 @@ pub mod atomic_file;
 pub mod auth_throttle;
 pub mod bash_output;
 pub mod bounded_form_data;
+pub mod browser_flag;

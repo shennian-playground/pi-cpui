@@ -71,3 +71,4 @@ pub mod transcript_notices;
 pub mod frontmatter;
 pub mod settings_navigation;
 pub mod file_types;
+pub mod unread_markers;

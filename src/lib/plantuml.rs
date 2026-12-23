@@ -10,3 +10,7 @@ mod tests {
         assert_eq!(PLANTUML_MAX_URL_LENGTH, 6000);
     }
 }
+
+pub const PLANTUML_SVG_SERVER: &str = "https://www.plantuml.com/plantuml/svg/";
+pub fn is_plantuml_lang(lang:&str)->bool{lang=="plantuml"||lang=="puml"}
+pub fn encode_plantuml_hex(bytes:&[u8])->String{ let mut s="~h".to_string(); for b in bytes{s.push_str(&format!("{:02x}",b));} s }

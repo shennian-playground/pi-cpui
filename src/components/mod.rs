@@ -81,3 +81,4 @@ pub mod session_chat_panel;
 pub mod session_reference_block;
 pub mod settings_section_icon;
 pub mod system_prompt_panel;
+pub mod transcript_notices_comp;

@@ -81,3 +81,4 @@ pub mod session_search;
 pub mod git_changes;
 pub mod model_catalog;
 pub mod worktree;
+pub mod builtin_extensions;

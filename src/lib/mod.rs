@@ -61,3 +61,4 @@ pub mod file_viewer_state;
 pub mod search_tree;
 pub mod project_groups;
 pub mod at_path;
+pub mod tool_presets;

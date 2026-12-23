@@ -14,3 +14,5 @@ mod tests {
         assert!(page_hidden_for(30_000, HIDDEN_PAGE_GRACE_MS));
     }
 }
+
+pub fn page_hidden_for(hidden:bool,grace_over:bool)->bool{hidden&&grace_over}

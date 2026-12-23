@@ -83,3 +83,4 @@ pub mod settings_section_icon;
 pub mod system_prompt_panel;
 pub mod transcript_notices_comp;
 pub mod worktree_create_form;
+pub mod model_context_window;

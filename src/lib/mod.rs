@@ -244,3 +244,4 @@ pub mod prompt_recovery;
 pub mod provider_credential_store;
 pub mod provider_default_model;
 pub mod provider_listing;
+pub mod provider_listing_runtime;

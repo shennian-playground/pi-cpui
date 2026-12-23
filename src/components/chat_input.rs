@@ -39,6 +39,12 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .placeholder("立即引导 / 排队后续消息…")
                     .multiline(2)
                     .unframed();
+                // pi-web: Enter sends (steer), the textarea turns it
+                // into a trailing newline we consume here.
+                if shell.input.ends_with('\n') {
+                    shell.input.pop();
+                    shell.steer();
+                }
                 let _ = stacked;
                 ui.row().w_fill().gap(8).items_center().children(|ui| {
                     ui.button("").icon(IconName::Paperclip).ghost().small();

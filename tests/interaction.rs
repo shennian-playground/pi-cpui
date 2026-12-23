@@ -212,3 +212,14 @@ fn tool_card_click_expands() {
     }
     assert!(!h.shell.expanded_tools.is_empty(), "tool card not reached");
 }
+
+#[test]
+fn enter_sends_message() {
+    let mut h = Harness::new(1280.0, 720.0);
+    let before = h.shell.messages.len();
+    h.shell.input = "回车发送测试\n".to_string();
+    h.frame();
+    assert!(h.shell.messages.len() > before);
+    assert!(h.shell.input.is_empty());
+    assert!(h.shell.stream.is_some());
+}

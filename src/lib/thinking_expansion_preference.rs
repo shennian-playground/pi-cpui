@@ -10,3 +10,8 @@ mod tests {
         assert_eq!(THINKING_EXPANDED_EVENT, "pi-thinking-expanded-changed");
     }
 }
+
+// full logic
+
+pub const THINKING_EXPANDED_STORAGE_KEY: &str = "pi-thinking-expanded";
+pub fn is_thinking_expanded_by_default(stored: Option<&str>) -> bool { stored == Some("true") }

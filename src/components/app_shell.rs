@@ -15,7 +15,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     ui.row()
         .w_fill()
-        .h(theme::TOP_BAR_H)
+        .h(if lay.mobile { 44 } else { theme::TOP_BAR_H })
         .px(12)
         .gap(4)
         .items_center()

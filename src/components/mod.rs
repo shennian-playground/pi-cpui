@@ -77,3 +77,4 @@ pub mod plugin_tool_card;
 pub mod plugin_ui_card;
 pub mod provider_icon;
 pub mod pwa_registration;
+pub mod session_chat_panel;

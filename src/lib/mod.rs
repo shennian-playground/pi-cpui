@@ -316,3 +316,4 @@ pub mod web_auth;
 pub mod web_card_shell;
 pub mod web_plugins;
 pub mod web_push;
+pub mod workspace_memory;

@@ -11,4 +11,4 @@ mod tests {
     }
 }
 
-pub fn agent_status_url(session_id:&str)->String{format!("/api/agent/{}/status",session_id)}
+pub fn agent_status_url(session_id:&str)->String{format!("/api/agent/{}?systemPrompt=0",session_id)}

@@ -11,4 +11,4 @@ mod tests {
     }
 }
 
-pub fn resolve_bash_output_path(file_path:&str,temp_root:&str)->Option<String>{ if file_path.starts_with(temp_root){Some(file_path.into())}else{None} }
+pub fn resolve_bash_output_path(file_path:&str,temp_root:&str)->Option<String>{ let (dir,base)=file_path.rsplit_once('/')?; if dir!=temp_root.trim_end_matches('/'){return None;} let stem=base.strip_prefix("pi-bash-")?.strip_suffix(".log")?; if stem.is_empty()||!stem.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return None;} Some(file_path.into()) }

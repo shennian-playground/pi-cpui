@@ -10,3 +10,10 @@ mod tests {
         assert_eq!(BROWSER_STORAGE_MODULE, "browser-storage");
     }
 }
+
+pub fn browser_storage_available(has_window:bool,has_local_storage:bool,access_threw:bool)->bool{
+    has_window && has_local_storage && !access_threw
+}
+pub fn get_browser_storage(has_window:bool,has_local_storage:bool,access_threw:bool)->Option<&'static str>{
+    if browser_storage_available(has_window,has_local_storage,access_threw) { Some("localStorage") } else { None }
+}

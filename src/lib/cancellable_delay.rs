@@ -10,3 +10,6 @@ mod tests {
         assert_eq!(CANCELLABLE_DELAY_MODULE, "cancellable-delay");
     }
 }
+
+pub fn cancellable_delay_plan(ms:u64)->(u64,bool,&'static str){ (ms,true,"clearTimeout") }
+pub fn cancellable_delay_holds_process_open()->bool{ false }

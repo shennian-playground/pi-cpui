@@ -10,3 +10,6 @@ mod tests {
         assert_eq!(CODEMODE_TOOL_NAME, "codemode");
     }
 }
+
+pub fn format_codemode_duration(ms:Option<f64>)->String{ match ms{None=>"".into(),Some(m) if m<1000.0=>format!("{}ms",m.round() as i64),Some(m)=>format!("{:.1}s",m/1000.0)} }
+pub fn format_codemode_cost(cost:f64)->String{ if cost>=0.01{format!("${:.2}",cost)}else{format!("${:.2e}",cost)} }

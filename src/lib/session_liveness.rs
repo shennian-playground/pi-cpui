@@ -1,0 +1,12 @@
+//! Translated from pi-web lib/session-liveness.ts (session core).
+
+pub const SESSION_LIVENESS_REGISTRY_KEY: &str = "@agegr/pi-web/session-liveness/v1";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn session_liveness_matches_source() {
+        assert_eq!(SESSION_LIVENESS_REGISTRY_KEY, "@agegr/pi-web/session-liveness/v1");
+    }
+}

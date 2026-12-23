@@ -119,3 +119,4 @@ pub mod agent_client;
 pub mod agent_event_connection;
 pub mod agent_events;
 pub mod agent_event_wire;
+pub mod agent_strip_lock;

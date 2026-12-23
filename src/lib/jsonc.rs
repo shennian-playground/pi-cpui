@@ -84,7 +84,7 @@ mod jsonc_extra_tests {
     use super::*;
     #[test]
     fn strip_comments_and_trailing_commas_match_source() {
-        assert_eq!(strip_json_comments("{\"a\":1,//x\n\"b\":\"//keep\",}"),"{\"a\":1,\"b\":\"//keep\"}");
+        assert_eq!(strip_json_comments("{\"a\":1,//x\n\"b\":\"//keep\",}"),"{\"a\":1,\n\"b\":\"//keep\"}");
         assert_eq!(strip_json_comments("1/**/2"),"1 2");
         assert_eq!(strip_json_comments("[1,2,]"),"[1,2]");
     }

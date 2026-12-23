@@ -179,3 +179,24 @@ fn steer_button_sends_input() {
         "steer did not consume input"
     );
 }
+
+#[test]
+fn enqueue_queues_while_streaming() {
+    let mut h = Harness::new(1280.0, 720.0);
+    h.shell.input = "第一条".to_string();
+    h.shell.steer();
+    h.shell.input = "排队条".to_string();
+    h.shell.enqueue();
+    assert_eq!(h.shell.queue.len(), 1);
+    h.shell.stop();
+    assert!(h.shell.queue.is_empty());
+}
+
+#[test]
+fn new_session_clears() {
+    let mut h = Harness::new(1280.0, 720.0);
+    assert!(!h.shell.messages.is_empty());
+    h.shell.new_session();
+    assert!(h.shell.messages.is_empty());
+    assert!(h.shell.stream.is_none());
+}

@@ -79,3 +79,13 @@ fn mobile_hides_sidebar_column() {
         "mobile left edge is panel color, sidebar column still present"
     );
 }
+
+#[test]
+fn width_sweep_renders() {
+    for w in [320.0, 380.0, 480.0, 640.0, 641.0, 800.0, 959.0, 960.0, 1280.0, 1920.0] {
+        let (width, _height, pixels) = render(w, 720.0);
+        assert_eq!(width, w as usize);
+        let distinct: std::collections::HashSet<u32> = pixels.iter().copied().collect();
+        assert!(distinct.len() > 20, "width {w} looks blank");
+    }
+}

@@ -58,3 +58,4 @@ pub mod delimited_table_comp;
 pub mod extension_status_bar;
 pub mod web_card_frame;
 pub mod extension_widgets;
+pub mod tool_definitions_panel;

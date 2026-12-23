@@ -53,3 +53,4 @@ pub mod mcp_command;
 pub mod model_context;
 pub mod quoted_selection;
 pub mod theme_options;
+pub mod compaction_summary;

@@ -12,3 +12,6 @@ mod tests {
         assert_eq!(THINKING_ICON_SIZE, 14.0);
     }
 }
+
+pub const THINKING_ICON_DEFAULT_SIZE: i32 = 14;
+pub const THINKING_ICON_ACTIVE_STROKE: &str = "#d4a017";

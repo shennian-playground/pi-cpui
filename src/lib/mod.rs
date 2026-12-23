@@ -87,3 +87,4 @@ pub mod subagent_extension;
 pub mod session_ui_state_shared;
 pub mod mcp_host;
 pub mod subagents;
+pub mod session_reader;

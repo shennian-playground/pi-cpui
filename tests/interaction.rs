@@ -82,3 +82,49 @@ fn mobile_toggle_opens_sheet_not_desktop_state() {
     assert!(h.shell.sidebar_open_mobile, "mobile sheet did not open");
     assert!(h.shell.sidebar_open, "desktop state must stay untouched");
 }
+
+#[test]
+fn typing_into_composer_fills_input() {
+    let mut h = Harness::new(1280.0, 720.0);
+    // Composer sits at the bottom of the chat column; scan for the
+    // textarea by clicking and typing until input lands.
+    let mut typed = false;
+    for y in (560..700).step_by(16) {
+        h.click(640.0, y as f32);
+        h.ctx.input.text.push_str("你好");
+        h.frame();
+        if h.shell.input.contains("你好") {
+            typed = true;
+            break;
+        }
+        h.shell.input.clear();
+    }
+    assert!(typed, "typing never landed in composer input");
+}
+
+#[test]
+fn scroll_chat_changes_frame() {
+    let mut h = Harness::new(1280.0, 720.0);
+    let before = h.target.snapshot().pixels.to_vec();
+    h.ctx.input.pointer = Some((700.0, 360.0));
+    for _ in 0..6 {
+        h.ctx.input.scroll = -240.0;
+        h.frame();
+    }
+    let after = h.target.snapshot().pixels.to_vec();
+    let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert!(changed > 1000, "scroll changed only {changed} pixels");
+}
+
+#[test]
+fn hover_session_row_changes_frame() {
+    let mut h = Harness::new(1280.0, 720.0);
+    h.ctx.input.pointer = Some((1200.0, 400.0));
+    h.frame();
+    let before = h.target.snapshot().pixels.to_vec();
+    h.ctx.input.pointer = Some((120.0, 92.0));
+    h.frame();
+    let after = h.target.snapshot().pixels.to_vec();
+    let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert!(changed > 100, "hover changed only {changed} pixels");
+}

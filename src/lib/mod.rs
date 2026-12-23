@@ -135,3 +135,4 @@ pub mod chat_drop;
 pub mod chat_toolbar_feed;
 pub mod clipboard;
 pub mod codemode_view;
+pub mod codemode_workers;

@@ -183,3 +183,4 @@ pub mod html_preview;
 pub mod html_preview_pick;
 pub mod html_preview_pick_client;
 pub mod html_preview_sandbox;
+pub mod html_sandbox_polyfill;

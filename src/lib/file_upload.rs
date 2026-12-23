@@ -11,3 +11,5 @@ mod tests {
         assert_eq!(UPLOAD_CONFLICT_STRATEGIES[0], "error");
     }
 }
+
+pub fn parse_upload_conflict_strategy(v:Option<&str>)->Option<&'static str>{ match v.unwrap_or("error"){"error"=>Some("error"),"overwrite"=>Some("overwrite"),"skip"=>Some("skip"),_=>None} }

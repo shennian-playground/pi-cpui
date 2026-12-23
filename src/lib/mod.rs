@@ -3,3 +3,6 @@
 pub mod panel_layout;
 pub mod session_tree;
 pub mod sidebar_open;
+pub mod display_path;
+pub mod text_cut;
+pub mod thinking_levels;

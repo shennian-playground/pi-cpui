@@ -298,3 +298,4 @@ pub mod terminal_extra_keys;
 pub mod terminal_input;
 pub mod terminal_manager;
 pub mod terminal_theme;
+pub mod terminal_touch_paste;

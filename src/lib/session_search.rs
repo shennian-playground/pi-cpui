@@ -358,7 +358,8 @@ pub fn search_terms(needle: &str) -> Vec<String> {
 /// `searchSessionContents()`'s guard on the query: `Err` is the `RangeError` it throws.
 pub fn validate_query(query: &str) -> Result<String, String> {
     let needle = query.trim().to_string();
-    if needle.chars().count() > 200 {
+    // `needle.length` is UTF-16 units.
+    if needle.encode_utf16().count() > 200 {
         return Err("Search query exceeds 200 characters".to_string());
     }
     Ok(needle)
@@ -696,5 +697,142 @@ mod tests {
         assert_eq!(ALWAYS_SEARCHED, 500);
         assert_eq!(RESUME_SAMPLE_BYTES, 512);
         assert_eq!(CACHE_TEXT_CHARS, 32 * 1024 * 1024);
+    }
+}
+
+#[cfg(test)]
+mod session_search_depth_tests {
+    use super::*;
+    use crate::lib::session_family::{SessionInfo, SessionRelation};
+
+    #[test]
+    fn terms_split_on_whitespace_and_respect_quotes() {
+        assert_eq!(parse_terms("a b"), vec!["a", "b"]);
+        assert_eq!(parse_terms("  a   b  "), vec!["a", "b"]);
+        assert_eq!(parse_terms("\"a b\" c"), vec!["a b", "c"]);
+        // An unterminated quote keeps its content as one term.
+        assert_eq!(parse_terms("\"a b"), vec!["a b"]);
+        // A quote in the middle of a word is literal.
+        assert_eq!(parse_terms("a\"b"), vec!["a\"b"]);
+        // `""` holds no term.
+        assert!(parse_terms("\"\"").is_empty());
+    }
+
+    #[test]
+    fn search_terms_dedupes_and_falls_back_to_the_whole_needle() {
+        assert_eq!(search_terms("a a b"), vec!["a", "b"]);
+        assert_eq!(search_terms("\"\""), vec!["\"\""]);
+        assert_eq!(search_terms("x"), vec!["x"]);
+    }
+
+    #[test]
+    fn the_query_limit_counts_utf16_units() {
+        assert!(validate_query(&"a".repeat(200)).is_ok());
+        assert!(validate_query(&"a".repeat(201)).is_err());
+        // 101 astral characters are 202 UTF-16 units.
+        assert!(validate_query(&"😀".repeat(101)).is_err());
+        assert_eq!(validate_query("  hi  ").unwrap(), "hi");
+    }
+
+    #[test]
+    fn whitespace_folds_to_single_spaces_without_trimming() {
+        assert_eq!(fold_whitespace(" a\t\n b "), " a b ");
+        assert_eq!(fold_whitespace(""), "");
+    }
+
+    #[test]
+    fn a_snippet_names_the_first_block_holding_the_start() {
+        let blocks = vec![
+            SearchBlock { block_index: 0, text: "abc".into() },
+            SearchBlock { block_index: 2, text: "def".into() },
+        ];
+        // Positions: "abc def" — start 3 is still <= block 0's end (3).
+        let (index, before, matched, after) = snippet("abc def", 3, 1, &blocks);
+        assert_eq!(index, 0);
+        assert_eq!(before, "abc");
+        assert_eq!(matched, " ");
+        assert_eq!(after, "def");
+        // Start 4 falls into block 2.
+        let (index, _, matched, _) = snippet("abc def", 4, 3, &blocks);
+        assert_eq!(index, 2);
+        assert_eq!(matched, "def");
+        // A long prefix gets the ellipsis.
+        let text = format!("{}x", "a".repeat(100));
+        let (_, before, _, _) = snippet(&text, 100, 1, &[]);
+        assert!(before.starts_with("..."));
+    }
+
+    fn session(id: &str, modified: &str, relation: Option<SessionRelation>) -> SessionInfo {
+        SessionInfo {
+            id: id.into(),
+            path: format!("/s/{id}.jsonl"),
+            modified: modified.into(),
+            first_message: "first".into(),
+            relation,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn candidates_drop_transient_and_orphaned_sides_and_sort_newest_first() {
+        let sessions = vec![
+            session("a", "2024-01-01", None),
+            session("b", "2024-01-03", None),
+            session("side", "2024-01-02", Some(SessionRelation::Side {
+                parent_session_id: "a".into(),
+            })),
+            session("orphan", "2024-01-04", Some(SessionRelation::Side {
+                parent_session_id: "gone".into(),
+            })),
+            SessionInfo { path: String::new(), ..session("nopath", "2024-01-05", None) },
+        ];
+        let candidates = search_candidates(&sessions, &["b".to_string()]);
+        assert_eq!(
+            candidates.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            vec!["side", "a"]
+        );
+    }
+
+    #[test]
+    fn a_side_chats_placeholder_name_is_not_a_title_hit() {
+        let mut side = session("s", "", Some(SessionRelation::Side {
+            parent_session_id: "p".into(),
+        }));
+        side.name = Some(SIDE_SESSION_NAME.into());
+        assert_eq!(search_title(&side), "");
+        side.name = Some("Named".into());
+        assert_eq!(search_title(&side), "Named");
+        let mut plain = session("p", "", None);
+        plain.name = None;
+        assert_eq!(search_title(&plain), "first");
+    }
+
+    #[test]
+    fn the_line_reader_skips_everything_before_a_side_boundary() {
+        let mut past = false;
+        let parse = |line: &str| match line {
+            "pi-web:side-boundary" => Some(SearchLineEntry {
+                entry_type: Some("custom_message".into()),
+                custom_type: Some(SIDE_BOUNDARY_MESSAGE_TYPE.into()),
+                id: None,
+                message_role: None,
+                content: JsonValue::Null,
+            }),
+            "user" => Some(SearchLineEntry {
+                entry_type: Some("message".into()),
+                custom_type: None,
+                id: Some("e".into()),
+                message_role: Some("user".into()),
+                content: JsonValue::Text("hit".into()),
+            }),
+            _ => None,
+        };
+        // Before the boundary nothing is parsed at all.
+        assert_eq!(line_message("user", &mut past, parse), None);
+        assert_eq!(line_message("pi-web:side-boundary", &mut past, parse), None);
+        assert!(past);
+        let message = line_message("user", &mut past, parse).unwrap();
+        assert_eq!(message.entry_id.as_deref(), Some("e"));
+        assert_eq!(message.blocks[0].text, "hit");
     }
 }

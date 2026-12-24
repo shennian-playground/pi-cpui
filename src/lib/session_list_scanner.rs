@@ -433,7 +433,9 @@ pub fn read_resume_point(value: Option<&JsonValue>) -> Option<ResumePoint> {
         return None;
     }
     let last_activity_time = match json_field(value, "lastActivityTime") {
-        None | Some(JsonValue::Null) => None,
+        // Only an absent key is "undefined"; a present `null` fails the
+        // source's `typeof lastActivityTime !== "number"` check.
+        None => None,
         Some(JsonValue::Number(number)) if number.is_finite() => Some(*number),
         Some(_) => return None,
     };
@@ -1333,5 +1335,222 @@ mod tests {
         assert_eq!(MAX_CONCURRENT_SCANS, 10);
         assert_eq!(SESSION_MEMBERSHIP_CHECK_MS, 1_000);
         assert_eq!(NEWLINE, b'\n');
+    }
+}
+
+#[cfg(test)]
+mod session_list_scanner_depth_tests {
+    use super::*;
+
+    fn object(pairs: Vec<(&str, JsonValue)>) -> JsonValue {
+        JsonValue::Object(
+            pairs
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
+    }
+
+    fn text(value: &str) -> JsonValue {
+        JsonValue::Text(value.to_string())
+    }
+
+    fn parse(line: &str) -> Option<JsonValue> {
+        match line {
+            "bad" => None,
+            "message" => Some(object(vec![("type", text("message"))])),
+            "session" => Some(object(vec![("type", text("session")), ("id", text("s"))])),
+            "{\"type\":" => None,
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_first_summary_skips_bad_lines_until_the_header_or_a_non_session() {
+        let chunk = b"bad\r\nsession\nmessage\n";
+        match first_summary_entry(chunk, true, &parse) {
+            FirstSummary::Entry(entry) => assert_eq!(json_text(&entry, "id"), Some("s")),
+            other => panic!("unexpected {other:?}"),
+        }
+        let chunk = b"bad\nmessage\nsession\n";
+        assert_eq!(
+            first_summary_entry(chunk, true, &parse),
+            FirstSummary::NotHeader
+        );
+        // A partial window that has not reached a newline is undecided.
+        assert_eq!(
+            first_summary_entry(b"{\"type\":", false, &parse),
+            FirstSummary::Undecided
+        );
+        assert_eq!(
+            first_summary_entry(b"{\"type\":", true, &parse),
+            FirstSummary::NotHeader
+        );
+    }
+
+    #[test]
+    fn a_present_null_activity_time_invalidates_a_resume_point() {
+        let point = |extra: Option<(&str, JsonValue)>| {
+            let mut pairs = vec![
+                ("ino", JsonValue::Number(5.0)),
+                ("headerEnd", JsonValue::Number(10.0)),
+                ("offset", JsonValue::Number(20.0)),
+                ("check", text("abc")),
+                ("hasFirstMessage", JsonValue::Bool(true)),
+            ];
+            if let Some((key, value)) = extra {
+                pairs.push((key, value));
+            }
+            object(pairs)
+        };
+        let parsed = read_resume_point(Some(&point(None))).unwrap();
+        assert_eq!(parsed.ino, 5);
+        assert_eq!(parsed.last_activity_time, None);
+        assert_eq!(
+            read_resume_point(Some(&point(Some(("lastActivityTime", JsonValue::Number(3.0))))))
+                .unwrap()
+                .last_activity_time,
+            Some(3.0)
+        );
+        assert_eq!(
+            read_resume_point(Some(&point(Some(("lastActivityTime", JsonValue::Null))))),
+            None
+        );
+        // headerEnd must be positive and safe, offset >= headerEnd.
+        let mut bad = point(None);
+        if let JsonValue::Object(entries) = &mut bad {
+            entries.retain(|(key, _)| key != "offset");
+            entries.push(("offset".into(), JsonValue::Number(9.0)));
+        }
+        assert_eq!(read_resume_point(Some(&bad)), None);
+    }
+
+    #[test]
+    fn growth_needs_a_resume_point_and_a_larger_file() {
+        let cached = IndexEntry {
+            fp: Fingerprint { size: 100, mtime_ms: 1.0 },
+            info: ScannedSessionInfo::default(),
+            resume: Some(ResumePoint {
+                ino: 1,
+                offset: 80,
+                header_end: 10,
+                check: "c".into(),
+                has_first_message: false,
+                last_activity_time: None,
+            }),
+        };
+        let fp = |size: u64| Fingerprint { size, mtime_ms: 2.0 };
+        assert!(!has_grown(Some(&cached), fp(100)));
+        assert!(!has_grown(Some(&cached), fp(99)));
+        assert!(!has_grown(Some(&cached), fp(79)));
+        assert!(has_grown(Some(&cached), fp(80)));
+        assert!(has_grown(Some(&cached), fp(101)));
+        let mut no_resume = cached.clone();
+        no_resume.resume = None;
+        assert!(!has_grown(Some(&no_resume), fp(200)));
+        assert!(!has_grown(None, fp(200)));
+        let mut same = cached;
+        same.fp = Fingerprint { size: 100, mtime_ms: 1.0 };
+        assert!(has_matching_fingerprint(Some(&same), Fingerprint { size: 100, mtime_ms: 1.0 }));
+        assert!(!has_matching_fingerprint(Some(&same), fp(100)));
+        assert!(!has_matching_fingerprint(None, fp(100)));
+    }
+
+    #[test]
+    fn message_text_and_activity_follow_the_sources_checks() {
+        let message = object(vec![
+            ("role", text("assistant")),
+            ("content", JsonValue::Array(vec![
+                object(vec![("type", text("text")), ("text", text("a"))]),
+                object(vec![("type", text("tool")), ("text", text("b"))]),
+                object(vec![("type", text("text")), ("text", text("c"))]),
+            ])),
+        ]);
+        assert_eq!(extract_text_content(&message), "a c");
+        let entry = object(vec![
+            ("timestamp", text("2024-01-02T03:04:05.000Z")),
+            ("message", message.clone()),
+        ]);
+        assert_eq!(activity_time_of(&entry), Some(1_704_164_645_000.0));
+        // A number on the message wins over the entry's string.
+        let message = object(vec![
+            ("role", text("user")),
+            ("content", text("hi")),
+            ("timestamp", JsonValue::Number(5.0)),
+        ]);
+        let entry = object(vec![
+            ("timestamp", text("2024-01-02T03:04:05.000Z")),
+            ("message", message),
+        ]);
+        assert_eq!(activity_time_of(&entry), Some(5.0));
+        // A tool result, or a message without content, has no activity time.
+        assert_eq!(
+            activity_time_of(&object(vec![(
+                "message",
+                object(vec![("role", text("toolResult")), ("content", text("x"))])
+            )])),
+            None
+        );
+        assert_eq!(
+            activity_time_of(&object(vec![(
+                "message",
+                object(vec![("role", text("user"))])
+            )])),
+            None
+        );
+    }
+
+    #[test]
+    fn the_fold_takes_the_last_name_the_first_user_text_and_the_max_time() {
+        let mut totals = ScanTotals::default();
+        fold_entry(
+            &mut totals,
+            &object(vec![("type", text("session_info")), ("name", text("  A  "))]),
+        );
+        assert_eq!(totals.name.as_deref(), Some("A"));
+        fold_entry(
+            &mut totals,
+            &object(vec![("type", text("session_info")), ("name", text("   "))]),
+        );
+        assert_eq!(totals.name, None);
+        let user = |at: f64| {
+            object(vec![
+                (
+                    "type",
+                    text("message"),
+                ),
+                (
+                    "message",
+                    object(vec![
+                        ("role", text("user")),
+                        ("content", text("first")),
+                        ("timestamp", JsonValue::Number(at)),
+                    ]),
+                ),
+            ])
+        };
+        fold_entry(&mut totals, &user(50.0));
+        fold_entry(&mut totals, &user(30.0));
+        assert_eq!(totals.message_count, 2);
+        assert_eq!(totals.first_message, "first");
+        assert_eq!(totals.last_activity_time, Some(50.0));
+        // The newest name wins; a blank one clears it.
+        assert_eq!(
+            modified_time(&totals, Some(2.0), 1.0),
+            50.0
+        );
+        let empty = ScanTotals::default();
+        assert_eq!(modified_time(&empty, None, 7.0), 7.0);
+        assert_eq!(modified_time(&empty, Some(3.0), 7.0), 3.0);
+        assert_eq!(modified_time(&empty, Some(0.0), 7.0), 0.0);
+    }
+
+    #[test]
+    fn stale_paths_keep_the_index_order() {
+        let index = vec!["/a".to_string(), "/b".to_string(), "/c".to_string()];
+        let present = vec!["/c".to_string(), "/a".to_string()];
+        assert_eq!(stale_paths(&index, &present), vec!["/b".to_string()]);
+        assert!(stale_paths(&[], &present).is_empty());
+        assert_eq!(stale_paths(&index, &[]), index);
     }
 }

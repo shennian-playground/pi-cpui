@@ -4,11 +4,13 @@
 //! extension provider's, or a line pi reworded) as pi sent it. `{name}` stands for a part pi fills in;
 //! it matches any text and is passed to the message under the same name.
 
+use crate::lib::lib_i18n_types::{MessageKey, Translate, TranslationParams};
+
 pub const MODULE: &str = "lib/oauth-login-text.ts";
 
 /// `OAUTH_LOGIN_TEXT`: each line pi sends and the message key it reads as. `{name}` marks a part pi
 /// fills in.
-pub const OAUTH_LOGIN_TEXT: [(&str, &str); 24] = [
+pub const OAUTH_LOGIN_TEXT: [(&str, MessageKey); 24] = [
     // Choices of a sign-in method
     (
         "Select {provider} login method:",
@@ -99,12 +101,9 @@ pub const OAUTH_LOGIN_TEXT: [(&str, &str); 24] = [
     ),
 ];
 
-/// The translations a match is rendered with: `t(key, params)`, i.e. the `Translate` type of
-/// `lib/i18n/types`.
-///
-/// TODO(untranslated): `lib/i18n/types.ts` (`MessageKey`, `Translate`) belongs to another manifest
-/// line; the callback stands in for it.
-pub type Translate<'a> = &'a dyn Fn(&str, &[(String, String)]) -> String;
+/// The translations a match is rendered with: `t(key, params)`, i.e. `Translate` of
+/// `lib/i18n/types.ts` (`lib_i18n_types::Translate`), whose params are the `{name}` parts pi filled
+/// in. The source always passes an object, empty for a line without parts, so `Some(&params)`.
 
 /// One piece of a line: either text pi sends verbatim or a part pi fills in (`PARAM`, `{name}`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,10 +173,18 @@ fn match_pieces(
     match &pieces[piece_index] {
         Piece::Text(literal) => {
             let literal: Vec<char> = literal.chars().collect();
-            if position + literal.len() > text.len() || text[position..position + literal.len()] != literal[..] {
+            if position + literal.len() > text.len()
+                || text[position..position + literal.len()] != literal[..]
+            {
                 return false;
             }
-            match_pieces(pieces, text, piece_index + 1, position + literal.len(), params)
+            match_pieces(
+                pieces,
+                text,
+                piece_index + 1,
+                position + literal.len(),
+                params,
+            )
         }
         Piece::Param(name) => {
             for end in position + 1..=text.len() {
@@ -205,10 +212,11 @@ pub fn match_line(pi: &str, text: &str) -> Option<Vec<(String, String)>> {
 }
 
 /// A line pi's sign-in sent, in the user's locale when Pi Web knows it, else as sent.
-pub fn localize_oauth_text(text: &str, t: Translate<'_>) -> String {
+pub fn localize_oauth_text(text: &str, t: &Translate<'_>) -> String {
     for (pi, key) in OAUTH_LOGIN_TEXT {
         if let Some(params) = match_line(pi, text) {
-            return t(key, &params);
+            let params: TranslationParams = params.into_iter().collect();
+            return t(key, Some(&params));
         }
     }
     text.to_string()
@@ -218,12 +226,18 @@ pub fn localize_oauth_text(text: &str, t: Translate<'_>) -> String {
 mod tests {
     use super::*;
 
-    /// A `Translate` that renders `key(params)`, so a test can see what was passed.
-    fn render(key: &str, params: &[(String, String)]) -> String {
-        let params: Vec<String> = params
-            .iter()
-            .map(|(name, value)| format!("{name}={value}"))
-            .collect();
+    /// A `Translate` that renders `key(params)`, so a test can see what was passed. A
+    /// `TranslationParams` is a map, so the parts are sorted before they are joined.
+    fn render(key: MessageKey, params: Option<&TranslationParams>) -> String {
+        let mut params: Vec<String> = params
+            .map(|params| {
+                params
+                    .iter()
+                    .map(|(name, value)| format!("{name}={value}"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        params.sort();
         if params.is_empty() {
             key.to_string()
         } else {
@@ -231,7 +245,7 @@ mod tests {
         }
     }
 
-    fn t(key: &str, params: &[(String, String)]) -> String {
+    fn t(key: MessageKey, params: Option<&TranslationParams>) -> String {
         render(key, params)
     }
 
@@ -258,7 +272,10 @@ mod tests {
     #[test]
     fn a_line_with_two_parts_passes_both() {
         assert_eq!(
-            localize_oauth_text("Listening for GitHub OAuth callback on http://127.0.0.1:54545/", &t),
+            localize_oauth_text(
+                "Listening for GitHub OAuth callback on http://127.0.0.1:54545/",
+                &t
+            ),
             "models.oauthText.listening(provider=GitHub,url=http://127.0.0.1:54545/)"
         );
         // The line without a provider is a line of its own.
@@ -276,7 +293,10 @@ mod tests {
             "(.+?) is at least one character"
         );
         assert_eq!(
-            match_line("Select {provider} login method:", "Select a b login method:"),
+            match_line(
+                "Select {provider} login method:",
+                "Select a b login method:"
+            ),
             Some(vec![("provider".to_string(), "a b".to_string())]),
             "the shortest part that lets the line match, newlines included"
         );
@@ -321,7 +341,10 @@ mod tests {
         );
         assert_eq!(pieces("a { b"), vec![Piece::Text("a { b".to_string())]);
         assert_eq!(pieces("a {} b"), vec![Piece::Text("a {} b".to_string())]);
-        assert_eq!(line_text_without_params("Sign in to {provider}:"), "Sign in to :");
+        assert_eq!(
+            line_text_without_params("Sign in to {provider}:"),
+            "Sign in to :"
+        );
     }
 
     #[test]
@@ -336,5 +359,117 @@ mod tests {
             // `lib/oauth-login-text.test.mjs` checks each line is still in pi's source.
             assert!(!pi.is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+mod oauth_login_text_depth_tests {
+    //! `OAUTH_LOGIN_TEXT`'s key for every line pi sends, and the params `localizeOAuthText()` passes
+    //! under the names the line names them, from `oauth-login-text.ts`.
+    use super::*;
+
+    fn render(key: MessageKey, params: Option<&TranslationParams>) -> String {
+        match params {
+            Some(params) if !params.is_empty() => {
+                let mut parts: Vec<String> = params
+                    .iter()
+                    .map(|(name, value)| format!("{name}={value}"))
+                    .collect();
+                parts.sort();
+                format!("{key}[{}]", parts.join(","))
+            }
+            _ => key.to_string(),
+        }
+    }
+
+    #[test]
+    fn every_line_reads_as_its_message_key() {
+        // The source's `{ pi, key }` table, in order.
+        let keys: Vec<MessageKey> = OAUTH_LOGIN_TEXT.iter().map(|(_, key)| *key).collect();
+        assert_eq!(
+            keys,
+            vec![
+                "models.oauthText.selectMethod",
+                "models.oauthText.signInTo",
+                "models.oauthText.browserLogin",
+                "models.oauthText.copyCodeLogin",
+                "models.oauthText.deviceCodeLogin",
+                "models.oauthText.browserSignIn",
+                "models.oauthText.deviceCodeSignIn",
+                "models.oauthText.pasteCodeOrRedirect",
+                "models.oauthText.pasteCodeOrRedirect",
+                "models.oauthText.pasteRedirect",
+                "models.oauthText.pasteAnthropicCode",
+                "models.oauthText.pasteGoogleRedirect",
+                "models.oauthText.pasteFinalAddress",
+                "models.oauthText.pasteCode",
+                "models.oauthText.githubEnterprise",
+                "models.oauthText.googleUnpaidTerms",
+                "models.oauthText.googleUnpaidTermsLink",
+                "models.oauthText.listening",
+                "models.oauthText.listening",
+                "models.oauthText.exchangingTokens",
+                "models.oauthText.exchangingApiKey",
+                "models.oauthText.finishing",
+                "models.oauthText.enablingModels",
+                "models.oauthText.enablingMeta",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_part_is_passed_under_the_name_the_line_gives_it() {
+        // `{provider}` and `{url}` reach `t()` under the same names.
+        assert_eq!(
+            localize_oauth_text(
+                "Listening for GitHub OAuth callback on http://localhost:1455/",
+                &render
+            ),
+            "models.oauthText.listening[provider=GitHub,url=http://localhost:1455/]"
+        );
+        assert_eq!(
+            localize_oauth_text("Select GitHub login method:", &render),
+            "models.oauthText.selectMethod[provider=GitHub]"
+        );
+        // A line without a part passes an empty object.
+        assert_eq!(
+            localize_oauth_text("Enabling models...", &render),
+            "models.oauthText.enablingModels"
+        );
+    }
+
+    #[test]
+    fn a_line_pi_reworded_or_an_extensions_is_shown_as_sent() {
+        assert_eq!(
+            localize_oauth_text("Sign in to Anthropic now:", &render),
+            "Sign in to Anthropic now:"
+        );
+        assert_eq!(
+            localize_oauth_text("Select login method:", &render),
+            "Select login method:",
+            "(.+?) is at least one character"
+        );
+        assert_eq!(
+            localize_oauth_text("Listening for  OAuth callback on x", &render),
+            "Listening for  OAuth callback on x"
+        );
+    }
+
+    #[test]
+    fn the_patterns_escape_regex_syntax_and_match_whole_text() {
+        // `escapeRegExp()`: `(`, `)`, `.` and `-` are literal, so this line matches itself only.
+        assert_eq!(
+            localize_oauth_text("Browser login (default)", &render),
+            "models.oauthText.browserLogin"
+        );
+        assert_eq!(
+            localize_oauth_text("Browser login default", &render),
+            "Browser login default",
+            "the parentheses are literal"
+        );
+        assert_eq!(
+            localize_oauth_text("Paste the code Anthropic shows after you sign in:", &render),
+            "models.oauthText.pasteAnthropicCode"
+        );
     }
 }

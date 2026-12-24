@@ -73,10 +73,10 @@ pub fn split_markdown_blocks(markdown: &str) -> Vec<String> {
             if is_definition(line) {
                 return vec![markdown.to_string()];
             }
-            if line.contains('<') {
+            if prose_has_html_tag(line) {
                 raw_html = true;
             }
-            if line.matches("$$").count() % 2 == 1 {
+            if strip_inline_code(line).matches("$$").count() % 2 == 1 {
                 in_math = !in_math;
             }
         }
@@ -146,5 +146,37 @@ mod tests {
         assert_eq!(fence.lang, "rust");
         assert!(fence.closed);
         assert!(parse_fence_block("```math\nx\n```").is_none());
+    }
+}
+
+pub fn strip_inline_code(line:&str)->String{
+    let mut out=String::new();
+    let mut chars=line.chars().peekable();
+    while let Some(ch)=chars.next() {
+        if ch=='`' {
+            let mut closed=false;
+            for inner in chars.by_ref() {
+                if inner=='`' { closed=true; break; }
+            }
+            if !closed { out.push('`'); }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+pub fn prose_has_html_tag(line:&str)->bool{
+    let prose=strip_inline_code(line);
+    let bytes=prose.as_bytes();
+    bytes.windows(2).any(|pair|pair[0]==b'<' && (pair[1].is_ascii_alphabetic() || matches!(pair[1],b'!'|b'/'|b'?')))
+}
+#[cfg(test)]
+mod markdown_blocks_extra_tests {
+    use super::*;
+    #[test]
+    fn html_inside_inline_code_does_not_block_split() {
+        assert!(!prose_has_html_tag("use `<b>` here"));
+        assert!(prose_has_html_tag("<details>"));
+        assert_eq!(strip_inline_code("a `x` b"),"a  b");
     }
 }

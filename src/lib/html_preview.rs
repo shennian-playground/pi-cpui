@@ -10,3 +10,21 @@ mod tests {
         assert_eq!(HTML_PREVIEW_MODULE, "html-preview");
     }
 }
+
+pub fn html_preview_grant_expires_at(now_ms:u64)->u64{
+    now_ms+30*60_000
+}
+pub fn html_preview_segments_valid(segments:&[&str])->bool{
+    !segments.is_empty() && segments.iter().all(|segment|!segment.is_empty() && *segment!="." && *segment!=".." && !segment.contains(['\\','/','\0']))
+}
+#[cfg(test)]
+mod html_preview_extra_tests {
+    use super::*;
+    #[test]
+    fn grant_rules_match_source() {
+        assert_eq!(html_preview_grant_expires_at(1000),1801000);
+        assert!(html_preview_segments_valid(&["docs","index.html"]));
+        assert!(!html_preview_segments_valid(&["..","secret"]));
+        assert!(!html_preview_segments_valid(&[]));
+    }
+}

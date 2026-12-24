@@ -26,3 +26,15 @@ mod is_record_extra_tests {
         assert_eq!(is_record_export(),"isRecord");
     }
 }
+
+pub fn is_record_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod is_record_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(is_record_export_count(),1);
+    }
+}

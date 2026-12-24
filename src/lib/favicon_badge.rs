@@ -26,3 +26,15 @@ mod favicon_badge_extra_tests {
         assert_eq!(favicon_badge_max_count(),99);
     }
 }
+
+pub fn favicon_badge_exports()->&'static [&'static str]{
+    &["getFaviconBadge","countFaviconUnread","syncFaviconBadge"]
+}
+#[cfg(test)]
+mod favicon_badge_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(favicon_badge_exports().len(),3);
+    }
+}

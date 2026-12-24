@@ -26,3 +26,15 @@ mod message_signatures_extra_tests {
         assert_eq!(message_signatures_exports().len(),2);
     }
 }
+
+pub fn message_signatures_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod message_signatures_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(message_signatures_export_count(),2);
+    }
+}

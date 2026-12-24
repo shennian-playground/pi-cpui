@@ -425,3 +425,116 @@ mod tests {
         assert_eq!(declared_charset("<meta name=x>"), None);
     }
 }
+
+#[cfg(test)]
+mod html_preview_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_grant_idle_time_and_cap_match_source() {
+        assert_eq!(GRANT_IDLE_MS, 30 * 60_000);
+        assert_eq!(MAX_GRANTS, 200);
+    }
+
+    #[test]
+    fn a_grant_is_reused_and_expires() {
+        let token = grant_html_preview_with_token("/root", "/root", "tok1".into(), 0);
+        assert_eq!(token, "tok1");
+        // The same root and entry directory reuse
+        // the token.
+        assert_eq!(
+            grant_html_preview_with_token("/root", "/root", "tok2".into(), 10),
+            "tok1"
+        );
+        assert!(lookup_html_preview("tok1", 10).is_some());
+        assert!(lookup_html_preview("tok1", GRANT_IDLE_MS + 11).is_none());
+    }
+
+    #[test]
+    fn the_deepest_allowed_root_wins() {
+        let dir = std::env::temp_dir().join(format!("pi-cpui-preview-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("project")).unwrap();
+        let page = dir.join("project").join("page.html");
+        std::fs::write(&page, "<html></html>").unwrap();
+        let allowed = vec![
+            dir.to_string_lossy().into_owned(),
+            std::fs::canonicalize(dir.join("project")).unwrap().to_string_lossy().into_owned(),
+        ];
+        let root = html_preview_root(page.to_str().unwrap(), &allowed, None).unwrap();
+        assert_eq!(
+            std::path::PathBuf::from(root),
+            std::fs::canonicalize(dir.join("project")).unwrap()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dot_segments_below_the_root_are_hidden() {
+        let entry = vec!["site".to_string()];
+        assert!(!is_hidden_below_root(&["site".into(), "style.css".into()], &entry));
+        assert!(is_hidden_below_root(&["site".into(), ".env".into()], &entry));
+        assert!(is_hidden_below_root(&[".pi".into(), "x".into()], &entry));
+        assert!(is_hidden_below_root(&["site".into(), ".git".into()], &entry));
+        // The page's own folder is exempt.
+        let entry = vec![".pi".into(), "out".into()];
+        assert!(!is_hidden_below_root(
+            &[".pi".into(), "out".into(), "style.css".into()],
+            &entry
+        ));
+    }
+
+    #[test]
+    fn the_charset_label_is_rewritten() {
+        // `x-user-defined` is windows-1252; UTF-16
+        // labels become UTF-8.
+        assert_eq!(header_charset("x-user-defined"), "windows-1252");
+        assert_eq!(header_charset("utf-16le"), "utf-8");
+        assert_eq!(header_charset("UTF-16BE"), "utf-8");
+        assert_eq!(header_charset("gbk"), "gbk");
+    }
+
+    #[test]
+    fn the_declared_charset_reads_the_meta_forms() {
+        assert_eq!(declared_charset("<meta charset='gbk'>").as_deref(), Some("gbk"));
+        assert_eq!(
+            declared_charset("<meta http-equiv=\"content-type\" content=\"text/html; charset=Shift_JIS\">").as_deref(),
+            Some("Shift_JIS")
+        );
+        assert_eq!(declared_charset("<meta name=x>"), None);
+        assert_eq!(declared_charset("<div>"), None);
+    }
+
+    #[test]
+    fn the_page_charset_prefers_a_bom_then_utf8() {
+        // A BOM answers null.
+        assert_eq!(html_preview_charset(b"\xef\xbb\xbf{}"), None);
+        assert_eq!(html_preview_charset(b"\xfe\xff{}"), None);
+        assert_eq!(html_preview_charset(b"\xff\xfe{}"), None);
+        // Valid UTF-8 without a declaration is UTF-8.
+        assert_eq!(html_preview_charset(b"<html></html>").as_deref(), Some("utf-8"));
+        // The declaration wins over the validity guess.
+        assert_eq!(
+            html_preview_charset(b"<meta charset=iso-8859-1>").as_deref(),
+            Some("iso-8859-1")
+        );
+    }
+
+    #[test]
+    fn the_page_keeps_its_encoding_around_the_injection() {
+        // UTF-16 is returned untouched; an
+        // ASCII-compatible page keeps its bytes.
+        let page = html_preview_page(&[0xff, 0xfe, 0x00], "", "");
+        assert_eq!(page, vec![0xff, 0xfe, 0x00]);
+        let page = html_preview_page(b"<html></html>", "", "");
+        assert_eq!(page, b"<html></html>".to_vec());
+    }
+
+    #[test]
+    fn the_url_names_the_token_and_the_file() {
+        assert_eq!(
+            html_preview_url("t", "/root", "/root/a b/c.html"),
+            "/api/html-preview/t/a%20b/c.html"
+        );
+    }
+}

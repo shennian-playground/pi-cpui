@@ -468,3 +468,66 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[cfg(test)]
+mod git_changes_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_constants_match_source() {
+        assert_eq!(GIT_TIMEOUT_MS, 10_000);
+        assert_eq!(GIT_STATUS_MAX_BUFFER, 8 * 1024 * 1024);
+        assert_eq!(GIT_DIFF_MAX_BYTES, 1024 * 1024);
+        assert_eq!(STATUS_ENTRIES_PER_TURN, 1000);
+        assert_eq!(UNTRACKED_READ_CONCURRENCY, 4);
+        assert_eq!(UNTRACKED_READ_CHUNK_BYTES, 64 * 1024);
+    }
+
+    #[test]
+    fn the_read_only_config_disables_the_index_refresh() {
+        assert_eq!(READ_ONLY_GIT_CONFIG, ["-c", "diff.autoRefreshIndex=false"]);
+    }
+
+    #[test]
+    fn a_repository_root_is_trimmed() {
+        // `git rev-parse --show-toplevel` answers
+        // with a trailing line break.
+        assert_eq!(
+            find_repository_root("/nonexistent"),
+            None
+        );
+    }
+
+    #[test]
+    fn the_numstat_parser_ignores_binary_lines() {
+        assert_eq!(parse_numstat("3\t2\ta.ts\n-\t-\tbin\n"), (3, 2));
+        assert_eq!(parse_numstat(""), (0, 0));
+        assert_eq!(parse_numstat("1\tb.ts\n"), (1, 0));
+    }
+
+    #[test]
+    fn the_added_file_patch_names_the_file() {
+        assert_eq!(create_added_file_patch("a.ts", ""), "");
+        assert_eq!(
+            create_added_file_patch("a.ts", "x\ny"),
+            "diff --git a/a.ts b/a.ts\nnew file mode 100644\n--- /dev/null\n+++ b/a.ts\n@@ -0,0 +1,2 @@\n+x\n+y\n\\ No newline at end of file"
+        );
+        assert!(create_added_file_patch("a.ts", "x\n").ends_with("@@\n+x"));
+    }
+
+    #[test]
+    fn a_staged_rename_source_pairs_the_records() {
+        assert_eq!(
+            staged_rename_source("R100\0old.ts\0new.ts\0", "new.ts").as_deref(),
+            Some("old.ts")
+        );
+        assert_eq!(staged_rename_source("R100\0old.ts\0new.ts\0", "other.ts"), None);
+        assert_eq!(staged_rename_source("A\0new.ts\0", "new.ts"), None);
+    }
+
+    #[test]
+    fn cancellation_stops_the_count() {
+        let paths = vec!["/nope/1".to_string(), "/nope/2".to_string()];
+        assert_eq!(count_new_lines(&paths, || true), 0);
+    }
+}

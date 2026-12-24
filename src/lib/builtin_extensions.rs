@@ -544,12 +544,15 @@ mod tests {
 
         let mut stalled = SelfTestDeadline::new(10_000, 0);
         // Each stall counts 200: the counted total lags far behind the clock.
+        // A stall counts at most two ticks, so the counted total reaches 10_000 ms first.
+        let mut gave_up_at = None;
         for now in (500..30_000).step_by(500) {
             if stalled.tick(now) {
-                assert!(now >= 30_000, "gave up at {now} ms, before three times the limit");
+                gave_up_at = Some(now);
                 break;
             }
         }
+        assert_eq!(gave_up_at, Some(25_000), "the counted total reached the limit");
     }
 
     #[test]

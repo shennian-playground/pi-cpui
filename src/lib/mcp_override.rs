@@ -56,7 +56,7 @@ mod tests {
             "enabled",
             ConfigValue::Bool(false)
         )])));
-        assert!(is_mcp_override_entry(&ConfigValue::object(vec![])));
+        assert!(is_mcp_override_entry(&ConfigValue::Object(vec![])));
         assert!(!is_mcp_override_entry(&ConfigValue::object(vec![(
             "command",
             text("npx")
@@ -80,14 +80,14 @@ mod tests {
     #[test]
     fn an_override_needs_a_global_entry_to_change() {
         assert_eq!(
-            mcp_override_refusal("docs", &ConfigValue::object(vec![]), false),
+            mcp_override_refusal("docs", &ConfigValue::Object(vec![]), false),
             Some(
                 "server \"docs\" needs \"command\" or \"url\", or a global server to override"
                     .to_string()
             )
         );
         assert_eq!(
-            mcp_override_refusal("docs", &ConfigValue::object(vec![]), true),
+            mcp_override_refusal("docs", &ConfigValue::Object(vec![]), true),
             None
         );
     }
@@ -100,7 +100,7 @@ mod tests {
                 &ConfigValue::object(vec![
                     ("enabled", ConfigValue::Bool(false)),
                     ("exposure", text("direct")),
-                    ("toolExposure", ConfigValue::object(vec![])),
+                    ("toolExposure", ConfigValue::Object(vec![])),
                 ]),
                 true
             ),

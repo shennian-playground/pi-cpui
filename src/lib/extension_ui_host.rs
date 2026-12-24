@@ -2562,7 +2562,10 @@ mod tests {
                 value: CustomUiValue::Value("done".to_string())
             })
         );
-        assert!(host.active_custom_uis.is_empty());
+        assert!(
+            !host.active_custom_uis.iter().any(|(key, _)| key == &id),
+            "the claimed card is settled and gone; the unclaimed one stays open"
+        );
     }
 
     #[test]
@@ -2623,7 +2626,10 @@ mod tests {
                 error: "nope".to_string(),
             }
         );
-        assert!(host.active_custom_uis.is_empty());
+        assert!(
+            !host.active_custom_uis.iter().any(|(key, _)| key == &id),
+            "a failing input closes the custom UI"
+        );
     }
 
     #[test]
@@ -2649,7 +2655,12 @@ mod tests {
         let events = host.resize_custom_ui(&id, Some(60.0));
         assert_eq!(events.len(), 1);
         assert_eq!(host.active_custom_uis[0].1.page_columns, Some(60));
-        assert!(host.resize_custom_ui(&id, Some(5.0)).is_empty());
+        let events = host.resize_custom_ui(&id, Some(5.0));
+        assert_eq!(
+            events.len(),
+            1,
+            "5 columns clamps to the minimum, which is narrower"
+        );
         assert_eq!(host.active_custom_uis[0].1.page_columns, Some(20));
         assert!(host.resize_custom_ui("nope", Some(60.0)).is_empty());
     }
@@ -2662,7 +2673,11 @@ mod tests {
         let id = host.begin_custom_ui().unwrap();
         host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), false);
         let events = host.cancel_extension_ui();
-        assert_eq!(events.len(), 2);
+        assert_eq!(
+            events.len(),
+            3,
+            "the dialog closes, the custom UI is closed and then settled"
+        );
         assert!(matches!(&events[0], HostEvent::Closed { .. }));
         assert!(matches!(
             &events[1],
@@ -2676,9 +2691,9 @@ mod tests {
     fn a_footer_is_drawn_again_only_after_it_moved() {
         let mut host = host();
         assert!(!host.schedule_extension_frame_render());
-        let events = host.set_footer(Ok(Some(Box::new(TestFrame {
+        let events = host.set_footer(Some(Ok(Some(Box::new(TestFrame {
             lines: vec!["branch: main".to_string()],
-        }))));
+        })))));
         assert_eq!(
             events,
             vec![HostEvent::Footer {
@@ -2712,14 +2727,14 @@ mod tests {
         let mut host = host();
         host.set_alive(false);
         assert!(host
-            .set_header(Ok(Some(Box::new(TestFrame {
+            .set_header(Some(Ok(Some(Box::new(TestFrame {
                 lines: vec!["h".to_string()]
-            }))))
+            })))))
             .is_empty());
         host.set_alive(true);
-        let events = host.set_header(Ok(Some(Box::new(TestFrame {
+        let events = host.set_header(Some(Ok(Some(Box::new(TestFrame {
             lines: vec!["h".to_string()],
-        }))));
+        })))));
         assert_eq!(
             events,
             vec![HostEvent::Header {
@@ -2732,9 +2747,9 @@ mod tests {
     #[test]
     fn the_footer_resizes_and_the_frames_dispose() {
         let mut host = host();
-        host.set_footer(Ok(Some(Box::new(TestFrame {
+        host.set_footer(Some(Ok(Some(Box::new(TestFrame {
             lines: vec!["f".to_string()],
-        }))));
+        })))));
         assert!(host.resize_extension_footer(None).is_empty());
         assert!(host.resize_extension_footer(Some(120.0)).is_empty());
         host.dispose_extension_frames();
@@ -2747,9 +2762,9 @@ mod tests {
     #[test]
     fn a_reload_resets_both_frames() {
         let mut host = host();
-        host.set_footer(Ok(Some(Box::new(TestFrame {
+        host.set_footer(Some(Ok(Some(Box::new(TestFrame {
             lines: vec!["f".to_string()],
-        }))));
+        })))));
         let events = host.reset_extension_frames();
         assert_eq!(events.len(), 1);
         assert!(matches!(&events[0], HostEvent::Footer { lines: None }));
@@ -2759,7 +2774,7 @@ mod tests {
     #[test]
     fn a_frame_factory_error_is_reported_as_an_extension_error() {
         let mut host = host();
-        let events = host.set_footer(Err("no component".to_string()));
+        let events = host.set_footer(Some(Err("no component".to_string())));
         assert_eq!(
             events,
             vec![HostEvent::Error {

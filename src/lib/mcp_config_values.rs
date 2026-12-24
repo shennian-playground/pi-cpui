@@ -369,13 +369,19 @@ mod tests {
     #[test]
     fn the_password_is_found_by_reference_or_by_mention() {
         let parsers = parsers();
-        let by_reference = entry(vec![(
-            "headers".to_string(),
-            ConfigValue::object(vec![(
-                "X-Key",
-                ConfigValue::String("${pi_web_password}".to_string()),
-            )]),
-        )]);
+        let by_reference = entry(vec![
+            (
+                "url".to_string(),
+                ConfigValue::String("https://x".to_string()),
+            ),
+            (
+                "headers".to_string(),
+                ConfigValue::object(vec![(
+                    "X-Key",
+                    ConfigValue::String("${pi_web_password}".to_string()),
+                )]),
+            ),
+        ]);
         assert_eq!(
             find_web_password_field(&by_reference, &parsers),
             Some(McpConfigFieldRef {

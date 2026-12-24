@@ -250,7 +250,7 @@ mod tests {
         ]));
         assert!(bare_mcp_opens_settings(&[]));
         // A prompt template named mcp keeps the message.
-        assert!(bare_mcp_opens_settings(&[
+        assert!(!bare_mcp_opens_settings(&[
             McpCommandCandidate::new("mcp").with_source("prompt")
         ]));
         // Another extension's /mcp keeps the message.

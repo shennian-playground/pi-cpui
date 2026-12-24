@@ -339,8 +339,8 @@ impl TransportWatch {
         }
     }
 
-    pub fn connection(&self) -> &ConnectionWatch {
-        &self.connection
+    pub fn connection(&mut self) -> &mut ConnectionWatch {
+        &mut self.connection
     }
 
     fn restarts(&self) -> bool {
@@ -447,17 +447,19 @@ impl TransportWatch {
         let stderr = stderr
             .map(|text| text.trim().to_string())
             .filter(|text| !text.is_empty());
-        if let Some(outcome) = self.connection.on_close() {
-            return Some(self.event(outcome, stderr));
-        }
+        // A close after it was ready is news; before that, the connection's own failure was.
         if self.ready {
+            self.connection.on_close();
             return Some(McpTransportEvent::Closed {
                 dropped: !self.close_called,
                 auth_required: self.auth_required,
                 stderr,
             });
         }
-        None
+        match self.connection.on_close() {
+            Some(outcome) => Some(self.event(outcome, stderr)),
+            None => None,
+        }
     }
 
     /// The event a watcher reports for an outcome of `ConnectionWatch`.
@@ -740,7 +742,7 @@ pub fn untrusted_project_server_entries(
 mod tests {
     use super::*;
 
-    fn text(value: &str) -> ConfigValue {
+    fn cv(value: &str) -> ConfigValue {
         ConfigValue::String(value.to_string())
     }
 
@@ -780,7 +782,7 @@ mod tests {
     fn without_a_codemode_sandbox_tools_are_deferred() {
         let config = ConfigValue::object(vec![(
             "toolExposure",
-            ConfigValue::object(vec![("one", text("codemode")), ("two", text("direct"))]),
+            ConfigValue::object(vec![("one", cv("codemode")), ("two", cv("direct"))]),
         )]);
         let reachable = with_reachable_exposure(&config, false);
         assert_eq!(
@@ -797,7 +799,7 @@ mod tests {
             tool_exposure.get("two").and_then(|value| value.as_str()),
             Some("direct")
         );
-        let unchanged = ConfigValue::object(vec![("exposure", text("direct"))]);
+        let unchanged = ConfigValue::object(vec![("exposure", cv("direct"))]);
         assert_eq!(with_reachable_exposure(&unchanged, true), unchanged);
         assert_eq!(
             with_reachable_exposure(&unchanged, false)
@@ -831,14 +833,14 @@ mod tests {
         assert_eq!(
             watch.on_send(&message(vec![
                 ("id", ConfigValue::Number(1.0)),
-                ("method", text("initialize"))
+                ("method", cv("initialize"))
             ])),
             None
         );
         assert_eq!(
             watch.on_send(&message(vec![(
                 "method",
-                text("notifications/initialized")
+                cv("notifications/initialized")
             )])),
             None
         );
@@ -850,7 +852,7 @@ mod tests {
                 "result",
                 ConfigValue::object(vec![(
                     "capabilities",
-                    ConfigValue::object(vec![("tools", ConfigValue::object(vec![]))]),
+                    ConfigValue::object(vec![("tools", ConfigValue::Object(vec![]))]),
                 )]),
             ),
         ]);
@@ -858,7 +860,7 @@ mod tests {
         assert_eq!(
             watch.on_send(&message(vec![
                 ("id", ConfigValue::Number(2.0)),
-                ("method", text("tools/list"))
+                ("method", cv("tools/list"))
             ])),
             None
         );
@@ -866,7 +868,7 @@ mod tests {
         assert_eq!(
             watch.on_message(&message(vec![
                 ("id", ConfigValue::Number(2.0)),
-                ("result", ConfigValue::object(vec![]))
+                ("result", ConfigValue::Object(vec![]))
             ])),
             None
         );
@@ -880,11 +882,11 @@ mod tests {
         let mut watch = ConnectionWatch::new();
         watch.on_send(&message(vec![
             ("id", ConfigValue::Number(1.0)),
-            ("method", text("initialize")),
+            ("method", cv("initialize")),
         ]));
         watch.on_send(&message(vec![(
             "method",
-            text("notifications/initialized"),
+            cv("notifications/initialized"),
         )]));
         watch.on_message(&message(vec![
             ("id", ConfigValue::Number(1.0)),
@@ -904,7 +906,7 @@ mod tests {
         let mut watch = ConnectionWatch::new();
         watch.on_send(&message(vec![
             ("id", ConfigValue::Number(7.0)),
-            ("method", text("server/discover")),
+            ("method", cv("server/discover")),
         ]));
         watch.on_message(&message(vec![
             ("id", ConfigValue::Number(7.0)),
@@ -912,9 +914,22 @@ mod tests {
                 "result",
                 ConfigValue::object(vec![(
                     "capabilities",
-                    ConfigValue::object(vec![("tools", ConfigValue::object(vec![]))]),
+                    ConfigValue::object(vec![("tools", ConfigValue::Object(vec![]))]),
                 )]),
             ),
+        ]));
+        assert_eq!(
+            watch.poll_ready(),
+            None,
+            "the stateless revision lists tools before it is ready"
+        );
+        watch.on_send(&message(vec![
+            ("id", ConfigValue::Number(8.0)),
+            ("method", cv("tools/list")),
+        ]));
+        watch.on_message(&message(vec![
+            ("id", ConfigValue::Number(8.0)),
+            ("result", ConfigValue::object(vec![("tools", ConfigValue::Array(vec![]))])),
         ]));
         assert_eq!(watch.poll_ready(), Some("ready"));
     }
@@ -944,11 +959,11 @@ mod tests {
         let mut watch = TransportWatch::new(false, false);
         watch.on_send(&message(vec![
             ("id", ConfigValue::Number(1.0)),
-            ("method", text("initialize")),
+            ("method", cv("initialize")),
         ]));
         watch.on_send(&message(vec![(
             "method",
-            text("notifications/initialized"),
+            cv("notifications/initialized"),
         )]));
         let event = watch.on_response(&message(vec![
             ("id", ConfigValue::Number(1.0)),
@@ -989,24 +1004,24 @@ mod tests {
         let mut watch = TransportWatch::new(false, true);
         watch.on_send(&message(vec![
             ("id", ConfigValue::Number(1.0)),
-            ("method", text("initialize")),
+            ("method", cv("initialize")),
         ]));
         watch.on_response(&message(vec![
             ("id", ConfigValue::Number(1.0)),
             (
                 "error",
-                ConfigValue::object(vec![("message", text("unsupported"))]),
+                ConfigValue::object(vec![("message", cv("unsupported"))]),
             ),
         ]));
         watch.on_send(&message(vec![
             ("id", ConfigValue::Number(2.0)),
-            ("method", text("server/discover")),
+            ("method", cv("server/discover")),
         ]));
         watch.on_response(&message(vec![
             ("id", ConfigValue::Number(2.0)),
             (
                 "error",
-                ConfigValue::object(vec![("message", text("no discover"))]),
+                ConfigValue::object(vec![("message", cv("no discover"))]),
             ),
         ]));
         assert_eq!(watch.connection().on_close(), Some("closed"));
@@ -1026,13 +1041,13 @@ mod tests {
         let mut watch = TransportWatch::new(false, true);
         watch.on_send(&message(vec![
             ("id", ConfigValue::Number(1.0)),
-            ("method", text("initialize")),
+            ("method", cv("initialize")),
         ]));
         watch.on_response(&message(vec![
             ("id", ConfigValue::Number(1.0)),
             (
                 "result",
-                ConfigValue::object(vec![("protocolVersion", text(STATELESS_PROTOCOL_VERSION))]),
+                ConfigValue::object(vec![("protocolVersion", cv(STATELESS_PROTOCOL_VERSION))]),
             ),
         ]));
         watch.connection.on_close();
@@ -1049,7 +1064,7 @@ mod tests {
 
     #[test]
     fn the_attempt_settles_at_its_first_outcome() {
-        let config = ConfigValue::object(vec![("exposure", text("direct"))]);
+        let config = ConfigValue::object(vec![("exposure", cv("direct"))]);
         let mut attempt = ConnectAttempt::new("key", McpScope::Global, &config);
         assert!(attempt.declares_tools);
         assert_eq!(attempt.state, AttemptState::Connecting);
@@ -1071,10 +1086,10 @@ mod tests {
     fn a_tool_exposure_entry_of_direct_waits_too() {
         let config = ConfigValue::object(vec![(
             "toolExposure",
-            ConfigValue::object(vec![("one", text("direct")), ("two", text("codemode"))]),
+            ConfigValue::object(vec![("one", cv("direct")), ("two", cv("codemode"))]),
         )]);
         assert!(ConnectAttempt::new("key", McpScope::Project, &config).declares_tools);
-        let config = ConfigValue::object(vec![("exposure", text("deferred"))]);
+        let config = ConfigValue::object(vec![("exposure", cv("deferred"))]);
         assert!(!ConnectAttempt::new("key", McpScope::Global, &config).declares_tools);
     }
 
@@ -1116,7 +1131,7 @@ mod tests {
             Ok(UntrustedFile {
                 real_path: path.to_string(),
                 is_file: true,
-                size: 12,
+                size: 17,
             })
         };
         let read = |_: &UntrustedFile| Ok(b"{\"mcpServers\":{}}".to_vec());
@@ -1127,7 +1142,7 @@ mod tests {
                 "mcpServers",
                 ConfigValue::object(vec![(
                     "docs",
-                    ConfigValue::object(vec![("command", text("npx"))]),
+                    ConfigValue::object(vec![("command", cv("npx"))]),
                 )]),
             )]))
         };

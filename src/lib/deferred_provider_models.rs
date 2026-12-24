@@ -471,7 +471,11 @@ mod tests {
             find_deferred_model(&catalog, &["known".to_string()], "ext", "v1"),
             Some(RuntimeModel::new("ext", "v1"))
         );
-        assert_eq!(find_deferred_model(&catalog, &[], "known", "m1"), None);
+        assert_eq!(
+            find_deferred_model(&catalog, &["known".to_string()], "known", "m1"),
+            None,
+            "a model of the runtime's own provider is not deferred"
+        );
         assert_eq!(find_deferred_model(&catalog, &[], "ext", "nope"), None);
     }
 

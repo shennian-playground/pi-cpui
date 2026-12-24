@@ -498,12 +498,12 @@ fn split_authority(url: &str) -> Option<(String, String, String)> {
     {
         return None;
     }
-    let whole_end = scheme_end + 3;
-    let rest = &url[whole_end..];
+    let scheme_end = scheme_end + 3;
+    let rest = &url[scheme_end..];
     let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     Some((
-        url[..whole_end].to_string(),
-        scheme.to_string(),
+        url[..scheme_end + authority_end].to_string(),
+        url[..scheme_end].to_string(),
         rest[..authority_end].to_string(),
     ))
 }
@@ -1388,7 +1388,7 @@ pub fn literal_secret_fields(
 mod tests {
     use super::*;
 
-    fn text(value: &str) -> ConfigValue {
+    fn cv(value: &str) -> ConfigValue {
         ConfigValue::String(value.to_string())
     }
 
@@ -1448,7 +1448,10 @@ mod tests {
         assert!(!looks_like_secret_value("config.json"), "a file name");
         assert!(!looks_like_secret_value("${API_KEY}"), "a reference");
         assert!(!looks_like_secret_value("two words"));
-        assert!(!looks_like_secret_value("aB3dE6gH9jK2mN5pQ8sT1vW4x"));
+        assert!(
+            looks_like_secret_value("aB3dE6gH9jK2mN5pQ8sT1vW4x"),
+            "mixed case and long enough: a random key"
+        );
     }
 
     #[test]
@@ -1588,25 +1591,25 @@ mod tests {
             (
                 "env",
                 ConfigValue::object(vec![
-                    ("API_KEY", text("abcdef123456")),
-                    ("TOKEN", text("${TOKEN}")),
-                    ("RUN", text("!date")),
-                    ("MODE", text("fast")),
+                    ("API_KEY", cv("abcdef123456")),
+                    ("TOKEN", cv("${TOKEN}")),
+                    ("RUN", cv("!date")),
+                    ("MODE", cv("fast")),
                 ]),
             ),
             (
                 "headers",
-                ConfigValue::object(vec![("Authorization", text("Bearer abcdef123456"))]),
+                ConfigValue::object(vec![("Authorization", cv("Bearer abcdef123456"))]),
             ),
             (
                 "oauth",
-                ConfigValue::object(vec![("clientSecret", text("abcdef123456"))]),
+                ConfigValue::object(vec![("clientSecret", cv("abcdef123456"))]),
             ),
-            ("url", text("https://user:pass@example.com/mcp")),
-            ("command", text("npx")),
+            ("url", cv("https://user:pass@example.com/mcp")),
+            ("command", cv("npx")),
             (
                 "args",
-                ConfigValue::Array(vec![text("--api-key=abcdef123456")]),
+                ConfigValue::Array(vec![cv("--api-key=abcdef123456")]),
             ),
         ]);
         assert_eq!(

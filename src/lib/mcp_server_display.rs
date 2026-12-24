@@ -304,11 +304,12 @@ mod tests {
             .get("command")
             .and_then(|command| command.as_str())
             .map(|command| command.to_string());
-        info.args = value.get("args").map(|args| {
-            args.entries()
-                .into_iter()
-                .filter_map(|(_, value)| value.as_str().map(|value| value.to_string()))
-                .collect()
+        info.args = value.get("args").map(|args| match args {
+            crate::lib::mcp_config_values::ConfigValue::Array(items) => items
+                .iter()
+                .filter_map(|value| value.as_str().map(|value| value.to_string()))
+                .collect(),
+            _ => Vec::new(),
         });
         info.cwd = value
             .get("cwd")
@@ -325,10 +326,13 @@ mod tests {
                 Some("stdio") => Some(TransportKind::Stdio),
                 _ => None,
             });
-        info.env_names = value
-            .get("envNames")
-            .map(|names| names.entries().into_iter().map(|(name, _)| name).collect())
-            .unwrap_or_default();
+        info.env_names = match value.get("envNames") {
+            Some(crate::lib::mcp_config_values::ConfigValue::Array(items)) => items
+                .iter()
+                .filter_map(|name| name.as_str().map(|name| name.to_string()))
+                .collect(),
+            _ => Vec::new(),
+        };
         info
     }
 

@@ -1086,19 +1086,22 @@ pub fn read_mcp_server_configs(options: &McpConfigReadOptions<'_>) -> McpConfigR
         })
         .map(|server| server.info.name.clone())
         .collect();
+    let mut shadowed_names: Vec<String> = Vec::new();
     for server in described.iter_mut() {
         if server.info.scope != McpScope::Global {
             continue;
         }
         if project_names.contains(&server.info.name) {
             server.info.shadowed_by_project = true;
+            shadowed_names.push(server.info.name.clone());
         }
         if override_names.contains(&server.info.name) {
             server.info.overridden_by_project = true;
         }
     }
+    // The project entry takes the name the global one had: it replaces that entry.
     for server in described.iter_mut() {
-        if server.info.scope == McpScope::Project && server.info.shadowed_by_project {
+        if server.info.scope == McpScope::Project && shadowed_names.contains(&server.info.name) {
             server.info.replaces_global = true;
         }
     }
@@ -1316,25 +1319,23 @@ mod tests {
             size: 0,
             mode: 0o40755,
         };
-        assert_eq!(
-            read_resolved_config_file(&dir, None, |_| unreachable!())
-                .unwrap_err()
-                .reason,
-            FileProblemReason::NotAFile
-        );
-        assert_eq!(
-            read_resolved_config_file(&meta, None, |_| None)
-                .unwrap_err()
-                .error,
-            "read failed"
-        );
+        match read_resolved_config_file(&dir, None, |_| unreachable!()) {
+            ResolvedConfigFileRead::Err { reason, .. } => {
+                assert_eq!(reason, FileProblemReason::NotAFile)
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        match read_resolved_config_file(&meta, None, |_| None) {
+            ResolvedConfigFileRead::Err { error, .. } => assert_eq!(error, "read failed"),
+            other => panic!("unexpected {other:?}"),
+        }
     }
 
     #[test]
     fn a_project_file_must_resolve_inside_the_roots() {
         let fs = FileSystem {
             realpath: &|path: &str| {
-                if path.contains("missing") {
+                if path.contains("missing") || path.contains("dangling") {
                     Err("ENOENT".to_string())
                 } else if path.contains("outside") {
                     Ok("/etc/.pi/mcp.json".to_string())
@@ -1418,8 +1419,8 @@ mod tests {
 
     #[test]
     fn a_parsed_file_reports_its_shape() {
-        let parse = |text: &str| -> Result<ConfigValue, String> {
-            match text {
+        let parse = |source: &str| -> Result<ConfigValue, String> {
+            match source {
                 "\u{feff}{}" => Ok(object(vec![])),
                 "{}" => Ok(object(vec![])),
                 "{\"mcpServers\":{}}" => Ok(object(vec![("mcpServers", object(vec![]))])),
@@ -1490,7 +1491,7 @@ mod tests {
             .collect();
         let document = object(vec![("mcpServers", object(entries))]);
         let mut info = McpConfigFileInfo::new(McpScope::Project, "/repo/.pi/mcp.json".to_string());
-        let parsed = parse_config_text(&mut info, "text", |_| Ok(document));
+        let parsed = parse_config_text(&mut info, "text", |_| Ok(document.clone()));
         assert!(parsed.is_empty());
         assert_eq!(info.problems[0].reason, FileProblemReason::TooManyServers);
         assert!(info.problems[0].error.contains("more than 200"));
@@ -1531,7 +1532,7 @@ mod tests {
         assert_eq!(transport_of(&both, false), Some(TransportKind::Http));
         let stdio = object(vec![("command", text("npx"))]);
         assert_eq!(transport_of(&stdio, false), Some(TransportKind::Stdio));
-        let sse = object(vec![("url", text("https://x"))]);
+        let sse = object(vec![("type", text("sse")), ("url", text("https://x"))]);
         assert_eq!(
             transport_of(&sse, true),
             None,
@@ -1732,8 +1733,8 @@ mod tests {
             mask_args: &no_mask_args,
             mask_url: &no_mask_url,
         };
-        let parse = |text: &str| -> Result<ConfigValue, String> {
-            Ok(match text {
+        let parse = |source: &str| -> Result<ConfigValue, String> {
+            Ok(match source {
                 "global" => object(vec![(
                     "mcpServers",
                     object(vec![

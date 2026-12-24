@@ -1184,9 +1184,12 @@ mod tests {
             Some(&refuse),
         )
         .unwrap();
-        assert!(changed);
+        assert!(
+            !changed,
+            "enabled: true deletes a key that is not there: nothing changed"
+        );
         assert_eq!(outcomes.len(), 4, "a name is handled once");
-        assert_eq!(outcomes[0].outcome, "changed");
+        assert_eq!(outcomes[0].outcome, "unchanged");
         assert_eq!(outcomes[1].outcome, "refused");
         assert_eq!(outcomes[1].reason, Some("read-only"));
         assert_eq!(outcomes[2].outcome, "not-an-object");

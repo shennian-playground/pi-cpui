@@ -215,7 +215,13 @@ pub fn compare_model_names(a: &str, b: &str) -> std::cmp::Ordering {
         left += 1;
         right += 1;
     }
-    a_bytes.len().cmp(&b_bytes.len())
+    // Leading zeros of a numeric run were compared as numbers already.
+    match (left == a_bytes.len(), right == b_bytes.len()) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Less,
+        (false, true) => Ordering::Greater,
+        (false, false) => a_bytes[left..].cmp(&b_bytes[right..]),
+    }
 }
 
 fn digit_run(chars: &[char], from: usize) -> usize {

@@ -338,7 +338,7 @@ mod tests {
         }
     }
 
-    fn lines(effects: &[FrameEffect]) -> Option<Vec<String>> {
+    fn lines(effects: &[FrameEffect]) -> Option<Option<Vec<String>>> {
         effects.iter().find_map(|effect| match effect {
             FrameEffect::Lines(lines) => Some(lines.clone()),
             _ => None,
@@ -361,7 +361,7 @@ mod tests {
         assert!(!slot.active());
         assert_eq!(slot.columns(), 92);
         let effects = slot.set(Some(Ok(Some(Box::new(StaticComponent::new(&["a"]))))));
-        assert_eq!(lines(&effects), Some(vec!["a".to_string()]));
+        assert_eq!(lines(&effects), Some(Some(vec!["a".to_string()])));
         assert!(slot.active());
         assert_eq!(slot.get_lines(), Some(&["a".to_string()][..]));
         assert_eq!(slot.generation(), 1);

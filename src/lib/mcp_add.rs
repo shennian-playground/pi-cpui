@@ -520,11 +520,17 @@ mod tests {
                         .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
                 }),
                 suggest: Box::new(|name: &str, taken: &[String]| {
-                    let mut candidate = format!("{name}-2");
-                    while taken.contains(&candidate) {
-                        candidate.push('2');
+                    if !taken.iter().any(|used| used == name) {
+                        return name.to_string();
                     }
-                    candidate
+                    let mut count = 2;
+                    loop {
+                        let candidate = format!("{name}-{count}");
+                        if !taken.contains(&candidate) {
+                            return candidate;
+                        }
+                        count += 1;
+                    }
                 }),
                 validate: Box::new(|_name, config| Ok(config.clone())),
                 env_names: Box::new(|value: &str| {
@@ -532,6 +538,17 @@ mod tests {
                     let mut rest = value;
                     while let Some(at) = rest.find('$') {
                         rest = &rest[at + 1..];
+                        if let Some(braced) = rest.strip_prefix('{') {
+                            let name: String = braced
+                                .chars()
+                                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                                .collect();
+                            rest = &braced[name.len()..];
+                            if !name.is_empty() && !names.contains(&name) {
+                                names.push(name);
+                            }
+                            continue;
+                        }
                         let name: String = rest
                             .chars()
                             .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
@@ -726,11 +743,17 @@ mod tests {
     fn a_taken_name_suggests_a_free_one() {
         let fixture = Fixture::new();
         let taken = vec!["docs".to_string(), "docs-2".to_string()];
-        match prepare_mcp_add(&request(McpScope::Global), &options(&fixture, &taken, &[])) {
+        let importer = fixture.importer();
+        let options = PrepareMcpAddOptions {
+            taken_names: &taken,
+            internals: &importer,
+            environment: &[],
+        };
+        match prepare_mcp_add(&request(McpScope::Global), &options) {
             McpAddOutcome::Refused(refusal) => {
                 assert_eq!(refusal.status, 409);
                 assert_eq!(refusal.reason, McpRefusalReason::NameTaken);
-                assert_eq!(refusal.suggested_name.as_deref(), Some("docs-2-2"));
+                assert_eq!(refusal.suggested_name.as_deref(), Some("docs-3"));
             }
             other => panic!("unexpected {other:?}"),
         }

@@ -185,13 +185,13 @@ mod tests {
     fn a_quoted_token_keeps_only_its_position() {
         let text = "{\n  \"mcpServers\": {\n    \"docs\": {\n      \"env\": {\n        \"TOKEN\": 'ghp_abcde'\n      }\n    }\n  }\n}";
         let token_position = text.find('\'').unwrap();
-        assert_eq!(token_position, 67);
+        assert_eq!(token_position, 66);
         let slice: String = text.chars().skip(token_position - 10).take(20).collect();
         let message = format!("Unexpected token ''', ...\"{slice}\"... is not valid JSON");
         let output = json_error_message(&message, text);
         assert_eq!(
             output,
-            "Unexpected token ''' in JSON at position 67 (line 5 column 18)"
+            "Unexpected token ''' in JSON at position 66 (line 5 column 17)"
         );
         assert!(!output.contains("ghp_abcde"), "the secret is not quoted");
     }
@@ -231,7 +231,8 @@ mod tests {
                 "Unexpected token 'a', \"a012345678\"... is not valid JSON",
                 text
             ),
-            "Unexpected token 'a' in JSON at position 0 (line 1 column 0)"
+            "Unexpected token in JSON at position 0 (line 1 column 0)",
+            "a letter is never shown"
         );
         // Both cuts: the context is somewhere inside.
         let text = "prefix 0123456789a suffix";
@@ -240,7 +241,7 @@ mod tests {
                 "Unexpected token 'a', ...\"0123456789\"... is not valid JSON",
                 text
             ),
-            "Unexpected token 'a' in JSON at position 17 (line 1 column 17)"
+            "Unexpected token in JSON at position 17 (line 1 column 17)"
         );
         // A context that does not end at the token tells nothing.
         assert_eq!(
@@ -248,7 +249,7 @@ mod tests {
                 "Unexpected token 'a', ...\"0123456789\"... is not valid JSON",
                 "prefix 0123456789x"
             ),
-            "Unexpected token 'a' in JSON"
+            "Unexpected token in JSON"
         );
     }
 
@@ -286,7 +287,8 @@ mod tests {
         assert_eq!(scrub_mcp_load_error(unreadable, &paths), unreadable);
         assert_eq!(
             scrub_mcp_load_error("is not valid JSON", &paths),
-            "Unexpected token in JSON"
+            "is not valid JSON",
+            "a message that quotes nothing is kept as it is"
         );
     }
 }

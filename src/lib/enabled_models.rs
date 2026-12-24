@@ -826,7 +826,7 @@ mod tests {
         let edit = set_models_enabled(
             &input(
                 Some(&["a/b"]),
-                &["a/b", "a/c"],
+                &["a/b", "a/c", "a/d"],
                 vec![resolution("a/b", &["a/b"], None)],
             ),
             &["a/c".to_string()],
@@ -855,7 +855,7 @@ mod tests {
     fn a_fully_enabled_provider_collapses_to_its_glob() {
         let mut given = input(
             Some(&["a/one", "a/two", "b/three"]),
-            &["a/one", "a/two", "b/three"],
+            &["a/one", "a/two", "b/three", "b/four"],
             vec![
                 resolution("a/one", &["a/one"], None),
                 resolution("a/two", &["a/two"], None),

@@ -166,7 +166,7 @@ mod tests {
         ]);
         assert_eq!(canonical_json_at_root(&a), r#"{"a":"x","b":2}"#);
         assert_eq!(canonical_json_at_root(&a), canonical_json_at_root(&b));
-        assert_eq!(mcp_config_key(&a, &sign), "len:13");
+        assert_eq!(mcp_config_key(&a, &sign), "len:15");
     }
 
     #[test]

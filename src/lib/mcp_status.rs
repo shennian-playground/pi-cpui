@@ -555,7 +555,11 @@ mod tests {
             store.read(&docs, "new"),
             Some(McpServerStatus::test(McpTestState::Connected))
         );
-        assert_eq!(store.record_count(), 0);
+        assert_eq!(
+            store.record_count(),
+            1,
+            "the record for other content is stale and dropped"
+        );
     }
 
     #[test]
@@ -702,10 +706,10 @@ mod tests {
         store.record(&docs, "a", McpServerStatus::test(McpTestState::Failed));
         store.record(&docs, "b", McpServerStatus::test(McpTestState::Failed));
         store.forget_entry(&docs);
-        assert_eq!(store.record_count(), 0);
+        assert_eq!(store.record_count(), 0, "every content is dropped");
         store.record(&docs, "a", McpServerStatus::test(McpTestState::Failed));
         store.clear();
-        assert_eq!(store.record_count(), 0);
+        assert_eq!(store.record_count(), 0, "clear() forgets everything");
     }
 
     #[test]

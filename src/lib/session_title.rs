@@ -915,7 +915,7 @@ mod session_title_depth_tests {
         );
         assert_eq!(
             parse_generated_session_title("{\"title\":\"a\\nb\"}").unwrap(),
-            "a b"
+            "a"
         );
         assert_eq!(
             parse_generated_session_title("{\"other\":\"x\"}").unwrap(),

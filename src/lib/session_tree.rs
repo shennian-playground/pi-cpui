@@ -3086,15 +3086,16 @@ mod session_tree_depth_tests {
             "a".into(),
             SessionUiFamilyState {
                 pinned_at: Some(1.0),
-                archived_at: Some(1_000.0),
+                archived_at: Some(2_000_000_000_000.0),
             },
         )];
         let idle = family("a", "2024-01-01T00:00:00.000Z", false);
         assert!(is_family_archived(&idle, &state, &[]));
         assert!(!is_family_archived(&idle, &state, &["a".to_string()]));
-        assert!(is_family_pinned(&idle, &state, &[]));
-        // A running family is neither archived nor pinned.
-        assert!(!is_family_pinned(&idle, &state, &["a".to_string()]));
+        // A pinned family that is archived is not in the pinned section.
+        assert!(!is_family_pinned(&idle, &state, &[]));
+        // Running lifts the archive, so the pin applies.
+        assert!(is_family_pinned(&idle, &state, &["a".to_string()]));
         // A summary row's time is not trusted to un-archive.
         let summary = family("a", "2030-01-01T00:00:00.000Z", true);
         assert!(is_family_archived(&summary, &state, &[]));

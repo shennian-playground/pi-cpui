@@ -28,6 +28,12 @@ pub const MODULE: &str = "hooks/useNoticeQueue.ts";
 
 /// `type: type ?? "info"`.
 pub const NOTICE_TYPE_DEFAULT: &str = "info";
+/// `MAX_NOTICES = 5` from lib/notice-queue.ts.
+pub const MAX_NOTICES: usize = 5;
+/// `NOTICE_VISIBLE_MS = 5000`.
+pub const NOTICE_VISIBLE_MS: u64 = 5000;
+/// `NOTICE_EXIT_ANIMATION_MS = 180`.
+pub const NOTICE_EXIT_ANIMATION_MS: u64 = 180;
 /// The three actions the effect dispatches.
 pub const NOTICE_ACTION_ADD: &str = "add";
 pub const NOTICE_ACTION_REMOVE: &str = "remove";
@@ -149,6 +155,80 @@ impl NoticeQueueState {
     }
 }
 
+/// `NoticeState` from lib/notice-queue.ts: visible shelf (max 5) and pending.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct NoticeShelfState {
+    pub visible: Vec<NoticeItem>,
+    pub pending: Vec<NoticeItem>,
+}
+
+/// `NoticeAction`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoticeAction {
+    Add(NoticeItem),
+    MarkOldestExiting,
+    Remove(String),
+}
+
+/// `markOldestNoticeExiting(notices)`: mark the first not-yet-exiting notice;
+/// leave the list unchanged when every notice is already exiting.
+pub fn mark_oldest_notice_exiting(notices: &mut [NoticeItem]) {
+    if let Some(notice) = notices.iter_mut().find(|notice| !notice.exiting) {
+        notice.exiting = true;
+    }
+}
+
+/// `fillPendingNotices(visible, pending)`: move pending notices onto the
+/// visible shelf until it holds `MAX_NOTICES`, then if anything is still
+/// pending and nothing on the shelf is exiting, mark the oldest exiting.
+pub fn fill_pending_notices(mut visible: Vec<NoticeItem>, mut pending: Vec<NoticeItem>) -> NoticeShelfState {
+    while !pending.is_empty() && visible.len() < MAX_NOTICES {
+        let next = pending.remove(0);
+        visible.push(next);
+    }
+    if !pending.is_empty() && !visible.iter().any(|notice| notice.exiting) {
+        mark_oldest_notice_exiting(&mut visible);
+    }
+    NoticeShelfState { visible, pending }
+}
+
+impl NoticeShelfState {
+    /// `noticeReducer(state, action)`.
+    pub fn reduce(&mut self, action: NoticeAction) {
+        match action {
+            NoticeAction::Add(notice) => {
+                if self.visible.iter().any(|item| item.exiting)
+                    || self.visible.len() >= MAX_NOTICES
+                {
+                    if !self.visible.iter().any(|item| item.exiting) {
+                        mark_oldest_notice_exiting(&mut self.visible);
+                    }
+                    self.pending.push(notice);
+                } else {
+                    self.visible.push(notice);
+                }
+            }
+            NoticeAction::MarkOldestExiting => {
+                mark_oldest_notice_exiting(&mut self.visible);
+            }
+            NoticeAction::Remove(id) => {
+                let visible: Vec<NoticeItem> = self
+                    .visible
+                    .iter()
+                    .filter(|notice| notice.id != id)
+                    .cloned()
+                    .collect();
+                let next = fill_pending_notices(
+                    visible,
+                    std::mem::take(&mut self.pending),
+                );
+                self.visible = next.visible;
+                self.pending = next.pending;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,5 +343,85 @@ mod use_notice_queue_extra_tests {
             state.run_effect(&[notice("n1")], 1000),
             NoticeEffect::MarkOldestExitingAfter { delay_ms: 5000 }
         );
+    }
+}
+
+#[cfg(test)]
+mod use_notice_queue_depth_tests {
+    use super::*;
+
+    fn item(id: &str) -> NoticeItem {
+        NoticeItem {
+            id: id.to_string(),
+            message: id.to_string(),
+            kind: "info".to_string(),
+            exiting: false,
+        }
+    }
+
+    #[test]
+    fn shelf_shows_at_most_five_and_marks_the_oldest_when_a_sixth_waits() {
+        let mut shelf = NoticeShelfState::default();
+        for index in 1..=5 {
+            shelf.reduce(NoticeAction::Add(item(&index.to_string())));
+        }
+        assert_eq!(shelf.visible.len(), 5);
+        assert!(shelf.pending.is_empty());
+        assert!(!shelf.visible[0].exiting);
+        shelf.reduce(NoticeAction::Add(item("6")));
+        assert_eq!(shelf.visible.len(), 5);
+        assert_eq!(shelf.pending.len(), 1);
+        assert!(shelf.visible[0].exiting);
+        assert!(!shelf.visible[1].exiting);
+    }
+
+    #[test]
+    fn mark_oldest_exiting_only_marks_the_first_live_notice() {
+        let mut shelf = NoticeShelfState {
+            visible: vec![item("a"), item("b")],
+            pending: vec![item("p")],
+        };
+        shelf.reduce(NoticeAction::MarkOldestExiting);
+        assert!(shelf.visible[0].exiting);
+        assert!(!shelf.visible[1].exiting);
+        // A second mark advances to the next live notice.
+        shelf.reduce(NoticeAction::MarkOldestExiting);
+        assert!(shelf.visible[1].exiting);
+        // Nothing live left: unchanged.
+        let before = shelf.visible.clone();
+        shelf.reduce(NoticeAction::MarkOldestExiting);
+        assert_eq!(shelf.visible, before);
+    }
+
+    #[test]
+    fn removing_an_exiting_notice_fills_from_pending_and_marks_next() {
+        let mut shelf = NoticeShelfState::default();
+        for index in 1..=6 {
+            shelf.reduce(NoticeAction::Add(item(&index.to_string())));
+        }
+        assert!(shelf.visible[0].exiting);
+        assert_eq!(shelf.pending.len(), 1);
+        shelf.reduce(NoticeAction::Remove("1".into()));
+        assert_eq!(shelf.visible.len(), 5);
+        assert_eq!(shelf.visible.last().unwrap().id, "6");
+        assert!(shelf.pending.is_empty());
+        // The remaining shelf still has no exiting notice, but pending is
+        // empty now so nothing new is marked.
+        assert!(!shelf.visible.iter().any(|notice| notice.exiting));
+    }
+
+    #[test]
+    fn pending_is_held_while_any_notice_is_exiting() {
+        let mut shelf = NoticeShelfState {
+            visible: vec![NoticeItem {
+                exiting: true,
+                ..item("a")
+            }],
+            pending: Vec::new(),
+        };
+        // The shelf has room, but an exiting notice freezes it.
+        shelf.reduce(NoticeAction::Add(item("b")));
+        assert!(shelf.pending.iter().any(|notice| notice.id == "b"));
+        assert!(shelf.visible.iter().all(|notice| notice.id != "b"));
     }
 }

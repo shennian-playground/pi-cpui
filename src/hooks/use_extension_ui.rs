@@ -127,6 +127,20 @@ pub fn set_status(prev: Vec<StatusItem>, key: &str, text: Option<&str>) -> Vec<S
 pub struct WebCard {
     /// `"toolCallId" in request.webCard`.
     pub tool_call_id: Option<String>,
+    /// `request.webCard.placement`, `None` when the property is absent.
+    pub placement: Option<String>,
+}
+
+impl WebCard {
+    /// `"placement" in card && card.placement === "panel"`.
+    pub fn is_panel(&self) -> bool {
+        self.placement.as_deref() == Some("panel")
+    }
+}
+
+/// `isPanelWebCardRequest(request)`: a command's card placed in the panel.
+pub fn is_panel_web_card_request(request: &CustomUiRequest) -> bool {
+    request.web_card.as_ref().map(WebCard::is_panel).unwrap_or(false)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -286,6 +300,22 @@ impl ExtensionUiState {
         waits
     }
 
+    /// `waitingCustomUis`: panel custom UIs that are not right-panel web cards.
+    pub fn waiting_custom_uis(&self) -> Vec<&CustomUiRequest> {
+        self.panel_custom_uis()
+            .into_iter()
+            .filter(|request| !is_panel_web_card_request(request))
+            .collect()
+    }
+
+    /// `longLivedCustomUis`: panel custom UIs that are right-panel web cards.
+    pub fn long_lived_custom_uis(&self) -> Vec<&CustomUiRequest> {
+        self.panel_custom_uis()
+            .into_iter()
+            .filter(|request| is_panel_web_card_request(request))
+            .collect()
+    }
+
     /// `openExtensionUiCount`: both queues, which is what keeps the session's
     /// stream open.
     pub fn open_extension_ui_count(&self) -> usize {
@@ -344,6 +374,35 @@ pub fn custom_ui_message_command(id: &str, message: &str) -> String {
 /// it, and the text has `stripAnsi` applied first.
 pub fn set_editor_text(state: &mut ExtensionUiState, stripped_text: &str) {
     state.draft_text = Some(stripped_text.to_string());
+}
+
+/// Every command sender starts with `const sid = sessionIdRef.current; if
+/// (!sid) return;` — an empty session id sends nothing.
+pub fn extension_ui_command_allowed(session_id: Option<&str>) -> bool {
+    matches!(session_id, Some(sid) if !sid.is_empty())
+}
+
+/// The typed command payloads the hook sends to `sendAgentCommand`, field by
+/// field. The string helpers above are their flattened `type:payload` form.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExtensionUiCommand {
+    FooterResize { columns: u32 },
+    CustomInput { id: String, data: String },
+    CustomResize { id: String, columns: u32 },
+    CustomUiResult { id: String, value: String },
+    CustomUiMessage { id: String, message: String },
+}
+
+impl ExtensionUiCommand {
+    pub fn command_type(&self) -> &'static str {
+        match self {
+            ExtensionUiCommand::FooterResize { .. } => CMD_EXTENSION_FOOTER_RESIZE,
+            ExtensionUiCommand::CustomInput { .. } => CMD_EXTENSION_UI_INPUT,
+            ExtensionUiCommand::CustomResize { .. } => CMD_EXTENSION_UI_RESIZE,
+            ExtensionUiCommand::CustomUiResult { .. } => CMD_CUSTOM_UI_RESULT,
+            ExtensionUiCommand::CustomUiMessage { .. } => CMD_CUSTOM_UI_MESSAGE,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -482,6 +541,7 @@ mod use_extension_ui_extra_tests {
             closed: false,
             web_card: Some(WebCard {
                 tool_call_id: Some("t1".into()),
+                placement: None,
             }),
         });
         state.push_custom(CustomUiRequest {
@@ -516,7 +576,7 @@ mod use_extension_ui_extra_tests {
         state.push_custom(CustomUiRequest {
             id: "game".into(),
             closed: false,
-            web_card: Some(WebCard { tool_call_id: None }),
+            web_card: Some(WebCard { tool_call_id: None, placement: None }),
         });
         assert_eq!(state.panel_custom_uis().len(), 1);
         assert!(state.web_card_waits().is_empty());
@@ -601,5 +661,136 @@ mod use_extension_ui_extra_tests {
         assert_eq!(state.draft_text.as_deref(), Some("hello"));
         set_editor_text(&mut state, "");
         assert_eq!(state.draft_text.as_deref(), Some(""));
+    }
+}
+
+#[cfg(test)]
+mod use_extension_ui_depth_tests {
+    use super::*;
+
+    fn custom(id: &str, card: Option<WebCard>) -> CustomUiRequest {
+        CustomUiRequest {
+            id: id.to_string(),
+            closed: false,
+            web_card: card,
+        }
+    }
+
+    #[test]
+    fn panel_cards_split_into_long_lived_and_waiting() {
+        assert!(is_panel_web_card_request(&custom(
+            "panel",
+            Some(WebCard { tool_call_id: None, placement: Some("panel".into()) })
+        )));
+        assert!(!is_panel_web_card_request(&custom(
+            "tab",
+            Some(WebCard { tool_call_id: None, placement: None })
+        )));
+        assert!(!is_panel_web_card_request(&custom("plain", None)));
+        let mut state = ExtensionUiState::default();
+        state.push_custom(custom(
+            "game",
+            Some(WebCard { tool_call_id: None, placement: Some("panel".into()) }),
+        ));
+        state.push_custom(custom("dialog", None));
+        // A tool card is not in the panel unless it fell back, and even a
+        // placement panel card is off the panel while it is a tool card.
+        state.push_custom(custom(
+            "tool",
+            Some(WebCard { tool_call_id: Some("call".into()), placement: Some("panel".into()) }),
+        ));
+        assert_eq!(
+            state
+                .long_lived_custom_uis()
+                .iter()
+                .map(|request| request.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["game"]
+        );
+        assert_eq!(
+            state
+                .waiting_custom_uis()
+                .iter()
+                .map(|request| request.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["dialog"]
+        );
+        state.fall_back_web_card("tool");
+        assert_eq!(
+            state
+                .long_lived_custom_uis()
+                .iter()
+                .map(|request| request.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["game", "tool"]
+        );
+    }
+
+    #[test]
+    fn web_card_waits_keep_the_last_request_per_tool_call() {
+        let mut state = ExtensionUiState::default();
+        state.push_custom(custom(
+            "first",
+            Some(WebCard { tool_call_id: Some("t1".into()), placement: None }),
+        ));
+        state.push_custom(custom(
+            "second",
+            Some(WebCard { tool_call_id: Some("t1".into()), placement: None }),
+        ));
+        state.push_custom(custom(
+            "other",
+            Some(WebCard { tool_call_id: Some("t2".into()), placement: None }),
+        ));
+        assert_eq!(
+            state.web_card_waits(),
+            vec![
+                ("t1".to_string(), "second".to_string()),
+                ("t2".to_string(), "other".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn command_senders_require_a_session_and_use_exact_type_names() {
+        assert!(extension_ui_command_allowed(Some("s1")));
+        assert!(!extension_ui_command_allowed(Some("")));
+        assert!(!extension_ui_command_allowed(None));
+        assert_eq!(
+            ExtensionUiCommand::FooterResize { columns: 92 }.command_type(),
+            "extension_footer_resize"
+        );
+        assert_eq!(
+            ExtensionUiCommand::CustomInput { id: "c".into(), data: "d".into() }.command_type(),
+            "extension_ui_input"
+        );
+        assert_eq!(
+            ExtensionUiCommand::CustomResize { id: "c".into(), columns: 40 }.command_type(),
+            "extension_ui_resize"
+        );
+        assert_eq!(
+            ExtensionUiCommand::CustomUiResult { id: "c".into(), value: "v".into() }.command_type(),
+            "custom_ui_result"
+        );
+        assert_eq!(
+            ExtensionUiCommand::CustomUiMessage { id: "c".into(), message: "m".into() }.command_type(),
+            "custom_ui_message"
+        );
+    }
+
+    #[test]
+    fn notify_without_id_always_shows_and_ids_only_drop_when_seen() {
+        let seen = std::cell::RefCell::new(Vec::<String>::new());
+        let show = |id: &str| {
+            if seen.borrow().iter().any(|known| known == id) {
+                false
+            } else {
+                seen.borrow_mut().push(id.to_string());
+                true
+            }
+        };
+        assert!(notify_notice(Some("n1"), &mut show, "one", None).is_some());
+        assert!(notify_notice(Some("n1"), &mut show, "one", None).is_none());
+        assert!(notify_notice(None, &mut show, "x", None).is_some());
+        assert!(notify_notice(None, &mut show, "x", None).is_some());
     }
 }

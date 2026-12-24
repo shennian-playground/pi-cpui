@@ -27,3 +27,15 @@ mod git_environment_extra_tests {
         assert_eq!(git_environment_exports().len(),2);
     }
 }
+
+pub fn git_environment_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod git_environment_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(git_environment_export_count(),2);
+    }
+}

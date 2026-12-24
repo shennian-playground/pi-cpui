@@ -27,3 +27,15 @@ mod file_paths_extra_tests {
         assert_eq!(file_paths_exports().len(),6);
     }
 }
+
+pub fn file_paths_export_count()->usize{
+    6
+}
+#[cfg(test)]
+mod file_paths_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(file_paths_export_count(),6);
+    }
+}

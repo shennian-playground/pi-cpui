@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(DEFAULT_MENU_WIDTH, 208.0);
     }
 }
+
+pub fn sidebar_menu_filter_min_choices()->usize{
+    8
+}
+#[cfg(test)]
+mod sidebar_menu_extra_tests {
+    use super::*;
+    #[test]
+    fn filter_rules_match_source() {
+        assert_eq!(sidebar_menu_filter_min_choices(),8);
+    }
+}

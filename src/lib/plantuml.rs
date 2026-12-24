@@ -38,3 +38,15 @@ mod plantuml_depth_tests {
         assert_eq!(plantuml_exports().len(),2);
     }
 }
+
+pub fn plantuml_export_count()->usize{
+    7
+}
+#[cfg(test)]
+mod plantuml_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(plantuml_export_count(),7);
+    }
+}

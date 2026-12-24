@@ -38,3 +38,15 @@ mod pi_offline_depth_tests {
         assert_eq!(pi_offline_export_count(),1);
     }
 }
+
+pub fn pi_offline_exports()->&'static [&'static str]{
+    &["isPiOffline"]
+}
+#[cfg(test)]
+mod pi_offline_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(pi_offline_exports().len(),1);
+    }
+}

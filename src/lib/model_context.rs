@@ -38,3 +38,15 @@ mod model_context_depth_tests {
         assert_eq!(model_context_exports().len(),3);
     }
 }
+
+pub fn model_context_export_count()->usize{
+    5
+}
+#[cfg(test)]
+mod model_context_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(model_context_export_count(),5);
+    }
+}

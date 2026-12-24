@@ -1,4 +1,11 @@
 //! Message minimap column (visual placeholder, non-core).
+//!
+//! TODO(untranslated): this file has no pi-web counterpart — the source's
+//! minimaps are components/ChatMinimap.tsx and components/MobileMinimap.tsx,
+//! translated in chat_minimap.rs and mobile_minimap.rs. What is here is a
+//! hand-drawn column of 14 dots plus a lock, not the source's rail: the node
+//! layout, turn numbering and preview live in chat_minimap.rs. Reported to the
+//! integration stage rather than guessed at.
 
 use cpui::{IconName, Ui};
 

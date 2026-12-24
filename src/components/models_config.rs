@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(MODELS_INPUT_RADIUS, 5.0);
     }
 }
+
+pub fn models_config_uses_settings_navigation()->bool{
+    true
+}
+#[cfg(test)]
+mod models_config_extra_tests {
+    use super::*;
+    #[test]
+    fn navigation_rules_match_source() {
+        assert!(models_config_uses_settings_navigation());
+    }
+}

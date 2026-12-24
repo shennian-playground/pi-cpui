@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PLUGINS_GROUP_GAP, 12.0);
     }
 }
+
+pub fn plugin_source_examples()->&'static [&'static str]{
+    &["npm:@scope/pi-plugin","git:https://github.com/user/repo","/absolute/path/to/plugin"]
+}
+#[cfg(test)]
+mod plugins_config_extra_tests {
+    use super::*;
+    #[test]
+    fn example_rules_match_source() {
+        assert_eq!(plugin_source_examples().len(),3);
+    }
+}

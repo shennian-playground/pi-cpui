@@ -2485,3 +2485,140 @@ mod tests {
         assert!(!mcp_test_answer_outdates(Err(&timed_out), Some("k1")));
     }
 }
+
+// ---------------------------------------------------------------------------
+// `mcpStatusTimeText` and `mcpWithTestResults`.
+
+/// `mcpStatusTimeText`: a time today is just the clock; another day adds its
+/// date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpStatusTimeKind {
+    /// `toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })`.
+    Time,
+    /// `toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })`.
+    DateTime,
+}
+
+/// TODO(untranslated): `new Date(time)`'s local year, month and day — the
+/// standard library has no local-time calendar. The caller passes whether the
+/// two times fall on the same local day.
+pub fn mcp_status_time_kind(same_day: bool) -> McpStatusTimeKind {
+    if same_day {
+        McpStatusTimeKind::Time
+    } else {
+        McpStatusTimeKind::DateTime
+    }
+}
+
+/// `mcpStatusTimeText` with the locale's formatting supplied by the caller
+/// (`Intl.DateTimeFormat` has no counterpart here).
+pub fn mcp_status_time_text(same_day: bool, format: impl Fn(McpStatusTimeKind) -> String) -> String {
+    format(mcp_status_time_kind(same_day))
+}
+
+/// One server's last test, as the panel keeps it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpTestResultInfo {
+    /// The config key the test ran against, so a test of the entry that has
+    /// since been replaced does not apply.
+    pub config_key: Option<String>,
+    pub tested_at: f64,
+    pub state: McpTestState,
+    pub tool_count: usize,
+}
+
+/// `mcpWithTestResults`: a test's result becomes the server's state unless the
+/// entry changed since (`configKey`) or its own status is newer than the test.
+/// Nothing changes → the same list, so the panel does not re-render.
+pub fn mcp_with_test_results(
+    servers: &[McpServerInfo],
+    runs: &[(String, McpTestResultInfo)],
+) -> (Vec<McpServerInfo>, bool) {
+    let mut changed = false;
+    let next: Vec<McpServerInfo> = servers
+        .iter()
+        .map(|server| {
+            let key = server.config_key.clone().map(|key| key).unwrap_or_else(|| {
+                mcp_server_key(server.scope.unwrap_or(McpScope::Global), &server.name)
+            });
+            let Some((_, result)) = runs.iter().find(|(run_key, _)| *run_key == key) else {
+                return server.clone();
+            };
+            if result.config_key != server.config_key {
+                return server.clone();
+            }
+            if let Some(status) = &server.status {
+                if mcp_status_time(status.0.clone()) >= result.tested_at {
+                    return server.clone();
+                }
+            }
+            changed = true;
+            let mut updated = server.clone();
+            updated.status = Some(McpServerStatusRow(McpServerStatus::Test {
+                state: result.state,
+                tested_at: result.tested_at,
+            }));
+            updated
+        })
+        .collect();
+    (next, changed)
+}
+
+#[cfg(test)]
+mod status_time_tests {
+    use super::*;
+
+    #[test]
+    fn a_time_today_is_just_the_clock() {
+        assert_eq!(mcp_status_time_kind(true), McpStatusTimeKind::Time);
+        assert_eq!(mcp_status_time_kind(false), McpStatusTimeKind::DateTime);
+        let text = mcp_status_time_text(true, |kind| match kind {
+            McpStatusTimeKind::Time => "14:05".to_string(),
+            McpStatusTimeKind::DateTime => "Mar 3, 14:05".to_string(),
+        });
+        assert_eq!(text, "14:05");
+    }
+
+    fn server(name: &str, config_key: &str, status: Option<McpServerStatus>) -> McpServerInfo {
+        McpServerInfo {
+            scope: Some(McpScope::Global),
+            name: name.into(),
+            enabled: true,
+            config_key: Some(config_key.into()),
+            status: status.map(McpServerStatusRow),
+            ..McpServerInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_test_result_becomes_the_state() {
+        let servers = vec![server("a", "a-key", None), server("b", "b-key", None)];
+        let runs = vec![(
+            mcp_server_key(McpScope::Global, "a"),
+            McpTestResultInfo { config_key: Some("a-key".into()), tested_at: 100.0, state: McpTestState::Connected, tool_count: 3 },
+        )];
+        let (next, changed) = mcp_with_test_results(&servers, &runs);
+        assert!(changed);
+        assert!(matches!(next[0].status, Some(McpServerStatusRow(McpServerStatus::Test { tested_at, .. })) if tested_at == 100.0));
+        // The server without a test keeps its own state.
+        assert!(next[1].status.is_none());
+
+        // A test of another entry's key does not apply.
+        let stale = vec![(
+            mcp_server_key(McpScope::Global, "a"),
+            McpTestResultInfo { config_key: Some("other".into()), tested_at: 100.0, state: McpTestState::Connected, tool_count: 0 },
+        )];
+        assert!(!mcp_with_test_results(&servers, &stale).1);
+
+        // A newer status of its own wins.
+        let newer = vec![server("a", "a-key", Some(McpServerStatus::Test { state: McpTestState::Failed, tested_at: 200.0 }))];
+        assert!(!mcp_with_test_results(&newer, &runs).1);
+
+        // An older one is replaced.
+        let older = vec![server("a", "a-key", Some(McpServerStatus::Test { state: McpTestState::Failed, tested_at: 50.0 }))];
+        assert!(mcp_with_test_results(&older, &runs).1);
+
+        // No runs at all: nothing changes.
+        assert!(!mcp_with_test_results(&servers, &[]).1);
+    }
+}

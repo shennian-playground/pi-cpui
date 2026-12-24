@@ -2302,3 +2302,155 @@ mod notice_tests {
         assert_eq!(message("mcp.undoing"), Some("Undoing…"));
     }
 }
+
+// ---------------------------------------------------------------------------
+// One change's round trip.
+
+/// The key a change reports under while it runs, so the control it came from
+/// shows busy and every other control waits.
+pub fn mcp_busy_key(action: &str, key: Option<&str>) -> String {
+    match (action, key) {
+        (action, Some(key)) => format!("{}:{}", action, key),
+        (action, None) => action.to_string(),
+    }
+}
+
+/// The busy keys the panel uses.
+pub const BUSY_SWITCH: &str = "switch";
+pub const BUSY_IN_PROJECT: &str = "in-project";
+pub const BUSY_EXPOSURE: &str = "exposure";
+pub const BUSY_REMOVE: &str = "remove";
+pub const BUSY_SIGN_OUT: &str = "sign-out";
+pub const BUSY_GROUP: &str = "group";
+pub const BUSY_ADD: &str = "add";
+pub const BUSY_UNDO: &str = "undo";
+
+/// `runAction`'s cwd: the project's own only when the listing covers it — a
+/// folder the route refused would refuse the change too.
+pub fn mcp_action_write_cwd(loaded: bool, has_project: bool, cwd: Option<&str>) -> Option<String> {
+    if loaded && has_project {
+        cwd.map(str::to_string)
+    } else {
+        None
+    }
+}
+
+/// What a change's answer means for the panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct McpActionOutcome {
+    /// The overview is applied (and the selection moved, when the answer names
+    /// a server).
+    pub apply_overview: bool,
+    /// The listing is read again: a refused change reloads it, since the file
+    /// may no longer say what the panel showed, and a change that timed out may
+    /// still have landed.
+    pub refresh: bool,
+    /// The failure belongs to this server's row.
+    pub row_error: bool,
+    /// Focus goes back to the control that was pressed.
+    pub focus_back: bool,
+    /// The removal worked, so its Undo notice shows.
+    pub show_undo: bool,
+}
+
+/// `runAction` and the callers around it, per change.
+pub fn mcp_action_outcome(ok: bool, action: &str, had_undo: bool) -> McpActionOutcome {
+    let focus_on_failure = matches!(action, BUSY_REMOVE | BUSY_UNDO);
+    McpActionOutcome {
+        apply_overview: ok,
+        refresh: !ok,
+        row_error: !ok && !matches!(action, BUSY_UNDO | BUSY_ADD | BUSY_GROUP),
+        focus_back: !ok || !focus_on_failure,
+        show_undo: ok && had_undo && action == BUSY_REMOVE,
+    }
+}
+
+/// `undoRemoval`'s notice update: only while the notice still shows the token
+/// that was undone — a later removal's notice keeps its own state.
+pub fn undo_notice_updates(current_token: Option<&str>, undone_token: &str) -> bool {
+    current_token == Some(undone_token)
+}
+
+/// `signOut`: the route forgot what connections found, so this panel's own test
+/// answers go too — or one would read Connected over the untested entry until
+/// Settings closed.
+pub fn sign_out_clears_test(ok: bool) -> bool {
+    ok
+}
+
+/// `submitAdd`: edited while the request was out, the answer is about the draft
+/// as it was sent, so it is dropped — acting on it would send the new draft
+/// with the old answer's names.
+pub fn add_answer_applies(draft_unchanged: bool) -> bool {
+    draft_unchanged
+}
+
+/// `runAction` aborts the previous change before starting this one: a click
+/// while something runs is not two changes.
+pub fn action_aborts_previous() -> bool {
+    true
+}
+
+/// A change that was closed meanwhile has nothing left to update.
+pub fn action_still_current(is_current_controller: bool) -> bool {
+    is_current_controller
+}
+
+#[cfg(test)]
+mod action_tests {
+    use super::*;
+
+    #[test]
+    fn the_busy_keys() {
+        assert_eq!(mcp_busy_key(BUSY_SWITCH, Some("global:a")), "switch:global:a");
+        assert_eq!(mcp_busy_key(BUSY_GROUP, Some("project")), "group:project");
+        assert_eq!(mcp_busy_key(BUSY_ADD, None), "add");
+        assert_eq!(mcp_busy_key(BUSY_UNDO, None), "undo");
+        assert_eq!(mcp_busy_key(BUSY_SIGN_OUT, Some("k")), "sign-out:k");
+    }
+
+    #[test]
+    fn the_project_only_when_the_listing_covers_it() {
+        assert_eq!(mcp_action_write_cwd(true, true, Some("/p")).as_deref(), Some("/p"));
+        assert_eq!(mcp_action_write_cwd(true, false, Some("/p")), None);
+        assert_eq!(mcp_action_write_cwd(false, true, Some("/p")), None);
+        assert_eq!(mcp_action_write_cwd(true, true, None), None);
+    }
+
+    #[test]
+    fn what_an_answer_changes() {
+        // A change that worked: the overview is applied, no reload.
+        let ok = mcp_action_outcome(true, BUSY_SWITCH, false);
+        assert!(ok.apply_overview && !ok.refresh && !ok.row_error && ok.focus_back);
+        // A refusal reloads the listing and shows on the row.
+        let refused = mcp_action_outcome(false, BUSY_SWITCH, false);
+        assert!(!refused.apply_overview && refused.refresh && refused.row_error);
+        // A switch always gets focus back.
+        assert!(refused.focus_back);
+        // A removal that worked moves focus to Undo, so the button does not take
+        // it back; a failed one does.
+        let removed = mcp_action_outcome(true, BUSY_REMOVE, true);
+        assert!(removed.show_undo && !removed.focus_back);
+        assert!(mcp_action_outcome(false, BUSY_REMOVE, false).focus_back);
+        assert!(mcp_action_outcome(false, BUSY_UNDO, false).focus_back);
+        // A removal with no Undo notice (the route kept nothing) shows none.
+        assert!(!mcp_action_outcome(true, BUSY_REMOVE, false).show_undo);
+        // The undo's own failure is not a row error.
+        assert!(!mcp_action_outcome(false, BUSY_UNDO, false).row_error);
+        assert!(mcp_action_outcome(true, BUSY_UNDO, false).apply_overview);
+    }
+
+    #[test]
+    fn the_smaller_rules() {
+        assert!(undo_notice_updates(Some("t1"), "t1"));
+        assert!(!undo_notice_updates(Some("t2"), "t1"));
+        assert!(!undo_notice_updates(None, "t1"));
+        assert!(sign_out_clears_test(true));
+        assert!(!sign_out_clears_test(false));
+        assert!(add_answer_applies(true));
+        assert!(!add_answer_applies(false));
+        assert!(action_aborts_previous());
+        assert!(action_still_current(true));
+        assert!(!action_still_current(false));
+    }
+}

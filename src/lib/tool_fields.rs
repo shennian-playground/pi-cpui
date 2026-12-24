@@ -1,7 +1,7 @@
 //! Translated from pi-web lib/tool-fields.ts.
 use crate::lib::display_path::shorten_path;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum JsonValue {
     Null,
     Bool(bool),

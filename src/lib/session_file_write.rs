@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn no_header_writes_nothing() {
         let path = temp_path("no-header");
-        assert_eq!(write_unflushed_session(None, &[], &path), Ok(false));
+        assert_eq!(write_unflushed_session(None, &[], &path).unwrap(), false);
         assert!(!path.exists());
     }
 
@@ -78,8 +78,8 @@ mod tests {
         let path = temp_path("write");
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
         assert_eq!(
-            write_unflushed_session(Some("{}"), &["{\"id\":1}".to_string()], &path),
-            Ok(true)
+            write_unflushed_session(Some("{}"), &["{\"id\":1}".to_string()], &path).unwrap(),
+            true
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}\n{\"id\":1}\n");
         // flag "wx": a second write fails instead of overwriting.

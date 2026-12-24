@@ -60,7 +60,7 @@ pub fn normalize_limit(limit: f64) -> usize {
 }
 
 /// The queue `SubagentQueue<T>` holds.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SubagentQueue<T> {
     parents: Vec<(String, ParentQueue<T>)>,
     next_handle: u64,

@@ -222,7 +222,7 @@ mod tests {
         let large = SubagentInputModel {
             provider: "anthropic".into(),
             id: "claude".into(),
-            context_window: Some(1_000_000),
+            context_window: Some(2_000_000),
         };
         assert_eq!(subagent_input_limits(Some(&large)), SubagentInputLimits::default());
         // Unknown (0) or absent window: the flat limit.

@@ -462,7 +462,7 @@ mod tests {
     #[test]
     fn an_untrusted_result_authorizes_only_its_spill_and_coding_nested_calls() {
         let mut result = message_entry("toolResult", Some("mcp_search"), &["/a/b.rs"]);
-        assert!(!is_file_path_referenced_by_entries("/a/b.rs", &[result]));
+        assert!(!is_file_path_referenced_by_entries("/a/b.rs", &[result.clone()]));
 
         result.message.as_mut().unwrap().details = Some(EntryValue::Object(vec![(
             "fullOutputPath".into(),

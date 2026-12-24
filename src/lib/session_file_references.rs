@@ -69,6 +69,7 @@ mod tests {
         SessionEntryRecord {
             entry_type: "message".into(),
             custom_type: None,
+            data: None,
             message: Some(MessageRecord {
                 role: Some("user".into()),
                 tool_name: None,
@@ -150,7 +151,7 @@ mod tests {
             "/tmp/other.txt",
             Some(ID),
             resolve,
-            |_| Some(vec![entry])
+            |_| Some(vec![entry.clone()])
         ));
     }
 }

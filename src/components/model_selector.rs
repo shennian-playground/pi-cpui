@@ -14,3 +14,17 @@ mod tests {
         assert_eq!(MODEL_SELECTOR_HEIGHT, 34.0);
     }
 }
+
+pub fn model_selector_show_filter(has_show_all:bool,option_count:usize)->bool{
+    has_show_all || option_count>8
+}
+#[cfg(test)]
+mod model_selector_extra_tests {
+    use super::*;
+    #[test]
+    fn filter_rules_match_source() {
+        assert!(model_selector_show_filter(true,1));
+        assert!(model_selector_show_filter(false,9));
+        assert!(!model_selector_show_filter(false,8));
+    }
+}

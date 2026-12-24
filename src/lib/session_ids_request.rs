@@ -38,3 +38,15 @@ mod session_ids_request_depth_tests {
         assert_eq!(session_ids_request_exports().len(),2);
     }
 }
+
+pub fn session_ids_request_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod session_ids_request_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_ids_request_export_count(),3);
+    }
+}

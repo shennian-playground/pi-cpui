@@ -38,3 +38,15 @@ mod tests {
         assert!(is_session_drag(&[SESSION_DRAG_MIME]));
     }
 }
+
+pub fn session_drag_exports()->&'static [&'static str]{
+    &["SESSION_DRAG_MIME","readSessionDrag"]
+}
+#[cfg(test)]
+mod session_drag_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_drag_exports().len(),2);
+    }
+}

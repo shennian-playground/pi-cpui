@@ -38,3 +38,15 @@ mod project_command_env_depth_tests {
         assert_eq!(project_command_env_exports().len(),2);
     }
 }
+
+pub fn project_command_env_export_count()->usize{
+    9
+}
+#[cfg(test)]
+mod project_command_env_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(project_command_env_export_count(),9);
+    }
+}

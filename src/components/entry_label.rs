@@ -25,3 +25,20 @@ mod tests {
         assert_eq!(ENTRY_LABEL_ICON_SIZE, 11.0);
     }
 }
+
+pub fn entry_label_justify(align:EntryLabelAlign)->&'static str{
+    match align { EntryLabelAlign::End=>"flex-end", EntryLabelAlign::Start=>"flex-start" }
+}
+pub const ENTRY_LABEL_ICON_PATH: &str = "M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z";
+pub const ENTRY_LABEL_BORDER: &str = "1px solid color-mix(in srgb, var(--accent) 45%, transparent)";
+pub const ENTRY_LABEL_BACKGROUND: &str = "color-mix(in srgb, var(--accent) 10%, transparent)";
+pub const ENTRY_LABEL_TITLE_KEY: &str = "chat.entryLabel";
+#[cfg(test)]
+mod entry_label_extra_tests {
+    use super::*;
+    #[test]
+    fn justify_matches_align() {
+        assert_eq!(entry_label_justify(EntryLabelAlign::End),"flex-end");
+        assert_eq!(entry_label_justify(EntryLabelAlign::Start),"flex-start");
+    }
+}

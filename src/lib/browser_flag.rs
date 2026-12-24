@@ -15,3 +15,15 @@ mod tests {
 
 pub fn load_browser_flag(stored: Option<&str>) -> bool { stored == Some("true") }
 pub fn save_browser_flag_value(on: bool) -> &'static str { if on { "true" } else { "false" } }
+
+pub fn browser_flag_true_value()->&'static str{
+    "true"
+}
+#[cfg(test)]
+mod browser_flag_extra_tests {
+    use super::*;
+    #[test]
+    fn value_rules_match_source() {
+        assert_eq!(browser_flag_true_value(),"true");
+    }
+}

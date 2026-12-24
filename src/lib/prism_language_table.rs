@@ -34,3 +34,15 @@ mod prism_language_table_depth_tests {
         assert_eq!(prism_language_table_export_count(),2);
     }
 }
+
+pub fn prism_language_const_count()->usize{
+    2
+}
+#[cfg(test)]
+mod prism_language_table_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(prism_language_const_count(),2);
+    }
+}

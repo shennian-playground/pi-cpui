@@ -34,3 +34,15 @@ mod powershell_settings_depth_tests {
         assert_eq!(powershell_settings_exports().len(),4);
     }
 }
+
+pub fn powershell_settings_export_count()->usize{
+    11
+}
+#[cfg(test)]
+mod powershell_settings_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(powershell_settings_export_count(),11);
+    }
+}

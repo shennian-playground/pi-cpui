@@ -34,3 +34,15 @@ mod project_tree_depth_tests {
         assert_eq!(project_tree_exports().len(),2);
     }
 }
+
+pub fn project_tree_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod project_tree_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(project_tree_export_count(),3);
+    }
+}

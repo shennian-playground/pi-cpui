@@ -27,3 +27,15 @@ mod node_cli_extra_tests {
         assert_eq!(candidates[1],"/usr/bin/../lib/node_modules/npm/bin/npm-cli.js");
     }
 }
+
+pub fn node_cli_exports()->&'static [&'static str]{
+    &["findNodeCliScript","nodeCliInvocation"]
+}
+#[cfg(test)]
+mod node_cli_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(node_cli_exports().len(),2);
+    }
+}

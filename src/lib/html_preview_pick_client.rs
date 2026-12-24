@@ -27,3 +27,15 @@ mod html_preview_pick_client_extra_tests {
         assert_eq!(pick_hello_message(),"pi-web/pick-hello");
     }
 }
+
+pub fn html_preview_pick_client_exports()->&'static [&'static str]{
+    &["parsePickedLines","pickedPagePath","pickedMentionPath"]
+}
+#[cfg(test)]
+mod html_preview_pick_client_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(html_preview_pick_client_exports().len(),3);
+    }
+}

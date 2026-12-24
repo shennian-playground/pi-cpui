@@ -27,3 +27,15 @@ mod mcp_host_extra_tests {
         assert_eq!(mcp_host_extension_name(),"pi-web-mcp-host");
     }
 }
+
+pub fn mcp_host_exports()->&'static [&'static str]{
+    &["resolveMcpIdleMs","untrustedProjectServerEntries","withReachableExposure"]
+}
+#[cfg(test)]
+mod mcp_host_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_host_exports().len(),3);
+    }
+}

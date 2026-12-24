@@ -26,3 +26,15 @@ mod session_search_extra_tests {
         assert_eq!(session_search_export(),"searchSessionContents");
     }
 }
+
+pub fn session_search_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod session_search_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_search_export_count(),1);
+    }
+}

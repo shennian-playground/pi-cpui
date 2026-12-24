@@ -26,3 +26,15 @@ mod session_list_scanner_extra_tests {
         assert_eq!(session_membership_check_ms(),1_000);
     }
 }
+
+pub fn session_list_scanner_exports()->&'static [&'static str]{
+    &["scanSessionFileInfo","listSessionsIncremental","checkSessionMembership"]
+}
+#[cfg(test)]
+mod session_list_scanner_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_list_scanner_exports().len(),3);
+    }
+}

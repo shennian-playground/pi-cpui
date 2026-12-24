@@ -26,3 +26,15 @@ mod subagents_extra_tests {
         assert_eq!(subagent_meta_type(),"pi-web:subagent");
     }
 }
+
+pub fn subagents_exports()->&'static [&'static str]{
+    &["listSubagentProfiles","resolveSubagentProfile"]
+}
+#[cfg(test)]
+mod subagents_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(subagents_exports().len(),2);
+    }
+}

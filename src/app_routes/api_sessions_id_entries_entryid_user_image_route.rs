@@ -8,3 +8,15 @@ mod tests {
     #[test]
     fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
 }
+
+pub fn user_image_kind()->&'static str{
+    "user"
+}
+#[cfg(test)]
+mod api_user_image_extra_tests {
+    use super::*;
+    #[test]
+    fn kind_rules_match_source() {
+        assert_eq!(user_image_kind(),"user");
+    }
+}

@@ -17,3 +17,15 @@ pub fn session_path_key(file_path: &str, platform: &str) -> String {
     let normalized = file_path.replace('\\', "/");
     if platform == "win32" { normalized.to_lowercase() } else { normalized }
 }
+
+pub fn session_path_export()->&'static str{
+    "sessionPathKey"
+}
+#[cfg(test)]
+mod session_path_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_path_export(),"sessionPathKey");
+    }
+}

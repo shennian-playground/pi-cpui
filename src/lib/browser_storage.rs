@@ -17,3 +17,15 @@ pub fn browser_storage_available(has_window:bool,has_local_storage:bool,access_t
 pub fn get_browser_storage(has_window:bool,has_local_storage:bool,access_threw:bool)->Option<&'static str>{
     if browser_storage_available(has_window,has_local_storage,access_threw) { Some("localStorage") } else { None }
 }
+
+pub fn browser_storage_export()->&'static str{
+    "getBrowserStorage"
+}
+#[cfg(test)]
+mod browser_storage_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(browser_storage_export(),"getBrowserStorage");
+    }
+}

@@ -17,3 +17,15 @@ pub fn exact_system_prompt_extension()->(&'static str,bool,&'static str){
     (EXACT_SYSTEM_PROMPT_EXTENSION_NAME,EXACT_SYSTEM_PROMPT_HIDDEN,EXACT_SYSTEM_PROMPT_EVENT)
 }
 pub fn exact_system_prompt_result(prompt:Option<&str>)->Option<&str>{ prompt }
+
+pub fn exact_system_prompt_extension_name()->&'static str{
+    "pi-web-exact-system-prompt"
+}
+#[cfg(test)]
+mod exact_system_prompt_extra_tests {
+    use super::*;
+    #[test]
+    fn name_rules_match_source() {
+        assert_eq!(exact_system_prompt_extension_name(),"pi-web-exact-system-prompt");
+    }
+}

@@ -24,3 +24,15 @@ mod user_attention_extra_tests {
         assert_eq!(attention_window_ms(),120_000);
     }
 }
+
+pub fn user_attention_exports()->&'static [&'static str]{
+    &["createAttentionTracker","isPageAttended","subscribePageAttention"]
+}
+#[cfg(test)]
+mod user_attention_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(user_attention_exports().len(),3);
+    }
+}

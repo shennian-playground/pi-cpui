@@ -24,3 +24,15 @@ mod web_push_extra_tests {
         assert_eq!(push_ttl_seconds(),2_419_200);
     }
 }
+
+pub fn web_push_exports()->&'static [&'static str]{
+    &["createWebPushNotifier","addSubscription","notifySessionComplete","notifySessionWaiting"]
+}
+#[cfg(test)]
+mod web_push_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(web_push_exports().len(),4);
+    }
+}

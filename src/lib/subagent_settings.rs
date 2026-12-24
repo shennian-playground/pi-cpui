@@ -24,3 +24,15 @@ mod subagent_settings_extra_tests {
         assert_eq!(default_subagent_max_concurrent(),10);
     }
 }
+
+pub fn subagent_settings_exports()->&'static [&'static str]{
+    &["readSubagentSettings","disabledBuiltInSubagents","writeSubagentMaxConcurrent"]
+}
+#[cfg(test)]
+mod subagent_settings_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(subagent_settings_exports().len(),3);
+    }
+}

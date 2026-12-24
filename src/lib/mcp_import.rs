@@ -1893,7 +1893,7 @@ mod mcp_import_depth_tests {
 
     #[test]
     fn paths_have_technical_labels_and_keys() {
-        assert_eq!(path_key(&McpImportPath::Args(2)), "args\0 2".replace(' ', ""));
+        assert_eq!(path_key(&McpImportPath::Args(2)), format!("args\0{}", 2));
         assert_eq!(path_label(&McpImportPath::Args(2)), "args[2]");
         assert_eq!(path_label(&McpImportPath::Headers("Authorization".to_string())), "headers.Authorization");
         assert_eq!(path_key(&McpImportPath::Env("TOKEN".to_string())), "env\0TOKEN");
@@ -1903,5 +1903,4 @@ mod mcp_import_depth_tests {
         assert!(expands_home(&McpImportPath::Cwd));
         assert!(!expands_home(&McpImportPath::Url));
     }
-}
 }

@@ -288,3 +288,50 @@ mod tests {
         assert_eq!(SDK_BUILTIN_TOOLS.len(), 8);
     }
 }
+
+
+#[cfg(test)]
+mod mcp_read_only_policy_depth_tests {
+    use super::*;
+
+    #[test]
+    fn all_policy_error_messages_quote_the_tool_name() {
+        assert!(read_only_mcp_block_reason("mcp__x__w").contains("\"mcp__x__w\""));
+        assert!(subagent_read_only_mcp_block_reason("mcp__x__w").contains("\"mcp__x__w\""));
+        assert!(unselected_mcp_tool_block_reason("mcp__x__w").contains("\"mcp__x__w\""));
+    }
+
+    #[test]
+    fn a_read_only_selection_with_only_unknown_tools_is_still_a_pin() {
+        assert!(is_read_only_selection(Some(&["custom".to_string()])));
+        assert!(!is_read_only_selection(Some(&["custom".to_string(), "write".to_string()])));
+        assert!(is_write_capable_tool("edit"));
+        assert!(!is_write_capable_tool("grep"));
+    }
+
+    #[test]
+    fn a_marked_read_only_mcp_tool_is_allowed_even_in_read_only_mode() {
+        let tool = ToolInfo::new("mcp__x__read", Some(MCP_EXTENSION_PATH), Some(true));
+        let selection = vec!["read".to_string()];
+        assert_eq!(ReadOnlyMcpPolicy::decide(Some(&tool), Some(&selection)), None);
+    }
+
+    #[test]
+    fn a_foreign_subagent_mcp_tool_needs_an_explicit_allowlist() {
+        let policy = SubagentMcpPolicy::default();
+        let foreign = ToolInfo::new("mcp__x__read", Some("builtin:other"), Some(true));
+        assert!(policy.decide(Some(&foreign), &[]).is_some());
+        assert_eq!(
+            policy.decide(Some(&foreign), &["mcp__x__read".to_string()]),
+            None
+        );
+    }
+
+    #[test]
+    fn the_sdk_builtin_tool_list_has_the_source_entries() {
+        assert_eq!(SDK_BUILTIN_TOOLS.len(), 8);
+        assert!(SDK_BUILTIN_TOOLS.contains(&"read"));
+        assert!(SDK_BUILTIN_TOOLS.contains(&"powershell"));
+        assert_eq!(WRITE_CAPABLE_TOOLS, ["bash", "powershell", "edit", "write"]);
+    }
+}

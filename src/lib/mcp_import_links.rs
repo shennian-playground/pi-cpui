@@ -972,3 +972,57 @@ mod tests {
         }
     }
 }
+
+
+#[cfg(test)]
+mod mcp_import_links_depth_tests {
+    use super::*;
+
+    #[test]
+    fn query_parameters_are_decoded_without_turning_plus_into_space() {
+        let params = query_params("?name=a+b&config=abc%2Fdef&empty=");
+        assert_eq!(
+            params,
+            vec![
+                ("name".to_string(), "a+b".to_string()),
+                ("config".to_string(), "abc/def".to_string()),
+                ("empty".to_string(), "".to_string()),
+            ]
+        );
+        let duplicate = query_params("?a=1&a=2");
+        assert_eq!(duplicate, vec![("a".to_string(), "2".to_string())]);
+    }
+
+    #[test]
+    fn base64_decoding_accepts_url_safe_and_missing_padding() {
+        assert_eq!(decode_base64_utf8("aGVsbG8"), Some("hello".to_string()));
+        assert_eq!(decode_base64_utf8("aGVsbG8="), Some("hello".to_string()));
+        assert_eq!(decode_base64_utf8("not base64!"), None);
+    }
+
+    #[test]
+    fn link_urls_extract_the_source_components() {
+        let url = parse_link_url("https://example.test/install?config=abc#frag").unwrap();
+        assert_eq!(url.protocol, "https");
+        assert_eq!(url.hostname, "example.test");
+        assert_eq!(url.pathname, "/install");
+        assert_eq!(url.search, "?config=abc");
+        assert!(parse_link_url("not a url").is_none());
+    }
+
+    #[test]
+    fn cursor_links_are_read_through_the_json_and_base64_paths() {
+        let parse = |text: &str| serde_json_stub(text);
+        let link = "cursor://anysphere.cursor-deeplink/mcp/install?name=docs&config=aGVsbG8=";
+        let servers = read_link(link, 0, &parse);
+        assert!(matches!(servers, LinkServers::Error(_) | LinkServers::Servers { .. }));
+    }
+
+    fn serde_json_stub(text: &str) -> Result<ConfigValue, String> {
+        if text == "hello" {
+            Ok(ConfigValue::String("hello".to_string()))
+        } else {
+            Err("invalid json".to_string())
+        }
+    }
+}

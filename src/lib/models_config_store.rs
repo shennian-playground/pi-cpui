@@ -4,8 +4,8 @@ use crate::lib::jsonc::strip_json_comments;
 use crate::lib::mcp_config_values::ConfigValue;
 use crate::lib::mcp_import_links::ParseJsonc;
 use crate::lib::mcp_json_error::error_message;
+use crate::lib::model_sampling_params::json_stringify_pretty;
 use crate::lib::models_cache::invalidate_models_cache;
-use crate::lib::model_sampling_params::Stringify;
 
 pub const MODULE: &str = "lib/models-config-store.ts";
 
@@ -110,8 +110,11 @@ pub fn normalize_models_config_costs(data: &ConfigValue) -> ConfigValue {
                 None => with_entry(entries, "cost", None),
             });
         }
-        providers[index].1 =
-            ConfigValue::Object(with_entry(provider.entries(), "models", Some(ConfigValue::Array(models))));
+        providers[index].1 = ConfigValue::Object(with_entry(
+            provider.entries(),
+            "models",
+            Some(ConfigValue::Array(models)),
+        ));
     }
     normalized = ConfigValue::Object(with_entry(
         normalized.entries(),
@@ -149,7 +152,11 @@ fn sanitize_models_config(data: &ConfigValue) -> ConfigValue {
             kept.push((provider_id.clone(), provider.clone()));
             continue;
         };
-        let models: Vec<ConfigValue> = models.iter().filter(|model| is_written_model(model)).cloned().collect();
+        let models: Vec<ConfigValue> = models
+            .iter()
+            .filter(|model| is_written_model(model))
+            .cloned()
+            .collect();
         kept.push((
             provider_id.clone(),
             ConfigValue::Object(with_entry(
@@ -256,7 +263,6 @@ pub fn write_models_config(
     models_path: &str,
     io: &dyn ModelsConfigIo,
     parse: ParseJsonc<'_>,
-    stringify: Stringify<'_>,
 ) -> Result<(), ModelsConfigReadError> {
     // Refuse to replace a file this panel could not read: the draft being saved was not built from it,
     // so writing would silently discard its contents.
@@ -280,7 +286,7 @@ pub fn write_models_config(
             ))
         })?;
     }
-    io.write_text(&write_path, &stringify(&normalized))
+    io.write_text(&write_path, &json_stringify_pretty(&normalized))
         .map_err(|error| {
             ModelsConfigReadError::new(&format!("Failed to write {models_path}: {error}"))
         })?;
@@ -385,7 +391,10 @@ mod tests {
     fn parse(text: &str) -> Result<ConfigValue, String> {
         let mut chars = text.trim().chars().peekable();
         let value = parse_value(&mut chars)?;
-        while chars.peek().is_some_and(|character| character.is_whitespace()) {
+        while chars
+            .peek()
+            .is_some_and(|character| character.is_whitespace())
+        {
             chars.next();
         }
         if chars.peek().is_some() {
@@ -468,12 +477,18 @@ mod tests {
     }
 
     fn skip_space(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-        while chars.peek().is_some_and(|character| character.is_whitespace()) {
+        while chars
+            .peek()
+            .is_some_and(|character| character.is_whitespace())
+        {
             chars.next();
         }
     }
 
-    fn expect(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, word: &str) -> Result<(), String> {
+    fn expect(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+        word: &str,
+    ) -> Result<(), String> {
         for expected in word.chars() {
             if chars.next() != Some(expected) {
                 return Err("Unexpected token in JSON".to_string());
@@ -482,7 +497,9 @@ mod tests {
         Ok(())
     }
 
-    fn parse_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Result<String, String> {
+    fn parse_string(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    ) -> Result<String, String> {
         if chars.next() != Some('"') {
             return Err("Unexpected token in JSON".to_string());
         }
@@ -502,27 +519,6 @@ mod tests {
         }
     }
 
-    fn stringify(value: &ConfigValue) -> String {
-        match value {
-            ConfigValue::Undefined => "null".to_string(),
-            ConfigValue::Null => "null".to_string(),
-            ConfigValue::Bool(flag) => flag.to_string(),
-            ConfigValue::Number(number) => format!("{number}"),
-            ConfigValue::String(text) => format!("\"{text}\""),
-            ConfigValue::Array(items) => {
-                let items: Vec<String> = items.iter().map(stringify).collect();
-                format!("[{}]", items.join(","))
-            }
-            ConfigValue::Object(entries) => {
-                let entries: Vec<String> = entries
-                    .iter()
-                    .map(|(key, value)| format!("\"{key}\":{}", stringify(value)))
-                    .collect();
-                format!("{{{}}}", entries.join(","))
-            }
-        }
-    }
-
     #[test]
     fn a_partial_cost_group_is_completed_with_zero() {
         let cost = normalize_model_cost(&object(vec![("input", n(3.0))])).unwrap();
@@ -536,14 +532,14 @@ mod tests {
             ])
         );
         // Other keys of the cost stay, after the four.
-        let cost = normalize_model_cost(&object(vec![
-            ("input", n(1.0)),
-            ("tier", s("bulk")),
-        ]))
-        .unwrap();
+        let cost =
+            normalize_model_cost(&object(vec![("input", n(1.0)), ("tier", s("bulk"))])).unwrap();
         assert_eq!(cost.get("tier"), Some(&s("bulk")));
         // Nothing to complete, or a key that is not a finite number: no cost at all.
-        assert_eq!(normalize_model_cost(&object(vec![("tier", s("bulk"))])), None);
+        assert_eq!(
+            normalize_model_cost(&object(vec![("tier", s("bulk"))])),
+            None
+        );
         assert_eq!(normalize_model_cost(&object(vec![("input", s("3"))])), None);
         assert_eq!(normalize_model_cost(&s("nope")), None);
     }
@@ -557,7 +553,10 @@ mod tests {
                 object(vec![(
                     "models",
                     ConfigValue::Array(vec![
-                        object(vec![("id", s("fast")), ("cost", object(vec![("input", n(1.0))]))]),
+                        object(vec![
+                            ("id", s("fast")),
+                            ("cost", object(vec![("input", n(1.0))])),
+                        ]),
                         object(vec![("id", s("broken")), ("cost", s("nope"))]),
                         object(vec![("id", s("plain"))]),
                     ]),
@@ -565,7 +564,11 @@ mod tests {
             )]),
         )]);
         let next = normalize_models_config_costs(&config);
-        let models = match next.get("providers").and_then(|providers| providers.get("acme")).and_then(|provider| provider.get("models")) {
+        let models = match next
+            .get("providers")
+            .and_then(|providers| providers.get("acme"))
+            .and_then(|provider| provider.get("models"))
+        {
             Some(ConfigValue::Array(models)) => models.clone(),
             other => panic!("{other:?}"),
         };
@@ -578,7 +581,11 @@ mod tests {
                 ("cacheWrite", n(0.0)),
             ]))
         );
-        assert_eq!(models[1].get("cost"), None, "an unusable cost group is dropped");
+        assert_eq!(
+            models[1].get("cost"),
+            None,
+            "an unusable cost group is dropped"
+        );
         assert_eq!(models[2].get("cost"), None);
         // The input is not changed.
         assert_eq!(
@@ -622,21 +629,32 @@ mod tests {
             ]),
         )]);
         let next = sanitize_models_config(&config);
-        let models = match next.get("providers").and_then(|providers| providers.get("acme")).and_then(|provider| provider.get("models")) {
+        let models = match next
+            .get("providers")
+            .and_then(|providers| providers.get("acme"))
+            .and_then(|provider| provider.get("models"))
+        {
             Some(ConfigValue::Array(models)) => models.clone(),
             other => panic!("{other:?}"),
         };
         assert_eq!(models.len(), 3, "only the blank id goes");
         assert_eq!(
-            next.get("providers").and_then(|providers| providers.get("plain")),
+            next.get("providers")
+                .and_then(|providers| providers.get("plain")),
             Some(&s("not a provider"))
         );
     }
 
     #[test]
     fn the_path_is_models_json_in_the_agent_directory() {
-        assert_eq!(get_models_config_path("/home/me/.pi"), "/home/me/.pi/models.json");
-        assert_eq!(get_models_config_path("/home/me/.pi/"), "/home/me/.pi/models.json");
+        assert_eq!(
+            get_models_config_path("/home/me/.pi"),
+            "/home/me/.pi/models.json"
+        );
+        assert_eq!(
+            get_models_config_path("/home/me/.pi/"),
+            "/home/me/.pi/models.json"
+        );
         assert_eq!(MODEL_COST_KEYS.len(), 4);
     }
 
@@ -674,12 +692,15 @@ mod tests {
     #[test]
     fn unusable_contents_are_refused_rather_than_read_as_empty() {
         let io = MemoryIo::default();
-        io.files
-            .borrow_mut()
-            .push(("/work/models.json".to_string(), "{\"providers\":".to_string()));
+        io.files.borrow_mut().push((
+            "/work/models.json".to_string(),
+            "{\"providers\":".to_string(),
+        ));
         let error = read_models_config("/work/models.json", &io, &parse).unwrap_err();
         assert!(
-            error.message.starts_with("Failed to read /work/models.json: "),
+            error
+                .message
+                .starts_with("Failed to read /work/models.json: "),
             "{}",
             error.message
         );
@@ -689,7 +710,9 @@ mod tests {
             .borrow_mut()
             .push(("/work/models.json".to_string(), "[1]".to_string()));
         assert_eq!(
-            read_models_config("/work/models.json", &io, &parse).unwrap_err().message,
+            read_models_config("/work/models.json", &io, &parse)
+                .unwrap_err()
+                .message,
             "Failed to read /work/models.json: expected a JSON object"
         );
         // A file that cannot be read names the error.
@@ -701,7 +724,9 @@ mod tests {
             .borrow_mut()
             .push(("/work/models.json".to_string(), "{}".to_string()));
         assert_eq!(
-            read_models_config("/work/models.json", &io, &parse).unwrap_err().message,
+            read_models_config("/work/models.json", &io, &parse)
+                .unwrap_err()
+                .message,
             "Failed to read /work/models.json: EACCES: permission denied, open '/work/models.json'"
         );
     }
@@ -709,10 +734,9 @@ mod tests {
     #[test]
     fn a_save_writes_the_normalized_config_and_makes_the_directory() {
         let io = MemoryIo::default();
-        io.files.borrow_mut().push((
-            "/work/.pi/models.json".to_string(),
-            "{}".to_string(),
-        ));
+        io.files
+            .borrow_mut()
+            .push(("/work/.pi/models.json".to_string(), "{}".to_string()));
         write_models_config(
             &object(vec![(
                 "providers",
@@ -721,7 +745,10 @@ mod tests {
                     object(vec![(
                         "models",
                         ConfigValue::Array(vec![
-                            object(vec![("id", s("fast")), ("cost", object(vec![("input", n(1.0))]))]),
+                            object(vec![
+                                ("id", s("fast")),
+                                ("cost", object(vec![("input", n(1.0))])),
+                            ]),
                             object(vec![("id", s(" "))]),
                         ]),
                     )]),
@@ -730,12 +757,15 @@ mod tests {
             "/work/.pi/models.json",
             &io,
             &parse,
-            &stringify,
         )
         .unwrap();
         let written = io.files.borrow()[0].1.clone();
-        assert!(written.contains("\"cacheWrite\":0"), "{written}");
-        assert!(!written.contains("\"id\":\" \""), "a blank model is dropped");
+        // `JSON.stringify(normalized, null, 2)`: two-space indent, one member per line.
+        assert!(written.contains("\"cacheWrite\": 0"), "{written}");
+        assert!(
+            !written.contains("\"id\": \" \""),
+            "a blank model is dropped"
+        );
         assert_eq!(
             io.dirs.borrow().as_slice(),
             ["/work/.pi".to_string()],
@@ -749,12 +779,12 @@ mod tests {
         io.files
             .borrow_mut()
             .push(("/work/models.json".to_string(), "{broken".to_string()));
-        let error = write_models_config(&object(vec![]), "/work/models.json", &io, &parse, &stringify).unwrap_err();
-        assert!(error.message.starts_with("Failed to read /work/models.json: "));
-        assert_eq!(
-            io.files.borrow()[0].1, "{broken",
-            "the file is left alone"
-        );
+        let error =
+            write_models_config(&object(vec![]), "/work/models.json", &io, &parse).unwrap_err();
+        assert!(error
+            .message
+            .starts_with("Failed to read /work/models.json: "));
+        assert_eq!(io.files.borrow()[0].1, "{broken", "the file is left alone");
     }
 
     #[test]
@@ -767,23 +797,26 @@ mod tests {
             "/work/.pi/models.json".to_string(),
             "/dotfiles/models.json".to_string(),
         ));
-        write_models_config(&object(vec![]), "/work/.pi/models.json", &io, &parse, &stringify).unwrap();
+        write_models_config(&object(vec![]), "/work/.pi/models.json", &io, &parse).unwrap();
         assert_eq!(
-            io.files.borrow()[0].1, "{}",
+            io.files.borrow()[0].1,
+            "{}",
             "the target holds the new contents"
         );
         assert!(
-            io.files.borrow().iter().all(|(path, _)| path != "/work/.pi/models.json"),
+            io.files
+                .borrow()
+                .iter()
+                .all(|(path, _)| path != "/work/.pi/models.json"),
             "the link itself is not replaced"
         );
         // A dangling link is refused.
         let io = MemoryIo::default();
-        io.links.borrow_mut().push((
-            "/work/models.json".to_string(),
-            "/gone".to_string(),
-        ));
+        io.links
+            .borrow_mut()
+            .push(("/work/models.json".to_string(), "/gone".to_string()));
         assert_eq!(
-            write_models_config(&object(vec![]), "/work/models.json", &io, &parse, &stringify)
+            write_models_config(&object(vec![]), "/work/models.json", &io, &parse)
                 .unwrap_err()
                 .message,
             "Failed to write /work/models.json: dangling symbolic link"
@@ -796,12 +829,166 @@ mod tests {
             fail_write: true,
             ..MemoryIo::default()
         };
-        io.files.borrow_mut().push(("/work/models.json".to_string(), "{}".to_string()));
+        io.files
+            .borrow_mut()
+            .push(("/work/models.json".to_string(), "{}".to_string()));
         assert_eq!(
-            write_models_config(&object(vec![]), "/work/models.json", &io, &parse, &stringify)
+            write_models_config(&object(vec![]), "/work/models.json", &io, &parse)
                 .unwrap_err()
                 .message,
             "Failed to write /work/models.json: EACCES: permission denied"
         );
+    }
+}
+
+#[cfg(test)]
+mod models_config_store_depth_tests {
+    //! `normalizeModelCost()` / `sanitizeModelsConfig()` from the source's bodies: which keys a cost
+    //! group gets, which costs are dropped, and which models a save leaves out.
+    use super::*;
+
+    fn n(value: f64) -> ConfigValue {
+        ConfigValue::Number(value)
+    }
+
+    fn s(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    fn object(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
+        ConfigValue::object(entries)
+    }
+
+    fn cost_entries(value: &ConfigValue) -> Vec<(String, ConfigValue)> {
+        value
+            .get("cost")
+            .and_then(|cost| cost.as_object())
+            .map(|entries| entries.to_vec())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_cost_keys_are_the_sources() {
+        assert_eq!(
+            MODEL_COST_KEYS,
+            ["input", "output", "cacheRead", "cacheWrite"]
+        );
+    }
+
+    #[test]
+    fn a_partial_cost_group_is_completed_in_the_source_order() {
+        let config = object(vec![(
+            "providers",
+            object(vec![(
+                "acme",
+                object(vec![(
+                    "models",
+                    ConfigValue::Array(vec![object(vec![
+                        ("id", s("fast")),
+                        (
+                            "cost",
+                            object(vec![("cacheRead", n(2.0)), ("input", n(1.0))]),
+                        ),
+                    ])]),
+                )]),
+            )]),
+        )]);
+        let normalized = normalize_models_config_costs(&config);
+        let models = normalized
+            .get("providers")
+            .and_then(|providers| providers.get("acme"))
+            .and_then(|provider| provider.get("models"))
+            .and_then(|models| match models {
+                ConfigValue::Array(models) => Some(models.clone()),
+                _ => None,
+            })
+            .unwrap();
+        let cost = cost_entries(&models[0]);
+        // The keys the file wrote keep their place; the missing ones are appended in
+        // `MODEL_COST_KEYS` order with zero.
+        assert_eq!(
+            cost,
+            vec![
+                ("cacheRead".to_string(), n(2.0)),
+                ("input".to_string(), n(1.0)),
+                ("output".to_string(), n(0.0)),
+                ("cacheWrite".to_string(), n(0.0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unusable_cost_group_is_dropped() {
+        // No key of the group, a non-number, or a non-finite number: `delete model.cost`.
+        for cost in [
+            object(vec![("note", s("x"))]),
+            object(vec![("input", s("1"))]),
+            object(vec![("input", n(f64::INFINITY))]),
+            object(vec![("output", ConfigValue::Null)]),
+            s("1"),
+        ] {
+            let config = object(vec![(
+                "providers",
+                object(vec![(
+                    "acme",
+                    object(vec![(
+                        "models",
+                        ConfigValue::Array(vec![object(vec![("id", s("fast")), ("cost", cost)])]),
+                    )]),
+                )]),
+            )]);
+            let normalized = normalize_models_config_costs(&config);
+            let model = normalized
+                .get("providers")
+                .and_then(|providers| providers.get("acme"))
+                .and_then(|provider| provider.get("models"))
+                .and_then(|models| match models {
+                    ConfigValue::Array(models) => Some(models[0].clone()),
+                    _ => None,
+                })
+                .unwrap();
+            assert!(model.get("cost").is_none(), "the cost group went");
+            assert_eq!(model.get("id").unwrap().as_str(), Some("fast"));
+        }
+    }
+
+    #[test]
+    fn a_blank_model_id_is_left_out_of_a_save() {
+        // `typeof model.id !== "string" || model.id.trim().length > 0`.
+        let config = object(vec![(
+            "providers",
+            object(vec![(
+                "acme",
+                object(vec![(
+                    "models",
+                    ConfigValue::Array(vec![
+                        object(vec![("id", s("fast"))]),
+                        object(vec![("id", s(" "))]),
+                        object(vec![("id", s(""))]),
+                        object(vec![("note", s("no id"))]),
+                    ]),
+                )]),
+            )]),
+        )]);
+        let sanitized = sanitize_models_config(&config);
+        let models = sanitized
+            .get("providers")
+            .and_then(|providers| providers.get("acme"))
+            .and_then(|provider| provider.get("models"))
+            .and_then(|models| match models {
+                ConfigValue::Array(models) => Some(models.len()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(models, 2, "only the blank ids went");
+        // A provider without a `models` array is left as it is.
+        let config = object(vec![(
+            "providers",
+            object(vec![(
+                "acme",
+                object(vec![("api", s("openai-completions"))]),
+            )]),
+        )]);
+        assert_eq!(sanitize_models_config(&config), config);
     }
 }

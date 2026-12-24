@@ -97,7 +97,12 @@ fn swap_plane(attribute: &str) -> String {
     let mut parts = attribute.split(';');
     let code = parts.next().unwrap_or("");
     let number: f64 = code.parse().unwrap_or(f64::NAN);
-    let shifted = number + if is_foreground(attribute) { 10.0 } else { -10.0 };
+    let shifted = number
+        + if is_foreground(attribute) {
+            10.0
+        } else {
+            -10.0
+        };
     let code = if shifted.is_nan() {
         "NaN".to_string()
     } else {
@@ -166,8 +171,12 @@ pub fn split_reverse_video(text: &str) -> Vec<AnsiRun> {
         }
         let colours: [String; 2] = if reverse {
             [
-                bg.as_deref().map(swap_plane).unwrap_or_else(|| "39".to_string()),
-                fg.as_deref().map(swap_plane).unwrap_or_else(|| "49".to_string()),
+                bg.as_deref()
+                    .map(swap_plane)
+                    .unwrap_or_else(|| "39".to_string()),
+                fg.as_deref()
+                    .map(swap_plane)
+                    .unwrap_or_else(|| "49".to_string()),
             ]
         } else {
             [
@@ -194,7 +203,8 @@ fn sgr_sequences(text: &str) -> Vec<(usize, String, String)> {
     while i + 2 < bytes.len() {
         if bytes[i] == 0x1b && bytes[i + 1] == b'[' {
             let mut j = i + 2;
-            while j < bytes.len() && (bytes[j].is_ascii_digit() || matches!(bytes[j], b';' | b':')) {
+            while j < bytes.len() && (bytes[j].is_ascii_digit() || matches!(bytes[j], b';' | b':'))
+            {
                 j += 1;
             }
             if j < bytes.len() && bytes[j] == b'm' {
@@ -263,7 +273,8 @@ pub fn grapheme_cells(grapheme: &str) -> usize {
     let Some(code) = base.chars().next().map(|ch| ch as u32) else {
         return 0;
     };
-    if base.contains('\u{fe0f}') || base.contains('\u{200d}') || (0x1f1e6..=0x1f1ff).contains(&code) {
+    if base.contains('\u{fe0f}') || base.contains('\u{200d}') || (0x1f1e6..=0x1f1ff).contains(&code)
+    {
         return 2;
     }
     east_asian_width(code)
@@ -332,7 +343,10 @@ fn east_asian_width(code: u32) -> usize {
         (0x20000, 0x2fffd),
         (0x30000, 0x3fffd),
     ];
-    if WIDE.iter().any(|(low, high)| (*low..=*high).contains(&code)) {
+    if WIDE
+        .iter()
+        .any(|(low, high)| (*low..=*high).contains(&code))
+    {
         2
     } else {
         1
@@ -393,7 +407,8 @@ fn boxed_cells(grapheme: &str) -> usize {
 fn graphemes(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for ch in text.chars() {
-        let joins = matches!(ch as u32, 0x0300..=0x036f | 0xfe00..=0xfe0f | 0x200d | 0x0483..=0x0489);
+        let joins =
+            matches!(ch as u32, 0x0300..=0x036f | 0xfe00..=0xfe0f | 0x200d | 0x0483..=0x0489);
         match out.last_mut() {
             Some(last) if joins => last.push(ch),
             _ => out.push(ch.to_string()),
@@ -407,7 +422,10 @@ pub fn terminal_width(text: &str) -> usize {
     if text.is_ascii() {
         return text.chars().count();
     }
-    graphemes(text).iter().map(|grapheme| grapheme_cells(grapheme)).sum()
+    graphemes(text)
+        .iter()
+        .map(|grapheme| grapheme_cells(grapheme))
+        .sum()
 }
 
 /// Puts the characters of `ansi_up`'s HTML that a font may draw off the column
@@ -457,9 +475,15 @@ fn wrap_text(part: &str) -> String {
     }
     let mut out = String::new();
     for segment in graphemes(part) {
-        let cells = if segment.is_ascii() { 0 } else { boxed_cells(&segment) };
+        let cells = if segment.is_ascii() {
+            0
+        } else {
+            boxed_cells(&segment)
+        };
         if cells > 0 {
-            out.push_str(&format!("<span class=\"ansi-cell-{cells}\">{segment}</span>"));
+            out.push_str(&format!(
+                "<span class=\"ansi-cell-{cells}\">{segment}</span>"
+            ));
         } else {
             out.push_str(&segment);
         }
@@ -501,7 +525,9 @@ mod tests {
         // Inside: no background ("39"), the foreground 31 on the other plane (41).
         assert_eq!(runs[1].text, "\u{1b}[39;41mrev");
         assert!(!runs[2].reverse);
-        assert_eq!(runs[2].text, "\u{1b}[39;49mafter");
+        // Back on the normal plane the remembered foreground returns: `fg ?? 39`,
+        // `bg ?? 49` — 31 was never reset, only switched off.
+        assert_eq!(runs[2].text, "\u{1b}[31;49mafter");
     }
 
     #[test]
@@ -553,7 +579,10 @@ mod tests {
             text: "y".into(),
             reverse: true,
         }];
-        assert_eq!(ansi_html(&runs, &plain, false), "<span class=\"ansi-reverse\">y</span>");
+        assert_eq!(
+            ansi_html(&runs, &plain, false),
+            "<span class=\"ansi-reverse\">y</span>"
+        );
         assert_eq!(ansi_html(&runs, &|_| String::new(), false), "");
     }
 
@@ -571,7 +600,10 @@ mod tests {
             "<b><span class=\"ansi-cell-2\">中</span></b>"
         );
         // A check mark is a symbol: boxed in one column.
-        assert_eq!(wrap_terminal_cells("✓"), "<span class=\"ansi-cell-1\">✓</span>");
+        assert_eq!(
+            wrap_terminal_cells("✓"),
+            "<span class=\"ansi-cell-1\">✓</span>"
+        );
         // A box-drawing character is already sized to its column.
         assert_eq!(wrap_terminal_cells("─"), "─");
         // A letter stays text even when it is not ASCII.
@@ -591,6 +623,9 @@ mod tests {
     fn the_component_body_resolves_markers_first() {
         let html = ansi_text_html("\u{1b}_pi:fc\u{7}x\u{1b}_pi:/fc\u{7}y", &plain, false);
         // The fake cursor is reverse video: one reversed span, then the rest.
-        assert_eq!(html, "<span class=\"ansi-reverse\">\u{1b}[39;49mx</span>\u{1b}[39;49my");
+        assert_eq!(
+            html,
+            "<span class=\"ansi-reverse\">\u{1b}[39;49mx</span>\u{1b}[39;49my"
+        );
     }
 }

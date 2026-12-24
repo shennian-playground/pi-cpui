@@ -8,7 +8,8 @@
 //! decisions and numbers they render are below; the elements need a renderer.
 
 use crate::components::agent_session_panel::{
-    chip_class, side_chat_title, subagent_title, AgentKind, SessionInfo, StatusIcon, STATUS_ICON_SIZE,
+    chip_class, side_chat_title, subagent_title, AgentKind, SessionInfo, StatusIcon,
+    STATUS_ICON_SIZE,
 };
 
 pub const MODULE: &str = "components/AgentMiniStrip.tsx";
@@ -183,12 +184,16 @@ pub fn member_chip(
             .unwrap_or_else(|| t("agentSwitcher.subagent"))
     };
     let status_text = t("agentSwitcher.status.running");
-    let title = [Some(label.clone()), Some(kind), running.then_some(status_text)]
-        .into_iter()
-        .flatten()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
+    let title = [
+        Some(label.clone()),
+        Some(kind),
+        running.then_some(status_text),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join(" · ");
     let current = session.id == selected_id;
     StripChip {
         id: session.id.clone(),
@@ -199,7 +204,11 @@ pub fn member_chip(
         icon: if running {
             ChipIcon::Running
         } else {
-            ChipIcon::Kind(if side { AgentKind::Side } else { AgentKind::Subagent })
+            ChipIcon::Kind(if side {
+                AgentKind::Side
+            } else {
+                AgentKind::Subagent
+            })
         },
         running,
         class: chip_class(current),
@@ -335,7 +344,10 @@ mod tests {
         assert_eq!(tab_stop_id(None, "root", &members, "s"), "s");
         assert_eq!(tab_stop_id(Some("root"), "root", &members, "s"), "root");
         assert_eq!(tab_stop_id(Some("s"), "root", &members, "root"), "s");
-        assert_eq!(tab_stop_id(Some(LOCK_FOCUS_KEY), "root", &members, "s"), LOCK_FOCUS_KEY);
+        assert_eq!(
+            tab_stop_id(Some(LOCK_FOCUS_KEY), "root", &members, "s"),
+            LOCK_FOCUS_KEY
+        );
         // A chip that left the strip no longer holds the stop.
         assert_eq!(tab_stop_id(Some("gone"), "root", &members, "s"), "s");
     }
@@ -387,7 +399,10 @@ mod tests {
         // The title names the label, the profile and the running word.
         assert_eq!(
             chip.title,
-            format!("audit · researcher · {}", en("agentSwitcher.status.running"))
+            format!(
+                "audit · researcher · {}",
+                en("agentSwitcher.status.running")
+            )
         );
         // A side chat reads its place and its own kind.
         let chip = member_chip(&members[1], &members, "s", &running, "s", &en);
@@ -420,7 +435,10 @@ mod tests {
 
     #[test]
     fn a_running_chip_draws_the_spinner() {
-        assert_eq!(chip_status_icon(ChipIcon::Running), Some(StatusIcon::Spinner));
+        assert_eq!(
+            chip_status_icon(ChipIcon::Running),
+            Some(StatusIcon::Spinner)
+        );
         assert_eq!(chip_status_icon(ChipIcon::Back), None);
         assert_eq!(chip_status_icon(ChipIcon::Kind(AgentKind::Main)), None);
     }

@@ -84,7 +84,10 @@ pub fn editable_profile(profile: &SubagentProfileSource) -> EditableProfile {
         load_skills: profile.load_skills,
         skills: profile.skills.clone(),
         load_extensions: profile.load_extensions,
-        codemode: profile.codemode.clone().unwrap_or_else(|| "off".to_string()),
+        codemode: profile
+            .codemode
+            .clone()
+            .unwrap_or_else(|| "off".to_string()),
         mcp: profile.mcp.clone().unwrap_or_else(|| "off".to_string()),
         extensions: profile.extensions.clone(),
         prompt_mode: profile.prompt_mode.clone(),
@@ -106,7 +109,9 @@ pub fn profile_model_base(reference: &str, is_listed: &dyn Fn(&str) -> bool) -> 
     }
     // `lastIndexOf(":")`: -1 when there is none, so `colon > 0` is false.
     let colon = reference.rfind(':');
-    let Some(colon) = colon else { return reference.to_string() };
+    let Some(colon) = colon else {
+        return reference.to_string();
+    };
     let level = &reference[colon + 1..];
     if colon > 0 && is_thinking_level(level) {
         reference[..colon].to_string()
@@ -168,7 +173,10 @@ mod tests {
         // `codemode: profile.codemode ?? "off"`, same for mcp.
         assert_eq!(editable.codemode, "off");
         assert_eq!(editable.mcp, "off");
-        assert_eq!(editable.skills.as_deref(), Some(&["skill-a".to_string()][..]));
+        assert_eq!(
+            editable.skills.as_deref(),
+            Some(&["skill-a".to_string()][..])
+        );
         // Absent keys stay absent, not empty strings.
         assert_eq!(editable.extensions, None);
         assert_eq!(editable.model, None);
@@ -200,12 +208,24 @@ mod tests {
     fn model_base_rules_match_source() {
         let listed = |reference: &str| reference == "vendor/model:high";
         // A listed id that contains a colon matches whole.
-        assert_eq!(profile_model_base("vendor/model:high", &listed), "vendor/model:high");
+        assert_eq!(
+            profile_model_base("vendor/model:high", &listed),
+            "vendor/model:high"
+        );
         // A trailing thinking level is cut off.
-        assert_eq!(profile_model_base("openai/gpt-5:high", &listed), "openai/gpt-5");
-        assert_eq!(profile_model_base("openai/gpt-5:max", &listed), "openai/gpt-5");
+        assert_eq!(
+            profile_model_base("openai/gpt-5:high", &listed),
+            "openai/gpt-5"
+        );
+        assert_eq!(
+            profile_model_base("openai/gpt-5:max", &listed),
+            "openai/gpt-5"
+        );
         // A suffix that is not a thinking level stays.
-        assert_eq!(profile_model_base("openai/gpt-5:ultra", &listed), "openai/gpt-5:ultra");
+        assert_eq!(
+            profile_model_base("openai/gpt-5:ultra", &listed),
+            "openai/gpt-5:ultra"
+        );
         // No colon at all.
         assert_eq!(profile_model_base("openai/gpt-5", &listed), "openai/gpt-5");
         // A colon at index 0 never cuts (`colon > 0`).
@@ -215,6 +235,9 @@ mod tests {
     #[test]
     fn profile_key_joins_scope_and_name() {
         assert_eq!(profile_key("global", "agent"), "global:agent");
-        assert_eq!(profile_key("project", "custom-agent"), "project:custom-agent");
+        assert_eq!(
+            profile_key("project", "custom-agent"),
+            "project:custom-agent"
+        );
     }
 }

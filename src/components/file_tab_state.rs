@@ -210,16 +210,12 @@ pub fn open_file_tab(tabs: &[Tab], input: &OpenFileTabInput) -> Vec<Tab> {
         return next;
     };
 
-    let source_changed = input.source_session_id.is_some()
-        && existing.source_session_id != input.source_session_id;
+    let source_changed =
+        input.source_session_id.is_some() && existing.source_session_id != input.source_session_id;
     let source_unchanged = !source_changed;
     let page_changed = existing.page != input.page;
     // Every click on a line link goes to its lines again, even the same ones.
-    if source_unchanged
-        && input.mode_hint.is_none()
-        && !page_changed
-        && input.lines.is_none()
-    {
+    if source_unchanged && input.mode_hint.is_none() && !page_changed && input.lines.is_none() {
         return tabs.to_vec();
     }
 
@@ -272,7 +268,8 @@ pub fn save_parked_file_viewer_state(
         if workspace.generation != generation {
             continue;
         }
-        workspace.tabs = save_file_viewer_state(&workspace.tabs, tab_id, viewer_revision, viewer_state);
+        workspace.tabs =
+            save_file_viewer_state(&workspace.tabs, tab_id, viewer_revision, viewer_state);
         // `return` in the source: only the first workspace of that generation.
         return;
     }
@@ -390,8 +387,10 @@ pub fn retarget_file_tabs(tabs: &[Tab], from: &str, to: &str) -> Vec<Tab> {
 pub fn drop_deleted_file_tabs(tabs: &[Tab], deleted: &str) -> Vec<Tab> {
     let next: Vec<Tab> = tabs
         .iter()
-        .filter(|tab| tab.is_file() && moved_file_path(&tab.file_path, deleted, deleted).is_none()
-            || !tab.is_file())
+        .filter(|tab| {
+            tab.is_file() && moved_file_path(&tab.file_path, deleted, deleted).is_none()
+                || !tab.is_file()
+        })
         .cloned()
         .collect();
     if next.len() == tabs.len() {
@@ -486,7 +485,10 @@ mod tests {
             ..link(FileLineRange { start: 1, end: 1 })
         };
         let opened = open_file_tab(&[], &input);
-        assert_eq!(opened[0].initial_display_mode, Some(FileViewerDisplayMode::Diff));
+        assert_eq!(
+            opened[0].initial_display_mode,
+            Some(FileViewerDisplayMode::Diff)
+        );
         assert_eq!(
             opened[0].viewer_state.as_ref().unwrap().display_mode,
             FileViewerDisplayMode::Diff
@@ -536,7 +538,10 @@ mod tests {
         let state = FileViewerState::at_top(FileViewerDisplayMode::Preview, None);
         // Revision 0 matches the fresh tab.
         let saved = save_file_viewer_state(&tabs, "file:/a.rs", 0, &state);
-        assert_eq!(saved[0].viewer_state.as_ref().unwrap().display_mode, FileViewerDisplayMode::Preview);
+        assert_eq!(
+            saved[0].viewer_state.as_ref().unwrap().display_mode,
+            FileViewerDisplayMode::Preview
+        );
         // A stale revision and an unknown tab are both no-ops.
         assert_eq!(save_file_viewer_state(&tabs, "file:/a.rs", 1, &state), tabs);
         assert_eq!(save_file_viewer_state(&tabs, "file:/nope", 0, &state), tabs);
@@ -583,7 +588,11 @@ mod tests {
         save_parked_file_viewer_state(&mut states, 2, "file:/a.rs", 0, &state);
         assert!(states[0].1.tabs[0].viewer_state.is_none());
         assert_eq!(
-            states[1].1.tabs[0].viewer_state.as_ref().unwrap().display_mode,
+            states[1].1.tabs[0]
+                .viewer_state
+                .as_ref()
+                .unwrap()
+                .display_mode,
             FileViewerDisplayMode::Diff
         );
     }
@@ -595,7 +604,12 @@ mod tests {
             Tab::file("file:/b.rs", "b.rs", "/b.rs"),
         ];
         assert_eq!(
-            update_kept_file_tab_ids(&["file:/a.rs".into()], &tabs, Some("file:/b.rs"), MAX_KEPT_FILE_TABS),
+            update_kept_file_tab_ids(
+                &["file:/a.rs".into()],
+                &tabs,
+                Some("file:/b.rs"),
+                MAX_KEPT_FILE_TABS
+            ),
             vec!["file:/b.rs", "file:/a.rs"]
         );
         // A closed tab drops out; the same list comes back otherwise.
@@ -608,18 +622,27 @@ mod tests {
         assert!(update_kept_file_tab_ids(&current, &tabs, Some("file:/a.rs"), 0).is_empty());
         // Only `maxKept` entries survive.
         let many: Vec<String> = vec!["file:/a.rs".into(), "file:/b.rs".into()];
-        assert_eq!(update_kept_file_tab_ids(&many, &tabs, None, 1), vec!["file:/a.rs"]);
+        assert_eq!(
+            update_kept_file_tab_ids(&many, &tabs, None, 1),
+            vec!["file:/a.rs"]
+        );
     }
 
     #[test]
     fn moved_path_rules() {
         assert_eq!(moved_file_path("/a", "/a", "/b").as_deref(), Some("/b"));
-        assert_eq!(moved_file_path("/a/x.rs", "/a", "/b").as_deref(), Some("/b/x.rs"));
+        assert_eq!(
+            moved_file_path("/a/x.rs", "/a", "/b").as_deref(),
+            Some("/b/x.rs")
+        );
         // A folder boundary, not a name prefix.
         assert_eq!(moved_file_path("/ab/x.rs", "/a", "/b"), None);
         // A trailing separator on `from` still counts, and the join is the
         // source's `to + filePath.slice(from.length)`.
-        assert_eq!(moved_file_path("/a/x.rs", "/a/", "/b").as_deref(), Some("/bx.rs"));
+        assert_eq!(
+            moved_file_path("/a/x.rs", "/a/", "/b").as_deref(),
+            Some("/bx.rs")
+        );
         assert_eq!(moved_file_path("/other/x.rs", "/a", "/b"), None);
     }
 
@@ -650,7 +673,10 @@ mod tests {
 
     #[test]
     fn tab_id_retargets_only_file_ids() {
-        assert_eq!(retarget_file_tab_id("file:/a/x.rs", "/a", "/b"), "file:/b/x.rs");
+        assert_eq!(
+            retarget_file_tab_id("file:/a/x.rs", "/a", "/b"),
+            "file:/b/x.rs"
+        );
         assert_eq!(retarget_file_tab_id("terminal:1", "/a", "/b"), "terminal:1");
         assert_eq!(retarget_file_tab_id("file:/z.rs", "/a", "/b"), "file:/z.rs");
     }

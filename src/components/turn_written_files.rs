@@ -129,18 +129,21 @@ mod tests {
         let button = turn_written_file_button(&file("/work/src/main.rs"), &en);
         assert_eq!(button.name, "main.rs");
         assert_eq!(button.file_path, "/work/src/main.rs");
-        assert_eq!(button.label, en("chat.openWrittenFile", &[("name", "main.rs")]));
+        assert_eq!(
+            button.label,
+            en("chat.openWrittenFile", &[("name", "main.rs")])
+        );
         assert!(button.label.contains("main.rs"));
     }
 
     #[test]
     fn every_file_gets_a_button_in_order() {
-        let buttons = turn_written_file_buttons(
-            &[file("/a/one.rs"), file("/a/two.ts")],
-            &en,
-        );
+        let buttons = turn_written_file_buttons(&[file("/a/one.rs"), file("/a/two.ts")], &en);
         assert_eq!(
-            buttons.iter().map(|button| button.name.as_str()).collect::<Vec<_>>(),
+            buttons
+                .iter()
+                .map(|button| button.name.as_str())
+                .collect::<Vec<_>>(),
             vec!["one.rs", "two.ts"]
         );
         assert!(turn_written_file_buttons(&[], &en).is_empty());

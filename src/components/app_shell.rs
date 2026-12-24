@@ -1,22 +1,1169 @@
-//! Mirrors pi-web components/AppShell.tsx (top bar part).
+//! Translated from pi-web components/AppShell.tsx, function by function: the
+//! top-bar constants (`TOP_BAR_ICON_BUTTON_SIZE`, `AGENT_PANEL_WIDTH`,
+//! `READ_ONLY_TOOL_NAMES`, `TOOL_END_REFRESH_MS`), `SessionCopyField` and
+//! `AutoNameStatus`, the agents button's label and badge, the auto-name
+//! button's four states, `handleToolEnd`'s read-only skip and its one-a-second
+//! refresh, `sidebarOpenAtBreakpoint`/`toggleSidebarOpen`/`sidebarSearchQuery`
+//! wiring, the sidebar's settle timer, the top panel's position (the Agents
+//! switcher takes the strip's place), the session-stats button's colours and
+//! texts (context percent, tooltip parts, cache hit rate), the session-info
+//! rows, the panel tab list (file, terminal, agent, long-lived UI tabs in the
+//! saved order), the kept file tabs, `handleCloseFileTab`'s three kinds, the
+//! long-lived UI tab opens and closes, the right panel's replacement tab, the
+//! window title, `showsProjectPlaceholder` inputs, and the top bar itself.
+//!
+//! TODO(untranslated): the React tree (`useState`/`useMemo`/`useEffect`/
+//! `useSyncExternalStore`, `next/dynamic`, `useRouter`/`useSearchParams`, the
+//! `style` objects and `<svg>` bodies), the `fetch` calls (`/api/cwd/validate`,
+//! `/api/sessions`, `/api/project-trust`, `/api/sessions/{id}/auto-name`,
+//! `/api/sessions/{id}/export`), `sessionStorage`/`localStorage`,
+//! `ResizeObserver`, `MutationObserver`, `Notification`/Web Push, `requestAnimationFrame`,
+//! `window.confirm` and `window.open`. Their decisions are the functions below;
+//! the effects they feed are state the integrator wires.
+//!
+//! `lib/session-family.ts` (`getSessionFamily`, `getAgentStripMembers`) and
+//! `lib/sidebar-open.ts` (`sidebarSearchQuery`) live in other lines' files;
+//! the parts this file reads are translated here with a `NOTE(integration)`,
+//! as are `lib/panel-layout.ts`'s `getLastSettingsSection` input and
+//! `lib/initial-navigation.ts`'s `withTabOpen`.
 
 use cpui::{IconName, Ui};
 
 use crate::app::Shell;
-use crate::theme::{self, c};
+use crate::lib::agent_strip_lock::{load_agent_strip_locked, save_agent_strip_locked};
+use crate::lib::file_paths::get_file_name;
 use crate::lib::panel_layout::layout;
-use crate::lib::session_stats_format::format_compact_count;
+use crate::lib::panel_tab_order::panel_tab_after_closing;
+use crate::lib::session_stats_format::{format_compact_count, format_cost_short};
+use crate::lib::settings_navigation::settings_section_requires_project;
+use crate::lib::sidebar_open::{sidebar_open_at_breakpoint, toggle_sidebar_open, SidebarOpenState};
+use crate::lib::tool_presets::PRESET_READ_ONLY;
+use crate::lib::top_panel_dismiss::TopPanel;
+use crate::theme::{self, c};
+
+pub const MODULE: &str = "components/AppShell.tsx";
+
+/// `app/globals.css`: 36px, 44px on a phone or touch screen.
+pub const TOP_BAR_ICON_BUTTON_SIZE: &str = "var(--top-bar-height)";
+pub const AGENT_PANEL_WIDTH: f64 = 420.0;
+/// pi's built-in tools that never change a file; any other tool may (#1144).
+pub const READ_ONLY_TOOL_NAMES: [&str; 4] = PRESET_READ_ONLY;
+pub const TOOL_END_REFRESH_MS: u64 = 1000;
+/// The "Copied" flash on a session-info row.
+pub const SESSION_COPY_RESET_MS: u64 = 1400;
+/// The auto-name button's success and failure flashes.
+pub const AUTO_NAME_SUCCESS_RESET_MS: u64 = 1800;
+pub const AUTO_NAME_ERROR_RESET_MS: u64 = 5000;
+/// The first fresh composer's draft id (`useState("initial")`).
+pub const INITIAL_NEW_SESSION_DRAFT_ID: &str = "initial";
+
+// ── Shapes ──
+
+/// `type SessionCopyField`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionCopyField {
+    File,
+    Id,
+    ProjectDir,
+    GitBranch,
+    GitWorktree,
+}
+
+impl SessionCopyField {
+    /// `copyTitleKey`: the tooltip while the value is not copied yet.
+    pub fn copy_title_key(self) -> &'static str {
+        match self {
+            Self::File => "session.copyFile",
+            Self::Id => "session.copyId",
+            Self::ProjectDir => "session.copyProjectDir",
+            Self::GitBranch => "session.copyGitBranch",
+            Self::GitWorktree => "session.copyGitWorktree",
+        }
+    }
+}
+
+/// `type AutoNameStatus`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AutoNameStatus {
+    Idle,
+    Naming,
+    Success,
+    Error(String),
+}
+
+pub type Translate<'a> = &'a dyn Fn(&str, &[(&str, &str)]) -> String;
+
+// ── Top bar buttons ──
+
+/// `agentsButtonLabel`: while any subagent runs, how many; else the plain title.
+pub fn agents_button_label(badge: Option<(usize, bool)>, t: Translate) -> String {
+    match badge {
+        Some((count, true)) => t(
+            "agentSwitcher.titleRunning",
+            &[("count", &count.to_string())],
+        ),
+        _ => t("agentSwitcher.title", &[]),
+    }
+}
+
+/// `moreControlsLabel`: the phone's More button says Close while its menu is open.
+pub fn more_controls_label(more_open: bool, t: Translate) -> String {
+    if more_open {
+        t("chat.close", &[])
+    } else {
+        t("chat.moreControls", &[])
+    }
+}
+
+/// `handleToolEnd`'s guard: the read-only tools never refresh the tree, and a
+/// pending refresh absorbs the next tool.
+pub fn should_refresh_after_tool(tool_name: &str, refresh_pending: bool) -> bool {
+    !READ_ONLY_TOOL_NAMES.contains(&tool_name) && !refresh_pending
+}
+
+// ── Auto-name button ──
+
+/// `hasMessages` for the auto-name button: the stats' user messages, or the
+/// session file's own count once a compaction dropped the user turns.
+pub fn has_messages_for_auto_name(user_messages: u64, session_message_count: u64) -> bool {
+    user_messages > 0 || session_message_count > 0
+}
+
+/// The button's `disabled`: no session, a transient one, nothing to name, or
+/// a request already in flight.
+pub fn auto_name_disabled(
+    has_session: bool,
+    transient: bool,
+    has_messages: bool,
+    naming: bool,
+) -> bool {
+    !has_session || transient || !has_messages || naming
+}
+
+/// The button's `label` (its visible text and `aria-label`).
+pub fn auto_name_label(status: &AutoNameStatus, t: Translate) -> String {
+    match status {
+        AutoNameStatus::Naming => t("title.generating", &[]),
+        AutoNameStatus::Success => t("title.updated", &[]),
+        AutoNameStatus::Error(_) => t("title.failed", &[]),
+        AutoNameStatus::Idle => t("title.generate", &[]),
+    }
+}
+
+/// The button's `title`: why it cannot run, or what it will do.
+pub fn auto_name_title(
+    has_session: bool,
+    transient: bool,
+    has_messages: bool,
+    status: &AutoNameStatus,
+    t: Translate,
+) -> String {
+    if !has_session || transient {
+        t("title.unsaved", &[])
+    } else if !has_messages {
+        t("title.noMessages", &[])
+    } else if let AutoNameStatus::Error(message) = status {
+        message.clone()
+    } else {
+        t("title.generateSession", &[])
+    }
+}
+
+/// The button's colour: the failure reason, the success flash, the disabled
+/// dim, or the resting muted text.
+pub fn auto_name_text_color(status: &AutoNameStatus, disabled: bool) -> u32 {
+    match status {
+        AutoNameStatus::Error(_) => theme::DANGER,
+        AutoNameStatus::Success => theme::ACCENT,
+        _ if disabled => theme::DIM,
+        _ => theme::MUTED,
+    }
+}
+
+/// The button's `opacity`: a disabled button dims, unless it is the spinner of
+/// a request already running.
+pub fn auto_name_opacity(disabled: bool, naming: bool) -> f32 {
+    if disabled && !naming {
+        0.45
+    } else {
+        1.0
+    }
+}
+
+// ── Sidebar ──
+
+/// `sidebarSearchQuery`: the query that says whether this tab's sidebar is
+/// closed, or `None` when the query already says it.
+///
+/// NOTE(integration): belongs in `src/lib/sidebar_open.rs` (another line's
+/// file). `URLSearchParams` keeps the other parameters in order and appends a
+/// new one; `sidebar=open` and any other value read as open, so only
+/// `collapsed` counts here too.
+pub fn sidebar_search_query(search: &str, open: bool) -> Option<String> {
+    let params: Vec<&str> = search
+        .trim_start_matches('?')
+        .split('&')
+        .filter(|part| !part.is_empty())
+        .collect();
+    let stored = params.iter().find_map(|part| {
+        let mut split = part.splitn(2, '=');
+        let key = split.next().unwrap_or("");
+        let value = split.next().unwrap_or("");
+        (key == "sidebar").then_some(value)
+    });
+    let query_says_open = stored != Some("collapsed");
+    if open == query_says_open {
+        return None;
+    }
+    let kept: Vec<&str> = params
+        .iter()
+        .copied()
+        .filter(|part| {
+            let key = part.split('=').next().unwrap_or("");
+            key != "sidebar"
+        })
+        .collect();
+    if open {
+        Some(kept.join("&"))
+    } else {
+        Some(
+            kept.into_iter()
+                .chain(["sidebar=collapsed"])
+                .collect::<Vec<&str>>()
+                .join("&"),
+        )
+    }
+}
+
+/// `sidebarSettled`: a closing sidebar keeps drawing until its slide is over
+/// (`SIDEBAR_SETTLE_MS`), then CSS stops rendering its contents. Opening it
+/// clears the flag in the same commit, so the panel never paints empty.
+pub fn sidebar_settle_action(open: bool) -> SidebarSettle {
+    if open {
+        SidebarSettle::Clear
+    } else {
+        SidebarSettle::After(crate::lib::sidebar_open::SIDEBAR_SETTLE_MS)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SidebarSettle {
+    Clear,
+    After(u64),
+}
+
+/// `handleSidebarToggle`: the button flips the shown state and remembers the
+/// desktop choice; a phone's drawer never writes it back.
+pub fn sidebar_toggle_state(open: bool, desktop_open: bool, is_mobile: bool) -> SidebarOpenState {
+    toggle_sidebar_open(SidebarOpenState { open, desktop_open }, is_mobile)
+}
+
+/// The state after the breakpoint resolves: a phone's drawer starts closed, a
+/// desktop gets the remembered preference back.
+pub fn sidebar_open_for_breakpoint(is_mobile: bool, desktop_open: bool) -> bool {
+    sidebar_open_at_breakpoint(is_mobile, desktop_open)
+}
+
+/// The agent strip's lock after its padlock: the new value, written back as
+/// the storage pair it saves. Unlocking on the main agent takes the strip and
+/// its padlock off the page, and the Agents button takes focus back.
+pub fn toggle_agent_strip_lock(locked: bool) -> (bool, (&'static str, bool)) {
+    let next = !locked;
+    (next, save_agent_strip_locked(next))
+}
+
+/// The lock as stored: a browser that stored nothing shows the strip unlocked.
+pub fn agent_strip_locked_from(stored: Option<bool>) -> bool {
+    load_agent_strip_locked(stored)
+}
+
+// ── Top panels ──
+
+/// The rectangle the bar reports (`getBoundingClientRect`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BarRect {
+    pub top: f64,
+    pub left: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl BarRect {
+    pub fn bottom(self) -> f64 {
+        self.top + self.height
+    }
+}
+
+/// Where the open dropdown goes: the Agents switcher takes the place of the
+/// strip, which keeps its room under it, so it starts at the strip's top (or
+/// the bar's bottom when no strip shows) and is at most `AGENT_PANEL_WIDTH`
+/// wide; every other panel drops from the bar's bottom edge, bar-wide.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TopPanelPos {
+    pub top: f64,
+    pub left: f64,
+    pub width: f64,
+}
+
+pub fn top_panel_position(
+    panel: TopPanel,
+    bar: BarRect,
+    agent_strip_top: Option<f64>,
+) -> TopPanelPos {
+    if panel == TopPanel::Agents {
+        return TopPanelPos {
+            top: agent_strip_top.unwrap_or_else(|| bar.bottom()),
+            left: bar.left,
+            width: AGENT_PANEL_WIDTH.min(bar.width),
+        };
+    }
+    TopPanelPos {
+        top: bar.bottom(),
+        left: bar.left,
+        width: bar.width,
+    }
+}
+
+/// `toggleTopPanel`: the same panel again closes it; on a phone the drawer
+/// steps aside, and a narrow phone's More menu reopens under the panel's own
+/// button (`keepMobileToolbarOpen`).
+pub fn toggle_top_panel(
+    current: Option<TopPanel>,
+    panel: TopPanel,
+    is_mobile: bool,
+    is_narrow_mobile: bool,
+    keep_mobile_toolbar_open: bool,
+) -> TopPanelToggle {
+    TopPanelToggle {
+        close_sidebar: is_mobile,
+        panel: if current == Some(panel) {
+            None
+        } else {
+            Some(panel)
+        },
+        open_mobile_more: is_mobile && is_narrow_mobile && keep_mobile_toolbar_open,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TopPanelToggle {
+    pub close_sidebar: bool,
+    pub panel: Option<TopPanel>,
+    pub open_mobile_more: bool,
+}
+
+/// `handleSystemInfoToggle`: opening the System prompt or Tools panel loads
+/// the chat's system information once; closing it loads nothing.
+pub fn system_info_toggle_loads(current: Option<TopPanel>, panel: TopPanel) -> bool {
+    current != Some(panel)
+}
+
+/// The panels the app closes when what they show goes away: Branches without a
+/// branch tree, Agents without a family, and every panel when the file panel
+/// takes the whole width. Debug stays: it follows whichever session is shown.
+pub fn panel_closed_by(panel: Option<TopPanel>, gone: TopPanel) -> Option<TopPanel> {
+    if panel == Some(gone) {
+        None
+    } else {
+        panel
+    }
+}
+
+/// The phone's full-screen minimap and the other phone panels never stack.
+pub fn mobile_minimap_stays_open(
+    sidebar_open: bool,
+    right_panel_open: bool,
+    active_top_panel: Option<TopPanel>,
+    mobile_more_open: bool,
+) -> bool {
+    !(sidebar_open || right_panel_open || active_top_panel.is_some() || mobile_more_open)
+}
+
+/// A session switch (a new `sessionKey`) empties the toolbar in the same
+/// render, before the old chat's unmount withdraws its feed.
+pub fn toolbar_feed_for(entry_key: Option<usize>, session_key: usize) -> Option<usize> {
+    entry_key.filter(|key| *key == session_key)
+}
+
+/// `rightPanelFullWidth`: open, expanded, and not on a phone.
+pub fn right_panel_full_width(open: bool, expanded: bool, is_mobile: bool) -> bool {
+    open && expanded && !is_mobile
+}
+
+/// Opening the right panel reclamps both resized panels; a closed one leaves
+/// their widths alone.
+pub fn reclamps_on_open(right_panel_open: bool) -> bool {
+    right_panel_open
+}
+
+// ── Session stats button ──
+
+/// `sessionStats.tokens` as the button reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct StatsTokens {
+    pub input: u64,
+    pub output: u64,
+    pub cache_read: u64,
+    pub cache_write: u64,
+    pub total: u64,
+}
+
+/// `contextUsage`, from the toolbar feed or the session stats.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct ContextUsage {
+    pub percent: Option<f64>,
+    pub context_window: i64,
+}
+
+/// The part of `sessionStats` the info panel and the stats button read.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct SessionStatsView {
+    pub tokens: StatsTokens,
+    pub cost: f64,
+    pub user_messages: u64,
+    pub assistant_messages: u64,
+    pub tool_calls: u64,
+    pub tool_results: u64,
+    pub total_messages: u64,
+    pub total_active_ms: f64,
+    pub session_id: String,
+    pub session_file: Option<String>,
+    pub session_name: Option<String>,
+    pub context_usage: Option<ContextUsage>,
+}
+
+/// The context percentage's colour: over 90 % the window is nearly full, over
+/// 70 % it is worth watching.
+pub fn context_percent_color(percent: Option<f64>) -> u32 {
+    match percent {
+        Some(value) if value > 90.0 => theme::DANGER,
+        Some(value) if value > 70.0 => theme::AMBER,
+        _ => theme::MUTED,
+    }
+}
+
+/// The desktop's context text: `42% / 1.0M`, or `? / 1.0M` while the reader
+/// has no percentage.
+pub fn desktop_context_text(usage: &ContextUsage) -> String {
+    let window = format_compact_count(usage.context_window as f64);
+    match usage.percent {
+        Some(percent) => format!("{:.0}% / {window}", percent),
+        None => format!("? / {window}"),
+    }
+}
+
+/// The phone's context text: the percentage alone, or nothing.
+pub fn mobile_context_text(usage: &ContextUsage) -> Option<String> {
+    usage.percent.map(|percent| format!("{percent:.0}%"))
+}
+
+/// `hasMobileValues`: whether the phone's stats button has anything to show.
+pub fn stats_has_mobile_values(
+    tokens: Option<&StatsTokens>,
+    cost_text: Option<&str>,
+    mobile_context: Option<&str>,
+) -> bool {
+    let tokens = tokens.filter(|tokens| tokens.input > 0 || tokens.output > 0);
+    tokens.is_some() || cost_text.is_some() || mobile_context.is_some()
+}
+
+/// The stats button's tooltip: its parts joined by two spaces and a bar.
+pub fn session_stats_tooltip(
+    stats: &SessionStatsView,
+    usage: Option<&ContextUsage>,
+    t: Translate,
+    format_number: &dyn Fn(u64) -> String,
+) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let tokens = stats.tokens;
+    if tokens.input > 0 || tokens.output > 0 || tokens.cache_read > 0 || tokens.cache_write > 0 {
+        parts.push(format!(
+            "{}: {}",
+            t("session.input", &[]),
+            format_number(tokens.input)
+        ));
+        parts.push(format!(
+            "{}: {}",
+            t("session.output", &[]),
+            format_number(tokens.output)
+        ));
+        parts.push(format!(
+            "{}: {}",
+            t("session.cacheRead", &[]),
+            format_number(tokens.cache_read)
+        ));
+        parts.push(format!(
+            "{}: {}",
+            t("session.cacheWrite", &[]),
+            format_number(tokens.cache_write)
+        ));
+        if stats.cost > 0.0 {
+            parts.push(format!("{}: ${:.4}", t("session.cost", &[]), stats.cost));
+        }
+    }
+    if let Some(usage) = usage.filter(|usage| usage.context_window > 0) {
+        let percent = match usage.percent {
+            Some(percent) => format!("{percent:.1}%"),
+            None => "?".to_string(),
+        };
+        parts.push(format!(
+            "{}: {} / {}",
+            t("session.context", &[]),
+            percent,
+            format_number(usage.context_window as u64)
+        ));
+    }
+    parts.join("  |  ")
+}
+
+/// The stats button's own `title`: the tooltip, or the panel's name.
+pub fn stats_button_title(tooltip: &str, t: Translate) -> String {
+    if tooltip.is_empty() {
+        t("session.title", &[])
+    } else {
+        tooltip.to_string()
+    }
+}
+
+/// `renderSessionStatsButton`'s first line: a desktop bar shows nothing
+/// without a chat, and nothing while neither stats nor a context window exist.
+pub fn shows_session_stats_button(
+    mobile: bool,
+    show_chat: bool,
+    has_stats: bool,
+    has_context_usage: bool,
+) -> bool {
+    if !mobile && (!show_chat || (!has_stats && !has_context_usage)) {
+        return false;
+    }
+    true
+}
+
+/// The phone's stats button hides under the More menu; the desktop never does.
+pub fn stats_button_covered(mobile: bool, is_narrow_mobile: bool, more_open: bool) -> bool {
+    mobile && is_narrow_mobile && more_open
+}
+
+// ── Session info panel ──
+
+/// One row of the info panel: its label, its value, and the field a copy
+/// button writes (`None` when the value cannot be copied).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InfoRow {
+    pub label: String,
+    pub value: String,
+    pub copy_field: Option<SessionCopyField>,
+    /// A fork's origin: its title opens that session.
+    pub opens_session: bool,
+}
+
+fn row(label: String, value: String, copy_field: Option<SessionCopyField>) -> InfoRow {
+    InfoRow {
+        label,
+        value,
+        copy_field,
+        opens_session: false,
+    }
+}
+
+/// The Session Info rows: the name (when the stats carry one), the file (or
+/// `session.inMemory`), the id, the active time (when any), and a fork's
+/// origin while that session still exists.
+pub fn session_info_rows(
+    stats: &SessionStatsView,
+    fork_parent: Option<&str>,
+    active_time: Option<&str>,
+    t: Translate,
+) -> Vec<InfoRow> {
+    let mut rows: Vec<InfoRow> = Vec::new();
+    if let Some(name) = &stats.session_name {
+        rows.push(row(t("session.name", &[]), name.clone(), None));
+    }
+    rows.push(row(
+        t("session.file", &[]),
+        match &stats.session_file {
+            Some(file) => file.clone(),
+            None => t("session.inMemory", &[]),
+        },
+        Some(SessionCopyField::File),
+    ));
+    rows.push(row(
+        t("session.id", &[]),
+        stats.session_id.clone(),
+        Some(SessionCopyField::Id),
+    ));
+    if let Some(active_time) = active_time {
+        rows.push(row(
+            t("session.totalActive", &[]),
+            active_time.to_string(),
+            None,
+        ));
+    }
+    if let Some(parent) = fork_parent {
+        let mut parent_row = row(t("session.forkedFrom", &[]), parent.to_string(), None);
+        parent_row.opens_session = true;
+        rows.push(parent_row);
+    }
+    rows
+}
+
+/// The Project Info rows: the project directory (while a session is shown),
+/// the branch and the worktree path, each only when the session has it.
+pub fn project_info_rows(
+    cwd: Option<&str>,
+    project_root: Option<&str>,
+    branch: Option<&str>,
+    is_worktree: bool,
+    t: Translate,
+) -> Vec<InfoRow> {
+    let mut rows: Vec<InfoRow> = Vec::new();
+    if let Some(cwd) = cwd {
+        rows.push(row(
+            t("session.projectDir", &[]),
+            project_root.unwrap_or(cwd).to_string(),
+            Some(SessionCopyField::ProjectDir),
+        ));
+    }
+    // Without a session (`ws` in the source) there is no project to describe.
+    let Some(cwd) = cwd else {
+        return rows;
+    };
+    if let Some(branch) = branch.filter(|branch| !branch.is_empty()) {
+        rows.push(row(
+            t("session.gitBranch", &[]),
+            branch.to_string(),
+            Some(SessionCopyField::GitBranch),
+        ));
+    }
+    if is_worktree {
+        rows.push(row(
+            t("session.gitWorktree", &[]),
+            cwd.to_string(),
+            Some(SessionCopyField::GitWorktree),
+        ));
+    }
+    rows
+}
+
+/// The Messages rows: user, assistant, tool calls, tool results, total.
+pub fn message_rows(
+    stats: &SessionStatsView,
+    t: Translate,
+    format_number: &dyn Fn(u64) -> String,
+) -> Vec<(String, String)> {
+    vec![
+        (t("session.user", &[]), format_number(stats.user_messages)),
+        (
+            t("session.assistant", &[]),
+            format_number(stats.assistant_messages),
+        ),
+        (t("session.toolCalls", &[]), format_number(stats.tool_calls)),
+        (
+            t("session.toolResults", &[]),
+            format_number(stats.tool_results),
+        ),
+        (t("session.total", &[]), format_number(stats.total_messages)),
+    ]
+}
+
+/// The cache hit rate: cache reads over every input-class token (input, cache
+/// writes and cache reads), one decimal. `None` when nothing was cached or
+/// nothing was read.
+pub fn cache_hit_rate(tokens: &StatsTokens) -> Option<String> {
+    let cached = tokens.cache_read + tokens.cache_write;
+    let total = tokens.cache_read + tokens.cache_write + tokens.input;
+    if cached == 0 || total == 0 {
+        return None;
+    }
+    Some(format!(
+        "{:.1}%",
+        tokens.cache_read as f64 / total as f64 * 100.0
+    ))
+}
+
+/// The Tokens rows: input, output, cache read and write (only when used), the
+/// total; then the cost, the context window and the cache hit rate.
+pub fn token_rows(
+    stats: &SessionStatsView,
+    usage: Option<&ContextUsage>,
+    t: Translate,
+    format_number: &dyn Fn(u64) -> String,
+) -> Vec<(String, String)> {
+    let tokens = stats.tokens;
+    let mut rows = vec![
+        (t("session.input", &[]), format_number(tokens.input)),
+        (t("session.output", &[]), format_number(tokens.output)),
+    ];
+    if tokens.cache_read > 0 {
+        rows.push((
+            t("session.cacheRead", &[]),
+            format_number(tokens.cache_read),
+        ));
+    }
+    if tokens.cache_write > 0 {
+        rows.push((
+            t("session.cacheWrite", &[]),
+            format_number(tokens.cache_write),
+        ));
+    }
+    rows.push((t("session.total", &[]), format_number(tokens.total)));
+    if stats.cost > 0.0 {
+        rows.push((t("session.cost", &[]), format!("${:.4}", stats.cost)));
+    }
+    if let Some(usage) = usage.filter(|usage| usage.context_window > 0) {
+        let percent = match usage.percent {
+            Some(percent) => format!("{percent:.1}%"),
+            None => "?".to_string(),
+        };
+        rows.push((
+            t("session.context", &[]),
+            format!(
+                "{} / {}",
+                percent,
+                format_compact_count(usage.context_window as f64)
+            ),
+        ));
+    }
+    if let Some(rate) = cache_hit_rate(&tokens) {
+        rows.push((t("session.cacheHitRate", &[]), rate));
+    }
+    rows
+}
+
+/// The context usage the info panel reads: the toolbar's, else the stats'.
+pub fn info_panel_context_usage(
+    toolbar: Option<ContextUsage>,
+    stats: Option<ContextUsage>,
+) -> Option<ContextUsage> {
+    toolbar.or(stats)
+}
+
+/// The copy button's tooltip: `session.copied` for the field just copied.
+pub fn copy_button_title(field: SessionCopyField, copied: bool, t: Translate) -> String {
+    if copied {
+        t("session.copied", &[])
+    } else {
+        t(field.copy_title_key(), &[])
+    }
+}
+
+/// The cost text the stats button shows: nothing while nothing was billed.
+pub fn stats_cost_text(cost: f64) -> Option<String> {
+    format_cost_short(cost)
+}
+
+// ── Panel tabs ──
+
+/// A terminal tab as the strip builds its label: its id, its cwd, and its
+/// number in that folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TerminalTabView {
+    pub id: String,
+    pub cwd: String,
+    pub n: u32,
+    pub closing: bool,
+}
+
+/// An agent tab: a subagent's or a side chat's session, with its label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentTabView {
+    pub session_id: String,
+    pub label: String,
+    pub side: bool,
+}
+
+/// A long-lived extension UI's tab.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LongLivedTabView {
+    pub id: String,
+    pub label: String,
+    pub request_id: String,
+}
+
+/// The tab ids the strip shows, before the saved order: file tabs, then one
+/// per terminal, then one per agent tab (`agent:<id>`), then the extension
+/// panels.
+pub fn panel_tab_ids(
+    file_tabs: &[crate::components::file_tab_state::Tab],
+    terminal_tabs: &[TerminalTabView],
+    agent_tabs: &[AgentTabView],
+    long_lived_tabs: &[LongLivedTabView],
+) -> Vec<String> {
+    let mut ids: Vec<String> = file_tabs.iter().map(|tab| tab.id.clone()).collect();
+    ids.extend(terminal_tabs.iter().map(|tab| tab.id.clone()));
+    ids.extend(
+        agent_tabs
+            .iter()
+            .map(|tab| format!("agent:{}", tab.session_id)),
+    );
+    ids.extend(long_lived_tabs.iter().map(|tab| tab.id.clone()));
+    ids
+}
+
+/// A terminal tab's label: the folder's name (or the cwd when it has none),
+/// numbered from the second shell in that folder.
+pub fn terminal_tab_view_label(tab: &TerminalTabView) -> String {
+    let name = get_file_name(&tab.cwd);
+    let folder = if name.is_empty() {
+        tab.cwd.clone()
+    } else {
+        name
+    };
+    crate::components::terminal_tab_state::terminal_tab_label(&folder, tab.n)
+}
+
+/// An agent tab's label: a side chat's name from its family, else the label
+/// the tab was opened with. An extension panel without a label says so.
+pub fn agent_tab_label(tab: &AgentTabView, side_title: Option<&str>) -> String {
+    match side_title {
+        Some(title) if tab.side => title.to_string(),
+        _ => tab.label.clone(),
+    }
+}
+
+pub fn long_lived_tab_label(tab: &LongLivedTabView, t: Translate) -> String {
+    if tab.label.is_empty() {
+        t("chat.extensionPanel", &[])
+    } else {
+        tab.label.clone()
+    }
+}
+
+/// `effectiveKeptFileTabIds`: the active file tab, then the others that may
+/// stay mounted. Audio and video unmount when left, as before: a hidden player
+/// would keep playing with no control in sight.
+pub fn effective_kept_file_tab_ids(
+    kept: &[String],
+    file_tabs: &[crate::components::file_tab_state::Tab],
+    active_tab_id: Option<&str>,
+) -> Vec<String> {
+    use crate::components::file_viewer::{is_audio_path, is_video_path};
+    let keepable: Vec<crate::components::file_tab_state::Tab> = file_tabs
+        .iter()
+        .filter(|tab| {
+            Some(tab.id.as_str()) == active_tab_id
+                || tab.file_path.is_empty()
+                || (!is_audio_path(&tab.file_path) && !is_video_path(&tab.file_path))
+        })
+        .cloned()
+        .collect();
+    crate::components::file_tab_state::update_kept_file_tab_ids(
+        kept,
+        &keepable,
+        active_tab_id,
+        crate::components::file_tab_state::MAX_KEPT_FILE_TABS,
+    )
+}
+
+/// `mountedFileTabs`: the tabs with a file path among the kept ids, in their
+/// own order so toggling never reorders DOM nodes (which would reload an
+/// embedded HTML/PDF iframe).
+pub fn mounted_file_tab_ids(
+    file_tabs: &[crate::components::file_tab_state::Tab],
+    kept: &[String],
+) -> Vec<String> {
+    file_tabs
+        .iter()
+        .filter(|tab| !tab.file_path.is_empty() && kept.contains(&tab.id))
+        .map(|tab| tab.id.clone())
+        .collect()
+}
+
+/// The panel's strip order key: a file tab's id holds its path, and a path may
+/// hold any character a separator could be, so the ids are JSON.
+pub fn panel_tab_ids_key(ids: &[String]) -> String {
+    let quoted: Vec<String> = ids
+        .iter()
+        .map(|id| format!("\"{}\"", id.replace('\\', "\\\\").replace('"', "\\\"")))
+        .collect();
+    format!("[{}]", quoted.join(","))
+}
+
+/// The saved order loses the ids that closed, so reopening a tab appends it
+/// like any new tab. The same order when every saved id is still open.
+pub fn prune_panel_tab_order(order: &[String], strip_ids: &[String]) -> Vec<String> {
+    if order.iter().all(|id| strip_ids.contains(id)) {
+        order.to_vec()
+    } else {
+        order
+            .iter()
+            .filter(|id| strip_ids.contains(id))
+            .cloned()
+            .collect()
+    }
+}
+
+/// A tab's identity for the strip: `agent:<id>` opens an agent tab, `file:`
+/// a file tab, and the extension prefix a long-lived UI.
+pub fn tab_kind_of(tab_id: &str) -> TabIdKind {
+    if tab_id.starts_with(crate::lib::long_lived_ui_feed::LONG_LIVED_UI_TAB_PREFIX) {
+        TabIdKind::Extension
+    } else if tab_id.starts_with("agent:") {
+        TabIdKind::Agent
+    } else if tab_id.starts_with("file:") {
+        TabIdKind::File
+    } else {
+        TabIdKind::Other
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabIdKind {
+    Extension,
+    Agent,
+    File,
+    Other,
+}
+
+/// What `handleCloseFileTab` does with a tab.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CloseTabAction {
+    /// A long-lived UI closes itself (its card cancelled, or Esc in its TUI);
+    /// its tab goes once the UI is gone.
+    CloseLongLivedUi(String),
+    /// A terminal marks itself closing; its panel reports when it is gone.
+    MarkTerminalClosing(String),
+    /// A file with unsaved edits asks first, then the edit ends.
+    ConfirmFileEdit {
+        tab_id: String,
+        file_path: String,
+        label: String,
+    },
+    /// Nothing to ask: the tab closes.
+    Close(String),
+}
+
+/// `handleCloseFileTab`'s decision, in the source's order: a long-lived UI, a
+/// terminal, then a file (with its unsaved-edit question).
+pub fn close_tab_action(
+    tab_id: &str,
+    terminal_ids: &[String],
+    file_path: Option<&str>,
+    file_label: &str,
+    has_unsaved_edit: bool,
+) -> CloseTabAction {
+    if let Some(request_id) =
+        tab_id.strip_prefix(crate::lib::long_lived_ui_feed::LONG_LIVED_UI_TAB_PREFIX)
+    {
+        return CloseTabAction::CloseLongLivedUi(request_id.to_string());
+    }
+    if terminal_ids.iter().any(|id| id == tab_id) {
+        return CloseTabAction::MarkTerminalClosing(tab_id.to_string());
+    }
+    match file_path.filter(|path| !path.is_empty()) {
+        Some(path) if has_unsaved_edit => CloseTabAction::ConfirmFileEdit {
+            tab_id: tab_id.to_string(),
+            file_path: path.to_string(),
+            label: file_label.to_string(),
+        },
+        _ => CloseTabAction::Close(tab_id.to_string()),
+    }
+}
+
+/// The tab the panel shows once the closing ones leave it: a restarted
+/// terminal's replacement, else the last one left in the strip, else `None`
+/// (and the panel closes with its last tab).
+pub fn tab_after_closing(strip_ids: &[String], closing: &[String]) -> Option<String> {
+    panel_tab_after_closing(strip_ids, closing, None)
+}
+
+/// A terminal's close: a restart replaces it in place, a plain close leaves
+/// nothing.
+pub fn terminal_close_replacement(closing: Option<&str>) -> bool {
+    closing == Some("restart")
+}
+
+/// The long-lived UI tabs a new feed has that the page has not seen: the
+/// newest one is shown at once (a phone swaps the chat for the panel, as
+/// opening a file does); one the page saw before, replayed when the chat comes
+/// back to its session, only returns as a tab.
+pub fn long_lived_opened(ids: &[String], seen: &[String]) -> Vec<String> {
+    ids.iter()
+        .filter(|id| !seen.contains(id))
+        .cloned()
+        .collect()
+}
+
+/// The long-lived UI tabs that closed since the last list.
+pub fn long_lived_closed(previous: &[String], ids: &[String]) -> Vec<String> {
+    previous
+        .iter()
+        .filter(|id| !ids.contains(id))
+        .cloned()
+        .collect()
+}
+
+/// The tab a new long-lived UI takes over (`opened.at(-1)`).
+pub fn newest_long_lived_tab(opened: &[String]) -> Option<String> {
+    opened.last().cloned()
+}
+
+/// The chat is shown when a session is selected or there is a cwd to start a
+/// new one in.
+pub fn show_chat(has_session: bool, effective_new_session_cwd: Option<&str>) -> bool {
+    has_session || effective_new_session_cwd.is_some()
+}
+
+/// `effectiveNewSessionCwd`: the fresh composer's cwd, or the active folder
+/// while no session is selected.
+pub fn effective_new_session_cwd(
+    new_session_cwd: Option<&str>,
+    has_session: bool,
+    active_cwd: Option<&str>,
+) -> Option<String> {
+    if let Some(cwd) = new_session_cwd {
+        return Some(cwd.to_string());
+    }
+    if !has_session {
+        return active_cwd.map(|cwd| cwd.to_string());
+    }
+    None
+}
+
+/// `newSessionDraftKey`: a fresh composer's draft key, `new:<id>:<cwd>`.
+pub fn new_session_draft_key(
+    has_session: bool,
+    effective_cwd: Option<&str>,
+    draft_id: &str,
+) -> Option<String> {
+    match (has_session, effective_cwd) {
+        (false, Some(cwd)) => Some(format!("new:{draft_id}:{cwd}")),
+        _ => None,
+    }
+}
+
+/// The window title: the active folder's name, then Pi Web.
+pub fn window_title(active_cwd_name: Option<&str>) -> String {
+    match active_cwd_name.filter(|name| !name.is_empty()) {
+        Some(name) => format!("{name} - Pi Web"),
+        None => "Pi Web".to_string(),
+    }
+}
+
+/// `activeCwdName`: the folder's name, or the whole path when it has none.
+pub fn active_cwd_name(active_cwd: Option<&str>) -> Option<String> {
+    let cwd = active_cwd?;
+    let name = get_file_name(cwd);
+    Some(if name.is_empty() {
+        cwd.to_string()
+    } else {
+        name
+    })
+}
+
+/// `hasRecentProjects`: whether the sidebar's list knows a project.
+pub fn has_recent_projects(project_roots: &[Option<&str>], cwds: &[&str]) -> bool {
+    project_roots
+        .iter()
+        .zip(cwds.iter())
+        .any(|(root, cwd)| root.is_some() || !cwd.is_empty())
+}
+
+/// The Settings footer's two section buttons: Models and Skills; Skills needs
+/// a project to configure.
+pub fn settings_footer_disabled(section: &str, project_cwd: Option<&str>) -> bool {
+    settings_section_requires_project(section) && project_cwd.is_none()
+}
+
+/// The restricted-mode banner: shown with a chat only, while the project
+/// requires trust and is not trusted yet.
+pub fn shows_trust_warning(show_chat: bool, requires_trust: bool, trusted: bool) -> bool {
+    show_chat && requires_trust && !trusted
+}
+
+/// `handleAgentEnd`'s notification guard: nothing for an aborted turn, one
+/// still waiting on subagents, a hidden family member, or a visible page.
+pub fn should_notify_agent_end(
+    aborted: bool,
+    subagents_active: bool,
+    hidden_relation: bool,
+    page_visible: bool,
+) -> bool {
+    !(aborted || subagents_active || hidden_relation || !page_visible)
+}
+
+/// The Debug button shows with a chat only: without one its panel would have
+/// nothing to close it.
+pub fn shows_debug_button(show_chat: bool) -> bool {
+    show_chat
+}
+
+/// The top bar's session title: a desktop bar with the sidebar hidden, and a
+/// session to name.
+pub fn shows_top_bar_session_title(is_mobile: bool, sidebar_open: bool, has_session: bool) -> bool {
+    !is_mobile && !sidebar_open && has_session
+}
+
+/// The phone's minimap toggle is unavailable without a chat or without turns.
+pub fn minimap_toggle_unavailable(show_chat: bool, has_turns: bool) -> bool {
+    !show_chat || !has_turns
+}
+
+// ── Top bar (CPUI view) ──
 
 fn vsep(ui: &mut Ui<'_>) {
     ui.column().w(1).h(20).bg(c(theme::BORDER)).children(|_| {});
 }
 
+/// The selected session's title as the bar names it, walking the seeded list
+/// the way the sidebar numbers its rows.
+fn selected_session_title(selected: usize) -> Option<&'static str> {
+    let mut index = 0usize;
+    for group in crate::model::GROUPS {
+        for session in group.sessions {
+            if index == selected {
+                return Some(session.title);
+            }
+            index += 1;
+        }
+    }
+    None
+}
+
+thread_local! {
+    /// The open dropdown, as `activeTopPanel` holds it. The CPUI shell has no
+    /// field for it (`src/app.rs` is another line's file), so it lives here.
+    static ACTIVE_TOP_PANEL: std::cell::Cell<Option<TopPanel>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn active_top_panel() -> Option<TopPanel> {
+    ACTIVE_TOP_PANEL.with(|panel| panel.get())
+}
+
+pub fn set_active_top_panel(panel: Option<TopPanel>) {
+    ACTIVE_TOP_PANEL.with(|held| held.set(panel));
+}
+
+/// `handleSidebarToggle` in the CPUI shell: the desktop preference is written
+/// back, a phone's drawer never is.
+fn toggle_sidebar(shell: &mut Shell, is_mobile: bool) {
+    if is_mobile {
+        shell.sidebar_open_mobile = !shell.sidebar_open_mobile;
+        return;
+    }
+    let next = sidebar_toggle_state(shell.sidebar_open, shell.sidebar_open, is_mobile);
+    shell.sidebar_open = next.open;
+}
+
+/// The top bar: the sidebar toggle, the chat's actions (full history, generate
+/// title, agents, branches, system prompt, tools), the session title, the
+/// debug button, the session stats, and the file panel toggle.
+///
+/// TODO(untranslated): the top panel dropdowns themselves (Agents switcher,
+/// System prompt, Tools, Session info, Debug) are other components' views; the
+/// bar only decides which button is pressed and where its panel would open
+/// (`top_panel_position`).
 pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let fps = shell.fps;
     let lay = layout(ui, shell);
+    let is_mobile = lay.mobile;
+    let bar_h = if is_mobile { 44 } else { theme::TOP_BAR_H };
+    let icon_size = if is_mobile { 16 } else { 13 };
+    let title = selected_session_title(shell.selected).unwrap_or("Pi Web");
+
     ui.row()
         .w_fill()
-        .h(if lay.mobile { 44 } else { theme::TOP_BAR_H })
+        .h(bar_h)
         .px(12)
         .gap(4)
         .items_center()
@@ -24,46 +1171,1045 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .children(|ui| {
             ui.text("Pi Web").text_size(15).font_bold();
             vsep(ui);
-            if ui.button("新建").icon(IconName::Plus).ghost().small().clicked() {
+            if ui
+                .button("新建")
+                .icon(IconName::Plus)
+                .ghost()
+                .small()
+                .clicked()
+            {
                 shell.new_session();
             }
             ui.button("").icon(IconName::Search).ghost().small();
             ui.button("").icon(IconName::History).ghost().small();
-            if ui.button("").icon(IconName::PanelRight).ghost().small().clicked() {
-                if lay.mobile {
-                    shell.sidebar_open_mobile = !shell.sidebar_open_mobile;
-                } else {
-                    shell.sidebar_open = !shell.sidebar_open;
-                }
+            // The panel toggle: a phone's drawer, the desktop's column.
+            if ui
+                .button("")
+                .icon(IconName::PanelRight)
+                .ghost()
+                .small()
+                .clicked()
+            {
+                toggle_sidebar(shell, is_mobile);
             }
             vsep(ui);
-            if !lay.mobile {
-            for (icon, label) in [
-                (IconName::History, "完整历史"),
-                (IconName::Zap, "生成标题"),
-                (IconName::Cpu, "Agents"),
-                (IconName::GitBranch, "分支"),
-                (IconName::Monitor, "系统"),
-                (IconName::Wrench, "工具"),
-            ] {
-                if lay.compact {
-                    ui.button("").icon(icon).ghost().small();
-                } else {
-                    ui.button(label).icon(icon).ghost().small();
+            if !is_mobile {
+                // The chat's actions, then the panels they open. A compact bar
+                // keeps the icons and drops the words.
+                let actions: [(&str, IconName, Option<TopPanel>); 6] = [
+                    ("完整历史", IconName::History, None),
+                    ("生成标题", IconName::Zap, None),
+                    ("Agents", IconName::Cpu, Some(TopPanel::Agents)),
+                    ("分支", IconName::GitBranch, Some(TopPanel::Branches)),
+                    ("系统", IconName::Monitor, Some(TopPanel::System)),
+                    ("工具", IconName::Wrench, Some(TopPanel::Tools)),
+                ];
+                for (label, icon, panel) in actions {
+                    let clicked = if lay.compact {
+                        ui.button("").icon(icon).ghost().small().clicked()
+                    } else {
+                        ui.button(label).icon(icon).ghost().small().clicked()
+                    };
+                    if clicked {
+                        if let Some(panel) = panel {
+                            let toggle = toggle_top_panel(
+                                active_top_panel(),
+                                panel,
+                                is_mobile,
+                                false,
+                                false,
+                            );
+                            set_active_top_panel(toggle.panel);
+                        }
+                    }
                 }
-            }
             }
             ui.spacer();
-            ui.icon(IconName::Bug).size(14).text_color(c(theme::DIM));
-            ui.text(if lay.mobile {
-                format!("7% / 1.0M · {fps:.0} fps")
+            // The session title takes the bar's free space while the sidebar is
+            // hidden: its row is off screen then, so this names the chat.
+            if shows_top_bar_session_title(is_mobile, shell.sidebar_open, true) {
+                ui.text(title)
+                    .text_size(12)
+                    .truncate()
+                    .text_color(c(theme::TEXT));
+                ui.spacer();
+            }
+            if shows_debug_button(true)
+                && ui.button("").icon(IconName::Bug).ghost().small().clicked()
+            {
+                let toggle =
+                    toggle_top_panel(active_top_panel(), TopPanel::Debug, is_mobile, false, false);
+                set_active_top_panel(toggle.panel);
+            }
+            // The session stats: the context percent, then the compact counts.
+            let usage = ContextUsage {
+                percent: Some(7.0),
+                context_window: 1_000_000,
+            };
+            let context_text = if is_mobile {
+                mobile_context_text(&usage).unwrap_or_default()
             } else {
-                format!("↑ {}   ↓ {}   ⟳ {}   7% / {}   ·   {fps:.0} fps", format_compact_count(45_800_000.0), format_compact_count(304_000.0), format_compact_count(735_500_000.0), format_compact_count(1_000_000.0))
-            })
-            .text_size(12)
-            .text_color(c(theme::DIM));
+                desktop_context_text(&usage)
+            };
+            ui.text(context_text)
+                .text_size(11)
+                .text_color(c(context_percent_color(usage.percent)));
+            if !is_mobile {
+                ui.text(format!(
+                    "↑ {}   ↓ {}   ⟳ {}",
+                    format_compact_count(45_800_000.0),
+                    format_compact_count(304_000.0),
+                    format_compact_count(735_500_000.0)
+                ))
+                .text_size(12)
+                .text_color(c(theme::DIM));
+            }
+            ui.text(format!("{fps:.0} fps"))
+                .text_size(12)
+                .text_color(c(theme::DIM));
             vsep(ui);
             ui.button("").icon(IconName::PanelRight).ghost().small();
+            let _ = icon_size;
         });
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lib::lib_i18n_format::interpolate_message;
+    use crate::lib::lib_i18n_messages_en::message as en_message;
+
+    fn en(key: &str, params: &[(&str, &str)]) -> String {
+        let message = en_message(key).unwrap_or_else(|| panic!("missing i18n key {key}"));
+        interpolate_message(message, params)
+    }
+
+    fn t(key: &str, params: &[(&str, &str)]) -> String {
+        en(key, params)
+    }
+
+    fn numbers(value: u64) -> String {
+        value.to_string()
+    }
+
+    fn rect(top: f64, left: f64, width: f64, height: f64) -> BarRect {
+        BarRect {
+            top,
+            left,
+            width,
+            height,
+        }
+    }
+
+    // ── constants ──
+
+    #[test]
+    fn the_top_bar_constants_match_the_source() {
+        assert_eq!(TOP_BAR_ICON_BUTTON_SIZE, "var(--top-bar-height)");
+        assert_eq!(AGENT_PANEL_WIDTH, 420.0);
+        assert_eq!(READ_ONLY_TOOL_NAMES, ["read", "grep", "find", "ls"]);
+        assert_eq!(TOOL_END_REFRESH_MS, 1000);
+        assert_eq!(SESSION_COPY_RESET_MS, 1400);
+        assert_eq!(AUTO_NAME_SUCCESS_RESET_MS, 1800);
+        assert_eq!(AUTO_NAME_ERROR_RESET_MS, 5000);
+        assert_eq!(INITIAL_NEW_SESSION_DRAFT_ID, "initial");
+    }
+
+    // ── buttons ──
+
+    #[test]
+    fn the_agents_button_counts_running_subagents() {
+        let label = agents_button_label(Some((3, true)), &|key, params| t(key, params));
+        assert_eq!(label, "Agents: 3 running");
+        // Settled subagents keep the plain title.
+        assert_eq!(
+            agents_button_label(Some((3, false)), &|key, params| t(key, params)),
+            "Agents"
+        );
+        assert_eq!(
+            agents_button_label(None, &|key, params| t(key, params)),
+            "Agents"
+        );
+    }
+
+    #[test]
+    fn the_more_button_says_close_while_open() {
+        assert_eq!(
+            more_controls_label(true, &|key, params| t(key, params)),
+            "Close"
+        );
+        assert_eq!(
+            more_controls_label(false, &|key, params| t(key, params)),
+            "More controls"
+        );
+    }
+
+    #[test]
+    fn only_write_tools_refresh_the_tree() {
+        assert!(!should_refresh_after_tool("read", false));
+        assert!(!should_refresh_after_tool("grep", false));
+        assert!(!should_refresh_after_tool("find", false));
+        assert!(!should_refresh_after_tool("ls", false));
+        assert!(should_refresh_after_tool("write", false));
+        assert!(should_refresh_after_tool("bash", false));
+        // A pending refresh absorbs the next tool.
+        assert!(!should_refresh_after_tool("write", true));
+    }
+
+    // ── auto-name ──
+
+    #[test]
+    fn the_auto_name_button_reads_its_four_states() {
+        let t: Translate = &en;
+        assert_eq!(auto_name_label(&AutoNameStatus::Idle, t), "Generate title");
+        assert_eq!(auto_name_label(&AutoNameStatus::Naming, t), "Generating...");
+        assert_eq!(
+            auto_name_label(&AutoNameStatus::Success, t),
+            "Title updated"
+        );
+        assert_eq!(
+            auto_name_label(&AutoNameStatus::Error("boom".into()), t),
+            "Generation failed"
+        );
+    }
+
+    #[test]
+    fn the_auto_name_button_says_why_it_cannot_run() {
+        let t: Translate = &en;
+        assert_eq!(
+            auto_name_title(false, false, false, &AutoNameStatus::Idle, t),
+            "Title generation is available after the session is saved"
+        );
+        assert_eq!(
+            auto_name_title(true, true, true, &AutoNameStatus::Idle, t),
+            "Title generation is available after the session is saved"
+        );
+        assert_eq!(
+            auto_name_title(true, false, false, &AutoNameStatus::Idle, t),
+            "Send a message before naming this session"
+        );
+        assert_eq!(
+            auto_name_title(true, false, true, &AutoNameStatus::Error("boom".into()), t),
+            "boom"
+        );
+        assert_eq!(
+            auto_name_title(true, false, true, &AutoNameStatus::Idle, t),
+            "Generate a session title"
+        );
+    }
+
+    #[test]
+    fn the_auto_name_button_is_disabled_without_a_named_session() {
+        assert!(auto_name_disabled(false, false, true, false));
+        assert!(auto_name_disabled(true, true, true, false));
+        assert!(auto_name_disabled(true, false, false, false));
+        assert!(auto_name_disabled(true, false, true, true));
+        assert!(!auto_name_disabled(true, false, true, false));
+        assert!(has_messages_for_auto_name(1, 0));
+        assert!(has_messages_for_auto_name(0, 7));
+        assert!(!has_messages_for_auto_name(0, 0));
+    }
+
+    #[test]
+    fn the_auto_name_button_colors_and_dims_by_state() {
+        assert_eq!(
+            auto_name_text_color(&AutoNameStatus::Error("x".into()), false),
+            theme::DANGER
+        );
+        assert_eq!(
+            auto_name_text_color(&AutoNameStatus::Success, false),
+            theme::ACCENT
+        );
+        assert_eq!(
+            auto_name_text_color(&AutoNameStatus::Idle, true),
+            theme::DIM
+        );
+        assert_eq!(
+            auto_name_text_color(&AutoNameStatus::Idle, false),
+            theme::MUTED
+        );
+        assert_eq!(auto_name_opacity(true, false), 0.45);
+        // A naming request stays fully visible even while disabled.
+        assert_eq!(auto_name_opacity(true, true), 1.0);
+        assert_eq!(auto_name_opacity(false, false), 1.0);
+    }
+
+    // ── sidebar ──
+
+    #[test]
+    fn the_sidebar_query_carries_the_collapsed_choice() {
+        assert_eq!(
+            sidebar_search_query("", false).as_deref(),
+            Some("sidebar=collapsed")
+        );
+        assert_eq!(sidebar_search_query("", true), None);
+        assert_eq!(sidebar_search_query("sidebar=collapsed", false), None);
+        assert_eq!(
+            sidebar_search_query("sidebar=collapsed", true).as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            sidebar_search_query("theme=dark&sidebar=collapsed", true).as_deref(),
+            Some("theme=dark")
+        );
+        assert_eq!(
+            sidebar_search_query("theme=dark", false).as_deref(),
+            Some("theme=dark&sidebar=collapsed")
+        );
+        // `sidebar=open` reads as open, so opening changes nothing.
+        assert_eq!(sidebar_search_query("sidebar=open", true), None);
+    }
+
+    #[test]
+    fn the_sidebar_settles_after_its_slide() {
+        assert_eq!(sidebar_settle_action(true), SidebarSettle::Clear);
+        assert_eq!(sidebar_settle_action(false), SidebarSettle::After(280));
+        assert_eq!(sidebar_open_for_breakpoint(true, true), false);
+        assert_eq!(sidebar_open_for_breakpoint(false, true), true);
+        assert_eq!(sidebar_open_for_breakpoint(false, false), false);
+    }
+
+    #[test]
+    fn the_sidebar_toggle_remembers_only_the_desktop_choice() {
+        let desktop = sidebar_toggle_state(true, true, false);
+        assert!(!desktop.open);
+        assert!(!desktop.desktop_open);
+        // A phone's drawer flips the shown state but keeps the desktop preference.
+        let mobile = sidebar_toggle_state(false, true, true);
+        assert!(mobile.open);
+        assert!(mobile.desktop_open);
+    }
+
+    #[test]
+    fn the_agent_strip_lock_toggles_and_persists() {
+        let (locked, saved) = toggle_agent_strip_lock(false);
+        assert!(locked);
+        assert_eq!(saved, ("pi-web:agent-strip-locked", true));
+        let (unlocked, saved) = toggle_agent_strip_lock(true);
+        assert!(!unlocked);
+        assert_eq!(saved, ("pi-web:agent-strip-locked", false));
+        assert!(!agent_strip_locked_from(None));
+        assert!(agent_strip_locked_from(Some(true)));
+    }
+
+    // ── top panels ──
+
+    #[test]
+    fn the_agents_panel_takes_the_strip_place() {
+        let bar = rect(0.0, 0.0, 900.0, 36.0);
+        let pos = top_panel_position(TopPanel::Agents, bar, Some(72.0));
+        assert_eq!(pos.top, 72.0);
+        assert_eq!(pos.left, 0.0);
+        assert_eq!(pos.width, 420.0);
+        // Without a strip it drops from the bar's bottom, still capped.
+        let pos = top_panel_position(TopPanel::Agents, bar, None);
+        assert_eq!(pos.top, 36.0);
+        // A narrow bar narrows the panel with it.
+        let narrow = rect(0.0, 10.0, 320.0, 36.0);
+        assert_eq!(
+            top_panel_position(TopPanel::Agents, narrow, None).width,
+            320.0
+        );
+        assert_eq!(
+            top_panel_position(TopPanel::Agents, narrow, None).left,
+            10.0
+        );
+    }
+
+    #[test]
+    fn every_other_panel_drops_from_the_bars_bottom() {
+        let bar = rect(4.0, 8.0, 640.0, 36.0);
+        for panel in [
+            TopPanel::Branches,
+            TopPanel::System,
+            TopPanel::Tools,
+            TopPanel::Session,
+            TopPanel::Debug,
+        ] {
+            let pos = top_panel_position(panel, bar, Some(72.0));
+            assert_eq!(pos.top, 40.0);
+            assert_eq!(pos.left, 8.0);
+            assert_eq!(pos.width, 640.0);
+        }
+    }
+
+    #[test]
+    fn the_panel_toggle_swaps_and_closes() {
+        let first = toggle_top_panel(None, TopPanel::Agents, false, false, false);
+        assert_eq!(first.panel, Some(TopPanel::Agents));
+        assert!(!first.close_sidebar);
+        let again = toggle_top_panel(
+            Some(TopPanel::Agents),
+            TopPanel::Agents,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(again.panel, None);
+        // Another panel takes its place.
+        let other = toggle_top_panel(
+            Some(TopPanel::Agents),
+            TopPanel::Branches,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(other.panel, Some(TopPanel::Branches));
+        // A phone closes the drawer; a narrow phone keeps its More menu open.
+        let mobile = toggle_top_panel(None, TopPanel::System, true, true, true);
+        assert!(mobile.close_sidebar);
+        assert!(mobile.open_mobile_more);
+        let wide_phone = toggle_top_panel(None, TopPanel::System, true, false, true);
+        assert!(!wide_phone.open_mobile_more);
+    }
+
+    #[test]
+    fn the_system_panels_load_their_info_when_opening() {
+        assert!(system_info_toggle_loads(None, TopPanel::System));
+        assert!(!system_info_toggle_loads(
+            Some(TopPanel::System),
+            TopPanel::System
+        ));
+        assert!(system_info_toggle_loads(
+            Some(TopPanel::Tools),
+            TopPanel::System
+        ));
+    }
+
+    #[test]
+    fn only_what_it_shows_closes_a_panel() {
+        assert_eq!(
+            panel_closed_by(Some(TopPanel::Branches), TopPanel::Branches),
+            None
+        );
+        assert_eq!(
+            panel_closed_by(Some(TopPanel::Agents), TopPanel::Branches),
+            Some(TopPanel::Agents)
+        );
+        assert_eq!(panel_closed_by(None, TopPanel::Branches), None);
+    }
+
+    #[test]
+    fn the_phone_minimap_never_stacks_with_another_panel() {
+        assert!(mobile_minimap_stays_open(false, false, None, false));
+        assert!(!mobile_minimap_stays_open(true, false, None, false));
+        assert!(!mobile_minimap_stays_open(false, true, None, false));
+        assert!(!mobile_minimap_stays_open(
+            false,
+            false,
+            Some(TopPanel::Debug),
+            false
+        ));
+        assert!(!mobile_minimap_stays_open(false, false, None, true));
+    }
+
+    #[test]
+    fn the_toolbar_belongs_to_the_session_it_was_read_from() {
+        assert_eq!(toolbar_feed_for(Some(4), 4), Some(4));
+        assert_eq!(toolbar_feed_for(Some(4), 5), None);
+        assert_eq!(toolbar_feed_for(None, 5), None);
+    }
+
+    #[test]
+    fn the_file_panel_is_full_width_only_when_expanded_on_a_desktop() {
+        assert!(right_panel_full_width(true, true, false));
+        assert!(!right_panel_full_width(true, true, true));
+        assert!(!right_panel_full_width(false, true, false));
+        assert!(!right_panel_full_width(true, false, false));
+        assert!(reclamps_on_open(true));
+        assert!(!reclamps_on_open(false));
+    }
+
+    // ── session stats ──
+
+    fn stats() -> SessionStatsView {
+        SessionStatsView {
+            tokens: StatsTokens {
+                input: 45_800_000,
+                output: 304_000,
+                cache_read: 735_500_000,
+                cache_write: 1000,
+                total: 781_604_000,
+            },
+            cost: 12.3456,
+            user_messages: 3,
+            assistant_messages: 4,
+            tool_calls: 5,
+            tool_results: 5,
+            total_messages: 12,
+            total_active_ms: 65_000.0,
+            session_id: "a1b2c3d4".to_string(),
+            session_file: Some("/sessions/a.jsonl".to_string()),
+            session_name: Some("Refactor".to_string()),
+            context_usage: None,
+        }
+    }
+
+    #[test]
+    fn the_context_color_warns_past_seventy_and_ninety() {
+        assert_eq!(context_percent_color(None), theme::MUTED);
+        assert_eq!(context_percent_color(Some(70.0)), theme::MUTED);
+        assert_eq!(context_percent_color(Some(70.1)), theme::AMBER);
+        assert_eq!(context_percent_color(Some(90.0)), theme::AMBER);
+        assert_eq!(context_percent_color(Some(90.1)), theme::DANGER);
+    }
+
+    #[test]
+    fn the_context_text_rounds_its_percentage() {
+        let usage = ContextUsage {
+            percent: Some(7.4),
+            context_window: 1_000_000,
+        };
+        assert_eq!(desktop_context_text(&usage), "7% / 1.0M");
+        assert_eq!(mobile_context_text(&usage).as_deref(), Some("7%"));
+        let unknown = ContextUsage {
+            percent: None,
+            context_window: 200_000,
+        };
+        assert_eq!(desktop_context_text(&unknown), "? / 200k");
+        assert_eq!(mobile_context_text(&unknown), None);
+    }
+
+    #[test]
+    fn the_stats_button_title_is_the_panel_name_without_numbers() {
+        let stats = SessionStatsView::default();
+        let tooltip = session_stats_tooltip(&stats, None, &en, &numbers);
+        assert_eq!(tooltip, "");
+        assert_eq!(stats_button_title(&tooltip, &en), "Session info");
+        assert_eq!(stats_button_title("a | b", &en), "a | b");
+    }
+
+    #[test]
+    fn the_stats_tooltip_lists_tokens_cost_and_context() {
+        let stats = stats();
+        let usage = ContextUsage {
+            percent: Some(52.25),
+            context_window: 1_000_000,
+        };
+        let tooltip = session_stats_tooltip(&stats, Some(&usage), &en, &numbers);
+        assert_eq!(
+            tooltip,
+            "Input: 45800000  |  Output: 304000  |  Cache Read: 735500000  |  Cache Write: 1000  |  Cost: $12.3456  |  Context: 52.2% / 1000000"
+        );
+        // No percentage reads as a question mark, one decimal as in the source.
+        let unknown = ContextUsage {
+            percent: None,
+            context_window: 200_000,
+        };
+        let tooltip = session_stats_tooltip(&stats, Some(&unknown), &en, &numbers);
+        assert!(tooltip.ends_with("Context: ? / 200000"), "{tooltip}");
+    }
+
+    #[test]
+    fn the_stats_tooltip_skips_empty_parts() {
+        let mut stats = stats();
+        stats.tokens = StatsTokens::default();
+        stats.cost = 0.0;
+        assert_eq!(session_stats_tooltip(&stats, None, &en, &numbers), "");
+        // Tokens without a cost list no cost line.
+        stats.tokens.input = 10;
+        let tooltip = session_stats_tooltip(&stats, None, &en, &numbers);
+        assert!(!tooltip.contains("Cost"), "{tooltip}");
+        assert!(tooltip.starts_with("Input: 10"), "{tooltip}");
+    }
+
+    #[test]
+    fn the_stats_button_shows_only_with_something_to_show() {
+        assert!(shows_session_stats_button(false, true, true, false));
+        assert!(shows_session_stats_button(false, true, false, true));
+        assert!(!shows_session_stats_button(false, false, true, true));
+        assert!(!shows_session_stats_button(false, true, false, false));
+        // A phone's bar always shows it: it is the only place the numbers are.
+        assert!(shows_session_stats_button(true, false, false, false));
+        assert!(stats_button_covered(true, true, true));
+        assert!(!stats_button_covered(true, false, true));
+        assert!(!stats_button_covered(false, true, true));
+    }
+
+    #[test]
+    fn the_phone_stats_button_needs_one_positive_value() {
+        let tokens = StatsTokens {
+            input: 0,
+            output: 0,
+            cache_read: 100,
+            cache_write: 0,
+            total: 100,
+        };
+        // Cache-only usage shows nothing on a phone.
+        assert!(!stats_has_mobile_values(Some(&tokens), None, None));
+        assert!(stats_has_mobile_values(None, Some("$0.12"), None));
+        assert!(stats_has_mobile_values(None, None, Some("7%")));
+        let positive = StatsTokens {
+            input: 5,
+            ..StatsTokens::default()
+        };
+        assert!(stats_has_mobile_values(Some(&positive), None, None));
+        assert!(!stats_has_mobile_values(None, None, None));
+    }
+
+    #[test]
+    fn the_cost_text_comes_from_the_shared_formatter() {
+        assert_eq!(stats_cost_text(0.0), None);
+        assert_eq!(stats_cost_text(12.3456).as_deref(), Some("$12.35"));
+        assert_eq!(stats_cost_text(0.001).as_deref(), Some("<$0.01"));
+    }
+
+    // ── session info ──
+
+    #[test]
+    fn the_session_info_rows_follow_the_stats() {
+        let stats = stats();
+        let rows = session_info_rows(&stats, Some("Forked session"), Some("1m 5s"), &en);
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0].label, "Name");
+        assert_eq!(rows[0].value, "Refactor");
+        assert_eq!(rows[0].copy_field, None);
+        assert_eq!(rows[1].label, "Session File");
+        assert_eq!(rows[1].value, "/sessions/a.jsonl");
+        assert_eq!(rows[1].copy_field, Some(SessionCopyField::File));
+        assert_eq!(rows[2].label, "ID");
+        assert_eq!(rows[2].value, "a1b2c3d4");
+        assert_eq!(rows[2].copy_field, Some(SessionCopyField::Id));
+        assert_eq!(rows[3].label, "Active Time");
+        assert_eq!(rows[3].value, "1m 5s");
+        assert_eq!(rows[4].label, "Forked from");
+        assert!(rows[4].opens_session);
+    }
+
+    #[test]
+    fn a_session_without_a_file_says_it_is_in_memory() {
+        let mut stats = stats();
+        stats.session_file = None;
+        stats.session_name = None;
+        let rows = session_info_rows(&stats, None, None, &en);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].label, "Session File");
+        assert_eq!(rows[0].value, "In-memory");
+        assert!(!rows[0].opens_session);
+    }
+
+    #[test]
+    fn the_project_rows_show_only_what_the_session_has() {
+        let rows = project_info_rows(Some("/repo/wt"), Some("/repo"), Some("main"), true, &en);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].value, "/repo");
+        assert_eq!(rows[0].copy_field, Some(SessionCopyField::ProjectDir));
+        assert_eq!(rows[1].value, "main");
+        assert_eq!(rows[1].copy_field, Some(SessionCopyField::GitBranch));
+        assert_eq!(rows[2].value, "/repo/wt");
+        assert_eq!(rows[2].copy_field, Some(SessionCopyField::GitWorktree));
+        // A plain session in its project root: the cwd, and nothing else.
+        let rows = project_info_rows(Some("/repo"), None, None, false, &en);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].value, "/repo");
+        // No folder at all: no rows.
+        assert!(project_info_rows(None, None, Some("main"), false, &en).is_empty());
+    }
+
+    #[test]
+    fn the_message_rows_count_every_kind() {
+        let stats = stats();
+        let rows = message_rows(&stats, &en, &numbers);
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0], ("User".to_string(), "3".to_string()));
+        assert_eq!(rows[1], ("Assistant".to_string(), "4".to_string()));
+        assert_eq!(rows[2], ("Tool Calls".to_string(), "5".to_string()));
+        assert_eq!(rows[3], ("Tool Results".to_string(), "5".to_string()));
+        assert_eq!(rows[4], ("Total".to_string(), "12".to_string()));
+    }
+
+    #[test]
+    fn the_cache_hit_rate_divides_by_every_input_token() {
+        let tokens = StatsTokens {
+            input: 500,
+            cache_read: 500,
+            cache_write: 0,
+            ..StatsTokens::default()
+        };
+        assert_eq!(cache_hit_rate(&tokens).as_deref(), Some("50.0%"));
+        let tokens = StatsTokens {
+            input: 500,
+            cache_read: 250,
+            cache_write: 250,
+            ..StatsTokens::default()
+        };
+        assert_eq!(cache_hit_rate(&tokens).as_deref(), Some("25.0%"));
+        // Nothing cached, or nothing read at all.
+        let none = StatsTokens {
+            input: 100,
+            ..StatsTokens::default()
+        };
+        assert_eq!(cache_hit_rate(&none), None);
+        assert_eq!(cache_hit_rate(&StatsTokens::default()), None);
+    }
+
+    #[test]
+    fn the_token_rows_grow_with_what_was_used() {
+        let stats = stats();
+        let usage = ContextUsage {
+            percent: Some(52.25),
+            context_window: 1_000_000,
+        };
+        let rows = token_rows(&stats, Some(&usage), &en, &numbers);
+        let labels: Vec<&str> = rows.iter().map(|(label, _)| label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Input",
+                "Output",
+                "Cache Read",
+                "Cache Write",
+                "Total",
+                "Cost",
+                "Context",
+                "Avg cache hit rate"
+            ]
+        );
+        assert_eq!(rows[5].1, "$12.3456");
+        assert_eq!(rows[6].1, "52.2% / 1.0M");
+        assert_eq!(
+            rows[7].1,
+            format!("{:.1}%", 735_500_000.0 / 781_301_000.0 * 100.0)
+        );
+        // Nothing cached and no cost: three rows and the total only.
+        let bare = SessionStatsView {
+            tokens: StatsTokens {
+                input: 10,
+                output: 5,
+                total: 15,
+                ..StatsTokens::default()
+            },
+            ..SessionStatsView::default()
+        };
+        let rows = token_rows(&bare, None, &en, &numbers);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[2], ("Total".to_string(), "15".to_string()));
+    }
+
+    #[test]
+    fn the_info_panel_prefers_the_toolbars_context_usage() {
+        let toolbar = ContextUsage {
+            percent: Some(50.0),
+            context_window: 1000,
+        };
+        let stats_usage = ContextUsage {
+            percent: Some(10.0),
+            context_window: 2000,
+        };
+        assert_eq!(
+            info_panel_context_usage(Some(toolbar), Some(stats_usage)),
+            Some(toolbar)
+        );
+        assert_eq!(
+            info_panel_context_usage(None, Some(stats_usage)),
+            Some(stats_usage)
+        );
+        assert_eq!(info_panel_context_usage(None, None), None);
+    }
+
+    #[test]
+    fn every_copy_field_has_its_own_tooltip() {
+        let fields = [
+            (SessionCopyField::File, "Copy file path"),
+            (SessionCopyField::Id, "Copy session ID"),
+            (SessionCopyField::ProjectDir, "Copy project directory"),
+            (SessionCopyField::GitBranch, "Copy git branch"),
+            (SessionCopyField::GitWorktree, "Copy worktree path"),
+        ];
+        for (field, expected) in fields {
+            assert_eq!(copy_button_title(field, false, &en), expected);
+            assert_eq!(copy_button_title(field, true, &en), "Copied");
+        }
+    }
+
+    // ── panel tabs ──
+
+    fn file_tab(id: &str, path: &str) -> crate::components::file_tab_state::Tab {
+        crate::components::file_tab_state::Tab::file(id, id, path)
+    }
+
+    fn terminal(id: &str, cwd: &str, n: u32) -> TerminalTabView {
+        TerminalTabView {
+            id: id.to_string(),
+            cwd: cwd.to_string(),
+            n,
+            closing: false,
+        }
+    }
+
+    fn agent(session_id: &str, label: &str, side: bool) -> AgentTabView {
+        AgentTabView {
+            session_id: session_id.to_string(),
+            label: label.to_string(),
+            side,
+        }
+    }
+
+    fn long_lived(id: &str, label: &str) -> LongLivedTabView {
+        LongLivedTabView {
+            id: id.to_string(),
+            label: label.to_string(),
+            request_id: "req".to_string(),
+        }
+    }
+
+    #[test]
+    fn the_panel_tabs_follow_their_four_kinds() {
+        let files = vec![file_tab("file:/a.rs", "/a.rs")];
+        let terminals = vec![terminal("term:1", "/repo", 1)];
+        let agents = vec![agent("s1", "Sub-agent", false)];
+        let long_lived_tabs = vec![long_lived("extension:req", "Panel")];
+        let ids = panel_tab_ids(&files, &terminals, &agents, &long_lived_tabs);
+        assert_eq!(ids, ["file:/a.rs", "term:1", "agent:s1", "extension:req"]);
+        assert_eq!(panel_tab_ids(&[], &[], &[], &[]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_terminal_tab_names_its_folder_and_number() {
+        assert_eq!(
+            terminal_tab_view_label(&terminal("t", "/repo/app", 1)),
+            "app"
+        );
+        assert_eq!(
+            terminal_tab_view_label(&terminal("t", "/repo/app", 2)),
+            "app (2)"
+        );
+        // A path without a name falls back to the whole path.
+        assert_eq!(terminal_tab_view_label(&terminal("t", "/", 1)), "/");
+    }
+
+    #[test]
+    fn an_agent_tab_shows_a_side_chats_own_name() {
+        assert_eq!(
+            agent_tab_label(&agent("s", "Sub-agent", false), Some("Side chat 1")),
+            "Sub-agent"
+        );
+        assert_eq!(
+            agent_tab_label(&agent("s", "Side chat", true), Some("Side chat 1")),
+            "Side chat 1"
+        );
+        // Without a family title the opened label stays.
+        assert_eq!(
+            agent_tab_label(&agent("s", "Side chat", true), None),
+            "Side chat"
+        );
+        assert_eq!(
+            long_lived_tab_label(&long_lived("extension:r", ""), &en),
+            "Extension panel"
+        );
+        assert_eq!(
+            long_lived_tab_label(&long_lived("extension:r", "Terminal"), &en),
+            "Terminal"
+        );
+    }
+
+    #[test]
+    fn the_kept_file_tabs_skip_audio_and_video() {
+        let tabs = vec![
+            file_tab("file:/a.rs", "/a.rs"),
+            file_tab("file:/b.mp3", "/b.mp3"),
+            file_tab("file:/c.mp4", "/c.mp4"),
+            file_tab("file:/d.rs", "/d.rs"),
+        ];
+        // The active media tab stays mounted while it is the one shown.
+        let kept = effective_kept_file_tab_ids(&[], &tabs, Some("file:/b.mp3"));
+        assert_eq!(kept, ["file:/b.mp3"]);
+        // The kept list keeps what it already held; a fresh list holds only
+        // the active tab (the source only ever grows the previous list).
+        let kept =
+            effective_kept_file_tab_ids(&["file:/d.rs".to_string()], &tabs, Some("file:/a.rs"));
+        assert_eq!(kept, ["file:/a.rs", "file:/d.rs"]);
+        assert_eq!(crate::components::file_tab_state::MAX_KEPT_FILE_TABS, 3);
+    }
+
+    #[test]
+    fn the_mounted_file_tabs_keep_their_own_order() {
+        let tabs = vec![
+            file_tab("file:/b.rs", "/b.rs"),
+            file_tab("file:/a.rs", "/a.rs"),
+            file_tab("file:/c.rs", ""),
+        ];
+        let kept = vec!["file:/a.rs".to_string(), "file:/b.rs".to_string()];
+        assert_eq!(
+            mounted_file_tab_ids(&tabs, &kept),
+            ["file:/b.rs", "file:/a.rs"]
+        );
+    }
+
+    #[test]
+    fn the_panel_tab_order_key_is_json() {
+        assert_eq!(panel_tab_ids_key(&[]), "[]");
+        assert_eq!(
+            panel_tab_ids_key(&["file:/a b.rs".to_string(), "agent:s".to_string()]),
+            "[\"file:/a b.rs\",\"agent:s\"]"
+        );
+        assert_eq!(panel_tab_ids_key(&["a\"b".to_string()]), "[\"a\\\"b\"]");
+    }
+
+    #[test]
+    fn the_saved_order_loses_only_the_closed_tabs() {
+        let order = vec!["a".to_string(), "b".to_string()];
+        let strip = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        assert_eq!(prune_panel_tab_order(&order, &strip), order);
+        let strip = vec!["b".to_string(), "c".to_string()];
+        assert_eq!(prune_panel_tab_order(&order, &strip), vec!["b".to_string()]);
+    }
+
+    #[test]
+    fn a_tab_id_says_which_kind_it_is() {
+        assert_eq!(tab_kind_of("extension:req"), TabIdKind::Extension);
+        assert_eq!(tab_kind_of("agent:s1"), TabIdKind::Agent);
+        assert_eq!(tab_kind_of("file:/a.rs"), TabIdKind::File);
+        assert_eq!(tab_kind_of("term:1"), TabIdKind::Other);
+    }
+
+    #[test]
+    fn closing_a_tab_picks_the_asking_kind() {
+        let terminals = vec!["term:1".to_string()];
+        assert_eq!(
+            close_tab_action("extension:req", &terminals, None, "", false),
+            CloseTabAction::CloseLongLivedUi("req".to_string())
+        );
+        assert_eq!(
+            close_tab_action("term:1", &terminals, None, "", false),
+            CloseTabAction::MarkTerminalClosing("term:1".to_string())
+        );
+        assert_eq!(
+            close_tab_action("file:/a.rs", &terminals, Some("/a.rs"), "a.rs", true),
+            CloseTabAction::ConfirmFileEdit {
+                tab_id: "file:/a.rs".to_string(),
+                file_path: "/a.rs".to_string(),
+                label: "a.rs".to_string(),
+            }
+        );
+        assert_eq!(
+            close_tab_action("file:/a.rs", &terminals, Some("/a.rs"), "a.rs", false),
+            CloseTabAction::Close("file:/a.rs".to_string())
+        );
+        // A tab without a file path never asks.
+        assert_eq!(
+            close_tab_action("file:/a.rs", &terminals, None, "a.rs", true),
+            CloseTabAction::Close("file:/a.rs".to_string())
+        );
+    }
+
+    #[test]
+    fn the_panel_falls_back_to_the_last_tab_left() {
+        let strip = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        assert_eq!(
+            tab_after_closing(&strip, &["c".to_string()]).as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            tab_after_closing(&strip, &["c".to_string(), "b".to_string()]).as_deref(),
+            Some("a")
+        );
+        assert_eq!(
+            tab_after_closing(&strip, &["a".to_string(), "b".to_string(), "c".to_string()]),
+            None
+        );
+        assert!(terminal_close_replacement(Some("restart")));
+        assert!(!terminal_close_replacement(Some("close")));
+        assert!(!terminal_close_replacement(None));
+    }
+
+    #[test]
+    fn a_long_lived_tab_shows_once_unseen_and_closes_when_gone() {
+        let ids = vec!["extension:a".to_string(), "extension:b".to_string()];
+        let seen = vec!["extension:a".to_string()];
+        assert_eq!(long_lived_opened(&ids, &seen), ["extension:b"]);
+        assert_eq!(
+            newest_long_lived_tab(&long_lived_opened(&ids, &seen)).as_deref(),
+            Some("extension:b")
+        );
+        assert_eq!(newest_long_lived_tab(&[]), None);
+        let previous = vec!["extension:a".to_string(), "extension:b".to_string()];
+        let ids = vec!["extension:b".to_string()];
+        assert_eq!(long_lived_closed(&previous, &ids), ["extension:a"]);
+        assert!(long_lived_closed(&previous, &previous).is_empty());
+    }
+
+    // ── shell decisions ──
+
+    #[test]
+    fn the_chat_shows_with_a_session_or_a_folder() {
+        assert!(show_chat(true, None));
+        assert!(show_chat(false, Some("/repo")));
+        assert!(!show_chat(false, None));
+        assert_eq!(
+            effective_new_session_cwd(Some("/a"), true, Some("/b")).as_deref(),
+            Some("/a")
+        );
+        assert_eq!(
+            effective_new_session_cwd(None, false, Some("/b")).as_deref(),
+            Some("/b")
+        );
+        assert_eq!(effective_new_session_cwd(None, true, Some("/b")), None);
+        assert_eq!(effective_new_session_cwd(None, false, None), None);
+    }
+
+    #[test]
+    fn a_fresh_composer_has_its_draft_key() {
+        assert_eq!(
+            new_session_draft_key(false, Some("/repo"), "initial").as_deref(),
+            Some("new:initial:/repo")
+        );
+        assert_eq!(new_session_draft_key(true, Some("/repo"), "x"), None);
+        assert_eq!(new_session_draft_key(false, None, "x"), None);
+    }
+
+    #[test]
+    fn the_window_title_names_the_active_folder() {
+        assert_eq!(window_title(Some("pi-web")), "pi-web - Pi Web");
+        assert_eq!(window_title(Some("")), "Pi Web");
+        assert_eq!(window_title(None), "Pi Web");
+        assert_eq!(active_cwd_name(Some("/repo/app")).as_deref(), Some("app"));
+        assert_eq!(active_cwd_name(Some("/")).as_deref(), Some("/"));
+        assert_eq!(active_cwd_name(None), None);
+    }
+
+    #[test]
+    fn recent_projects_need_a_root_or_a_folder() {
+        assert!(has_recent_projects(&[None], &["/repo"]));
+        assert!(has_recent_projects(&[Some("/repo")], &["/repo/wt"]));
+        assert!(!has_recent_projects(&[None], &[""]));
+        assert!(!has_recent_projects(&[], &[]));
+    }
+
+    #[test]
+    fn the_settings_footer_needs_a_project_for_skills() {
+        assert!(settings_footer_disabled("skills", None));
+        assert!(!settings_footer_disabled("skills", Some("/repo")));
+        assert!(!settings_footer_disabled("models", None));
+    }
+
+    #[test]
+    fn the_trust_banner_shows_only_for_an_untrusted_project() {
+        assert!(shows_trust_warning(true, true, false));
+        assert!(!shows_trust_warning(true, true, true));
+        assert!(!shows_trust_warning(true, false, false));
+        assert!(!shows_trust_warning(false, true, false));
+    }
+
+    #[test]
+    fn an_agent_end_notifies_only_a_visible_page() {
+        assert!(should_notify_agent_end(false, false, false, true));
+        assert!(!should_notify_agent_end(true, false, false, true));
+        assert!(!should_notify_agent_end(false, true, false, true));
+        assert!(!should_notify_agent_end(false, false, true, true));
+        assert!(!should_notify_agent_end(false, false, false, false));
+    }
+
+    #[test]
+    fn the_debug_button_and_the_bar_title_need_a_chat() {
+        assert!(shows_debug_button(true));
+        assert!(!shows_debug_button(false));
+        assert!(shows_top_bar_session_title(false, false, true));
+        assert!(!shows_top_bar_session_title(false, true, true));
+        assert!(!shows_top_bar_session_title(false, false, false));
+        assert!(!shows_top_bar_session_title(true, false, true));
+        assert!(minimap_toggle_unavailable(false, true));
+        assert!(minimap_toggle_unavailable(true, false));
+        assert!(!minimap_toggle_unavailable(true, true));
+    }
+}

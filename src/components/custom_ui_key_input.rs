@@ -101,15 +101,17 @@ pub fn to_terminal_key_data(event: &TerminalKeyEvent) -> Option<String> {
         + if event.shift_key { 1 } else { 0 }
         + if event.alt_key { 2 } else { 0 }
         + if event.ctrl_key { 4 } else { 0 };
-    let plain_alt_arrow = event.alt_key
-        && !event.ctrl_key
-        && !event.shift_key
-        && alt_arrow(&event.key).is_some();
+    let plain_alt_arrow =
+        event.alt_key && !event.ctrl_key && !event.shift_key && alt_arrow(&event.key).is_some();
     if modifier > 1 && !plain_alt_arrow {
         let sequence_text = sequence.unwrap_or("");
         // `^\x1b\[[ABCDHF]$`: the last character carries the modifier.
         let bytes = sequence_text.as_bytes();
-        if bytes.len() == 3 && bytes[0] == 0x1b && bytes[1] == b'[' && matches!(bytes[2], b'A' | b'B' | b'C' | b'D' | b'H' | b'F') {
+        if bytes.len() == 3
+            && bytes[0] == 0x1b
+            && bytes[1] == b'['
+            && matches!(bytes[2], b'A' | b'B' | b'C' | b'D' | b'H' | b'F')
+        {
             return Some(format!("\u{1b}[1;{modifier}{}", bytes[2] as char));
         }
         // `^\x1b\[\d+~$`: `\x1b[3;1~` style.
@@ -117,9 +119,14 @@ pub fn to_terminal_key_data(event: &TerminalKeyEvent) -> Option<String> {
             && bytes[0] == 0x1b
             && bytes[1] == b'['
             && bytes[bytes.len() - 1] == b'~'
-            && bytes[2..bytes.len() - 1].iter().all(|byte| byte.is_ascii_digit())
+            && bytes[2..bytes.len() - 1]
+                .iter()
+                .all(|byte| byte.is_ascii_digit())
         {
-            return Some(format!("{};{modifier}~", &sequence_text[..sequence_text.len() - 1]));
+            return Some(format!(
+                "{};{modifier}~",
+                &sequence_text[..sequence_text.len() - 1]
+            ));
         }
     }
 
@@ -207,10 +214,22 @@ mod tests {
 
     #[test]
     fn special_keys_use_their_sequences() {
-        assert_eq!(to_terminal_key_data(&event("ArrowUp")).as_deref(), Some("\u{1b}[A"));
-        assert_eq!(to_terminal_key_data(&event("Escape")).as_deref(), Some("\u{1b}"));
-        assert_eq!(to_terminal_key_data(&event("Backspace")).as_deref(), Some("\u{7f}"));
-        assert_eq!(to_terminal_key_data(&event("PageDown")).as_deref(), Some("\u{1b}[6~"));
+        assert_eq!(
+            to_terminal_key_data(&event("ArrowUp")).as_deref(),
+            Some("\u{1b}[A")
+        );
+        assert_eq!(
+            to_terminal_key_data(&event("Escape")).as_deref(),
+            Some("\u{1b}")
+        );
+        assert_eq!(
+            to_terminal_key_data(&event("Backspace")).as_deref(),
+            Some("\u{7f}")
+        );
+        assert_eq!(
+            to_terminal_key_data(&event("PageDown")).as_deref(),
+            Some("\u{1b}[6~")
+        );
         assert_eq!(to_terminal_key_data(&event("a")), None);
     }
 
@@ -227,7 +246,10 @@ mod tests {
             shift_key: true,
             ..event("Tab")
         };
-        assert_eq!(to_terminal_key_data(&shift_tab).as_deref(), Some("\u{1b}[Z"));
+        assert_eq!(
+            to_terminal_key_data(&shift_tab).as_deref(),
+            Some("\u{1b}[Z")
+        );
     }
 
     #[test]
@@ -248,7 +270,9 @@ mod tests {
             alt_key: true,
             ..event("v")
         };
-        assert_eq!(to_terminal_key_data(&alt_paste).as_deref(), Some("\u{1b}v"));
+        // Ctrl+V with Alt is not the paste shortcut — and Ctrl+Alt is not a
+        // legacy control character either, so nothing is sent.
+        assert_eq!(to_terminal_key_data(&alt_paste), None);
     }
 
     #[test]
@@ -272,7 +296,10 @@ mod tests {
             ctrl_key: true,
             ..event("?")
         };
-        assert_eq!(to_terminal_key_data(&ctrl_question).as_deref(), Some("\u{7f}"));
+        assert_eq!(
+            to_terminal_key_data(&ctrl_question).as_deref(),
+            Some("\u{7f}")
+        );
     }
 
     #[test]
@@ -281,13 +308,19 @@ mod tests {
             shift_key: true,
             ..event("ArrowUp")
         };
-        assert_eq!(to_terminal_key_data(&shift_arrow).as_deref(), Some("\u{1b}[1;2A"));
+        assert_eq!(
+            to_terminal_key_data(&shift_arrow).as_deref(),
+            Some("\u{1b}[1;2A")
+        );
         let ctrl_shift_delete = TerminalKeyEvent {
             ctrl_key: true,
             shift_key: true,
             ..event("Delete")
         };
-        assert_eq!(to_terminal_key_data(&ctrl_shift_delete).as_deref(), Some("\u{1b}[3;6~"));
+        assert_eq!(
+            to_terminal_key_data(&ctrl_shift_delete).as_deref(),
+            Some("\u{1b}[3;6~")
+        );
         // A plain alt+arrow keeps its own sequence.
         let alt_left = TerminalKeyEvent {
             alt_key: true,
@@ -304,7 +337,10 @@ mod tests {
             alt_key: true,
             ..event("Backspace")
         };
-        assert_eq!(to_terminal_key_data(&alt_backspace).as_deref(), Some("\u{1b}\u{7f}"));
+        assert_eq!(
+            to_terminal_key_data(&alt_backspace).as_deref(),
+            Some("\u{1b}\u{7f}")
+        );
     }
 
     #[test]
@@ -315,10 +351,11 @@ mod tests {
             as_bracketed_paste("a\u{1b}[201~b"),
             "\u{1b}[200~ab\u{1b}[201~"
         );
-        // Removing one can join the text into another.
+        // Removing one can join the text into another marker, which the next
+        // pass removes in turn: `\x1b[20` + `0~` is a start marker.
         assert_eq!(
             as_bracketed_paste("\u{1b}[20\u{1b}[201~0~"),
-            "\u{1b}[200~0~\u{1b}[201~"
+            "\u{1b}[200~\u{1b}[201~"
         );
     }
 

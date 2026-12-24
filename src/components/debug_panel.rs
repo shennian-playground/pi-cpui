@@ -22,20 +22,19 @@
 use crate::components::debug_panel_state::{
     bar_fraction, debug_holder_label, debug_holder_tone, debug_issues, debug_poll_sample,
     debug_pool_kind_counts, debug_server_clock, debug_session_title, debug_slot_title,
-    debug_status_state, debug_status_state_key, debug_target_session_id, debug_verdict,
-    format_ago, format_bytes, format_countdown, format_debug_duration, format_debug_seconds,
+    debug_status_state, debug_status_state_key, debug_target_session_id, debug_verdict, format_ago,
+    format_bytes, format_countdown, format_debug_duration, format_debug_seconds,
     format_seconds_countdown, freshness_tone, group_debug_sessions, holder_group_label, key_of,
-    mcp_server_tone, next_lease_renewal_at, page_agent_stream_count, pool_slots,
-    push_debug_sample, read_client_session, read_debug_page, running_poll_sample, short_debug_id,
-    spark_height, spark_stats, this_page_first, translate_debug_code, DebugIssue,
-    DebugIssueInput, DebugPageReading, DebugPool, DebugPoolSlot, DebugPollerState, DebugSample,
-    DebugSamples, DebugServerClock, DebugServerReading, DebugSessionDetail, DebugSessionGroup,
-    DebugSessionRow, DebugSessionSummary, DebugSnapshotResponse, DebugStatusState, DebugTitleOf,
-    DebugTone, DebugVerdict, DebugVerdictKind, PollCompletion, Round, Translate,
-    DEBUG_CLOSE_REASON_KEYS, DEBUG_LEASE_OUTCOME_KEYS, DEBUG_POLL_MS, DEBUG_REATTACH_REASON_KEYS,
-    DEBUG_RUN_STATUS_KEYS, DEBUG_SAMPLE_COUNT, DEBUG_SOURCE_KIND_KEYS,
-    DEBUG_STREAM_ERROR_KEYS, DEBUG_STREAM_STATE_KEYS, DEBUG_TICK_MS, EMPTY_DEBUG_SAMPLES,
-    EMPTY_DEBUG_SERVER_READING, MCP_SESSION_STATE_KEYS,
+    mcp_server_tone, next_lease_renewal_at, page_agent_stream_count, pool_slots, push_debug_sample,
+    read_client_session, read_debug_page, running_poll_sample, short_debug_id, spark_height,
+    spark_stats, this_page_first, translate_debug_code, DebugIssue, DebugIssueInput,
+    DebugPageReading, DebugPollerState, DebugPool, DebugPoolSlot, DebugSample, DebugSamples,
+    DebugServerClock, DebugServerReading, DebugSessionDetail, DebugSessionGroup, DebugSessionRow,
+    DebugSessionSummary, DebugSnapshotResponse, DebugStatusState, DebugTitleOf, DebugTone,
+    DebugVerdict, DebugVerdictKind, PollCompletion, Round, Translate, DEBUG_CLOSE_REASON_KEYS,
+    DEBUG_LEASE_OUTCOME_KEYS, DEBUG_POLL_MS, DEBUG_REATTACH_REASON_KEYS, DEBUG_RUN_STATUS_KEYS,
+    DEBUG_SAMPLE_COUNT, DEBUG_SOURCE_KIND_KEYS, DEBUG_STREAM_ERROR_KEYS, DEBUG_STREAM_STATE_KEYS,
+    DEBUG_TICK_MS, EMPTY_DEBUG_SAMPLES, EMPTY_DEBUG_SERVER_READING, MCP_SESSION_STATE_KEYS,
 };
 use crate::lib::session_fork_name::session_display_title;
 
@@ -208,7 +207,14 @@ pub fn tone_name(tone: DebugTone) -> &'static str {
 
 /// A badge's own class inside a run: `is-name` when it carries a word.
 pub fn badge_run_class(item: &BadgeItem) -> String {
-    badge_class(item, if item.text.is_some() { Some("is-name") } else { None })
+    badge_class(
+        item,
+        if item.text.is_some() {
+            Some("is-name")
+        } else {
+            None
+        },
+    )
 }
 
 /// A badge's word: its own, else the run's.
@@ -265,7 +271,9 @@ pub fn spark_bars(samples: &[DebugSample]) -> Vec<SparkBar> {
             let height = if sample.failed {
                 SPARK_FAILED_HEIGHT
             } else {
-                (spark_height(sample.ms) * SPARK_FAILED_HEIGHT).round().max(1.0)
+                (spark_height(sample.ms) * SPARK_FAILED_HEIGHT)
+                    .round()
+                    .max(1.0)
             };
             SparkBar {
                 x: SPARK_WIDTH - (shown.len() - index) as f64 * SPARK_STEP + 1.0,
@@ -295,7 +303,10 @@ pub fn verdict_text(verdict: DebugVerdict, t: Translate) -> String {
     match verdict.kind {
         DebugVerdictKind::Reading => t("debug.reading", &[]),
         DebugVerdictKind::Hidden => t("debug.poll.hidden", &[]),
-        DebugVerdictKind::Issues => t("debug.health.issues", &[("count", &verdict.count.to_string())]),
+        DebugVerdictKind::Issues => t(
+            "debug.health.issues",
+            &[("count", &verdict.count.to_string())],
+        ),
         DebugVerdictKind::Waiting => t("debug.poll.waiting", &[]),
         DebugVerdictKind::Ok => t("debug.health.ok", &[]),
     }
@@ -326,7 +337,9 @@ pub fn verdict_mark(verdict: DebugVerdict) -> VerdictMark {
             GlyphKind::Warning
         }),
         DebugVerdictKind::Ok => VerdictMark::Dot(DebugTone::Ok, false),
-        DebugVerdictKind::Hidden | DebugVerdictKind::Waiting => VerdictMark::Dot(DebugTone::Dim, true),
+        DebugVerdictKind::Hidden | DebugVerdictKind::Waiting => {
+            VerdictMark::Dot(DebugTone::Dim, true)
+        }
         DebugVerdictKind::Reading => VerdictMark::None,
     }
 }
@@ -392,11 +405,17 @@ pub fn meter_label(pool: &DebugPool, t: Translate) -> String {
         Some(cap) => {
             let head = format!(
                 "{} · {}/{}",
-                t("debug.page.http1", &[("protocol", pool.protocol.as_deref().unwrap_or(""))]),
+                t(
+                    "debug.page.http1",
+                    &[("protocol", pool.protocol.as_deref().unwrap_or(""))]
+                ),
                 pool.mine,
                 cap
             );
-            std::iter::once(head).chain(kinds).collect::<Vec<_>>().join(" · ")
+            std::iter::once(head)
+                .chain(kinds)
+                .collect::<Vec<_>>()
+                .join(" · ")
         }
         None => {
             let mut parts: Vec<String> = vec![t("debug.section.page", &[])];
@@ -415,7 +434,9 @@ pub fn meter_label(pool: &DebugPool, t: Translate) -> String {
 /// a cap.
 pub fn meter_cells(pool: &DebugPool) -> Vec<Option<DebugPoolSlot>> {
     match pool.cap {
-        Some(cap) => (0..cap).map(|index| pool.slots.get(index).cloned()).collect(),
+        Some(cap) => (0..cap)
+            .map(|index| pool.slots.get(index).cloned())
+            .collect(),
         None => pool.slots.iter().cloned().map(Some).collect(),
     }
 }
@@ -461,13 +482,24 @@ pub fn stream_state_title(
     let ago = |at: f64| format_ago(now - at, t);
     let mut lines: Vec<String> = Vec::new();
     if let Some(value) = connection.ready_state {
-        lines.push(t("debug.stream.readyState", &[("value", &value.to_string())]));
+        lines.push(t(
+            "debug.stream.readyState",
+            &[("value", &value.to_string())],
+        ));
     }
     if let Some(opened_at) = connection.opened_at {
-        lines.push(format!("{} {}", t("debug.stream.opened", &[]), ago(opened_at)));
+        lines.push(format!(
+            "{} {}",
+            t("debug.stream.opened", &[]),
+            ago(opened_at)
+        ));
     }
     if let Some(connected_at) = connection.connected_at {
-        lines.push(format!("{} {}", t("debug.stream.connected", &[]), ago(connected_at)));
+        lines.push(format!(
+            "{} {}",
+            t("debug.stream.connected", &[]),
+            ago(connected_at)
+        ));
     }
     lines.push(format!(
         "{} {}",
@@ -482,7 +514,11 @@ pub fn stream_state_title(
     ));
     if let Some(error) = &connection.last_error {
         let parts = join_parts(&[
-            Some(translate_debug_code(&error.reason, &DEBUG_STREAM_ERROR_KEYS, t)),
+            Some(translate_debug_code(
+                &error.reason,
+                &DEBUG_STREAM_ERROR_KEYS,
+                t,
+            )),
             error.message.clone(),
             Some(ago(error.at)),
         ]);
@@ -501,7 +537,14 @@ pub fn stream_state_title(
     lines.push(format!(
         "{} {}",
         t("debug.stream.wanted", &[]),
-        t(if client.wants_stream { "debug.yes" } else { "debug.no" }, &[])
+        t(
+            if client.wants_stream {
+                "debug.yes"
+            } else {
+                "debug.no"
+            },
+            &[]
+        )
     ));
     if let Some(visibility) = &page.visibility {
         if visibility.hidden_count > 0 {
@@ -510,7 +553,10 @@ pub fn stream_state_title(
                 &[("count", &visibility.hidden_count.to_string())],
             ))];
             if let Some(last_hidden_at) = visibility.last_hidden_at {
-                parts.push(Some(t("debug.page.lastHidden", &[("time", &ago(last_hidden_at))])));
+                parts.push(Some(t(
+                    "debug.page.lastHidden",
+                    &[("time", &ago(last_hidden_at))],
+                )));
             }
             lines.push(join_parts(&parts));
         }
@@ -523,7 +569,11 @@ pub fn stream_state_title(
         if let Some(last_at) = client.released.last_at {
             parts.push(Some(ago(last_at)));
         }
-        lines.push(format!("{} {}", t("debug.stream.released", &[]), join_parts(&parts)));
+        lines.push(format!(
+            "{} {}",
+            t("debug.stream.released", &[]),
+            join_parts(&parts)
+        ));
     }
     if client.reattached.count > 0 {
         let mut parts: Vec<Option<String>> = vec![Some(t(
@@ -539,7 +589,11 @@ pub fn stream_state_title(
                 parts.push(Some(t(key, &[])));
             }
         }
-        lines.push(format!("{} {}", t("debug.stream.reattached", &[]), join_parts(&parts)));
+        lines.push(format!(
+            "{} {}",
+            t("debug.stream.reattached", &[]),
+            join_parts(&parts)
+        ));
     }
     lines.retain(|line| !line.is_empty());
     lines.join("\n")
@@ -583,10 +637,15 @@ pub fn stream_state_line(
     connection: &crate::components::debug_panel_state::DebugEventConnectionSnapshot,
     t: Translate,
 ) -> String {
-    let key = key_of(&DEBUG_STREAM_STATE_KEYS, connection.state.as_str()).unwrap_or("debug.unknown");
+    let key =
+        key_of(&DEBUG_STREAM_STATE_KEYS, connection.state.as_str()).unwrap_or("debug.unknown");
     let mut parts: Vec<Option<String>> = vec![
         Some(t(key, &[])),
-        Some(format!("{} {}", t("debug.stream.events", &[]), connection.events)),
+        Some(format!(
+            "{} {}",
+            t("debug.stream.events", &[]),
+            connection.events
+        )),
     ];
     if connection.retries > 0 {
         parts.push(Some(format!(
@@ -678,7 +737,10 @@ pub fn freshness_cells(
         title: join_parts(&parts),
         value_text: t(
             "debug.stream.dataAgo",
-            &[("time", &format_debug_seconds(freshness.age_ms, t, Round::Floor))],
+            &[(
+                "time",
+                &format_debug_seconds(freshness.age_ms, t, Round::Floor),
+            )],
         ),
     }
 }
@@ -722,11 +784,7 @@ pub fn lease_empty_text(
     None
 }
 
-pub fn lease_rows(
-    page: &DebugPageReading,
-    now: f64,
-    t: Translate,
-) -> Option<LeaseRows> {
+pub fn lease_rows(page: &DebugPageReading, now: f64, t: Translate) -> Option<LeaseRows> {
     let client = page.client.as_ref()?;
     let lease = &client.lease;
     let page_id = client.page_id.clone();
@@ -797,7 +855,11 @@ pub fn lease_rows(
         match last {
             Some(last) => {
                 let mut parts: Vec<Option<String>> = vec![
-                    Some(translate_debug_code(last.outcome, &DEBUG_LEASE_OUTCOME_KEYS, t)),
+                    Some(translate_debug_code(
+                        last.outcome,
+                        &DEBUG_LEASE_OUTCOME_KEYS,
+                        t,
+                    )),
                     Some(format_debug_duration(last.duration_ms, t)),
                 ];
                 if last.outcome == "error" {
@@ -807,7 +869,10 @@ pub fn lease_rows(
                 }
                 parts.push(Some(t(
                     "debug.time.ago",
-                    &[("time", &format_debug_seconds(now - last.at, t, Round::Floor))],
+                    &[(
+                        "time",
+                        &format_debug_seconds(now - last.at, t, Round::Floor),
+                    )],
                 )));
                 join_parts(&parts)
             }
@@ -948,7 +1013,10 @@ pub fn server_head(
     if let Some(next_cleanup_at) = terminals.next_cleanup_at {
         terminal_parts.push(Some(t(
             "debug.global.cleanup",
-            &[("time", &format_countdown(clock.remaining(next_cleanup_at), t))],
+            &[(
+                "time",
+                &format_countdown(clock.remaining(next_cleanup_at), t),
+            )],
         )));
     }
     let terminal_label = join_parts(&terminal_parts);
@@ -1011,7 +1079,11 @@ pub struct PageList {
     pub total_text: String,
 }
 
-pub fn page_list(reply: Option<&DebugSnapshotResponse>, my_holder: Option<&str>, t: Translate) -> Option<PageList> {
+pub fn page_list(
+    reply: Option<&DebugSnapshotResponse>,
+    my_holder: Option<&str>,
+    t: Translate,
+) -> Option<PageList> {
     let reply = reply?;
     let global = &reply.server;
     if global.sse_total == 0 && global.pages.is_empty() {
@@ -1031,7 +1103,8 @@ pub fn page_list(reply: Option<&DebugSnapshotResponse>, my_holder: Option<&str>,
                 (entry.file_watch, "file-watch"),
             ] {
                 if count > 0 {
-                    let key = key_of(&DEBUG_SOURCE_KIND_KEYS, kind).unwrap_or("debug.page.source.agent");
+                    let key =
+                        key_of(&DEBUG_SOURCE_KIND_KEYS, kind).unwrap_or("debug.page.source.agent");
                     kinds.push(Some(format!("{} {count}", t(key, &[]))));
                 }
             }
@@ -1066,7 +1139,10 @@ pub fn page_list(reply: Option<&DebugSnapshotResponse>, my_holder: Option<&str>,
         title: format!("{} {}", t("debug.pages.title", &[]), holders.len()),
         total_text: format!(
             "SSE {}",
-            t("debug.global.streamTotal", &[("count", &global.sse_total.to_string())])
+            t(
+                "debug.global.streamTotal",
+                &[("count", &global.sse_total.to_string())]
+            )
         ),
         rows,
     })
@@ -1131,7 +1207,9 @@ pub fn session_list_shows_none(lead: &SessionLead, group_count: usize) -> bool {
 /// `detailStatus`: the wrapper's state, else starting, else none.
 pub fn detail_status(detail: &DebugSessionDetail) -> DebugStatusState {
     match &detail.wrapper {
-        Some(wrapper) => debug_status_state(wrapper.awaiting_input, wrapper.run.running, wrapper.state),
+        Some(wrapper) => {
+            debug_status_state(wrapper.awaiting_input, wrapper.run.running, wrapper.state)
+        }
         None => {
             if detail.starting {
                 DebugStatusState::Starting
@@ -1174,7 +1252,10 @@ pub fn starts_title(
 ) -> String {
     join_parts(&[
         Some(t("debug.overlay.starts", &[("count", &starts.to_string())])),
-        Some(t("debug.server.lastStart", &[("time", &ago(last_started_at))])),
+        Some(t(
+            "debug.server.lastStart",
+            &[("time", &ago(last_started_at))],
+        )),
         last_closed_at.map(|at| t("debug.server.lastClosed", &[("time", &ago(at))])),
     ])
 }
@@ -1204,7 +1285,11 @@ pub fn session_activity(
     let live = !wrapper.stale;
     let mut parts: Vec<Option<String>> = Vec::new();
     if let Some(started_at) = wrapper.started_at {
-        parts.push(Some(format!("{} {}", t("debug.server.started", &[]), ago(started_at))));
+        parts.push(Some(format!(
+            "{} {}",
+            t("debug.server.started", &[]),
+            ago(started_at)
+        )));
     }
     if live {
         if let Some(last_event) = &wrapper.last_event {
@@ -1229,10 +1314,7 @@ pub fn session_activity(
 
 /// `ListenerMismatch`: a live wrapper whose listeners differ from the streams the
 /// server lists for it.
-pub fn listener_mismatch(
-    detail: &DebugSessionDetail,
-    t: Translate,
-) -> Option<String> {
+pub fn listener_mismatch(detail: &DebugSessionDetail, t: Translate) -> Option<String> {
     let wrapper = detail.wrapper.as_ref()?;
     let mismatch = !wrapper.stale
         && detail
@@ -1276,10 +1358,16 @@ pub fn run_chips(
         dim.push(t("debug.run.compacting", &[]));
     }
     if run.queued_messages > 0 {
-        dim.push(t("debug.run.queued", &[("count", &run.queued_messages.to_string())]));
+        dim.push(t(
+            "debug.run.queued",
+            &[("count", &run.queued_messages.to_string())],
+        ));
     }
     if run.running_tools > 0 {
-        dim.push(t("debug.run.tools", &[("count", &run.running_tools.to_string())]));
+        dim.push(t(
+            "debug.run.tools",
+            &[("count", &run.running_tools.to_string())],
+        ));
     }
     if run.mutating_commands > 0 {
         dim.push(t(
@@ -1345,7 +1433,11 @@ pub fn detail_badges(
     let ago = |at: f64| format_ago(clock.age(at), t);
     // Oldest first, this page's first among them.
     let mut ordered = detail.event_streams.clone();
-    ordered.sort_by(|a, b| a.opened_at.partial_cmp(&b.opened_at).unwrap_or(std::cmp::Ordering::Equal));
+    ordered.sort_by(|a, b| {
+        a.opened_at
+            .partial_cmp(&b.opened_at)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let streams = this_page_first(&ordered, &|stream| stream.holder.clone(), my_holder);
     let stream_items: Vec<BadgeItem> = streams
         .iter()
@@ -1388,7 +1480,10 @@ pub fn detail_badges(
             }
         })
         .collect();
-    let holders: Vec<Option<&str>> = streams.iter().map(|stream| stream.holder.as_deref()).collect();
+    let holders: Vec<Option<&str>> = streams
+        .iter()
+        .map(|stream| stream.holder.as_deref())
+        .collect();
     let provider_items: Vec<BadgeItem> = match &detail.providers {
         // Names unknown (server code from before a reload): one dim badge.
         None => vec![BadgeItem::plain(
@@ -1400,9 +1495,15 @@ pub fn detail_badges(
             .map(|provider| {
                 use crate::components::debug_panel_state::LivenessActive;
                 let (tone, faded, state_key) = match provider.active {
-                    LivenessActive::Error => (DebugTone::Error, false, "debug.server.providerError"),
-                    LivenessActive::Bool(true) => (DebugTone::Muted, false, "debug.server.providerActive"),
-                    LivenessActive::Bool(false) => (DebugTone::Dim, true, "debug.server.providerInactive"),
+                    LivenessActive::Error => {
+                        (DebugTone::Error, false, "debug.server.providerError")
+                    }
+                    LivenessActive::Bool(true) => {
+                        (DebugTone::Muted, false, "debug.server.providerActive")
+                    }
+                    LivenessActive::Bool(false) => {
+                        (DebugTone::Dim, true, "debug.server.providerInactive")
+                    }
                 };
                 BadgeItem {
                     tone,
@@ -1530,7 +1631,11 @@ pub struct McpRelease {
     pub text: String,
 }
 
-pub fn mcp_card(detail: &DebugSessionDetail, clock: &DebugServerClock, t: Translate) -> Option<McpCard> {
+pub fn mcp_card(
+    detail: &DebugSessionDetail,
+    clock: &DebugServerClock,
+    t: Translate,
+) -> Option<McpCard> {
     let mcp = detail.mcp.as_ref()?;
     if mcp.servers.is_empty() && mcp.problems == 0 {
         return None;
@@ -1614,11 +1719,7 @@ pub fn session_row_class(depth: u8, current: bool, has_detail: bool, placeholder
 
 /// `SessionRow`'s tooltip: the current word, then the summary's title or the
 /// name.
-pub fn session_row_title(
-    row: &DebugSessionRow,
-    remaining: Option<f64>,
-    t: Translate,
-) -> String {
+pub fn session_row_title(row: &DebugSessionRow, remaining: Option<f64>, t: Translate) -> String {
     let name = match &row.info {
         Some(info) => session_row_name(&info.id, info.name.as_deref(), &info.first_message),
         None => short_debug_id(&row.id),
@@ -1746,7 +1847,11 @@ pub struct HeldView {
 }
 
 impl HeldView {
-    pub fn new(page: Option<DebugPageReading>, server: DebugServerReading, samples: DebugSamples) -> Self {
+    pub fn new(
+        page: Option<DebugPageReading>,
+        server: DebugServerReading,
+        samples: DebugSamples,
+    ) -> Self {
         Self {
             page,
             server,
@@ -1770,7 +1875,11 @@ pub fn view_clock(
 ) -> Option<DebugServerClock> {
     let reply = server.reply.as_ref()?;
     let received_at = server.received_at?;
-    Some(debug_server_clock(reply.now, received_at, view_now(page, server)))
+    Some(debug_server_clock(
+        reply.now,
+        received_at,
+        view_now(page, server),
+    ))
 }
 
 /// The answer's session detail, only while it is the one the panel shows: the
@@ -1959,7 +2068,10 @@ pub fn push_running_sample(
     page: &DebugPageReading,
     last_running_at: &mut Option<f64>,
 ) {
-    let last = page.running_poll.as_ref().and_then(|poll| poll.last.as_ref());
+    let last = page
+        .running_poll
+        .as_ref()
+        .and_then(|poll| poll.last.as_ref());
     let Some(last) = last else { return };
     if Some(last.at) == *last_running_at {
         return;
@@ -1995,7 +2107,15 @@ pub fn read_page_at_tick(
 }
 
 /// The chat's snapshot read, with the failure flag the source tracks.
-pub fn read_chat(reader: Option<&dyn Fn() -> Result<Option<crate::components::debug_panel_state::DebugClientSession>, String>>) -> (Option<crate::components::debug_panel_state::DebugClientSession>, bool) {
+pub fn read_chat(
+    reader: Option<
+        &dyn Fn()
+            -> Result<Option<crate::components::debug_panel_state::DebugClientSession>, String>,
+    >,
+) -> (
+    Option<crate::components::debug_panel_state::DebugClientSession>,
+    bool,
+) {
     read_client_session(reader)
 }
 
@@ -2044,10 +2164,10 @@ mod tests {
     use super::*;
     use crate::components::debug_panel_state::{
         DebugClientSession, DebugEventConnectionSnapshot, DebugEventStream, DebugExtensions,
-        DebugLeaseLast, DebugMcpHost, DebugMcpServer, DebugParentNotification, DebugRunningPollLast,
-        DebugSessionState, DebugStreamState, DebugSubagentRun, DebugSubagents,
-        DebugWrapperIdle, DebugWrapperRun, DebugWrapperSnapshot, LivenessActive,
-        DebugLivenessProvider,
+        DebugLeaseLast, DebugLivenessProvider, DebugMcpHost, DebugMcpServer,
+        DebugParentNotification, DebugRunningPollLast, DebugSessionState, DebugStreamState,
+        DebugSubagentRun, DebugSubagents, DebugWrapperIdle, DebugWrapperRun, DebugWrapperSnapshot,
+        LivenessActive,
     };
 
     fn en(key: &str) -> String {
@@ -2099,7 +2219,10 @@ mod tests {
 
     #[test]
     fn badge_classes_match_source() {
-        assert_eq!(badge_class(&badge(DebugTone::Ok), None), "debug-badge is-ok");
+        assert_eq!(
+            badge_class(&badge(DebugTone::Ok), None),
+            "debug-badge is-ok"
+        );
         assert_eq!(
             badge_class(&badge(DebugTone::Warning), Some("debug-slot")),
             "debug-badge debug-slot is-warning"
@@ -2116,11 +2239,17 @@ mod tests {
             badge_class(&item, None),
             "debug-badge is-accent is-filled is-dashed is-faded"
         );
-        assert_eq!(badge_run_class(&item), "debug-badge is-name is-accent is-filled is-dashed is-faded");
+        assert_eq!(
+            badge_run_class(&item),
+            "debug-badge is-name is-accent is-filled is-dashed is-faded"
+        );
         assert_eq!(badge_text(&item, "SSE"), "Chrome");
         assert_eq!(badge_text(&badge(DebugTone::Dim), "SSE"), "SSE");
         // An empty extra is left out.
-        assert_eq!(badge_class(&badge(DebugTone::Dim), Some("")), "debug-badge is-dim");
+        assert_eq!(
+            badge_class(&badge(DebugTone::Dim), Some("")),
+            "debug-badge is-dim"
+        );
         for tone in [
             DebugTone::Ok,
             DebugTone::Accent,
@@ -2146,7 +2275,10 @@ mod tests {
 
     #[test]
     fn client_marks_are_known_parts_only() {
-        assert_eq!(client_icon_parts(Some("Chrome · macOS")), vec!["Chrome", "macOS"]);
+        assert_eq!(
+            client_icon_parts(Some("Chrome · macOS")),
+            vec!["Chrome", "macOS"]
+        );
         // An unknown part draws nothing.
         assert_eq!(client_icon_parts(Some("Chrome · BeOS")), vec!["Chrome"]);
         assert!(client_icon_parts(Some("BeOS")).is_empty());
@@ -2226,7 +2358,10 @@ mod tests {
             en("debug.health.ok")
         );
         // OK reads muted, the rest their tone.
-        assert_eq!(verdict_tone_name(verdict(DebugVerdictKind::Ok, DebugTone::Ok)), "muted");
+        assert_eq!(
+            verdict_tone_name(verdict(DebugVerdictKind::Ok, DebugTone::Ok)),
+            "muted"
+        );
         assert_eq!(
             verdict_tone_name(verdict(DebugVerdictKind::Issues, DebugTone::Error)),
             "error"
@@ -2298,7 +2433,9 @@ mod tests {
         let mine = slots.len() + overflow;
         DebugPool {
             protocol: protocol.map(|p| p.to_string()),
-            cap: protocol.map(|p| if p == "http/1.1" { 6 } else { 0 }).filter(|cap| *cap > 0),
+            cap: protocol
+                .map(|p| if p == "http/1.1" { 6 } else { 0 })
+                .filter(|cap| *cap > 0),
             slots,
             mine,
             overflow,
@@ -2322,7 +2459,11 @@ mod tests {
 
     #[test]
     fn the_meter_names_its_cap() {
-        let pool = make_pool(Some("http/1.1"), vec![make_slot(0, "agent", true, false)], 0);
+        let pool = make_pool(
+            Some("http/1.1"),
+            vec![make_slot(0, "agent", true, false)],
+            0,
+        );
         let label = meter_label(&pool, &t);
         assert!(label.starts_with(&en_params("debug.page.http1", &[("protocol", "http/1.1")])));
         assert!(label.contains("1/6"));
@@ -2331,19 +2472,36 @@ mod tests {
         let label = meter_label(&pool, &t);
         assert!(label.starts_with(&en("debug.section.page")));
         // Cells: one per cap slot, empty ones included.
-        let pool = make_pool(Some("http/1.1"), vec![make_slot(0, "agent", true, false)], 2);
+        let pool = make_pool(
+            Some("http/1.1"),
+            vec![make_slot(0, "agent", true, false)],
+            2,
+        );
         let cells = meter_cells(&pool);
         assert_eq!(cells.len(), 6);
         assert!(cells[0].is_some());
         assert!(cells[1].is_none());
         // Overflow reads +n.
         assert_eq!(overflow_text(&pool), Some("+2".into()));
-        let pool = make_pool(Some("http/1.1"), vec![make_slot(0, "agent", true, false)], 0);
+        let pool = make_pool(
+            Some("http/1.1"),
+            vec![make_slot(0, "agent", true, false)],
+            0,
+        );
         assert_eq!(overflow_text(&pool), None);
         // A slot's tone and word.
-        assert_eq!(slot_tone(&make_slot(0, "agent", true, false)), DebugTone::Accent);
-        assert_eq!(slot_tone(&make_slot(0, "agent", false, true)), DebugTone::Warning);
-        assert_eq!(slot_tone(&make_slot(0, "terminal", false, false)), DebugTone::Muted);
+        assert_eq!(
+            slot_tone(&make_slot(0, "agent", true, false)),
+            DebugTone::Accent
+        );
+        assert_eq!(
+            slot_tone(&make_slot(0, "agent", false, true)),
+            DebugTone::Warning
+        );
+        assert_eq!(
+            slot_tone(&make_slot(0, "terminal", false, false)),
+            DebugTone::Muted
+        );
         assert_eq!(slot_label(&make_slot(0, "agent", false, false), &t), "SSE");
         assert_eq!(
             slot_label(&make_slot(0, "terminal", false, false), &t),
@@ -2428,7 +2586,7 @@ mod tests {
         let page = page(Some(client()));
         let client = page.client.clone().unwrap();
         let line = stream_state_line(&client.connection.clone().unwrap(), &t);
-        assert!(line.starts_with(&en("debug.stream.connected")));
+        assert!(line.starts_with(&en("debug.stream.state.connected")));
         assert!(line.contains(&format!("{} 4", en("debug.stream.events"))));
         // No opens line while it never retried.
         assert!(!line.contains(&en("debug.stream.opens")));
@@ -2448,7 +2606,11 @@ mod tests {
             "debug.stream.opensRetries",
             &[("opens", "1"), ("retries", "2")]
         )));
-        assert!(title.ends_with(&format!("{} {}", en("debug.stream.wanted"), en("debug.yes"))));
+        assert!(title.ends_with(&format!(
+            "{} {}",
+            en("debug.stream.wanted"),
+            en("debug.yes")
+        )));
         assert!(!title.is_empty());
     }
 
@@ -2459,7 +2621,10 @@ mod tests {
             stream_empty_text(None, None, false, &t),
             Some(en("debug.stream.noChat"))
         );
-        assert_eq!(stream_empty_text(None, None, true, &t), Some("—".to_string()));
+        assert_eq!(
+            stream_empty_text(None, None, true, &t),
+            Some("—".to_string())
+        );
         let client = client();
         assert_eq!(
             stream_empty_text(Some(&client), None, false, &t),
@@ -2536,7 +2701,10 @@ mod tests {
             lease_empty_text(true, 0, false, &t),
             Some(en("debug.lease.noHolder"))
         );
-        assert_eq!(lease_empty_text(false, 0, false, &t), Some(en("debug.stream.noChat")));
+        assert_eq!(
+            lease_empty_text(false, 0, false, &t),
+            Some(en("debug.stream.noChat"))
+        );
         assert_eq!(lease_empty_text(false, 0, true, &t), Some("—".to_string()));
         assert!(lease_rows(&reading, 5000.0, &t).is_some());
 
@@ -2553,7 +2721,10 @@ mod tests {
                 &[("time", &format_debug_seconds(5000.0, &t, Round::Ceil))]
             )
         );
-        assert_eq!(rows.last_line, format!("{} {}", en("debug.lease.last"), en("debug.notYet")));
+        assert_eq!(
+            rows.last_line,
+            format!("{} {}", en("debug.lease.last"), en("debug.notYet"))
+        );
         assert_eq!(rows.counts, None);
 
         // An error renewal: red, with its status.
@@ -2591,7 +2762,9 @@ mod tests {
                 closing: 0,
                 starting: 6,
             },
-            event_streams: crate::components::debug_panel_state::DebugServerEventStreams { total: 0 },
+            event_streams: crate::components::debug_panel_state::DebugServerEventStreams {
+                total: 0,
+            },
             sse_total: 3,
             pages: Vec::new(),
             file_watches: 2,
@@ -2615,7 +2788,10 @@ mod tests {
         assert!(head.uptime_text.starts_with(&en("debug.global.uptime")));
         // The idle timer is disabled at zero.
         assert!(head.timers_title.contains(&en("debug.server.idleDisabled")));
-        assert!(head.timers_title.contains(&en("debug.global.wrappersValue")));
+        assert!(head.timers_title.contains(&en_params(
+            "debug.global.wrappersValue",
+            &[("alive", "2"), ("closing", "0"), ("starting", "6")]
+        )));
         // Six starting: four rings and +2.
         assert_eq!(head.starting_rings, 4);
         assert_eq!(head.starting_overflow, Some("+2".into()));
@@ -2689,7 +2865,9 @@ mod tests {
         assert_eq!(list.rows[1].holder_text, short_debug_id("other"));
         assert_eq!(list.rows[1].count, 2);
         assert!(list.title.starts_with(&en("debug.pages.title")));
-        assert!(list.total_text.contains(&en("debug.global.streamTotal")));
+        assert!(list
+            .total_text
+            .contains(&en_params("debug.global.streamTotal", &[("count", "4")])));
         // Nothing to list.
         assert!(page_list(None, None, &t).is_none());
     }
@@ -2779,8 +2957,14 @@ mod tests {
             }],
         }];
         let detail = detail();
-        assert_eq!(session_lead(None, Some(&detail), Some(&groups)), SessionLead::NoSession);
-        assert_eq!(session_lead(Some("s1"), None, Some(&groups)), SessionLead::Waiting);
+        assert_eq!(
+            session_lead(None, Some(&detail), Some(&groups)),
+            SessionLead::NoSession
+        );
+        assert_eq!(
+            session_lead(Some("s1"), None, Some(&groups)),
+            SessionLead::Waiting
+        );
         assert_eq!(
             session_lead(Some("s1"), Some(&detail), Some(&groups)),
             SessionLead::Listed
@@ -2793,10 +2977,7 @@ mod tests {
             session_lead_text(&SessionLead::NoSession, &t),
             Some(en("debug.server.noSession"))
         );
-        assert_eq!(
-            session_lead_text(&SessionLead::Unlisted, &t),
-            None
-        );
+        assert_eq!(session_lead_text(&SessionLead::Unlisted, &t), None);
         // The none line only when no group holds the chat.
         assert!(session_list_shows_none(&SessionLead::NoSession, 0));
         assert!(!session_list_shows_none(&SessionLead::Unlisted, 0));
@@ -2811,7 +2992,10 @@ mod tests {
             status_label(DebugStatusState::Running, &t),
             en("debug.overlay.running")
         );
-        assert_eq!(status_slot(DebugStatusState::Awaiting), StatusSlot::Awaiting);
+        assert_eq!(
+            status_slot(DebugStatusState::Awaiting),
+            StatusSlot::Awaiting
+        );
         assert_eq!(status_slot(DebugStatusState::Running), StatusSlot::Running);
         assert_eq!(
             status_slot(DebugStatusState::Alive),
@@ -2878,8 +3062,12 @@ mod tests {
     fn the_run_chips_split_dim_and_warning() {
         let chips = run_chips(&wrapper(), &t);
         assert!(chips.dim.contains(&en("debug.run.streaming")));
-        assert!(chips.dim.contains(&en_params("debug.run.tools", &[("count", "2")])));
-        assert!(chips.warning.contains(&en_params("debug.run.pending", &[("count", "1")])));
+        assert!(chips
+            .dim
+            .contains(&en_params("debug.run.tools", &[("count", "2")])));
+        assert!(chips
+            .warning
+            .contains(&en_params("debug.run.pending", &[("count", "1")])));
         // Nothing running: nothing at all.
         let mut idle = wrapper();
         idle.run.running = false;
@@ -2913,14 +3101,18 @@ mod tests {
         assert!(badges.streams_label.starts_with("SSE: 1"));
         assert_eq!(badges.providers.len(), 1);
         assert_eq!(badges.providers[0].text.as_deref(), Some("anthropic"));
-        assert!(badges.providers_label.starts_with(&en("debug.server.providers")));
+        assert!(badges
+            .providers_label
+            .starts_with(&en("debug.server.providers")));
         // Unknown provider names: one dim badge with the generic word.
         let mut unknown = detail.clone();
         unknown.providers = None;
         let badges = detail_badges(&unknown, &clock, None, &t);
         assert_eq!(badges.providers.len(), 1);
         assert_eq!(badges.providers[0].tone, DebugTone::Dim);
-        assert!(badges.providers_label.ends_with(&en("debug.server.providersUnknown")));
+        assert!(badges
+            .providers_label
+            .ends_with(&en("debug.server.providersUnknown")));
         // A stream still connecting is dashed and amber.
         let mut starting = detail.clone();
         starting.event_streams[0].connected_at = None;
@@ -2964,7 +3156,10 @@ mod tests {
         assert!(card.runs[0].line.contains(&en("debug.server.background")));
         assert!(card.runs[0].abort_requested);
         assert_eq!(card.notifications.len(), 1);
-        assert!(card.notifications[0].contains(&en("debug.server.notifying")));
+        assert!(card.notifications[0].contains(&en_params(
+            "debug.server.notifying",
+            &[("parent", &short_debug_id("abcdefghijk"))]
+        )));
     }
 
     #[test]
@@ -3001,7 +3196,10 @@ mod tests {
         assert!((release.fraction - remaining / 60_000.0).abs() < 1e-9);
         assert_eq!(
             release.text,
-            en_params("debug.server.mcpRelease", &[("time", &format_countdown(remaining, &t))])
+            en_params(
+                "debug.server.mcpRelease",
+                &[("time", &format_countdown(remaining, &t))]
+            )
         );
         // A connecting server shows its state word.
         let mut connecting = detail.clone();
@@ -3009,7 +3207,11 @@ mod tests {
         let card = mcp_card(&connecting, &clock, &t).unwrap();
         assert_eq!(
             card.pills[0].state_word,
-            Some(translate_debug_code("connecting", &MCP_SESSION_STATE_KEYS, &t))
+            Some(translate_debug_code(
+                "connecting",
+                &MCP_SESSION_STATE_KEYS,
+                &t
+            ))
         );
         assert!(!card.pills[0].filled);
     }
@@ -3050,14 +3252,20 @@ mod tests {
             current: false,
             ..row.clone()
         };
-        assert_eq!(session_row_title(&placeholder, None, &t), short_debug_id("s1"));
+        assert_eq!(
+            session_row_title(&placeholder, None, &t),
+            short_debug_id("s1")
+        );
     }
 
     #[test]
     fn a_row_name_is_cut_at_fifty_code_points() {
         let long = "x".repeat(80);
         assert_eq!(session_row_name("id", Some("Named"), "first"), "Named");
-        assert_eq!(session_row_name("id", None, &long).chars().count(), ROW_TITLE_MAX);
+        assert_eq!(
+            session_row_name("id", None, &long).chars().count(),
+            ROW_TITLE_MAX
+        );
         assert_eq!(session_row_name("abcdefghijklmn", None, ""), "abcdefghijkl");
         // An empty name falls through to the display title.
         assert_eq!(session_row_name("id", Some(""), "first"), "first");
@@ -3185,7 +3393,11 @@ mod tests {
             consecutive_failures: 0,
         };
         let clock = view_clock(Some(&page), &reading).unwrap();
-        assert!((clock.remaining(6000.0) - 5000.0).abs() < 1e-9);
+        // `since` is the page's clock minus the arrival: `remaining(at)` is
+        // `at - serverNow - since`, so 6000 - 1000 - 5000.
+        assert!((clock.remaining(6000.0)).abs() < 1e-9);
+        // `age(serverNow)` is exactly the time the browser counted: 5000.
+        assert!((clock.age(1000.0) - 5000.0).abs() < 1e-9);
         // The detail is only shown for the target session.
         let reply = reading.reply.as_ref().unwrap();
         assert!(view_detail(Some(reply), Some("s1")).is_some());
@@ -3198,7 +3410,10 @@ mod tests {
         assert_eq!(copy_button_key(true), "debug.copied");
         assert_eq!(copy_button_key(false), "debug.copyJson");
         let payload = copy_payload("{\"a\":1}", "null");
-        assert_eq!(payload, "{\n  \"client\": {\"a\":1},\n  \"server\": null\n}");
+        assert_eq!(
+            payload,
+            "{\n  \"client\": {\"a\":1},\n  \"server\": null\n}"
+        );
         assert!(tick_reads(true));
         assert!(!tick_reads(false));
     }
@@ -3230,9 +3445,15 @@ mod tests {
         assert!(!poller_rebuilt(1, Some(1)));
         assert!(poller_rebuilt(2, Some(1)));
         assert!(session_change_requests(None, Some("s1")));
-        assert!(!session_change_requests(Some(Some("s1".into())), Some("s1")));
+        assert!(!session_change_requests(
+            Some(Some("s1".into())),
+            Some("s1")
+        ));
         assert!(session_change_requests(Some(Some("s1".into())), None));
-        assert_eq!(dispose_order(), ["disposed", "poll", "timers", "copy-timer"]);
+        assert_eq!(
+            dispose_order(),
+            ["disposed", "poll", "timers", "copy-timer"]
+        );
         let (server, samples) = initial_readings();
         assert_eq!(server.received_at, None);
         assert!(samples.poll.is_empty() && samples.running.is_empty());

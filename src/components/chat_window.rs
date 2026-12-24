@@ -1,51 +1,2844 @@
 //! Mirrors pi-web components/ChatWindow.tsx.
+//!
+//! The transcript's grouping rules, the notice shelf's geometry, the extension
+//! dialog and custom-panel state machines, and the page-load focus and update
+//! checks are translated function by function; the React render bodies are
+//! marked `TODO(untranslated)` where a DOM measurement or an effect has no
+//! CPUI equivalent.
 
-use cpui::{IconName, Ui};
+use cpui::Ui;
 
 use crate::app::Shell;
 use crate::theme::{self, c};
-use super::chat_input::composer;
-use super::message_view::message;
-use crate::lib::panel_layout::layout;
 
+use super::chat_input::composer;
+use super::message_view::{self, message};
+use crate::lib::ansi::strip_ansi;
+use crate::lib::chat_lazy_load::{
+    prompt_anchor_spacer_height, visible_render_window, VISIBLE_PAGE_SIZE,
+};
+use crate::lib::done_chime::{claim_done_chime, DONE_CHIME_SAME_EVENT_MS};
+use crate::lib::extension_dialog_fit::{fit_extension_dialog_width, EXTENSION_DIALOG_BASE_WIDTH};
+use crate::lib::message_display::{
+    is_blank_user_message, is_hidden_custom_message, live_output_preview, turn_anchors,
+    TurnAnchorMessage, LIVE_OUTPUT_PREVIEW_LINES,
+};
+use crate::lib::model_onboarding::shows_model_onboarding;
+use crate::lib::notice_text::{split_notice_links, split_notice_text};
+use crate::lib::panel_layout::layout;
+use crate::lib::session_family::SIDE_BOUNDARY_MESSAGE_TYPE;
+use crate::lib::stream_token_rate::stream_rate_key;
+use crate::lib::transcript_notices::summarize_cache_misses;
+use crate::lib::turn_duration::format_turn_duration;
+
+pub const MODULE: &str = "components/ChatWindow.tsx";
+pub const CHAT_WINDOW_COMPONENT: &str = "ChatWindow";
+
+// ── The chat's geometry ──────────────────────────────────────────────────────
+
+pub const CHAT_MINIMAP_WIDTH: f32 = 36.0;
+pub const CHAT_COLUMN_PADDING: f32 = 16.0;
+
+// A one-line notice is exactly as tall as its entrance animation pins it, and
+// its line sits dead centre: the two 1px borders, a 21px line box (14px at
+// line-height 1.5) and this padding twice add up to 60px.
+pub const NOTICE_MIN_HEIGHT_PX: f32 = 60.0;
+pub const NOTICE_LINE_BOX_PX: f32 = 21.0;
+/// `(NOTICE_MIN_HEIGHT_PX - 2 - NOTICE_LINE_BOX_PX) / 2`.
+pub const NOTICE_TEXT_PADDING_Y_PX: f32 = (NOTICE_MIN_HEIGHT_PX - 2.0 - NOTICE_LINE_BOX_PX) / 2.0;
+pub const NOTICE_MAX_HEIGHT_PX: f32 = 500.0;
+pub const NOTICE_TEXT_MAX_HEIGHT_PX: f32 = NOTICE_MAX_HEIGHT_PX - 2.0;
+/// The toast's own margin below the one above it, and the 7px type dot.
+pub const NOTICE_ITEM_GAP: f32 = 6.0;
+pub const NOTICE_DOT_SIZE: f32 = 7.0;
+pub const NOTICE_RADIUS: f32 = 14.0;
+pub const NOTICE_MAX_WIDTH: &str = "min(100%, 620px)";
+
+pub const CUSTOM_UI_RESIZE_DELAY_MS: u64 = 120;
+pub const CUSTOM_UI_MAX_WIDTH: &str = "min(920px, 100%)";
+pub const CUSTOM_UI_MAX_HEIGHT: &str = "min(760px, 100%)";
+pub const EXTENSION_DIALOG_MAX_HEIGHT: &str = "min(760px, 100%)";
+
+/// The extension dialog's overlay padding, which its `100%` widths keep.
+pub const EXTENSION_OVERLAY_PADDING: f32 = 20.0;
+
+// ── The app update check ─────────────────────────────────────────────────────
+
+/// `/api/app-update`'s answer, as the versions line reads it.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct AppUpdateResponse {
+    pub update_available: bool,
+    pub latest_version: String,
+    pub release_url: String,
+}
+
+/// `appUpdateCheck` / `appUpdateFound`: one check per page.
+///
+/// Every fresh composer mounts the header again (each move of the new-session
+/// bar does), and a link that turned up late each time would lengthen the
+/// versions line under the reader's eyes; from the second header on it is there
+/// in the first paint.
+#[derive(Default)]
+pub struct AppUpdateCache {
+    /// `appUpdateCheck`: whether a check was started.
+    started: bool,
+    /// `appUpdateFound`: what the finished check found.
+    pub found: Option<AppUpdateResponse>,
+}
+
+impl AppUpdateCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `checkAppUpdate`'s start: whether this call is the one that fetches.
+    pub fn start(&mut self) -> bool {
+        if self.started {
+            return false;
+        }
+        self.started = true;
+        true
+    }
+
+    /// The response's decision: only an update that has a version and a page.
+    pub fn accept(response: &AppUpdateResponse) -> Option<AppUpdateResponse> {
+        if response.update_available
+            && !response.latest_version.is_empty()
+            && !response.release_url.is_empty()
+        {
+            Some(response.clone())
+        } else {
+            None
+        }
+    }
+
+    /// The check's answer: remembered for the next header.
+    pub fn finish(&mut self, result: Option<AppUpdateResponse>) -> Option<AppUpdateResponse> {
+        self.found = result.clone();
+        result
+    }
+
+    /// The check failed: a later header asks again.
+    pub fn fail(&mut self) {
+        self.started = false;
+    }
+
+    /// `NewSessionUpdateLink`'s first paint: the link, when an earlier header
+    /// already found one.
+    pub fn initial_link(&self) -> Option<AppUpdateResponse> {
+        self.found.clone()
+    }
+}
+
+/// `NewSessionUpdateLink`'s parts: the arrow, the version text and the link's
+/// accessible name (the release-notes sentence for that version).
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewSessionUpdateLink {
+    pub arrow: &'static str,
+    pub text: String,
+    pub accessible_label: String,
+    pub href: String,
+}
+
+pub fn new_session_update_link(
+    update: &AppUpdateResponse,
+    label: &dyn Fn(&str) -> String,
+) -> NewSessionUpdateLink {
+    NewSessionUpdateLink {
+        arrow: "\u{2192}",
+        text: format!("v{}", update.latest_version),
+        accessible_label: label(&update.latest_version),
+        href: update.release_url.clone(),
+    }
+}
+
+/// The link's own icon: `M7 17 17 7` and `M7 7h10v10` at 10px.
+pub const UPDATE_LINK_ICON_PATHS: [&str; 2] = ["M7 17 17 7", "M7 7h10v10"];
+
+// ── A turn's grouping ────────────────────────────────────────────────────────
+
+/// `hasFinalAssistantAnswer`: a reply whose answer holds an image or real text.
+pub fn has_final_assistant_answer(message: &message_view::AgentMessage) -> bool {
+    let message_view::AgentMessage::Assistant(assistant) = message else {
+        return false;
+    };
+    let (answer_blocks, _) = message_view::split_final_assistant_blocks(assistant, false);
+    answer_blocks.iter().any(|block| match block {
+        message_view::AssistantContentBlock::Image(_) => true,
+        message_view::AssistantContentBlock::Text(text) => !text.text.trim().is_empty(),
+        _ => false,
+    })
+}
+
+/// `findFinalAssistantIndex`: the last reply inside `(user_idx, end_idx)` that
+/// answered, else the last reply of the segment, else `None` (the source's -1).
+///
+/// Two passes, as the source has: an answered reply wins wherever it is, and
+/// only a segment without one falls back to its last reply.
+pub fn find_final_assistant_index(
+    messages: &[message_view::AgentMessage],
+    user_idx: Option<usize>,
+    end_idx: usize,
+) -> Option<usize> {
+    let start = user_idx.map(|idx| idx + 1).unwrap_or(0);
+    if start >= end_idx {
+        return None;
+    }
+    for candidate in (start..end_idx).rev() {
+        if has_final_assistant_answer(&messages[candidate]) {
+            return Some(candidate);
+        }
+    }
+    for candidate in (start..end_idx).rev() {
+        if messages[candidate].role() == "assistant" {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// `getUserInputText`: a user message's trimmed text, or `None` when blank.
+pub fn get_user_input_text(message: &message_view::AgentMessage) -> Option<String> {
+    message_view::get_user_input_text(message)
+}
+
+/// The composer's history: the last 50 distinct prompts, oldest first.
+pub const INPUT_HISTORY_LIMIT: usize = 50;
+
+pub fn input_history(messages: &[message_view::AgentMessage]) -> Vec<String> {
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut history: Vec<String> = Vec::new();
+    for message in messages.iter().rev() {
+        let Some(text) = get_user_input_text(message) else {
+            continue;
+        };
+        if !seen.insert(text.clone()) {
+            continue;
+        }
+        history.push(text);
+        if history.len() >= INPUT_HISTORY_LIMIT {
+            break;
+        }
+    }
+    history.reverse();
+    history
+}
+
+// ── Process details ──────────────────────────────────────────────────────────
+
+/// `ProcessDetailsGroup`'s state, and the parts its header reads.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProcessDetailsHeader {
+    /// `expanded || reveal`: a reveal opens the fold for good.
+    pub open: bool,
+    /// The accessible name: the label, then each part, then the cache misses,
+    /// joined by ` · `.
+    pub aria_label: String,
+    /// The parts drawn in the button, each in its own `<bdi>`.
+    pub parts: Vec<String>,
+    /// The cache-miss text after them, in the warning color.
+    pub cache_miss_text: Option<String>,
+    /// Folded: the header sticks to the transcript's top (`zIndex: 2`).
+    pub sticky: bool,
+}
+
+pub const PROCESS_DETAILS_MARGIN_BOTTOM: f32 = 14.0;
+pub const PROCESS_DETAILS_BODY_MARGIN_TOP: f32 = 8.0;
+pub const PROCESS_DETAILS_HEADER_MIN_HEIGHT: f32 = 24.0;
+pub const PROCESS_DETAILS_HEADER_PADDING_Y: f32 = 2.0;
+pub const PROCESS_DETAILS_CHEVRON_SIZE: f32 = 12.0;
+/// The sticky header's `top`: the transcript's `pt-4`, negated.
+pub const PROCESS_DETAILS_STICKY_TOP: f32 = -16.0;
+
+/// The parts `ProcessDetailsGroup` puts in its header.
+///
+/// Folded, the cost and the cache misses of the steps inside are added up here
+/// (#1768, #1265); open, each shows under its step.
+pub fn process_details_parts(
+    message_count: usize,
+    tool_call_count: usize,
+    duration_ms: Option<f64>,
+    cost: Option<f64>,
+    open: bool,
+    t: &dyn Fn(&str, &[(&str, &str)]) -> String,
+) -> Vec<String> {
+    let mut parts = vec![format!(
+        "{message_count} {}",
+        t(
+            if message_count == 1 {
+                "chat.message"
+            } else {
+                "chat.messages"
+            },
+            &[]
+        )
+    )];
+    if tool_call_count > 0 {
+        parts.push(format!(
+            "{tool_call_count} {}",
+            t(
+                if tool_call_count == 1 {
+                    "chat.toolCall"
+                } else {
+                    "chat.toolCalls"
+                },
+                &[]
+            )
+        ));
+    }
+    if let Some(duration) = duration_ms {
+        let time = format_turn_duration(duration);
+        parts.push(t("chat.turnDuration", &[("time", &time)]));
+    }
+    if let Some(cost) = cost.filter(|_| !open) {
+        parts.push(format!("${}", format!("{cost:.4}")));
+    }
+    parts
+}
+
+/// The whole header: the parts, the folded cache-miss text, the accessible name
+/// and the sticky style.
+#[allow(clippy::too_many_arguments)]
+pub fn process_details_header(
+    message_count: usize,
+    tool_call_count: usize,
+    duration_ms: Option<f64>,
+    cost: Option<f64>,
+    cache_misses: Option<&crate::lib::transcript_notices::CacheMissSummary>,
+    expanded: bool,
+    reveal: bool,
+    t: &dyn Fn(&str, &[(&str, &str)]) -> String,
+) -> ProcessDetailsHeader {
+    let open = expanded || reveal;
+    let parts = process_details_parts(message_count, tool_call_count, duration_ms, cost, open, t);
+    let cache_miss_text = cache_misses.filter(|_| !open).map(|summary| {
+        super::transcript_notices_comp::cache_miss_summary_text(
+            t,
+            summary.count,
+            summary.missed_tokens,
+            summary.missed_cost,
+        )
+    });
+    let mut label_parts: Vec<String> = vec![t("chat.processDetails", &[])];
+    label_parts.extend(parts.iter().cloned());
+    if let Some(text) = &cache_miss_text {
+        label_parts.push(text.clone());
+    }
+    ProcessDetailsHeader {
+        open,
+        aria_label: label_parts.join(" \u{b7} "),
+        parts,
+        cache_miss_text,
+        sticky: open,
+    }
+}
+
+/// The header button's `title`: folded or open.
+pub fn process_details_title(open: bool, t: &dyn Fn(&str) -> String) -> String {
+    t(if open {
+        "chat.collapseProcess"
+    } else {
+        "chat.expandProcess"
+    })
+}
+
+/// The chevron's rotation: `rotate(90deg)` open, `none` folded.
+pub fn process_details_chevron_rotation(open: bool) -> &'static str {
+    if open {
+        "rotate(90deg)"
+    } else {
+        "none"
+    }
+}
+
+pub const PROCESS_DETAILS_CHEVRON_POINTS: &str = "4 2.5 7.5 6 4 9.5";
+
+/// The scroll the header's own fold restores: the row the reading was on goes
+/// back to where the header stood when it was clicked (#2113).
+///
+/// Folding drops the steps above the reading position; leaving the offset alone
+/// would land it in whatever now sits below the turn.
+pub fn fold_scroll_delta(header_top: f32, fold_from_top: Option<f32>) -> f32 {
+    match fold_from_top {
+        Some(from_top) => header_top - from_top,
+        None => 0.0,
+    }
+}
+
+// ── The page-load focus ──────────────────────────────────────────────────────
+
+/// `composerFocusedOnPageLoad`: whether this page has already put the caret in
+/// the main composer once (#1973).
+///
+/// Once per page: a session opened later from the sidebar leaves focus where it
+/// was, and a new session focuses its own composer (#1313).
+#[derive(Default)]
+pub struct ComposerFocusState {
+    pub focused_on_page_load: bool,
+}
+
+impl ComposerFocusState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whether this mount takes the caret: not a panel chat, not after the page
+    /// already did, and only with a composer to focus.
+    pub fn claim(&mut self, panel: bool, has_composer: bool) -> bool {
+        if panel || self.focused_on_page_load || !has_composer {
+            return false;
+        }
+        self.focused_on_page_load = true;
+        true
+    }
+
+    /// Whether the claimed caret is actually placed: not on a phone or tablet,
+    /// whose keyboard would cover the page, and not over focus already moved.
+    pub fn should_focus(is_mobile: bool, coarse_pointer: bool, active_is_body: bool) -> bool {
+        if is_mobile || coarse_pointer {
+            return false;
+        }
+        active_is_body
+    }
+}
+
+// ── The completion sound ─────────────────────────────────────────────────────
+
+/// `wrappedOnAgentEnd`: whether the chime rings for this end.
+///
+/// A run someone stopped did not finish anything, and one whose subagents still
+/// work did not finish the task.
+pub fn should_play_done_sound(
+    completion_notifications_enabled: bool,
+    sound_enabled: bool,
+    aborted: bool,
+    subagents_active: bool,
+) -> bool {
+    completion_notifications_enabled && sound_enabled && !aborted && !subagents_active
+}
+
+/// The chime's claim, once the sound is due: another page showing this session
+/// got the same `agent_end` (#1688).
+pub fn claim_done_sound(
+    record: &mut Vec<(String, i64)>,
+    session_id: Option<&str>,
+    now_ms: i64,
+) -> bool {
+    let Some(session_id) = session_id else {
+        return true;
+    };
+    claim_done_chime(
+        record,
+        &[session_id],
+        now_ms - DONE_CHIME_SAME_EVENT_MS as i64,
+        now_ms,
+        true,
+        false,
+    )
+}
+
+// ── Side chat history ────────────────────────────────────────────────────────
+
+/// `getSideChatHistoryState` (lib/session-family.ts): where a side chat's
+/// inherited parent history sits, and whether it is folded away.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SideChatHistoryState {
+    /// The hidden boundary message's index, or `None` (the source's -1).
+    pub boundary_index: Option<usize>,
+    pub has_inherited: bool,
+    pub collapsed: bool,
+    /// The first message the transcript draws.
+    pub display_offset: usize,
+}
+
+pub fn get_side_chat_history_state(
+    messages: &[message_view::AgentMessage],
+    has_earlier_messages: bool,
+    expanded: bool,
+) -> SideChatHistoryState {
+    let boundary_index = messages.iter().position(|message| {
+        matches!(message, message_view::AgentMessage::Custom(custom)
+            if custom.custom_type == SIDE_BOUNDARY_MESSAGE_TYPE)
+    });
+    let has_inherited = match boundary_index {
+        Some(0) => has_earlier_messages,
+        Some(_) => true,
+        None => false,
+    };
+    let collapsed = has_inherited && !expanded;
+    SideChatHistoryState {
+        boundary_index,
+        has_inherited,
+        collapsed,
+        display_offset: if collapsed {
+            boundary_index.unwrap_or(0)
+        } else {
+            0
+        },
+    }
+}
+
+/// `SideChatDivider`'s button: the arrow, then the label.
+pub fn side_chat_divider(
+    has_inherited: bool,
+    expanded: bool,
+    t: &dyn Fn(&str) -> String,
+) -> SideChatDivider {
+    if !has_inherited {
+        return SideChatDivider {
+            toggle: false,
+            arrow: String::new(),
+            label: t("sideChat.divider"),
+        };
+    }
+    SideChatDivider {
+        toggle: true,
+        arrow: if expanded { "\u{25be}" } else { "\u{25b8}" }.to_string(),
+        label: if expanded {
+            t("sideChat.hideInherited")
+        } else {
+            t("sideChat.showInherited")
+        },
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SideChatDivider {
+    /// Whether the label is a button that unfolds the history.
+    pub toggle: bool,
+    pub arrow: String,
+    pub label: String,
+}
+
+/// `SideChatDivider`'s row: `mb-4`, `gap-3`, the 1px rules either side.
+pub const SIDE_DIVIDER_MARGIN_BOTTOM: f32 = 16.0;
+pub const SIDE_DIVIDER_GAP: f32 = 12.0;
+
+// ── The notice shelf ─────────────────────────────────────────────────────────
+
+/// The toast's own colors: the type dot and the border.
+pub fn notice_type_color(notice_type: &str) -> &'static str {
+    match notice_type {
+        "error" => "var(--danger)",
+        "warning" => "var(--warning)",
+        "success" => "var(--success)",
+        _ => "var(--accent)",
+    }
+}
+
+/// The dot's own offset: the text's vertical padding plus the line box less the
+/// dot, so it sits on the first line's optical center.
+pub fn notice_dot_margin_top() -> f32 {
+    NOTICE_TEXT_PADDING_Y_PX + (NOTICE_LINE_BOX_PX - NOTICE_DOT_SIZE) / 2.0
+}
+
+/// A toast's margin below the one above it: none under the last.
+pub fn notice_item_margin_bottom(index: usize, count: usize) -> f32 {
+    if index + 1 == count {
+        0.0
+    } else {
+        NOTICE_ITEM_GAP
+    }
+}
+
+/// The floating shelf's own box: it never grows past the transcript's box and
+/// scrolls there instead (#1780).
+pub const NOTICE_SHELF_PADDING: [f32; 4] = [4.0, 12.0, 24.0, 12.0];
+pub const NOTICE_SHELF_OFFSET: f32 = 12.0;
+pub const NOTICE_SHELF_Z_INDEX: i32 = 40;
+
+/// What the shelf draws: nothing at all with no notice.
+pub fn notice_shelf_draws(count: usize) -> bool {
+    count > 0
+}
+
+/// A notice's text, split into its terminal art and its links.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NoticePartView {
+    pub is_art: bool,
+    /// Inside a non-art part, its links.
+    pub links: Vec<NoticeLinkView>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NoticeLinkView {
+    pub is_link: bool,
+    pub text: String,
+}
+
+pub fn notice_part_views(message: &str) -> Vec<NoticePartView> {
+    split_notice_text(message)
+        .into_iter()
+        .map(|part| NoticePartView {
+            is_art: part.is_art,
+            links: if part.is_art {
+                Vec::new()
+            } else {
+                split_notice_links(&part.text)
+                    .into_iter()
+                    .map(|piece| NoticeLinkView {
+                        is_link: piece.is_link,
+                        text: piece.text,
+                    })
+                    .collect()
+            },
+        })
+        .collect()
+}
+
+/// The art block's font: a stack whose first font has the blocks too (the
+/// bundled Noto subset has none, so spaces and blocks would come from fonts of
+/// different widths).
+pub const NOTICE_ART_FONT: &str = "Menlo, Consolas, 'DejaVu Sans Mono', monospace";
+
+// ── The extension dialog ─────────────────────────────────────────────────────
+
+/// `ExtensionDialogRequest`: the four blocking dialogs.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct ExtensionDialogRequest {
+    pub id: String,
+    pub method: String,
+    pub title: String,
+    pub message: String,
+    pub options: Vec<String>,
+    pub placeholder: String,
+    pub prefill: Option<String>,
+    pub expires_at: Option<f64>,
+}
+
+/// `getExtensionDialogSummary`: a `select`'s first option, a `confirm`'s first
+/// non-blank line; nothing for the two that type.
+pub fn get_extension_dialog_summary(request: &ExtensionDialogRequest) -> Option<String> {
+    if request.method == "select" && !request.options.is_empty() {
+        return Some(strip_ansi(&request.options[0]));
+    }
+    if request.method == "confirm" {
+        return strip_ansi(&request.message)
+            .split('\n')
+            .find(|line| !line.trim().is_empty())
+            .map(|line| line.trim().to_string());
+    }
+    None
+}
+
+/// `ExtensionWaitingCount`'s text: `+N more`, or nothing at all.
+pub fn extension_waiting_count_text(
+    count: usize,
+    t: &dyn Fn(&str, &[(&str, &str)]) -> String,
+) -> Option<String> {
+    if count == 0 {
+        return None;
+    }
+    Some(t(
+        "chat.extensionMoreWaiting",
+        &[("count", &count.to_string())],
+    ))
+}
+
+/// The countdown's own text: `expires in Ns`.
+pub fn extension_expiry_text(seconds: u64, t: &dyn Fn(&str, &[(&str, &str)]) -> String) -> String {
+    t(
+        "chat.extensionExpiresIn",
+        &[("seconds", &seconds.to_string())],
+    )
+}
+
+/// The dialog's own countdown: the request's expiry, in whole seconds left.
+///
+/// The server closes expired requests via `extension_ui_closed`; the dialog only
+/// says how long is left.
+pub fn extension_remaining_seconds(expires_at: Option<f64>, now_ms: f64) -> Option<u64> {
+    let expires_at = expires_at?;
+    Some((((expires_at - now_ms) / 1000.0).ceil().max(0.0)) as u64)
+}
+
+/// `ExtensionSizeIcon`: outward when folded, inward when expanded.
+pub fn extension_size_icon_path(expanded: bool) -> &'static str {
+    if expanded {
+        "M3.5 1v2.5H1M6.5 1v2.5H9M6.5 9v-2.5H9M3.5 9v-2.5H1"
+    } else {
+        "M1 3.5V1h2.5M6.5 1H9v2.5M9 6.5V9H6.5M3.5 9H1V6.5"
+    }
+}
+
+/// The dialog's own size: `Full` fills the overlay's box, else the fitted width.
+pub fn extension_dialog_width(full: bool, fit_width: Option<f32>) -> String {
+    if full {
+        return "100%".to_string();
+    }
+    format!(
+        "min({}px, 100%)",
+        fit_width.unwrap_or(EXTENSION_DIALOG_BASE_WIDTH as f32) as i64
+    )
+}
+
+/// The dialog's `maxHeight`: the whole box when full.
+pub fn extension_dialog_max_height(full: bool) -> &'static str {
+    if full {
+        "100%"
+    } else {
+        EXTENSION_DIALOG_MAX_HEIGHT
+    }
+}
+
+/// `ExtensionDialog`'s fitted width: only ever grows, so the dialog does not
+/// jump while it is read.
+pub fn extension_fit_width(dialog_width: f64, overflows: &[f64]) -> Option<f64> {
+    fit_extension_dialog_width(dialog_width, overflows)
+}
+
+/// The fitted width after a measurement: the larger of the two.
+pub fn extension_fit_width_kept(previous: Option<f32>, needed: Option<f32>) -> Option<f32> {
+    match (previous, needed) {
+        (None, next) => next,
+        (Some(kept), None) => Some(kept),
+        (Some(kept), Some(next)) => Some(kept.max(next)),
+    }
+}
+
+/// The dialog's own initial value: an `editor` starts from its prefill.
+pub fn extension_dialog_initial_value(request: &ExtensionDialogRequest) -> String {
+    if request.method == "editor" {
+        return request.prefill.clone().unwrap_or_default();
+    }
+    String::new()
+}
+
+/// What a submit sends: a `confirm` confirms, the two that type send the value.
+pub fn extension_dialog_submit_is_confirm(method: &str) -> bool {
+    method == "confirm"
+}
+
+/// The dialog's own footer: `Cancel`, then the confirm or submit button — a
+/// `select` has no second button.
+pub fn extension_dialog_buttons(method: &str) -> (&'static str, Option<&'static str>) {
+    match method {
+        "confirm" => ("chat.cancel", Some("chat.confirm")),
+        "select" => ("chat.cancel", None),
+        _ => ("chat.cancel", Some("chat.submit")),
+    }
+}
+
+/// Which control takes focus on open: the confirm button, or a `select`'s first
+/// option when it has one.
+pub fn extension_dialog_autofocus(method: &str, option_count: usize) -> ExtensionDialogFocus {
+    if method == "confirm" || (method == "select" && option_count == 0) {
+        return ExtensionDialogFocus::ConfirmButton;
+    }
+    ExtensionDialogFocus::None
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ExtensionDialogFocus {
+    None,
+    ConfirmButton,
+}
+
+/// `ExtensionDialog`'s Escape: cancel, unless the composition or a dead key
+/// produced it.
+pub fn extension_dialog_cancels(key: &str, is_composing: bool, key_code: u32) -> bool {
+    key == "Escape" && !is_composing && key_code != 229
+}
+
+/// An `input`'s Enter: submit, unless the composition or a dead key produced it.
+pub fn extension_input_submits(key: &str, is_composing: bool, key_code: u32) -> bool {
+    key == "Enter" && !is_composing && key_code != 229
+}
+
+/// An `editor`'s submit: `Cmd`/`Ctrl` with Enter, as the source has it.
+pub fn extension_editor_submits(
+    key: &str,
+    meta_or_ctrl: bool,
+    is_composing: bool,
+    key_code: u32,
+) -> bool {
+    meta_or_ctrl && key == "Enter" && !is_composing && key_code != 229
+}
+
+/// `ExtensionDialog`'s `select` keyboard navigation: which option takes focus.
+///
+/// The four arrows move one step and wrap; Home and End go to the ends.
+pub fn extension_select_next(key: &str, index: usize, count: usize) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    match key {
+        "ArrowDown" | "ArrowRight" => Some((index + 1) % count),
+        "ArrowUp" | "ArrowLeft" => Some((index + count - 1) % count),
+        "Home" => Some(0),
+        "End" => Some(count - 1),
+        _ => None,
+    }
+}
+
+/// The keys the `select`'s list handles.
+pub fn extension_select_handles(key: &str) -> bool {
+    matches!(
+        key,
+        "ArrowDown" | "ArrowRight" | "ArrowUp" | "ArrowLeft" | "Home" | "End"
+    )
+}
+
+/// An option's own activation: Enter or space.
+pub fn extension_option_activates(key: &str) -> bool {
+    key == "Enter" || key == " "
+}
+
+pub const EXTENSION_OPTION_PADDING: &str = "9px 10px";
+pub const EXTENSION_OPTION_RADIUS: i32 = 7;
+/// The scroller's padding, so keyboard navigation never parks an option flush
+/// against the edge, where scroll snapping cuts off its focus ring.
+pub const EXTENSION_OPTION_SCROLL_MARGIN: f32 = 14.0;
+pub const EXTENSION_DIALOG_BODY_PADDING: f32 = 14.0;
+pub const EXTENSION_DIALOG_Z_INDEX: i32 = 90;
+pub const EXTENSION_DIALOG_COLLAPSED_MAX_WIDTH: &str = "min(560px, 100%)";
+pub const EXTENSION_ICON_BUTTON_SIZE: f32 = 28.0;
+pub const EXTENSION_ICON_BUTTON_RADIUS: i32 = 6;
+pub const EXTENSION_COLLAPSE_POINTS: &str = "2 3.5 5 6.5 8 3.5";
+pub const EXTENSION_DIALOG_TITLE_MAX_HEIGHT: &str = "50vh";
+
+// ── The extension custom panel ───────────────────────────────────────────────
+//
+// NOTE(integration): `normalizeCustomPanelLines` and the visible-character scan
+// it needs belong in `src/lib/ansi.rs` (pi-web lib/ansi.ts). They are declared
+// here because this line may not edit another line's lib file.
+
+/// A terminal line's visible character: where it sits, what it is, and whether
+/// it is painted (on a background colour or in reverse video, so even a space
+/// shows).
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisibleChar {
+    pub start: usize,
+    pub end: usize,
+    pub ch: char,
+    pub painted: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct SgrPaint {
+    background: bool,
+    reverse: bool,
+}
+
+/// `sgrAttributes`: one entry per attribute; an extended colour keeps its
+/// arguments written with `;`.
+fn sgr_attributes(params: &str) -> Vec<String> {
+    let groups: Vec<&str> = params.split(';').collect();
+    let mut attributes: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < groups.len() {
+        let group = groups[index];
+        if group.contains(':') {
+            let parts: Vec<&str> = group.split(':').collect();
+            let code = parts.first().copied().unwrap_or("");
+            let mode = parts.get(1).copied().unwrap_or("");
+            let args: Vec<&str> = parts.iter().skip(2).copied().collect();
+            if matches!(code, "38" | "48" | "58") && mode == "5" {
+                attributes.push(format!("{code};5;{}", args.first().copied().unwrap_or("")));
+            } else if matches!(code, "38" | "48" | "58") && mode == "2" {
+                let last_three: Vec<&str> = args[args.len().saturating_sub(3)..].to_vec();
+                attributes.push(format!("{code};2;{}", last_three.join(";")));
+            } else {
+                attributes.push(group.to_string());
+            }
+            index += 1;
+            continue;
+        }
+        if matches!(group, "38" | "48" | "58")
+            && matches!(groups.get(index + 1).copied(), Some("5") | Some("2"))
+        {
+            let length = if groups[index + 1] == "5" { 3 } else { 5 };
+            let end = (index + length).min(groups.len());
+            attributes.push(groups[index..end].join(";"));
+            index = end;
+            continue;
+        }
+        attributes.push(if group.is_empty() {
+            "0".to_string()
+        } else {
+            group
+                .parse::<i64>()
+                .map(|code| code.to_string())
+                .unwrap_or_else(|_| group.to_string())
+        });
+        index += 1;
+    }
+    attributes
+}
+
+fn attribute_code(attribute: &str) -> i64 {
+    attribute
+        .split(';')
+        .next()
+        .and_then(|code| code.parse::<i64>().ok())
+        .unwrap_or(-1)
+}
+
+fn is_background(attribute: &str) -> bool {
+    let code = attribute_code(attribute);
+    (40..=48).contains(&code) || (100..=107).contains(&code)
+}
+
+fn paint_after_sgr(params: &str, paint: SgrPaint) -> SgrPaint {
+    let mut next = paint;
+    for attribute in sgr_attributes(params) {
+        match attribute.as_str() {
+            "0" => {
+                next.background = false;
+                next.reverse = false;
+            }
+            "49" => next.background = false,
+            "7" => next.reverse = true,
+            "27" => next.reverse = false,
+            _ if is_background(&attribute) => next.background = true,
+            _ => {}
+        }
+    }
+    next
+}
+
+/// An escape sequence's end at `start`, as `ANSI_ESCAPE_AT_RE` finds it.
+fn escape_end(text: &str, start: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut i = start + 1;
+    match *bytes.get(i)? {
+        b']' => {
+            i += 1;
+            while i < bytes.len() && bytes[i] != 0x07 && bytes[i] != 0x1b {
+                i += 1;
+            }
+            if i < bytes.len() && bytes[i] == 0x07 {
+                return Some(i + 1);
+            }
+            if i + 1 < bytes.len() && bytes[i] == 0x1b && bytes[i + 1] == b'\\' {
+                return Some(i + 2);
+            }
+            None
+        }
+        b'[' => {
+            i += 1;
+            while i < bytes.len() && (0x30..=0x3f).contains(&bytes[i]) {
+                i += 1;
+            }
+            while i < bytes.len() && (0x20..=0x2f).contains(&bytes[i]) {
+                i += 1;
+            }
+            if i < bytes.len() && (0x40..=0x7e).contains(&bytes[i]) {
+                Some(i + 1)
+            } else {
+                None
+            }
+        }
+        0x40..=0x5a | 0x5c..=0x5f => Some(i + 1),
+        _ => None,
+    }
+}
+
+/// `visibleCharPositions`: the characters a terminal line shows, each with
+/// whether it is painted.
+pub fn visible_char_positions(text: &str) -> Vec<VisibleChar> {
+    let mut positions: Vec<VisibleChar> = Vec::new();
+    let mut paint = SgrPaint::default();
+    let mut i = 0usize;
+    while i < text.len() {
+        if text.as_bytes()[i] == 0x1b {
+            // SGR, then any other escape.
+            if let Some(rest) = text[i..].strip_prefix("\u{1b}[") {
+                let params_end = rest
+                    .find(|ch: char| !matches!(ch, '0'..='9' | ';' | ':'))
+                    .unwrap_or(rest.len());
+                if rest[params_end..].starts_with('m') {
+                    paint = paint_after_sgr(&rest[..params_end], paint);
+                    i += 2 + params_end + 1;
+                    continue;
+                }
+            }
+            if let Some(end) = escape_end(text, i) {
+                i = end;
+                continue;
+            }
+        }
+        let Some(ch) = text[i..].chars().next() else {
+            break;
+        };
+        positions.push(VisibleChar {
+            start: i,
+            end: i + ch.len_utf8(),
+            ch,
+            painted: paint.background || paint.reverse,
+        });
+        i += ch.len_utf8();
+    }
+    positions
+}
+
+fn remove_visible_char_at(text: &str, index: usize) -> String {
+    let positions = visible_char_positions(text);
+    let Some(position) = positions.get(index) else {
+        return text.to_string();
+    };
+    format!("{}{}", &text[..position.start], &text[position.end..])
+}
+
+fn first_visible_char(text: &str) -> Option<char> {
+    visible_char_positions(text)
+        .first()
+        .map(|position| position.ch)
+}
+
+fn last_non_space_visible_char_index(text: &str) -> Option<usize> {
+    visible_char_positions(text)
+        .iter()
+        .rposition(|position| !position.ch.is_whitespace())
+}
+
+/// `trimEndVisibleSpaces`: drops the trailing spaces a line shows as nothing,
+/// keeping the escapes between them.
+fn trim_end_visible_spaces(text: &str) -> String {
+    let positions = visible_char_positions(text);
+    let mut next = text.to_string();
+    for position in positions.iter().rev() {
+        if position.painted || !position.ch.is_whitespace() {
+            break;
+        }
+        next = format!("{}{}", &next[..position.start], &next[position.end..]);
+    }
+    next
+}
+
+/// Whether a plain line is a component's horizontal frame: a corner, rule
+/// characters, a corner.
+fn is_horizontal_frame_line(line: &str) -> bool {
+    let chars: Vec<char> = line.chars().collect();
+    if chars.len() < 3 {
+        return false;
+    }
+    let left = matches!(
+        chars[0],
+        '\u{250c}' | '\u{251c}' | '\u{2514}' | '\u{256d}' | '\u{2570}'
+    );
+    let right = matches!(
+        chars[chars.len() - 1],
+        '\u{2510}' | '\u{2524}' | '\u{2518}' | '\u{256e}' | '\u{256f}'
+    );
+    left && right
+        && chars[1..chars.len() - 1]
+            .iter()
+            .all(|ch| matches!(ch, '\u{2500}' | '\u{252c}' | '\u{2534}' | '\u{253c}'))
+}
+
+/// `normalizeCustomPanelLines`: a component's lines as the panel draws them —
+/// no frame rules, no side borders, no trailing spaces, and the fake cursor
+/// resolved.
+pub fn normalize_custom_panel_lines(lines: &[String]) -> Vec<String> {
+    let mut normalized: Vec<String> = Vec::new();
+    for raw_line in lines {
+        let line_without_cursor = crate::lib::ansi::resolve_tui_cursor_markers(raw_line);
+        let plain = strip_ansi(&line_without_cursor).trim_end().to_string();
+        if is_horizontal_frame_line(&plain) {
+            continue;
+        }
+        let mut line = line_without_cursor;
+        if matches!(
+            first_visible_char(&line),
+            Some('\u{2502}') | Some('\u{2503}')
+        ) {
+            line = remove_visible_char_at(&line, 0);
+            if first_visible_char(&line) == Some(' ') {
+                line = remove_visible_char_at(&line, 0);
+            }
+        }
+        if let Some(index) = last_non_space_visible_char_index(&line) {
+            let positions = visible_char_positions(&line);
+            let right = positions.get(index).map(|position| position.ch);
+            if matches!(right, Some('\u{2502}') | Some('\u{2503}')) {
+                line = remove_visible_char_at(&line, index);
+            }
+        }
+        normalized.push(trim_end_visible_spaces(&line));
+    }
+    normalized
+}
+
+/// The panel's summary line: the first line that shows anything, stripped and
+/// trimmed.
+pub fn custom_panel_summary(lines: &[String]) -> Option<String> {
+    lines
+        .iter()
+        .map(|line| strip_ansi(line))
+        .find(|line| !line.trim().is_empty())
+        .map(|line| line.trim().to_string())
+}
+
+/// The panel's close: a web card closes as its own `cancel()` would, a TUI
+/// component gets Esc — pi's cancel key, the one extensions listen for.
+pub const CUSTOM_PANEL_CANCEL_KEY: &str = "\u{1b}";
+
+/// Whether the panel closes through its card rather than by sending Esc.
+pub fn custom_panel_closes_through_card(has_card: bool) -> bool {
+    has_card
+}
+
+/// The panel's own frame: `max-content` for a component's lines, the usual
+/// width for a card.
+pub fn custom_panel_width(has_card: bool) -> &'static str {
+    if has_card {
+        CUSTOM_UI_MAX_WIDTH
+    } else {
+        "max-content"
+    }
+}
+
+pub const CUSTOM_UI_Z_INDEX: i32 = 95;
+pub const CUSTOM_UI_COLLAPSED_MAX_WIDTH: &str = "min(920px, 100%)";
+pub const CUSTOM_UI_HEADER_PADDING: &str = "10px 12px";
+pub const CUSTOM_UI_LINES_PADDING: f32 = 14.0;
+pub const CUSTOM_UI_LINES_FONT_SIZE: f32 = 13.0;
+pub const CUSTOM_UI_LINES_LINE_HEIGHT: f32 = 1.45;
+pub const CUSTOM_UI_SUMMARY_MAX_WIDTH: &str = "34%";
+
+// ── The custom panel's terminal keys ─────────────────────────────────────────
+//
+// NOTE(integration): these belong in `src/lib/terminal-extra-keys.rs` (pi-web
+// lib/terminal-extra-keys.ts), which is still a stub and owned by another line.
+
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct TerminalModifiers {
+    pub ctrl: bool,
+    pub alt: bool,
+}
+
+/// `ctrlChar`: the control code a typed character becomes under Ctrl.
+fn ctrl_char(ch: char) -> char {
+    if ch.is_ascii_alphabetic() {
+        return char::from_u32((ch.to_ascii_uppercase() as u32) & 0x1f).unwrap_or(ch);
+    }
+    let code = ch as u32;
+    if (64..=95).contains(&code) {
+        return char::from_u32(code & 0x1f).unwrap_or(ch);
+    }
+    match ch {
+        ' ' => '\u{0}',
+        '/' | '-' => '\u{1f}',
+        '?' => '\u{7f}',
+        _ => ch,
+    }
+}
+
+/// `applyTerminalModifiers`: a single typed character under Ctrl and/or Alt.
+pub fn apply_terminal_modifiers(data: &str, modifiers: TerminalModifiers) -> String {
+    if (!modifiers.ctrl && !modifiers.alt) || data.chars().count() != 1 {
+        return data.to_string();
+    }
+    let ch = data.chars().next().unwrap_or(' ');
+    let ch = if modifiers.ctrl { ctrl_char(ch) } else { ch };
+    if modifiers.alt {
+        format!("\u{1b}{ch}")
+    } else {
+        ch.to_string()
+    }
+}
+
+fn modifier_param(modifiers: TerminalModifiers) -> u32 {
+    1 + if modifiers.alt { 2 } else { 0 } + if modifiers.ctrl { 4 } else { 0 }
+}
+
+/// `terminalExtraKeySequence`: the bytes a terminal sends for an extra key.
+pub fn terminal_extra_key_sequence(
+    key: &str,
+    modifiers: TerminalModifiers,
+    application_cursor_keys: bool,
+) -> String {
+    let modified = modifiers.ctrl || modifiers.alt;
+    let cursor_final = match key {
+        "ArrowUp" => Some('A'),
+        "ArrowDown" => Some('B'),
+        "ArrowRight" => Some('C'),
+        "ArrowLeft" => Some('D'),
+        "Home" => Some('H'),
+        "End" => Some('F'),
+        _ => None,
+    };
+    if let Some(final_) = cursor_final {
+        if modified {
+            return format!("\u{1b}[1;{}{final_}", modifier_param(modifiers));
+        }
+        return if application_cursor_keys {
+            format!("\u{1b}O{final_}")
+        } else {
+            format!("\u{1b}[{final_}")
+        };
+    }
+    if let Some(tilde) = match key {
+        "PageUp" => Some(5),
+        "PageDown" => Some(6),
+        _ => None,
+    } {
+        return if modified {
+            format!("\u{1b}[{tilde};{}~", modifier_param(modifiers))
+        } else {
+            format!("\u{1b}[{tilde}~")
+        };
+    }
+    match key {
+        "Escape" => {
+            if modifiers.alt {
+                "\u{1b}\u{1b}".to_string()
+            } else {
+                "\u{1b}".to_string()
+            }
+        }
+        "Tab" => {
+            if modifiers.alt {
+                "\u{1b}\t".to_string()
+            } else {
+                "\t".to_string()
+            }
+        }
+        // A terminal's Enter: CR, as xterm and pi's TUI read it.
+        "Enter" => {
+            if modifiers.alt {
+                "\u{1b}\r".to_string()
+            } else {
+                "\r".to_string()
+            }
+        }
+        other => apply_terminal_modifiers(other, modifiers),
+    }
+}
+
+/// The panel is keyed by its request, so a pending CTRL or ALT ends with it.
+pub const TERMINAL_EXTRA_KEY_ROWS: [[&str; 7]; 2] = [
+    ["Escape", "/", "-", "Home", "ArrowUp", "End", "PageUp"],
+    [
+        "Tab",
+        "ctrl",
+        "alt",
+        "ArrowLeft",
+        "ArrowDown",
+        "ArrowRight",
+        "PageDown",
+    ],
+];
+
+// ── The transcript's scroll model ────────────────────────────────────────────
+
+/// The transcript's own scroll state, as far as the decisions go.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TranscriptScrollState {
+    pub scroll_top: f32,
+    pub client_height: f32,
+    pub scroll_height: f32,
+}
+
+impl TranscriptScrollState {
+    /// `shouldShowScrollToLatest`: a box that scrolls, and a reader away from
+    /// the tail.
+    pub fn shows_scroll_to_latest(&self, tolerance: f32) -> bool {
+        crate::lib::chat_lazy_load::should_show_scroll_to_latest(
+            self.scroll_top,
+            self.client_height,
+            self.scroll_height,
+            tolerance,
+        )
+    }
+
+    /// `isScrollAtTail`.
+    pub fn at_tail(&self, tolerance: f32) -> bool {
+        crate::lib::chat_lazy_load::is_scroll_at_tail(
+            self.scroll_top,
+            self.client_height,
+            self.scroll_height,
+            tolerance,
+        )
+    }
+}
+
+/// The prompt anchor's spacer: how much room the running turn needs under the
+/// last prompt so its answer stays on screen.
+pub fn transcript_prompt_anchor_height(
+    target_top: f32,
+    content_end: f32,
+    client_height: f32,
+) -> f32 {
+    prompt_anchor_spacer_height(target_top, content_end, client_height)
+}
+
+/// The running command's own box: its last lines while it runs, at most as
+/// many rows once wrapped, as pi's TUI previews a command.
+pub fn pending_bash_preview(output: &str) -> String {
+    live_output_preview(output)
+}
+
+/// The preview's height: `LIVE_OUTPUT_PREVIEW_LINES * 1.45em`.
+pub fn pending_bash_preview_max_height() -> String {
+    format!("{}em", LIVE_OUTPUT_PREVIEW_LINES as f64 * 1.45)
+}
+
+/// `StreamingReply`'s key: a new reply re-mounts the view.
+pub fn streaming_reply_key(
+    provider: Option<&str>,
+    model: Option<&str>,
+    timestamp: Option<f64>,
+) -> Option<String> {
+    stream_rate_key(provider, model, timestamp)
+}
+
+/// The folded process group's own cache misses: the notices of the messages
+/// inside it, added up.
+pub fn folded_cache_misses(
+    notices: &[(bool, u64, f64)],
+) -> Option<crate::lib::transcript_notices::CacheMissSummary> {
+    summarize_cache_misses(notices)
+}
+
+/// The transcript's window: which rendered row it starts at.
+pub fn transcript_window(rendered: usize, visible_count: usize) -> usize {
+    visible_render_window(rendered, visible_count).0
+}
+
+/// Whether the sentinel shows: rows sliced off above, or earlier pages left.
+pub fn transcript_has_more(start_index: usize, side_collapsed: bool, has_earlier: bool) -> bool {
+    start_index > 0 || (!side_collapsed && has_earlier)
+}
+
+/// The transcript keeps its window at least as large as what is loaded, so a
+/// prepended page is not sliced off the top.
+pub fn transcript_visible_count(current: usize, loaded: usize) -> usize {
+    current.max(loaded)
+}
+
+/// `revealHistoryForMinimap`: twice the loaded messages.
+pub fn transcript_reveal_count(current: usize, loaded: usize) -> usize {
+    current.max(loaded.saturating_mul(2))
+}
+
+/// `getVisibleRenderWindow` plus the page size: the window after one more page.
+pub fn transcript_next_page(current: usize) -> usize {
+    crate::lib::chat_lazy_load::next_visible_count(current, VISIBLE_PAGE_SIZE)
+}
+
+// ── What the transcript draws ────────────────────────────────────────────────
+
+/// The fields turn grouping reads from a stored message.
+pub fn turn_anchor_message(message: &message_view::AgentMessage) -> TurnAnchorMessage {
+    let (content_len, blank_user, display, stop_reason) = match message {
+        message_view::AgentMessage::User(user) => (
+            match &user.content {
+                message_view::MessageContent::Text(text) => text.chars().count(),
+                message_view::MessageContent::Blocks(blocks) => blocks.len(),
+            },
+            is_blank_user_message("user", Some(&message_view::get_message_text(&user.content))),
+            None,
+            None,
+        ),
+        message_view::AgentMessage::Assistant(assistant) => (
+            assistant.content.len(),
+            false,
+            None,
+            assistant.stop_reason.clone(),
+        ),
+        message_view::AgentMessage::ToolResult(result) => (result.content.len(), false, None, None),
+        message_view::AgentMessage::Custom(custom) => (
+            match &custom.content {
+                message_view::MessageContent::Text(text) => text.chars().count(),
+                message_view::MessageContent::Blocks(blocks) => blocks.len(),
+            },
+            false,
+            custom.display,
+            None,
+        ),
+        message_view::AgentMessage::BashExecution(_) => (0, false, None, None),
+    };
+    TurnAnchorMessage {
+        role: message.role().to_string(),
+        custom_type: match message {
+            message_view::AgentMessage::Custom(custom) => Some(custom.custom_type.clone()),
+            _ => None,
+        },
+        display,
+        stop_reason,
+        blank_user,
+        content_len,
+    }
+}
+
+/// The turn anchors of a transcript, as `getTurnAnchors` reads it.
+pub fn display_turn_anchors(messages: &[message_view::AgentMessage], open_tail: bool) -> Vec<bool> {
+    let anchors: Vec<TurnAnchorMessage> = messages.iter().map(turn_anchor_message).collect();
+    turn_anchors(&anchors, open_tail)
+}
+
+/// `hasTurnRef`: whether the chat gives the message a scroll ref, which the
+/// minimap reads in the same order.
+pub fn has_turn_ref(message: &message_view::AgentMessage, is_anchor: bool) -> bool {
+    if message.role() == "assistant" {
+        return true;
+    }
+    is_anchor && !is_hidden_message(message)
+}
+
+/// `isHiddenMessage`: a custom message the app hides, or a blank prompt.
+pub fn is_hidden_message(message: &message_view::AgentMessage) -> bool {
+    if is_hidden_custom_message(
+        message.role(),
+        match message {
+            message_view::AgentMessage::Custom(custom) => custom.display,
+            _ => None,
+        },
+    ) {
+        return true;
+    }
+    matches!(message, message_view::AgentMessage::User(user)
+        if is_blank_user_message("user", Some(&message_view::get_message_text(&user.content))))
+}
+
+/// How many of the drawn messages the minimap can name.
+pub fn turn_ref_count(messages: &[message_view::AgentMessage], anchors: &[bool]) -> usize {
+    messages
+        .iter()
+        .enumerate()
+        .filter(|(index, message)| {
+            has_turn_ref(message, anchors.get(*index).copied().unwrap_or(false))
+        })
+        .count()
+}
+
+/// `minimapHasRows` (ChatMinimap.tsx): a loaded turn, or turns above the page.
+pub fn minimap_has_rows(loaded_turns: usize, turns_before: usize) -> bool {
+    loaded_turns > 0 || turns_before > 0
+}
+
+/// `isEmptyNew`: a fresh session that has said nothing yet.
+pub fn is_empty_new(
+    is_new: bool,
+    message_count: usize,
+    is_streaming: bool,
+    session_busy: bool,
+) -> bool {
+    is_new && message_count == 0 && !is_streaming && !session_busy
+}
+
+/// `showsModelOnboarding`: the fresh page's "Get started" step replaces the
+/// brand and composer while no model is available.
+pub fn offer_providers(
+    is_empty_new: bool,
+    can_open_settings: bool,
+    models_listed: bool,
+    model_count: usize,
+    model_error: bool,
+    missing_cwd: bool,
+    expects_none: bool,
+) -> bool {
+    is_empty_new
+        && can_open_settings
+        && shows_model_onboarding(
+            models_listed,
+            model_count,
+            model_error,
+            missing_cwd,
+            expects_none,
+        )
+}
+
+/// `showsMinimapRail`: the rail runs the chat's full height on a desktop, beside
+/// the composer as well as the transcript (#2088).
+pub fn shows_minimap_rail(is_mobile: bool, is_empty_new: bool) -> bool {
+    !is_mobile && !is_empty_new
+}
+
+/// `transcriptShown`: the scroller draws once the session is read and is not the
+/// fresh page.
+pub fn transcript_shown(loading: bool, has_error: bool, is_empty_new: bool) -> bool {
+    !loading && !has_error && !is_empty_new
+}
+
+/// The side history's own count for the minimap: a folded history has none.
+pub fn visible_earlier_turn_count(collapsed: bool, earlier_turn_count: usize) -> usize {
+    if collapsed {
+        0
+    } else {
+        earlier_turn_count
+    }
+}
+
+/// The display messages: a folded side history hides everything up to its
+/// boundary.
+pub fn display_messages(
+    messages: &[message_view::AgentMessage],
+    display_offset: usize,
+) -> Vec<message_view::AgentMessage> {
+    if display_offset == 0 {
+        return messages.to_vec();
+    }
+    messages
+        .get(display_offset..)
+        .map(|slice| slice.to_vec())
+        .unwrap_or_default()
+}
+
+/// The tool results the transcript's cards read: the active ones, then every
+/// stored result by its call id.
+pub fn tool_results_map(
+    active: &std::collections::HashMap<String, message_view::ToolResultMessage>,
+    messages: &[message_view::AgentMessage],
+) -> std::collections::HashMap<String, message_view::ToolResultMessage> {
+    let mut map = active.clone();
+    for message in messages {
+        if let message_view::AgentMessage::ToolResult(result) = message {
+            map.insert(result.tool_call_id.clone(), result.clone());
+        }
+    }
+    map
+}
+
+/// `isLiveTail`: the turn under way owns the last segment, so it draws flat.
+pub fn is_live_tail(
+    session_busy: bool,
+    is_streaming: bool,
+    end_idx: usize,
+    message_count: usize,
+    user_idx: Option<usize>,
+    last_anchor_idx: Option<usize>,
+) -> bool {
+    (session_busy || is_streaming)
+        && end_idx == message_count
+        && user_idx.is_some()
+        && user_idx == last_anchor_idx
+}
+
+/// Whether an assistant message shows its clock time.
+///
+/// The last reply of a segment does: the ones before it in the same segment do
+/// not, and neither does the reply being streamed (the live bubble owns the
+/// live timestamp).
+pub fn assistant_shows_timestamp(
+    messages: &[message_view::AgentMessage],
+    anchors: &[bool],
+    idx: usize,
+    is_streaming: bool,
+) -> bool {
+    if messages.get(idx).map(|message| message.role()) != Some("assistant") {
+        return false;
+    }
+    let mut show = true;
+    for next in idx + 1..messages.len() {
+        if anchors.get(next).copied().unwrap_or(false) {
+            break;
+        }
+        if messages[next].role() == "assistant" {
+            show = false;
+            break;
+        }
+    }
+    if show && is_streaming && idx + 1 == messages.len() {
+        show = false;
+    }
+    show
+}
+
+/// The last prompt that is not hidden: the scroll target and the anchor for the
+/// live tail.
+pub fn last_user_index(
+    messages: &[message_view::AgentMessage],
+    display_offset: usize,
+) -> Option<usize> {
+    (display_offset..messages.len())
+        .rev()
+        .find(|index| messages[*index].role() == "user" && !is_hidden_message(&messages[*index]))
+}
+
+/// The last drawn turn's anchor: a compaction summary or a subagent completion
+/// can sit after the last prompt and own the still-streaming segment.
+pub fn last_anchor_index(anchors: &[bool], display_offset: usize) -> Option<usize> {
+    (display_offset..anchors.len())
+        .rev()
+        .find(|index| anchors[*index])
+}
+
+/// Where each drawn message's scroll ref goes, in the order the minimap reads.
+pub fn visible_ref_indexes(
+    messages: &[message_view::AgentMessage],
+    anchors: &[bool],
+    display_offset: usize,
+) -> std::collections::HashMap<usize, usize> {
+    let mut map = std::collections::HashMap::new();
+    let mut ref_index = 0usize;
+    for index in display_offset..messages.len() {
+        let is_anchor = anchors.get(index).copied().unwrap_or(false);
+        if has_turn_ref(&messages[index], is_anchor) {
+            map.insert(index, ref_index);
+            ref_index += 1;
+        }
+    }
+    map
+}
+
+// ── The toolbar's feed ───────────────────────────────────────────────────────
+
+/// `statsKey`: the session stats' scalars, so a new object identity does not
+/// loop the feed.
+pub fn session_stats_key(
+    stats: &crate::lib::session_stats::SessionFileStats,
+    session_id: &str,
+) -> String {
+    [
+        session_id.to_string(),
+        String::new(),
+        String::new(),
+        stats.user_messages.to_string(),
+        stats.assistant_messages.to_string(),
+        stats.tool_calls.to_string(),
+        stats.tool_results.to_string(),
+        stats.total_messages.to_string(),
+        stats.tokens.input.to_string(),
+        stats.tokens.output.to_string(),
+        stats.tokens.cache_read.to_string(),
+        stats.tokens.cache_write.to_string(),
+        stats.tokens.total.to_string(),
+        format!("{}", stats.cost),
+        String::new(),
+    ]
+    .join("|")
+}
+
+/// `ctxKey`: the context usage's three scalars.
+pub fn context_usage_key(percent: Option<f64>, context_window: u64, tokens: Option<u64>) -> String {
+    format!(
+        "{}|{}|{}",
+        percent
+            .map(|value| format!("{value}"))
+            .unwrap_or_else(|| "null".to_string()),
+        context_window,
+        tokens
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "null".to_string())
+    )
+}
+
+// ── The CPUI view ────────────────────────────────────────────────────────────
+
+/// The chat's own column: the transcript's scroll, its notices, then the
+/// composer and the extension status shelf.
 pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let messages = shell.messages.clone();
     let waiting = shell.waiting();
+    let streaming = shell.stream.is_some();
     let queued = shell.queue.len();
     let expanded = shell.expanded_tools.clone();
+    let empty_new = is_empty_new(false, messages.len(), streaming, streaming);
+    let rail = shows_minimap_rail(lay.mobile, empty_new);
     let mut toggled: Vec<usize> = Vec::new();
 
-    ui.column().fill().children(|ui| {
-        ui.scroll().fill().py(16).children(|ui| {
-            ui.row().w_fill().children(|ui| {
-                ui.spacer();
-                ui.column().w(lay.content_w).gap(14).children(|ui| {
-                    for (index, msg) in messages.iter().enumerate() {
-                        if message(ui, msg.role, &msg.text, expanded.contains(&index)) {
-                            toggled.push(index);
-                        }
-                    }
-                    if waiting {
-                        ui.row().gap(8).items_center().children(|ui| {
-                            ui.spinner();
-                            ui.text("正在等待模型…").text_color(c(theme::DIM));
+    ui.row().fill().children(|ui| {
+        ui.column().fill().children(|ui| {
+            ui.scroll().fill().py(16).children(|ui| {
+                ui.row().w_fill().children(|ui| {
+                    ui.spacer();
+                    ui.column()
+                        .w(lay.content_w)
+                        .gap(PROCESS_DETAILS_MARGIN_BOTTOM as i32)
+                        .children(|ui| {
+                            for (index, msg) in messages.iter().enumerate() {
+                                if message(ui, msg.role, &msg.text, expanded.contains(&index)) {
+                                    toggled.push(index);
+                                }
+                            }
+                            if waiting {
+                                ui.row().gap(8).items_center().children(|ui| {
+                                    ui.spinner();
+                                    ui.text("正在等待模型…").text_color(c(theme::DIM));
+                                });
+                            } else if streaming {
+                                ui.row().gap(8).items_center().children(|ui| {
+                                    ui.spinner();
+                                    ui.text("正在运行…").text_color(c(theme::DIM));
+                                });
+                            }
+                            if queued > 0 {
+                                ui.text(format_args!("排队后续消息 {queued} 条"))
+                                    .text_size(12)
+                                    .text_color(c(theme::DIM));
+                            }
                         });
-                    }
-                    if queued > 0 {
-                        ui.text(format_args!("排队后续消息 {queued} 条"))
-                            .text_size(12)
-                            .text_color(c(theme::DIM));
-                    }
+                    ui.spacer();
                 });
-                ui.spacer();
             });
+            composer(shell, ui);
         });
-        composer(shell, ui);
+        // The minimap's room is kept while it hides: the column stays put when
+        // it shows, and the composer's padding keeps matching it (#1991).
+        if rail {
+            ui.column()
+                .w(CHAT_MINIMAP_WIDTH as i32)
+                .h_fill()
+                .children(|_| {});
+        }
     });
     for index in toggled {
         if !shell.expanded_tools.remove(&index) {
             shell.expanded_tools.insert(index);
         }
+    }
+}
+
+// ── TODO ─────────────────────────────────────────────────────────────────────
+//
+// TODO(untranslated): ChatWindow's render body — the transcript's grouping loop
+//   (renderMessage, ProcessDetailsGroup's children, the leading-segment grouping)
+//   needs React nodes; only its decisions are translated above
+//   (find_final_assistant_index, is_live_tail, assistant_shows_timestamp,
+//   process_details_header).
+// TODO(untranslated): useAgentSession — the session hook lives in hooks/, owned
+//   by another line.
+// TODO(untranslated): useTranscriptScroll / useSkipOffscreenRows /
+//   useScrollbarVisibility / useMessageRefs — DOM scroll and IntersectionObserver
+//   machinery with no CPUI equivalent; the numeric parts are translated above
+//   (transcript_window, transcript_has_more, transcript_prompt_anchor_height).
+// TODO(untranslated): checkAppUpdate's fetch of /api/app-update — no HTTP in the
+//   front-end shell; AppUpdateCache.start/accept/finish/fail hold the state
+//   machine.
+// TODO(untranslated): composerFocusedOnPageLoad's requestAnimationFrame focus
+//   call — ComposerFocusState decides; there is no DOM focus to place.
+// TODO(untranslated): holdAudio / unlockAudio / playDoneSound — the Web Audio
+//   path (lib/done-chime.ts plus an AudioContext) has no CPUI equivalent.
+// TODO(untranslated): useDragDrop's drag events and dropIntoChat's upload path —
+//   DOM drag targets; lib/chat_drop.rs holds the upload plan.
+// TODO(untranslated): the search-target scrolling (scrollToMessage, the 2500ms
+//   highlight animation) — DOM measurements.
+// TODO(untranslated): QuoteSelectionPopover, MobileMinimap, DirectoryPicker's
+//   fork picker wiring, WebCardContext.Provider — each is its own component.
+// TODO(untranslated): useTerminalColumns' canvas text measurement — DOM metrics.
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lib::lib_i18n_format::interpolate_message;
+    use crate::lib::lib_i18n_messages_en::message as en_message;
+    use message_view::{
+        AgentMessage, AssistantContentBlock, AssistantMessage, CustomMessage, Json, MessageContent,
+        TextContent, ToolCallContent, ToolResultMessage, UserMessage,
+    };
+
+    fn en(key: &str) -> String {
+        en_message(key)
+            .unwrap_or_else(|| panic!("missing i18n key {key}"))
+            .to_string()
+    }
+
+    fn en_params(key: &str, params: &[(&str, &str)]) -> String {
+        interpolate_message(&en(key), params)
+    }
+
+    fn t(key: &str, params: &[(&str, &str)]) -> String {
+        interpolate_message(&en(key), params)
+    }
+
+    fn t1(key: &str) -> String {
+        en(key)
+    }
+
+    fn user(text: &str) -> AgentMessage {
+        AgentMessage::User(UserMessage {
+            content: MessageContent::Text(text.into()),
+            timestamp: None,
+        })
+    }
+
+    fn assistant(text: &str, stop_reason: Option<&str>) -> AgentMessage {
+        AgentMessage::Assistant(AssistantMessage {
+            content: if text.is_empty() {
+                Vec::new()
+            } else {
+                vec![AssistantContentBlock::Text(TextContent {
+                    text: text.into(),
+                })]
+            },
+            stop_reason: stop_reason.map(str::to_string),
+            ..Default::default()
+        })
+    }
+
+    fn tool_call(call_id: &str) -> AssistantContentBlock {
+        AssistantContentBlock::ToolCall(ToolCallContent {
+            tool_call_id: call_id.into(),
+            tool_name: "read".into(),
+            input: Json::Null,
+            raw_input: None,
+        })
+    }
+
+    fn assistant_with(
+        blocks: Vec<AssistantContentBlock>,
+        stop_reason: Option<&str>,
+    ) -> AgentMessage {
+        AgentMessage::Assistant(AssistantMessage {
+            content: blocks,
+            stop_reason: stop_reason.map(str::to_string),
+            ..Default::default()
+        })
+    }
+
+    fn custom(custom_type: &str, text: &str, display: Option<bool>) -> AgentMessage {
+        AgentMessage::Custom(CustomMessage {
+            custom_type: custom_type.into(),
+            content: MessageContent::Text(text.into()),
+            display,
+            ..Default::default()
+        })
+    }
+
+    // ── The app update check ────────────────────────────────────────────────
+
+    #[test]
+    fn the_update_check_runs_once_per_page() {
+        let mut cache = AppUpdateCache::new();
+        assert!(cache.start());
+        // A second header mounts and asks: the first call already fetches.
+        assert!(!cache.start());
+        // It failed: a later header asks again.
+        cache.fail();
+        assert!(cache.start());
+    }
+
+    #[test]
+    fn only_an_update_with_a_version_and_a_page_is_offered() {
+        let full = AppUpdateResponse {
+            update_available: true,
+            latest_version: "1.2.3".into(),
+            release_url: "https://example.com/r".into(),
+        };
+        assert_eq!(AppUpdateCache::accept(&full), Some(full.clone()));
+        assert_eq!(
+            AppUpdateCache::accept(&AppUpdateResponse {
+                update_available: false,
+                ..full.clone()
+            }),
+            None
+        );
+        assert_eq!(
+            AppUpdateCache::accept(&AppUpdateResponse {
+                latest_version: String::new(),
+                ..full.clone()
+            }),
+            None
+        );
+        assert_eq!(
+            AppUpdateCache::accept(&AppUpdateResponse {
+                release_url: String::new(),
+                ..full.clone()
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn the_second_header_has_the_link_in_its_first_paint() {
+        let update = AppUpdateResponse {
+            update_available: true,
+            latest_version: "1.2.3".into(),
+            release_url: "https://example.com/r".into(),
+        };
+        let mut cache = AppUpdateCache::new();
+        assert_eq!(cache.initial_link(), None);
+        assert_eq!(cache.finish(Some(update.clone())), Some(update.clone()));
+        assert_eq!(cache.initial_link(), Some(update));
+        // A failed check leaves nothing to show.
+        let mut cache = AppUpdateCache::new();
+        assert_eq!(cache.finish(None), None);
+        assert_eq!(cache.initial_link(), None);
+    }
+
+    #[test]
+    fn the_update_link_reads_as_an_arrow_and_a_version() {
+        let update = AppUpdateResponse {
+            update_available: true,
+            latest_version: "1.2.3".into(),
+            release_url: "https://example.com/r".into(),
+        };
+        let link = new_session_update_link(&update, &|version| {
+            en_params("appUpdate.releaseNotes", &[("version", version)])
+        });
+        assert_eq!(link.arrow, "\u{2192}");
+        assert_eq!(link.text, "v1.2.3");
+        assert_eq!(link.href, "https://example.com/r");
+        assert_eq!(
+            link.accessible_label,
+            "Pi Web v1.2.3 is available. View release notes"
+        );
+        assert_eq!(UPDATE_LINK_ICON_PATHS[0], "M7 17 17 7");
+    }
+
+    // ── A turn's grouping ───────────────────────────────────────────────────
+
+    #[test]
+    fn a_final_answer_needs_text_or_an_image() {
+        assert!(has_final_assistant_answer(&assistant("done", Some("stop"))));
+        assert!(!has_final_assistant_answer(&assistant("  ", Some("stop"))));
+        assert!(!has_final_assistant_answer(&assistant("", Some("stop"))));
+        assert!(!has_final_assistant_answer(&user("hi")));
+        // A thought before the answer is not the answer.
+        let thinking = assistant_with(
+            vec![AssistantContentBlock::Thinking(
+                message_view::ThinkingContent {
+                    thinking: "hm".into(),
+                    deferred: false,
+                },
+            )],
+            Some("stop"),
+        );
+        assert!(!has_final_assistant_answer(&thinking));
+        // An image is an answer.
+        let image = assistant_with(
+            vec![AssistantContentBlock::Image(
+                message_view::ImageBlock::default(),
+            )],
+            Some("stop"),
+        );
+        assert!(has_final_assistant_answer(&image));
+    }
+
+    #[test]
+    fn the_final_reply_is_the_last_answer_of_the_segment() {
+        let messages = vec![
+            user("go"),
+            assistant("first", Some("stop")),
+            assistant_with(vec![tool_call("t1")], Some("toolUse")),
+            assistant("second", Some("stop")),
+            assistant("streaming", None),
+        ];
+        // A later reply that answered wins over the last reply.
+        assert_eq!(find_final_assistant_index(&messages, Some(0), 4), Some(3));
+        // The first pass takes the last reply that answered, wherever it is: a
+        // trailing tool-call reply is skipped over.
+        assert_eq!(find_final_assistant_index(&messages, Some(0), 3), Some(1));
+        assert_eq!(find_final_assistant_index(&messages, Some(0), 5), Some(4));
+        // Nothing at all.
+        assert_eq!(find_final_assistant_index(&messages, Some(4), 5), None);
+        assert_eq!(find_final_assistant_index(&[user("only")], None, 1), None);
+    }
+
+    #[test]
+    fn the_input_history_keeps_the_last_fifty_distinct_prompts() {
+        let messages = vec![
+            user("one"),
+            assistant("a", Some("stop")),
+            user("two"),
+            user("one"),
+            user("   "),
+            user("three"),
+        ];
+        // Newest first while walking back, so the later copy of a repeated
+        // prompt is the one kept: "one" was sent again after "two".
+        assert_eq!(input_history(&messages), vec!["two", "one", "three"]);
+        let many: Vec<AgentMessage> = (0..80).map(|index| user(&format!("p{index}"))).collect();
+        let history = input_history(&many);
+        assert_eq!(history.len(), INPUT_HISTORY_LIMIT);
+        assert_eq!(history.first().map(String::as_str), Some("p30"));
+        assert_eq!(history.last().map(String::as_str), Some("p79"));
+    }
+
+    // ── Process details ─────────────────────────────────────────────────────
+
+    #[test]
+    fn the_process_header_counts_what_it_holds() {
+        let header =
+            process_details_header(3, 2, Some(65_000.0), Some(0.1234), None, false, false, &t);
+        assert!(!header.open);
+        assert!(!header.sticky);
+        assert_eq!(
+            header.parts,
+            vec![
+                "3 messages".to_string(),
+                "2 tool calls".to_string(),
+                "took 1m 5s".to_string(),
+                "$0.1234".to_string(),
+            ]
+        );
+        assert_eq!(
+            header.aria_label,
+            "Process details \u{b7} 3 messages \u{b7} 2 tool calls \u{b7} took 1m 5s \u{b7} $0.1234"
+        );
+        assert_eq!(header.cache_miss_text, None);
+    }
+
+    #[test]
+    fn an_open_process_header_drops_the_folded_sum() {
+        let header = process_details_header(1, 0, None, Some(0.5), None, true, false, &t);
+        assert!(header.open);
+        assert!(header.sticky);
+        assert_eq!(header.parts, vec!["1 message".to_string()]);
+        // A reveal opens the fold for good.
+        let revealed = process_details_header(1, 0, None, Some(0.5), None, false, true, &t);
+        assert!(revealed.open);
+        assert_eq!(revealed.parts.len(), 1);
+    }
+
+    #[test]
+    fn a_folded_header_adds_up_the_cache_misses_inside() {
+        let summary = crate::lib::transcript_notices::CacheMissSummary {
+            count: 2,
+            missed_tokens: 1_500,
+            missed_cost: 0.03,
+        };
+        let folded = process_details_header(2, 1, None, None, Some(&summary), false, false, &t);
+        let text = folded.cache_miss_text.clone().expect("cache miss text");
+        assert!(text.contains("1.5k"), "got {text}");
+        assert!(folded.aria_label.ends_with(&text));
+        // Open, each shows under its own step.
+        let open = process_details_header(2, 1, None, None, Some(&summary), true, false, &t);
+        assert_eq!(open.cache_miss_text, None);
+    }
+
+    #[test]
+    fn the_process_title_and_chevron_follow_the_fold() {
+        assert_eq!(process_details_title(true, &t1), "Collapse process details");
+        assert_eq!(process_details_title(false, &t1), "Expand process details");
+        assert_eq!(process_details_chevron_rotation(true), "rotate(90deg)");
+        assert_eq!(process_details_chevron_rotation(false), "none");
+        assert_eq!(PROCESS_DETAILS_CHEVRON_POINTS, "4 2.5 7.5 6 4 9.5");
+        assert_eq!(PROCESS_DETAILS_STICKY_TOP, -16.0);
+    }
+
+    #[test]
+    fn folding_puts_the_header_back_where_it_was_clicked() {
+        assert_eq!(fold_scroll_delta(120.0, Some(40.0)), 80.0);
+        assert_eq!(fold_scroll_delta(120.0, None), 0.0);
+        assert_eq!(fold_scroll_delta(10.0, Some(40.0)), -30.0);
+    }
+
+    // ── The page-load focus ─────────────────────────────────────────────────
+
+    #[test]
+    fn the_caret_goes_into_the_composer_once_per_page() {
+        let mut state = ComposerFocusState::new();
+        assert!(state.claim(false, true));
+        // A session opened later from the sidebar leaves focus where it was.
+        assert!(!state.claim(false, true));
+        // A panel chat never takes it.
+        let mut state = ComposerFocusState::new();
+        assert!(!state.claim(true, true));
+        assert!(!state.focused_on_page_load);
+        // No composer, no claim.
+        let mut state = ComposerFocusState::new();
+        assert!(!state.claim(false, false));
+    }
+
+    #[test]
+    fn a_phone_or_moved_focus_keeps_the_caret_out() {
+        assert!(!ComposerFocusState::should_focus(true, false, true));
+        assert!(!ComposerFocusState::should_focus(false, true, true));
+        assert!(!ComposerFocusState::should_focus(false, false, false));
+        assert!(ComposerFocusState::should_focus(false, false, true));
+    }
+
+    // ── The completion sound ────────────────────────────────────────────────
+
+    #[test]
+    fn only_a_finished_run_rings() {
+        assert!(should_play_done_sound(true, true, false, false));
+        assert!(!should_play_done_sound(true, true, true, false));
+        assert!(!should_play_done_sound(true, true, false, true));
+        assert!(!should_play_done_sound(true, false, false, false));
+        assert!(!should_play_done_sound(false, true, false, false));
+    }
+
+    #[test]
+    fn the_same_end_rings_once_across_pages() {
+        let mut record: Vec<(String, i64)> = Vec::new();
+        assert!(claim_done_sound(&mut record, Some("s1"), 10_000));
+        // Another page showing the session got the same agent_end (#1688).
+        assert!(!claim_done_sound(&mut record, Some("s1"), 10_500));
+        // Past the same-event window it rings again.
+        assert!(claim_done_sound(&mut record, Some("s1"), 20_000));
+        // A session without an id has nothing to compare.
+        assert!(claim_done_sound(&mut record, None, 20_000));
+    }
+
+    // ── Side chat history ───────────────────────────────────────────────────
+
+    #[test]
+    fn a_side_chats_inherited_history_folds_at_its_boundary() {
+        let messages = vec![
+            user("parent question"),
+            assistant("parent answer", Some("stop")),
+            custom(SIDE_BOUNDARY_MESSAGE_TYPE, "", None),
+            user("side question"),
+        ];
+        let state = get_side_chat_history_state(&messages, false, false);
+        assert_eq!(state.boundary_index, Some(2));
+        assert!(state.has_inherited);
+        assert!(state.collapsed);
+        assert_eq!(state.display_offset, 2);
+        let expanded = get_side_chat_history_state(&messages, false, true);
+        assert!(!expanded.collapsed);
+        assert_eq!(expanded.display_offset, 0);
+    }
+
+    #[test]
+    fn a_boundary_at_the_start_inherits_only_with_earlier_pages() {
+        let messages = vec![
+            custom(SIDE_BOUNDARY_MESSAGE_TYPE, "", None),
+            user("side question"),
+        ];
+        let state = get_side_chat_history_state(&messages, false, false);
+        assert_eq!(state.boundary_index, Some(0));
+        assert!(!state.has_inherited);
+        assert!(!state.collapsed);
+        let state = get_side_chat_history_state(&messages, true, false);
+        assert!(state.has_inherited);
+        assert!(state.collapsed);
+        assert_eq!(state.display_offset, 0);
+        // No boundary at all: a plain session.
+        let state = get_side_chat_history_state(&[user("hi")], true, false);
+        assert_eq!(state.boundary_index, None);
+        assert!(!state.has_inherited);
+        assert_eq!(state.display_offset, 0);
+    }
+
+    #[test]
+    fn the_side_divider_toggles_only_with_inherited_history() {
+        let divider = side_chat_divider(true, false, &t1);
+        assert!(divider.toggle);
+        assert_eq!(divider.arrow, "\u{25b8}");
+        assert_eq!(divider.label, "Show parent history");
+        let divider = side_chat_divider(true, true, &t1);
+        assert_eq!(divider.arrow, "\u{25be}");
+        assert_eq!(divider.label, "Hide parent history");
+        let divider = side_chat_divider(false, false, &t1);
+        assert!(!divider.toggle);
+        assert_eq!(divider.arrow, "");
+        assert_eq!(divider.label, "Side chat starts here");
+        assert_eq!(SIDE_DIVIDER_MARGIN_BOTTOM, 16.0);
+    }
+
+    // ── The notice shelf ────────────────────────────────────────────────────
+
+    #[test]
+    fn a_toasts_dot_takes_its_types_colour() {
+        assert_eq!(notice_type_color("error"), "var(--danger)");
+        assert_eq!(notice_type_color("warning"), "var(--warning)");
+        assert_eq!(notice_type_color("success"), "var(--success)");
+        assert_eq!(notice_type_color("info"), "var(--accent)");
+        assert_eq!(notice_type_color(""), "var(--accent)");
+    }
+
+    #[test]
+    fn the_notice_geometry_sums_to_sixty() {
+        assert_eq!(NOTICE_MIN_HEIGHT_PX, 60.0);
+        assert_eq!(NOTICE_LINE_BOX_PX, 21.0);
+        assert_eq!(NOTICE_TEXT_PADDING_Y_PX, 18.5);
+        assert_eq!(NOTICE_TEXT_MAX_HEIGHT_PX, 498.0);
+        // The dot sits on the first line's optical centre.
+        assert_eq!(notice_dot_margin_top(), 18.5 + 7.0);
+        assert_eq!(notice_item_margin_bottom(0, 3), 6.0);
+        assert_eq!(notice_item_margin_bottom(2, 3), 0.0);
+        assert!(!notice_shelf_draws(0));
+        assert!(notice_shelf_draws(1));
+    }
+
+    #[test]
+    fn a_notice_splits_into_art_and_links() {
+        let parts = notice_part_views("see http://localhost:3000\n\u{2588}\u{2588}");
+        assert_eq!(parts.len(), 2);
+        assert!(!parts[0].is_art);
+        assert_eq!(parts[0].links.len(), 3);
+        assert!(parts[0].links[1].is_link);
+        assert_eq!(parts[0].links[1].text, "http://localhost:3000");
+        assert!(parts[1].is_art);
+        assert!(parts[1].links.is_empty());
+        assert!(NOTICE_ART_FONT.contains("Menlo"));
+        assert_eq!(NOTICE_MAX_WIDTH, "min(100%, 620px)");
+    }
+
+    // ── The extension dialog ────────────────────────────────────────────────
+
+    fn select_request() -> ExtensionDialogRequest {
+        ExtensionDialogRequest {
+            id: "r1".into(),
+            method: "select".into(),
+            title: "Pick one".into(),
+            message: String::new(),
+            options: vec!["\u{1b}[32mfirst\u{1b}[0m".into(), "second".into()],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_dialogs_summary_reads_its_first_line() {
+        let summary = get_extension_dialog_summary(&select_request());
+        assert_eq!(summary.as_deref(), Some("first"));
+        // A select without options has none.
+        let empty = ExtensionDialogRequest {
+            options: Vec::new(),
+            ..select_request()
+        };
+        assert_eq!(get_extension_dialog_summary(&empty), None);
+        let confirm = ExtensionDialogRequest {
+            method: "confirm".into(),
+            message: "\n  \u{1b}[1mDo it?\u{1b}[0m  \nsecond".into(),
+            ..select_request()
+        };
+        assert_eq!(
+            get_extension_dialog_summary(&confirm).as_deref(),
+            Some("Do it?")
+        );
+        // The two that type have no summary.
+        for method in ["input", "editor"] {
+            let request = ExtensionDialogRequest {
+                method: method.into(),
+                message: "text".into(),
+                ..select_request()
+            };
+            assert_eq!(get_extension_dialog_summary(&request), None);
+        }
+    }
+
+    #[test]
+    fn more_waiting_dialogs_count_themselves() {
+        assert_eq!(extension_waiting_count_text(0, &t), None);
+        assert_eq!(
+            extension_waiting_count_text(2, &t).as_deref(),
+            Some("+2 more")
+        );
+        assert_eq!(extension_expiry_text(30, &t), "expires in 30s");
+    }
+
+    #[test]
+    fn the_countdown_rounds_up_and_never_goes_negative() {
+        assert_eq!(
+            extension_remaining_seconds(Some(10_000.0), 9_000.0),
+            Some(1)
+        );
+        assert_eq!(
+            extension_remaining_seconds(Some(10_500.0), 9_000.0),
+            Some(2)
+        );
+        assert_eq!(
+            extension_remaining_seconds(Some(9_000.0), 10_000.0),
+            Some(0)
+        );
+        assert_eq!(extension_remaining_seconds(None, 10_000.0), None);
+    }
+
+    #[test]
+    fn the_size_icon_points_out_when_folded() {
+        assert_eq!(
+            extension_size_icon_path(false),
+            "M1 3.5V1h2.5M6.5 1H9v2.5M9 6.5V9H6.5M3.5 9H1V6.5"
+        );
+        assert_eq!(
+            extension_size_icon_path(true),
+            "M3.5 1v2.5H1M6.5 1v2.5H9M6.5 9v-2.5H9M3.5 9v-2.5H1"
+        );
+    }
+
+    #[test]
+    fn the_dialog_opens_at_the_base_width_and_grows() {
+        assert_eq!(extension_dialog_width(false, None), "min(560px, 100%)");
+        assert_eq!(
+            extension_dialog_width(false, Some(680.0)),
+            "min(680px, 100%)"
+        );
+        assert_eq!(extension_dialog_width(true, Some(680.0)), "100%");
+        assert_eq!(extension_dialog_max_height(false), "min(760px, 100%)");
+        assert_eq!(extension_dialog_max_height(true), "100%");
+        // Only ever grows.
+        assert_eq!(extension_fit_width(560.0, &[]), None);
+        assert_eq!(extension_fit_width(560.0, &[40.0]), Some(600.0));
+        assert_eq!(extension_fit_width_kept(None, Some(600.0)), Some(600.0));
+        assert_eq!(extension_fit_width_kept(Some(600.0), None), Some(600.0));
+        assert_eq!(
+            extension_fit_width_kept(Some(640.0), Some(600.0)),
+            Some(640.0)
+        );
+        assert_eq!(
+            extension_fit_width_kept(Some(600.0), Some(640.0)),
+            Some(640.0)
+        );
+    }
+
+    #[test]
+    fn an_editor_starts_from_its_prefill() {
+        let request = ExtensionDialogRequest {
+            method: "editor".into(),
+            prefill: Some("existing".into()),
+            ..select_request()
+        };
+        assert_eq!(extension_dialog_initial_value(&request), "existing");
+        let request = ExtensionDialogRequest {
+            method: "editor".into(),
+            ..select_request()
+        };
+        assert_eq!(extension_dialog_initial_value(&request), "");
+        let request = ExtensionDialogRequest {
+            method: "input".into(),
+            prefill: Some("ignored".into()),
+            ..select_request()
+        };
+        assert_eq!(extension_dialog_initial_value(&request), "");
+    }
+
+    #[test]
+    fn the_footer_buttons_follow_the_method() {
+        assert_eq!(
+            extension_dialog_buttons("confirm"),
+            ("chat.cancel", Some("chat.confirm"))
+        );
+        // A select answers by picking an option: no second button.
+        assert_eq!(extension_dialog_buttons("select"), ("chat.cancel", None));
+        assert_eq!(
+            extension_dialog_buttons("input"),
+            ("chat.cancel", Some("chat.submit"))
+        );
+        assert_eq!(
+            extension_dialog_buttons("editor"),
+            ("chat.cancel", Some("chat.submit"))
+        );
+        assert!(extension_dialog_submit_is_confirm("confirm"));
+        assert!(!extension_dialog_submit_is_confirm("input"));
+        assert_eq!(
+            extension_dialog_autofocus("confirm", 0),
+            ExtensionDialogFocus::ConfirmButton
+        );
+        assert_eq!(
+            extension_dialog_autofocus("select", 0),
+            ExtensionDialogFocus::ConfirmButton
+        );
+        assert_eq!(
+            extension_dialog_autofocus("select", 2),
+            ExtensionDialogFocus::None
+        );
+    }
+
+    #[test]
+    fn escape_cancels_unless_it_is_a_composition() {
+        assert!(extension_dialog_cancels("Escape", false, 27));
+        assert!(!extension_dialog_cancels("Escape", true, 27));
+        assert!(!extension_dialog_cancels("Escape", false, 229));
+        assert!(!extension_dialog_cancels("Enter", false, 13));
+        assert!(extension_input_submits("Enter", false, 13));
+        assert!(!extension_input_submits("Enter", true, 13));
+        assert!(!extension_input_submits("Enter", false, 229));
+        assert!(extension_editor_submits("Enter", true, false, 13));
+        assert!(!extension_editor_submits("Enter", false, false, 13));
+    }
+
+    #[test]
+    fn the_select_moves_and_wraps() {
+        assert_eq!(extension_select_next("ArrowDown", 0, 3), Some(1));
+        assert_eq!(extension_select_next("ArrowRight", 2, 3), Some(0));
+        assert_eq!(extension_select_next("ArrowUp", 0, 3), Some(2));
+        assert_eq!(extension_select_next("ArrowLeft", 1, 3), Some(0));
+        assert_eq!(extension_select_next("Home", 2, 3), Some(0));
+        assert_eq!(extension_select_next("End", 0, 3), Some(2));
+        assert_eq!(extension_select_next("a", 0, 3), None);
+        assert_eq!(extension_select_next("ArrowDown", 0, 0), None);
+        assert!(extension_select_handles("ArrowDown"));
+        assert!(extension_select_handles("End"));
+        assert!(!extension_select_handles("Enter"));
+        assert!(extension_option_activates("Enter"));
+        assert!(extension_option_activates(" "));
+        assert!(!extension_option_activates("a"));
+        assert_eq!(EXTENSION_OPTION_SCROLL_MARGIN, 14.0);
+    }
+
+    // ── The custom panel's lines ────────────────────────────────────────────
+
+    #[test]
+    fn a_components_frame_lines_and_borders_are_dropped() {
+        let lines: Vec<String> = vec![
+            "\u{250c}\u{2500}\u{2500}\u{2500}\u{2510}".into(),
+            "\u{2502} hello  \u{2502}".into(),
+            "\u{2514}\u{2500}\u{2500}\u{2500}\u{2518}".into(),
+            "plain".into(),
+        ];
+        assert_eq!(
+            normalize_custom_panel_lines(&lines),
+            vec!["hello".to_string(), "plain".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_border_with_a_colour_is_still_a_border() {
+        let lines: Vec<String> = vec![
+            "\u{1b}[90m\u{250c}\u{2500}\u{2510}\u{1b}[0m".into(),
+            "\u{1b}[90m\u{2502}\u{1b}[0m hi \u{1b}[90m\u{2502}\u{1b}[0m".into(),
+        ];
+        let normalized = normalize_custom_panel_lines(&lines);
+        assert_eq!(normalized.len(), 1);
+        assert_eq!(strip_ansi(&normalized[0]).trim_end(), "hi");
+    }
+
+    #[test]
+    fn a_painted_space_survives_the_trailing_trim() {
+        // A bar drawn in background colour is content, not padding.
+        let lines: Vec<String> = vec!["x\u{1b}[44m \u{1b}[0m".into(), "y   ".into()];
+        let normalized = normalize_custom_panel_lines(&lines);
+        assert_eq!(normalized[0], "x\u{1b}[44m \u{1b}[0m");
+        assert_eq!(normalized[1], "y");
+    }
+
+    #[test]
+    fn the_panel_summary_is_its_first_line_with_text() {
+        let lines: Vec<String> = vec![
+            "   ".into(),
+            "\u{1b}[1mTitle\u{1b}[0m".into(),
+            "body".into(),
+        ];
+        assert_eq!(custom_panel_summary(&lines).as_deref(), Some("Title"));
+        assert_eq!(custom_panel_summary(&["  ".to_string()]), None);
+        assert_eq!(custom_panel_summary(&[]), None);
+        assert!(custom_panel_closes_through_card(true));
+        assert!(!custom_panel_closes_through_card(false));
+        assert_eq!(CUSTOM_PANEL_CANCEL_KEY, "\u{1b}");
+        assert_eq!(custom_panel_width(true), "min(920px, 100%)");
+        assert_eq!(custom_panel_width(false), "max-content");
+        assert_eq!(CUSTOM_UI_RESIZE_DELAY_MS, 120);
+    }
+
+    #[test]
+    fn visible_characters_keep_their_paint() {
+        let positions = visible_char_positions("a\u{1b}[7mb\u{1b}[27mc");
+        assert_eq!(positions.len(), 3);
+        assert_eq!(positions[0].ch, 'a');
+        assert!(!positions[0].painted);
+        assert_eq!(positions[1].ch, 'b');
+        assert!(positions[1].painted);
+        assert_eq!(positions[2].ch, 'c');
+        assert!(!positions[2].painted);
+        // 38;5;n is a foreground, 48;5;n a background.
+        let positions = visible_char_positions("\u{1b}[38;5;4ma\u{1b}[48;5;4mb\u{1b}[0mc");
+        assert!(!positions[0].painted);
+        assert!(positions[1].painted);
+        assert!(!positions[2].painted);
+        // An OSC title is skipped whole.
+        assert_eq!(visible_char_positions("\u{1b}]0;title\u{7}x").len(), 1);
+    }
+
+    // ── The custom panel's terminal keys ────────────────────────────────────
+
+    #[test]
+    fn ctrl_and_alt_shape_a_typed_character() {
+        assert_eq!(
+            apply_terminal_modifiers(
+                "a",
+                TerminalModifiers {
+                    ctrl: true,
+                    alt: false
+                }
+            ),
+            "\u{1}"
+        );
+        assert_eq!(
+            apply_terminal_modifiers(
+                "a",
+                TerminalModifiers {
+                    ctrl: false,
+                    alt: true
+                }
+            ),
+            "\u{1b}a"
+        );
+        assert_eq!(
+            apply_terminal_modifiers(
+                "a",
+                TerminalModifiers {
+                    ctrl: true,
+                    alt: true
+                }
+            ),
+            "\u{1b}\u{1}"
+        );
+        // No modifier, or more than one character, passes through.
+        assert_eq!(
+            apply_terminal_modifiers(
+                "ab",
+                TerminalModifiers {
+                    ctrl: true,
+                    alt: false
+                }
+            ),
+            "ab"
+        );
+        assert_eq!(
+            apply_terminal_modifiers(
+                "/",
+                TerminalModifiers {
+                    ctrl: true,
+                    alt: false
+                }
+            ),
+            "\u{1f}"
+        );
+        assert_eq!(
+            apply_terminal_modifiers(
+                " ",
+                TerminalModifiers {
+                    ctrl: true,
+                    alt: false
+                }
+            ),
+            "\u{0}"
+        );
+    }
+
+    #[test]
+    fn an_extra_key_sends_what_a_terminal_sends() {
+        let none = TerminalModifiers::default();
+        assert_eq!(
+            terminal_extra_key_sequence("ArrowUp", none, false),
+            "\u{1b}[A"
+        );
+        assert_eq!(
+            terminal_extra_key_sequence("ArrowUp", none, true),
+            "\u{1b}OA"
+        );
+        assert_eq!(
+            terminal_extra_key_sequence(
+                "ArrowUp",
+                TerminalModifiers {
+                    ctrl: true,
+                    alt: false
+                },
+                false
+            ),
+            "\u{1b}[1;5A"
+        );
+        assert_eq!(
+            terminal_extra_key_sequence(
+                "ArrowUp",
+                TerminalModifiers {
+                    ctrl: false,
+                    alt: true
+                },
+                false
+            ),
+            "\u{1b}[1;3A"
+        );
+        assert_eq!(
+            terminal_extra_key_sequence("PageUp", none, false),
+            "\u{1b}[5~"
+        );
+        assert_eq!(
+            terminal_extra_key_sequence(
+                "PageDown",
+                TerminalModifiers {
+                    ctrl: true,
+                    alt: false
+                },
+                false
+            ),
+            "\u{1b}[6;5~"
+        );
+        assert_eq!(terminal_extra_key_sequence("Escape", none, false), "\u{1b}");
+        assert_eq!(
+            terminal_extra_key_sequence(
+                "Escape",
+                TerminalModifiers {
+                    ctrl: false,
+                    alt: true
+                },
+                false
+            ),
+            "\u{1b}\u{1b}"
+        );
+        assert_eq!(terminal_extra_key_sequence("Tab", none, false), "\t");
+        // A terminal's Enter is CR.
+        assert_eq!(terminal_extra_key_sequence("Enter", none, false), "\r");
+        assert_eq!(
+            terminal_extra_key_sequence(
+                "Enter",
+                TerminalModifiers {
+                    ctrl: false,
+                    alt: true
+                },
+                false
+            ),
+            "\u{1b}\r"
+        );
+        assert_eq!(TERMINAL_EXTRA_KEY_ROWS[0][0], "Escape");
+        assert_eq!(TERMINAL_EXTRA_KEY_ROWS[1][1], "ctrl");
+    }
+
+    // ── The transcript's model ──────────────────────────────────────────────
+
+    #[test]
+    fn the_scroll_button_shows_away_from_the_tail() {
+        let state = TranscriptScrollState {
+            scroll_top: 0.0,
+            client_height: 500.0,
+            scroll_height: 2000.0,
+        };
+        assert!(state.shows_scroll_to_latest(8.0));
+        assert!(!state.at_tail(8.0));
+        let tail = TranscriptScrollState {
+            scroll_top: 1500.0,
+            ..state.clone()
+        };
+        assert!(!tail.shows_scroll_to_latest(8.0));
+        assert!(tail.at_tail(8.0));
+        // A box that does not scroll shows nothing.
+        let short = TranscriptScrollState {
+            scroll_top: 0.0,
+            client_height: 500.0,
+            scroll_height: 400.0,
+        };
+        assert!(!short.shows_scroll_to_latest(8.0));
+    }
+
+    #[test]
+    fn the_window_keeps_the_last_rows_visible() {
+        assert_eq!(transcript_window(120, 50), 70);
+        assert_eq!(transcript_window(30, 50), 0);
+        assert_eq!(transcript_window(0, 50), 0);
+        assert!(transcript_has_more(70, false, false));
+        assert!(!transcript_has_more(0, false, false));
+        assert!(transcript_has_more(0, false, true));
+        assert!(!transcript_has_more(0, true, true));
+        assert_eq!(transcript_visible_count(50, 120), 120);
+        assert_eq!(transcript_visible_count(120, 50), 120);
+        assert_eq!(transcript_reveal_count(50, 120), 240);
+        assert_eq!(transcript_reveal_count(300, 120), 300);
+        assert_eq!(transcript_next_page(50), 100);
+        assert_eq!(VISIBLE_PAGE_SIZE, 50);
+        assert_eq!(transcript_prompt_anchor_height(0.0, 100.0, 500.0), 0.0);
+    }
+
+    #[test]
+    fn turn_anchors_are_read_from_the_stored_messages() {
+        let messages = vec![
+            user("go"),
+            assistant("", Some("toolUse")),
+            AgentMessage::ToolResult(ToolResultMessage {
+                tool_call_id: "t1".into(),
+                ..Default::default()
+            }),
+            assistant("done", Some("stop")),
+        ];
+        let anchors = display_turn_anchors(&messages, false);
+        assert_eq!(anchors, vec![true, false, false, false]);
+        assert!(has_turn_ref(&messages[1], false));
+        assert!(!has_turn_ref(&messages[2], false));
+        // The prompt and both replies; a tool result has no ref of its own.
+        assert_eq!(turn_ref_count(&messages, &anchors), 3);
+        assert_eq!(visible_ref_indexes(&messages, &anchors, 0).len(), 3);
+        assert_eq!(
+            visible_ref_indexes(&messages, &anchors, 0).get(&3),
+            Some(&2)
+        );
+        // A folded side history starts at its boundary.
+        let indexes = visible_ref_indexes(&messages, &anchors, 3);
+        assert_eq!(indexes.get(&3), Some(&0));
+        assert!(!indexes.contains_key(&0));
+    }
+
+    #[test]
+    fn a_hidden_custom_message_opens_no_turn() {
+        let messages = vec![
+            user("go"),
+            custom("hidden", "", Some(false)),
+            assistant("done", Some("stop")),
+        ];
+        let anchors = display_turn_anchors(&messages, false);
+        assert_eq!(anchors, vec![true, false, false]);
+        assert!(is_hidden_message(&messages[1]));
+        assert!(!has_turn_ref(&messages[1], false));
+        // A blank prompt is hidden too.
+        assert!(is_hidden_message(&user("   ")));
+        assert!(!is_hidden_message(&user("real")));
+        assert!(!is_hidden_message(&assistant("", Some("stop"))));
+    }
+
+    #[test]
+    fn the_minimap_has_rows_for_a_loaded_or_earlier_turn() {
+        assert!(minimap_has_rows(1, 0));
+        assert!(minimap_has_rows(0, 3));
+        assert!(!minimap_has_rows(0, 0));
+        assert_eq!(visible_earlier_turn_count(true, 3), 0);
+        assert_eq!(visible_earlier_turn_count(false, 3), 3);
+    }
+
+    #[test]
+    fn a_fresh_session_is_empty_until_it_speaks() {
+        assert!(is_empty_new(true, 0, false, false));
+        assert!(!is_empty_new(false, 0, false, false));
+        assert!(!is_empty_new(true, 1, false, false));
+        assert!(!is_empty_new(true, 0, true, false));
+        assert!(!is_empty_new(true, 0, false, true));
+    }
+
+    #[test]
+    fn the_onboarding_step_takes_the_fresh_pages_composer() {
+        // No model listed: the providers show instead of the composer.
+        assert!(offer_providers(true, true, true, 0, false, false, false));
+        assert!(!offer_providers(true, true, true, 1, false, false, false));
+        assert!(!offer_providers(false, true, true, 0, false, false, false));
+        assert!(!offer_providers(true, false, true, 0, false, false, false));
+        assert!(!offer_providers(true, true, false, 0, false, false, false));
+        assert!(offer_providers(true, true, false, 0, false, false, true));
+        assert!(shows_minimap_rail(false, false));
+        assert!(!shows_minimap_rail(true, false));
+        assert!(!shows_minimap_rail(false, true));
+    }
+
+    #[test]
+    fn the_transcript_draws_once_the_session_is_read() {
+        assert!(transcript_shown(false, false, false));
+        assert!(!transcript_shown(true, false, false));
+        assert!(!transcript_shown(false, true, false));
+        assert!(!transcript_shown(false, false, true));
+    }
+
+    #[test]
+    fn the_display_messages_drop_the_folded_history() {
+        let messages = vec![user("parent"), assistant("a", Some("stop")), user("side")];
+        assert_eq!(display_messages(&messages, 0).len(), 3);
+        let shown = display_messages(&messages, 2);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].role(), "user");
+        assert!(display_messages(&messages, 9).is_empty());
+    }
+
+    #[test]
+    fn the_tool_results_merge_the_active_ones_with_the_stored() {
+        let mut active: std::collections::HashMap<String, ToolResultMessage> =
+            std::collections::HashMap::new();
+        active.insert(
+            "t1".into(),
+            ToolResultMessage {
+                tool_call_id: "t1".into(),
+                is_error: true,
+                ..Default::default()
+            },
+        );
+        let messages = vec![
+            AgentMessage::ToolResult(ToolResultMessage {
+                tool_call_id: "t1".into(),
+                ..Default::default()
+            }),
+            AgentMessage::ToolResult(ToolResultMessage {
+                tool_call_id: "t2".into(),
+                ..Default::default()
+            }),
+        ];
+        let map = tool_results_map(&active, &messages);
+        assert_eq!(map.len(), 2);
+        // A stored result replaces the active one: the file's copy is the truth.
+        assert!(!map["t1"].is_error);
+        assert!(map.contains_key("t2"));
+    }
+
+    #[test]
+    fn a_live_tail_draws_flat() {
+        assert!(is_live_tail(true, false, 4, 4, Some(0), Some(0)));
+        assert!(is_live_tail(false, true, 4, 4, Some(0), Some(0)));
+        assert!(!is_live_tail(false, false, 4, 4, Some(0), Some(0)));
+        // Not the last segment: the turn is finished.
+        assert!(!is_live_tail(true, false, 3, 4, Some(0), Some(0)));
+        // Not the last anchor: a later turn owns the tail.
+        assert!(!is_live_tail(true, false, 4, 4, Some(0), Some(2)));
+        assert!(!is_live_tail(true, false, 4, 4, None, None));
+    }
+
+    #[test]
+    fn the_last_reply_of_a_segment_shows_its_time() {
+        let messages = vec![
+            user("go"),
+            assistant_with(vec![tool_call("t1")], Some("toolUse")),
+            assistant("done", Some("stop")),
+        ];
+        let anchors = display_turn_anchors(&messages, false);
+        assert!(!assistant_shows_timestamp(&messages, &anchors, 1, false));
+        assert!(assistant_shows_timestamp(&messages, &anchors, 2, false));
+        // The reply being streamed has no stored time to show.
+        assert!(!assistant_shows_timestamp(&messages, &anchors, 2, true));
+        assert!(!assistant_shows_timestamp(&messages, &anchors, 0, false));
+        // A later turn's assistant does not silence an earlier segment's.
+        let messages = vec![
+            user("go"),
+            assistant("one", Some("stop")),
+            user("again"),
+            assistant("two", Some("stop")),
+        ];
+        let anchors = display_turn_anchors(&messages, false);
+        assert!(assistant_shows_timestamp(&messages, &anchors, 1, false));
+    }
+
+    #[test]
+    fn the_last_prompt_and_anchor_mark_the_live_turn() {
+        let messages = vec![
+            user("first"),
+            assistant("a", Some("stop")),
+            user("second"),
+            custom("pi-web:subagent-notification", "done", Some(true)),
+        ];
+        assert_eq!(last_user_index(&messages, 0), Some(2));
+        assert_eq!(last_user_index(&messages, 3), None);
+        let anchors = display_turn_anchors(&messages, true);
+        assert_eq!(last_anchor_index(&anchors, 0), Some(3));
+        // The first prompt is the last one before the boundary.
+        assert_eq!(last_user_index(&messages, 0), Some(2));
+    }
+
+    #[test]
+    fn a_running_command_shows_its_last_lines() {
+        let output = (0..30)
+            .map(|index| format!("line {index}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let preview = pending_bash_preview(&output);
+        assert!(preview.ends_with("line 29"));
+        assert!(!preview.contains("line 0\n"));
+        assert_eq!(preview.lines().count(), LIVE_OUTPUT_PREVIEW_LINES);
+        assert_eq!(pending_bash_preview_max_height(), "29em");
+    }
+
+    #[test]
+    fn a_new_streaming_reply_remounts_the_view() {
+        assert_eq!(
+            streaming_reply_key(Some("anthropic"), Some("opus"), Some(1_700_000_000_000.0)),
+            Some("anthropic/opus@1700000000000".to_string())
+        );
+        // No timestamp: no key, so the view keeps its instance.
+        assert_eq!(streaming_reply_key(Some("a"), Some("b"), None), None);
+    }
+
+    #[test]
+    fn a_folded_group_adds_up_its_own_cache_misses() {
+        assert_eq!(folded_cache_misses(&[(false, 100, 0.5)]), None);
+        let summary = folded_cache_misses(&[(true, 100, 0.5), (true, 50, 0.25)]).expect("summary");
+        assert_eq!(summary.count, 2);
+        assert_eq!(summary.missed_tokens, 150);
+        assert!((summary.missed_cost - 0.75).abs() < 1e-9);
+    }
+
+    // ── The toolbar's feed ──────────────────────────────────────────────────
+
+    #[test]
+    fn the_stats_key_joins_the_scalars() {
+        let stats = crate::lib::session_stats::SessionFileStats {
+            user_messages: 1,
+            assistant_messages: 2,
+            tool_calls: 3,
+            tool_results: 3,
+            total_messages: 6,
+            tokens: crate::lib::session_stats::TokenStats {
+                input: 10,
+                output: 20,
+                cache_read: 30,
+                cache_write: 40,
+                total: 100,
+            },
+            cost: 0.5,
+        };
+        let key = session_stats_key(&stats, "s1");
+        assert!(key.starts_with("s1|||1|2|3|3|6|10|20|30|40|100|0.5|"));
+        assert_eq!(context_usage_key(None, 200_000, None), "null|200000|null");
+        assert_eq!(
+            context_usage_key(Some(12.5), 200_000, Some(25_000)),
+            "12.5|200000|25000"
+        );
     }
 }

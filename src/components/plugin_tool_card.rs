@@ -28,7 +28,11 @@ pub struct WebCardTool {
 
 /// The query `loadWebCardModule` is called with, in the source's key order:
 /// `session`, `cwd`, `tool`.
-pub fn web_card_module_params(session_id: &str, cwd: &str, tool: &WebCardTool) -> Vec<(String, String)> {
+pub fn web_card_module_params(
+    session_id: &str,
+    cwd: &str,
+    tool: &WebCardTool,
+) -> Vec<(String, String)> {
     vec![
         ("session".to_string(), session_id.to_string()),
         ("cwd".to_string(), cwd.to_string()),
@@ -53,7 +57,9 @@ fn form_encode(value: &str) -> String {
     for byte in value.bytes() {
         match byte {
             b' ' => out.push('+'),
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => out.push(byte as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => {
+                out.push(byte as char)
+            }
             _ => out.push_str(&format!("%{byte:02X}")),
         }
     }

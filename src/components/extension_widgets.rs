@@ -30,7 +30,9 @@ pub fn format_extension_widget_content(lines: &[String]) -> String {
 }
 
 /// A copy of every widget's lines, by key.
-pub fn snapshot_extension_widget_contents(widgets: &[ExtensionWidgetItem]) -> Vec<(String, Vec<String>)> {
+pub fn snapshot_extension_widget_contents(
+    widgets: &[ExtensionWidgetItem],
+) -> Vec<(String, Vec<String>)> {
     widgets
         .iter()
         .map(|widget| (widget.key.clone(), widget.lines.clone()))
@@ -82,7 +84,10 @@ pub fn get_default_expanded_widget_key(widgets: &[ExtensionWidgetItem]) -> Optio
 }
 
 /// A click on the expanded widget's trigger collapses it; any other expands it.
-pub fn get_next_expanded_widget_key(current_key: Option<&str>, requested_key: &str) -> Option<String> {
+pub fn get_next_expanded_widget_key(
+    current_key: Option<&str>,
+    requested_key: &str,
+) -> Option<String> {
     if current_key == Some(requested_key) {
         None
     } else {
@@ -159,7 +164,10 @@ pub fn widget_trigger_label(
     trigger: &ExtensionWidgetTrigger,
     t: &dyn Fn(&str, &[(&str, &str)]) -> String,
 ) -> String {
-    let line_count = t(trigger.line_count_key, &[("count", &trigger.line_count.to_string())]);
+    let line_count = t(
+        trigger.line_count_key,
+        &[("count", &trigger.line_count.to_string())],
+    );
     format!(
         "{}: {}, {}",
         t(trigger.placement_key, &[]),
@@ -182,7 +190,10 @@ pub fn widget_trigger_title(
 }
 
 /// The panel's content: the expanded widget's lines joined.
-pub fn expanded_widget_content(widgets: &[ExtensionWidgetItem], expanded_key: Option<&str>) -> Option<String> {
+pub fn expanded_widget_content(
+    widgets: &[ExtensionWidgetItem],
+    expanded_key: Option<&str>,
+) -> Option<String> {
     let expanded = widgets
         .iter()
         .find(|widget| Some(widget.key.as_str()) == expanded_key && !widget.lines.is_empty())?;
@@ -221,7 +232,8 @@ impl ExtensionWidgetsState {
     /// started (`WIDGET_UPDATE_IDLE_MS`).
     pub fn widgets_changed(&mut self, widgets: &[ExtensionWidgetItem]) -> Vec<String> {
         let next_contents = snapshot_extension_widget_contents(widgets);
-        let updated_keys = get_updated_extension_widget_keys(self.previous.as_deref(), &next_contents);
+        let updated_keys =
+            get_updated_extension_widget_keys(self.previous.as_deref(), &next_contents);
         self.previous = Some(next_contents.clone());
 
         // A widget that left takes its timer and its "updating" mark with it.
@@ -277,7 +289,10 @@ mod tests {
 
     #[test]
     fn content_is_the_lines_joined() {
-        assert_eq!(format_extension_widget_content(&["a".into(), "b".into()]), "a\nb");
+        assert_eq!(
+            format_extension_widget_content(&["a".into(), "b".into()]),
+            "a\nb"
+        );
         assert_eq!(format_extension_widget_content(&[]), "");
     }
 
@@ -308,7 +323,10 @@ mod tests {
             ("d".to_string(), vec!["new".to_string()]),
         ];
         // Unchanged: not a key. A new widget: not a key (nothing to compare).
-        assert_eq!(get_updated_extension_widget_keys(Some(&previous), &next), vec!["b", "c"]);
+        assert_eq!(
+            get_updated_extension_widget_keys(Some(&previous), &next),
+            vec!["b", "c"]
+        );
     }
 
     #[test]
@@ -319,15 +337,24 @@ mod tests {
             widget("four", &["a", "b", "c", "d"], "aboveEditor"),
             widget("two", &["a", "b"], "belowEditor"),
         ];
-        assert_eq!(get_default_expanded_widget_key(&widgets).as_deref(), Some("two"));
+        assert_eq!(
+            get_default_expanded_widget_key(&widgets).as_deref(),
+            Some("two")
+        );
         assert_eq!(get_default_expanded_widget_key(&[]), None);
     }
 
     #[test]
     fn a_second_click_collapses() {
-        assert_eq!(get_next_expanded_widget_key(None, "a").as_deref(), Some("a"));
+        assert_eq!(
+            get_next_expanded_widget_key(None, "a").as_deref(),
+            Some("a")
+        );
         assert_eq!(get_next_expanded_widget_key(Some("a"), "a"), None);
-        assert_eq!(get_next_expanded_widget_key(Some("a"), "b").as_deref(), Some("b"));
+        assert_eq!(
+            get_next_expanded_widget_key(Some("a"), "b").as_deref(),
+            Some("b")
+        );
     }
 
     #[test]
@@ -358,9 +385,22 @@ mod tests {
 
     #[test]
     fn labels_and_titles_match_source() {
-        let trigger = widget_trigger(&widget("ctx", &["a", "b"], "belowEditor"), 0, None, false, "p");
+        let trigger = widget_trigger(
+            &widget("ctx", &["a", "b"], "belowEditor"),
+            0,
+            None,
+            false,
+            "p",
+        );
         let label = widget_trigger_label(&trigger, &en);
-        assert_eq!(label, format!("{}: ctx, {}", en("chat.extensionWidgetBelow", &[]), en("chat.extensionWidgetLines", &[("count", "2")])));
+        assert_eq!(
+            label,
+            format!(
+                "{}: ctx, {}",
+                en("chat.extensionWidgetBelow", &[]),
+                en("chat.extensionWidgetLines", &[("count", "2")])
+            )
+        );
         assert!(label.contains("ctx"));
         assert!(label.contains('2'));
         let title = widget_trigger_title(&trigger, &en);
@@ -378,7 +418,10 @@ mod tests {
             widget("full", &["a", "b"], "aboveEditor"),
         ];
         assert_eq!(expanded_widget_content(&widgets, Some("empty")), None);
-        assert_eq!(expanded_widget_content(&widgets, Some("full")).as_deref(), Some("a\nb"));
+        assert_eq!(
+            expanded_widget_content(&widgets, Some("full")).as_deref(),
+            Some("a\nb")
+        );
         assert_eq!(expanded_widget_content(&widgets, Some("missing")), None);
         assert_eq!(expanded_widget_content(&widgets, None), None);
     }
@@ -403,7 +446,10 @@ mod tests {
             widget("b", &["z"], "aboveEditor"),
         ];
         state.widgets_changed(&two);
-        let three = vec![widget("a", &["y"], "aboveEditor"), widget("b", &["z2"], "aboveEditor")];
+        let three = vec![
+            widget("a", &["y"], "aboveEditor"),
+            widget("b", &["z2"], "aboveEditor"),
+        ];
         assert_eq!(state.widgets_changed(&three), vec!["b"]);
         let left = vec![widget("a", &["y"], "aboveEditor")];
         state.widgets_changed(&left);

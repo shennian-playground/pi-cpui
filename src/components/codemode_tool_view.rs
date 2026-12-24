@@ -99,7 +99,9 @@ pub fn codemode_call_row(call: &CodemodeCallView, t: &dyn Fn(&str) -> String) ->
         name: call.name.clone(),
         args: call.args.clone(),
         duration: crate::lib::codemode_view::format_codemode_duration(call.duration_ms),
-        cost: call.cost.map(crate::lib::codemode_view::format_codemode_cost),
+        cost: call
+            .cost
+            .map(crate::lib::codemode_view::format_codemode_cost),
         error: call.error.clone().filter(|error| !error.is_empty()),
     }
 }
@@ -291,7 +293,10 @@ mod tests {
         let mut b = call("b", "ok");
         b.cost = Some(0.2);
         assert_eq!(codemode_total_cost(&[a.clone()]), None);
-        assert_eq!(codemode_total_cost(&[a.clone(), b.clone()]), Some(0.30000000000000004));
+        assert_eq!(
+            codemode_total_cost(&[a.clone(), b.clone()]),
+            Some(0.30000000000000004)
+        );
         assert_eq!(codemode_total_cost(&[a, call("c", "ok")]), None);
         assert_eq!(codemode_total_cost(&[]), None);
     }
@@ -309,7 +314,9 @@ mod tests {
 
     #[test]
     fn the_newest_calls_stay_visible() {
-        let calls: Vec<CodemodeCallView> = (0..25).map(|index| call(&format!("c{index}"), "ok")).collect();
+        let calls: Vec<CodemodeCallView> = (0..25)
+            .map(|index| call(&format!("c{index}"), "ok"))
+            .collect();
         let state = codemode_call_list_state(&calls, 0, false, "1px solid");
         assert_eq!(state.hidden, 5);
         assert_eq!(state.rows.as_ref().unwrap().len(), 20);

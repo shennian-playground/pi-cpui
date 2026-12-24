@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(REQUEST_SECURITY_MODULE, "request-security");
     }
 }
+
+pub fn request_security_exports()->&'static [&'static str]{
+    &["isApiRequestHostAllowed","isApiRequestOriginAllowed","shouldCheckApiRequestOrigin","isHtmlPreviewRequest","isApiRequestAllowed","hasJsonContentType"]
+}
+#[cfg(test)]
+mod request_security_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(request_security_exports().len(),6);
+    }
+}

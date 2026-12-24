@@ -10,3 +10,16 @@ mod tests {
         assert_eq!(REFRESHING_CACHE_MODULE, "refreshing-cache");
     }
 }
+
+pub fn refreshing_cache_is_fresh(expires_at:u64,now:u64)->bool{
+    expires_at>now
+}
+#[cfg(test)]
+mod refreshing_cache_extra_tests {
+    use super::*;
+    #[test]
+    fn fresh_rules_match_source() {
+        assert!(refreshing_cache_is_fresh(10,9));
+        assert!(!refreshing_cache_is_fresh(9,9));
+    }
+}

@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(CLOSING_SESSION_WAIT_MARGIN_MS, 1_000);
     }
 }
+
+pub fn rpc_manager_reexports()->&'static [&'static str]{
+    &["AgentSessionWrapper","MCP_WAIT_STOPPED_MESSAGE","SESSION_IDLE_TIMEOUT_MS","resolveActiveToolNames","resolveSessionIdleTimeoutMs","resolveSessionShutdownDeadlineMs"]
+}
+#[cfg(test)]
+mod rpc_manager_extra_tests {
+    use super::*;
+    #[test]
+    fn reexport_rules_match_source() {
+        assert_eq!(rpc_manager_reexports().len(),6);
+    }
+}

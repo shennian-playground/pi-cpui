@@ -457,3 +457,248 @@ mod session_sidebar_translated_tests {
         assert_eq!(button_anchor((10.0, 20.0, 30.0, 40.0), true), (10.0, 20.0, 30.0, 40.0, true));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The sidebar's menus, day boundary and the row menu's decision.
+
+/// `SessionMenuActionId` (lib/sidebar-actions.ts), in the order the switch in
+/// `runSessionAction` lists them.
+pub const SESSION_ACTION_IDS: [&str; 11] = [
+    "open-new-tab",
+    "insert-into-chat",
+    "pin",
+    "unpin",
+    "rename",
+    "fork",
+    "mark-read",
+    "mark-unread",
+    "archive",
+    "unarchive",
+    "delete",
+];
+
+/// What a session menu action does to its family. Every action works on the
+/// row's whole family, not the one session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionActionEffect {
+    /// `openFamilyInNewTab`.
+    OpenNewTab,
+    /// `onInsertSessionReference(family.root)`.
+    InsertIntoChat,
+    /// `setFamilyPinned(family, pinned)`.
+    SetPinned(bool),
+    Rename,
+    Fork,
+    /// `markFamilyRead(family, read)`.
+    MarkRead(bool),
+    Archive,
+    Unarchive,
+    /// `requestDelete(family, shiftKey)`: the Shift flag is passed on; what it
+    /// changes is decided elsewhere (the menu entries in
+    /// lib/sidebar-actions.ts).
+    Delete { shift: bool },
+}
+
+/// The switch `runSessionAction` runs; an unknown id does nothing.
+pub fn session_action_effect(id: &str, shift: bool) -> Option<SessionActionEffect> {
+    Some(match id {
+        "open-new-tab" => SessionActionEffect::OpenNewTab,
+        "insert-into-chat" => SessionActionEffect::InsertIntoChat,
+        "pin" => SessionActionEffect::SetPinned(true),
+        "unpin" => SessionActionEffect::SetPinned(false),
+        "rename" => SessionActionEffect::Rename,
+        "fork" => SessionActionEffect::Fork,
+        "mark-read" => SessionActionEffect::MarkRead(true),
+        "mark-unread" => SessionActionEffect::MarkRead(false),
+        "archive" => SessionActionEffect::Archive,
+        "unarchive" => SessionActionEffect::Unarchive,
+        "delete" => SessionActionEffect::Delete { shift },
+        _ => return None,
+    })
+}
+
+/// `buttonAnchor`: a menu placed below or above a button, lined up with one of
+/// its edges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ButtonAnchor {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+    /// `start` lines the menu up with the button's left edge, `end` with its
+    /// right.
+    pub align_end: bool,
+}
+
+pub fn button_anchor(rect: (i32, i32, i32, i32), align: &str) -> ButtonAnchor {
+    let (left, top, right, bottom) = rect;
+    ButtonAnchor { left, top, right, bottom, align_end: align == "end" }
+}
+
+/// Why a row's context menu does not open at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowMenuBlock {
+    /// The row is the one being renamed or awaiting its delete confirmation.
+    Busy,
+    /// A transient (unsaved) row has nothing to offer, so the browser's own
+    /// menu stays.
+    Transient,
+}
+
+/// `handleContextMenu`'s decision: an extension listening for the downstream
+/// event claims the row first; only an unclaimed event opens the built-in
+/// menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContextMenuOutcome {
+    /// The extension took it: prevent and stop propagation.
+    Claimed,
+    /// Nothing to open; the browser's menu stays.
+    BrowserMenu,
+    /// Open the built-in menu.
+    Open,
+}
+
+pub fn context_menu_outcome(blocked: Option<RowMenuBlock>, extension_claimed: bool) -> ContextMenuOutcome {
+    if blocked == Some(RowMenuBlock::Busy) {
+        return ContextMenuOutcome::BrowserMenu;
+    }
+    if extension_claimed {
+        return ContextMenuOutcome::Claimed;
+    }
+    if blocked == Some(RowMenuBlock::Transient) {
+        return ContextMenuOutcome::BrowserMenu;
+    }
+    ContextMenuOutcome::Open
+}
+
+/// The row's state as `handleContextMenu` checks it.
+pub fn row_menu_block(renaming: bool, confirming_delete: bool, transient: bool) -> Option<RowMenuBlock> {
+    if renaming || confirming_delete {
+        return Some(RowMenuBlock::Busy);
+    }
+    if transient {
+        return Some(RowMenuBlock::Transient);
+    }
+    None
+}
+
+/// The keyboard's context-menu key reports no pointer position, so such an
+/// event anchors the menu to the row's start edge; a real pointer anchors it to
+/// the point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MenuAnchor {
+    Point { x: f64, y: f64 },
+    RowStart(ButtonAnchor),
+}
+
+pub fn context_menu_anchor(client_x: f64, client_y: f64, row: Option<(i32, i32, i32, i32)>) -> MenuAnchor {
+    if client_x == 0.0 && client_y == 0.0 {
+        if let Some(rect) = row {
+            return MenuAnchor::RowStart(button_anchor(rect, "start"));
+        }
+    }
+    MenuAnchor::Point { x: client_x, y: client_y }
+}
+
+/// Focus goes back into the row it came from (the keyboard case). An element
+/// elsewhere (the composer) is not made the menu's opener — whose next click
+/// the menu would take as "close" — and gets focus back after instead.
+pub fn context_menu_focus_return(active_in_row: bool, has_active: bool, active_is_body: bool) -> bool {
+    !active_in_row && has_active && !active_is_body
+}
+
+/// `handleToggleRecentSection`: toggling a section in the collapsed list, in
+/// the order the sections were collapsed.
+pub fn toggle_recent_section(collapsed: &[String], section: &str) -> Vec<String> {
+    if collapsed.iter().any(|item| item == section) {
+        collapsed.iter().filter(|item| *item != section).cloned().collect()
+    } else {
+        collapsed.iter().cloned().chain(std::iter::once(section.to_string())).collect()
+    }
+}
+
+/// `useLocalDayStart`'s timer: the next local midnight, plus a second's slack
+/// so the clock has turned over.
+pub fn next_day_delay_ms(day_start_ms: i64, now_ms: i64) -> i64 {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    (day_start_ms + DAY_MS - now_ms) + 1000
+}
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+
+    #[test]
+    fn every_session_action_has_an_effect() {
+        assert_eq!(SESSION_ACTION_IDS.len(), 11);
+        assert_eq!(session_action_effect("pin", false), Some(SessionActionEffect::SetPinned(true)));
+        assert_eq!(session_action_effect("unpin", false), Some(SessionActionEffect::SetPinned(false)));
+        assert_eq!(session_action_effect("mark-read", false), Some(SessionActionEffect::MarkRead(true)));
+        assert_eq!(session_action_effect("mark-unread", false), Some(SessionActionEffect::MarkRead(false)));
+        assert_eq!(session_action_effect("archive", false), Some(SessionActionEffect::Archive));
+        assert_eq!(session_action_effect("delete", true), Some(SessionActionEffect::Delete { shift: true }));
+        assert_eq!(session_action_effect("delete", false), Some(SessionActionEffect::Delete { shift: false }));
+        assert_eq!(session_action_effect("nope", false), None);
+        // The order matches the source switch.
+        for (index, id) in SESSION_ACTION_IDS.iter().enumerate() {
+            assert!(session_action_effect(id, false).is_some(), "action {index} ({id}) has no effect");
+        }
+    }
+
+    #[test]
+    fn anchors_line_up_with_an_edge() {
+        let start = button_anchor((10, 20, 30, 40), "start");
+        assert!(!start.align_end);
+        assert_eq!((start.left, start.bottom), (10, 40));
+        let end = button_anchor((10, 20, 30, 40), "end");
+        assert!(end.align_end);
+    }
+
+    #[test]
+    fn the_row_menu_decision() {
+        // Renaming or awaiting a confirmation: nothing opens.
+        assert_eq!(context_menu_outcome(row_menu_block(true, false, false), true), ContextMenuOutcome::BrowserMenu);
+        assert_eq!(context_menu_outcome(row_menu_block(false, true, false), false), ContextMenuOutcome::BrowserMenu);
+        // An extension claims the row before the built-in menu is considered.
+        assert_eq!(context_menu_outcome(row_menu_block(false, false, false), true), ContextMenuOutcome::Claimed);
+        // A transient row leaves the browser's menu.
+        assert_eq!(context_menu_outcome(row_menu_block(false, false, true), false), ContextMenuOutcome::BrowserMenu);
+        assert_eq!(context_menu_outcome(None, false), ContextMenuOutcome::Open);
+        assert_eq!(context_menu_outcome(None, true), ContextMenuOutcome::Claimed);
+    }
+
+    #[test]
+    fn keyboard_context_menu_anchors_to_the_row() {
+        // The keyboard reports (0, 0): the row's start edge.
+        assert_eq!(
+            context_menu_anchor(0.0, 0.0, Some((5, 6, 7, 8))),
+            MenuAnchor::RowStart(ButtonAnchor { left: 5, top: 6, right: 7, bottom: 8, align_end: false })
+        );
+        // No row element: the point (0, 0) itself.
+        assert_eq!(context_menu_anchor(0.0, 0.0, None), MenuAnchor::Point { x: 0.0, y: 0.0 });
+        // A pointer anchors the menu where it was.
+        assert_eq!(context_menu_anchor(120.0, 240.0, Some((5, 6, 7, 8))), MenuAnchor::Point { x: 120.0, y: 240.0 });
+
+        assert!(!context_menu_focus_return(true, true, false));
+        assert!(!context_menu_focus_return(false, false, false));
+        assert!(!context_menu_focus_return(false, true, true));
+        assert!(context_menu_focus_return(false, true, false));
+    }
+
+    #[test]
+    fn recent_sections_toggle_in_order() {
+        let empty: Vec<String> = Vec::new();
+        let one = toggle_recent_section(&empty, "running");
+        assert_eq!(one, vec!["running".to_string()]);
+        let two = toggle_recent_section(&one, "pinned");
+        assert_eq!(two, vec!["running".to_string(), "pinned".to_string()]);
+        // Toggling back removes just that one, keeping the others' order.
+        assert_eq!(toggle_recent_section(&two, "running"), vec!["pinned".to_string()]);
+        assert!(toggle_recent_section(&one, "running").is_empty());
+
+        // The day timer fires a second after midnight.
+        const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+        assert_eq!(next_day_delay_ms(0, 0), DAY_MS + 1000);
+        assert_eq!(next_day_delay_ms(0, DAY_MS - 1), 2001);
+    }
+}

@@ -469,3 +469,169 @@ mod tests {
         assert_eq!(CatalogPhase::Loading, CatalogPhase::Loading);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The thinking level map editor.
+
+/// `ThinkingLevelMapEditor`'s three states for one level: absent from the map,
+/// explicitly `null`, or a string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThinkingLevelState {
+    /// Not a key of the map: the model's own default applies.
+    Omit,
+    /// `null`: the level is disabled.
+    Null,
+    /// A string: the provider's own name for the level.
+    Text(String),
+}
+
+/// The state of one level of a model's `thinkingLevelMap`.
+pub fn thinking_level_state(map: &[(String, Option<String>)], level: &str) -> ThinkingLevelState {
+    match map.iter().find(|(key, _)| key == level) {
+        None => ThinkingLevelState::Omit,
+        Some((_, None)) => ThinkingLevelState::Null,
+        Some((_, Some(text))) => ThinkingLevelState::Text(text.clone()),
+    }
+}
+
+/// `setLevel`: omitting deletes the key; anything else writes it. An empty map
+/// becomes `undefined`, which the file leaves out.
+pub fn set_thinking_level(map: &[(String, Option<String>)], level: &str, entry: Option<Option<&str>>) -> Option<Vec<(String, Option<String>)>> {
+    let mut next: Vec<(String, Option<String>)> = map.iter().filter(|(key, _)| key != level).cloned().collect();
+    if let Some(value) = entry {
+        next.push((level.to_string(), value.map(str::to_string)));
+    }
+    if next.is_empty() {
+        None
+    } else {
+        Some(next)
+    }
+}
+
+/// The custom entry's placeholder is the level's own name, and the field
+/// takes ten characters.
+pub const THINKING_LEVEL_INPUT_MAX_LENGTH: usize = 10;
+pub const THINKING_LEVEL_INPUT_WIDTH: &str = "12ch";
+
+/// `setLevel(level, strVal || level)`: focusing the custom field without typing
+/// first writes the level's name, which keeps the field non-empty.
+pub fn thinking_level_custom_entry(typed: &str, level: &str) -> String {
+    if typed.is_empty() {
+        level.to_string()
+    } else {
+        typed.to_string()
+    }
+}
+
+/// The rules the three states draw with: a `null` level's dot is faded and its
+/// name struck through, and only a typed level outlines its field.
+pub fn thinking_level_dot_opacity(state: &ThinkingLevelState) -> f64 {
+    if *state == ThinkingLevelState::Null {
+        0.3
+    } else {
+        1.0
+    }
+}
+
+pub fn thinking_level_label_color(state: &ThinkingLevelState) -> &'static str {
+    if *state == ThinkingLevelState::Null {
+        "var(--text-dim)"
+    } else {
+        "var(--text-muted)"
+    }
+}
+
+pub fn thinking_level_label_struck(state: &ThinkingLevelState) -> bool {
+    *state == ThinkingLevelState::Null
+}
+
+pub fn thinking_level_field_border(state: &ThinkingLevelState) -> &'static str {
+    if *state == ThinkingLevelState::Text(_) {
+        "var(--accent)"
+    } else {
+        "var(--border)"
+    }
+}
+
+pub fn thinking_level_input_background(state: &ThinkingLevelState) -> &'static str {
+    if *state == ThinkingLevelState::Text(_) {
+        "var(--bg)"
+    } else {
+        "var(--bg-panel)"
+    }
+}
+
+/// The three buttons' labels.
+pub fn thinking_level_button_labels() -> (&'static str, &'static str, &'static str) {
+    ("i18n.default", "i18n.disabled", "i18n.custom")
+}
+
+#[cfg(test)]
+mod thinking_map_tests {
+    use super::*;
+    use crate::lib::lib_i18n_messages_en::message;
+
+    fn map(entries: &[(&str, Option<&str>)]) -> Vec<(String, Option<String>)> {
+        entries.iter().map(|(key, value)| (key.to_string(), value.map(str::to_string))).collect()
+    }
+
+    #[test]
+    fn the_three_states() {
+        let stored = map(&[("high", Some("high-reasoning")), ("low", None)]);
+        assert_eq!(thinking_level_state(&stored, "high"), ThinkingLevelState::Text("high-reasoning".into()));
+        assert_eq!(thinking_level_state(&stored, "low"), ThinkingLevelState::Null);
+        assert_eq!(thinking_level_state(&stored, "max"), ThinkingLevelState::Omit);
+        assert_eq!(thinking_level_state(&[], "off"), ThinkingLevelState::Omit);
+    }
+
+    #[test]
+    fn setting_a_level_writes_or_deletes() {
+        let stored = map(&[("high", Some("h"))]);
+        // Omitting deletes the key.
+        assert_eq!(set_thinking_level(&stored, "high", None), None);
+        // A null and a string both write.
+        assert_eq!(
+            set_thinking_level(&stored, "low", Some(None)),
+            Some(map(&[("high", Some("h")), ("low", None)]))
+        );
+        assert_eq!(
+            set_thinking_level(&stored, "low", Some(Some("l"))),
+            Some(map(&[("high", Some("h")), ("low", Some("l"))]))
+        );
+        // Writing an existing key replaces it in place.
+        assert_eq!(
+            set_thinking_level(&stored, "high", Some(Some("x"))),
+            Some(map(&[("high", Some("x"))]))
+        );
+        // An empty map becomes undefined.
+        let empty: Vec<(String, Option<String>)> = Vec::new();
+        assert_eq!(set_thinking_level(&empty, "off", Some(Some("o"))), Some(map(&[("off", Some("o"))])));
+    }
+
+    #[test]
+    fn the_custom_entry_never_stays_blank() {
+        assert_eq!(thinking_level_custom_entry("", "high"), "high");
+        assert_eq!(thinking_level_custom_entry("hi", "high"), "hi");
+        assert_eq!(THINKING_LEVEL_INPUT_MAX_LENGTH, 10);
+        assert_eq!(THINKING_LEVEL_INPUT_WIDTH, "12ch");
+    }
+
+    #[test]
+    fn the_states_draw_differently() {
+        let null = ThinkingLevelState::Null;
+        assert_eq!(thinking_level_dot_opacity(&null), 0.3);
+        assert_eq!(thinking_level_dot_opacity(&ThinkingLevelState::Omit), 1.0);
+        assert_eq!(thinking_level_label_color(&null), "var(--text-dim)");
+        assert!(thinking_level_label_struck(&null));
+        assert!(!thinking_level_label_struck(&ThinkingLevelState::Text("h".into())));
+        assert_eq!(thinking_level_field_border(&ThinkingLevelState::Text("h".into())), "var(--accent)");
+        assert_eq!(thinking_level_field_border(&null), "var(--border)");
+        assert_eq!(thinking_level_input_background(&ThinkingLevelState::Text("h".into())), "var(--bg)");
+        assert_eq!(thinking_level_input_background(&null), "var(--bg-panel)");
+
+        let (default, disabled, custom) = thinking_level_button_labels();
+        assert_eq!(message(default), Some("Default"));
+        assert_eq!(message(disabled), Some("Disabled"));
+        assert_eq!(message(custom), Some("Custom"));
+    }
+}

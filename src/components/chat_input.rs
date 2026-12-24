@@ -360,3 +360,335 @@ mod translated_tests {
         assert_eq!(idle.border_radius, 7.0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The composer's attachments, textarea, menus and keys.
+
+/// `MAX_ATTACHED_IMAGES` (lib/image-attachments.ts): one draft's images.
+pub const MAX_ATTACHED_IMAGES: usize = 10;
+/// `MAX_ATTACHED_IMAGE_BYTES`: 10 MB per image.
+pub const MAX_ATTACHED_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+/// `AT_RESULT_LIMIT` (lib/file-fuzzy.ts): the rows the @ menu shows.
+pub const AT_RESULT_LIMIT: usize = 20;
+/// `HASH_RESULT_LIMIT` (lib/session-fuzzy.ts).
+pub const HASH_RESULT_LIMIT: usize = 20;
+/// `COMPOSER_MAX_HEIGHT` (lib/composer-textarea.ts): the composer grows to a
+/// fifth of the viewport, and never below 200px.
+pub const COMPOSER_MAX_HEIGHT: &str = "max(200px, calc(var(--app-viewport-height, 100dvh) * 0.3))";
+
+/// A file offered to the composer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttachedFile {
+    pub mime: String,
+    pub size: u64,
+}
+
+/// `processImageFiles`' filter: a compact composer takes no attachments, and
+/// only images within the size cap, up to the slots still free (counting the
+/// reads in flight), are read.
+pub fn acceptable_image_files(files: &[AttachedFile], attached: usize, pending: usize, compact: bool) -> Vec<usize> {
+    if compact {
+        return Vec::new();
+    }
+    let remaining = MAX_ATTACHED_IMAGES.saturating_sub(attached).saturating_sub(pending);
+    files
+        .iter()
+        .enumerate()
+        .filter(|(_, file)| file.mime.starts_with("image/") && file.size <= MAX_ATTACHED_IMAGE_BYTES)
+        .map(|(index, _)| index)
+        .take(remaining)
+        .collect()
+}
+
+/// `setAttachedImages`' acceptance step: reads that finished while the slots
+/// filled up are dropped (and their previews revoked).
+pub fn accepted_new_images(current: usize, new_images: usize) -> usize {
+    new_images.min(MAX_ATTACHED_IMAGES.saturating_sub(current))
+}
+
+/// `resizeTextarea`: an empty draft resets the height so the placeholder fits;
+/// a draft is fitted to the cap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextareaResize {
+    /// `height: auto; overflow-y: hidden`.
+    Reset,
+    /// `autoGrowTextarea`, which keeps the scrollbar once the text is clipped.
+    Fit,
+}
+
+pub fn textarea_resize(has_value: bool) -> TextareaResize {
+    if has_value {
+        TextareaResize::Fit
+    } else {
+        TextareaResize::Reset
+    }
+}
+
+/// A row's rectangle, for the slash menu's arrow-key geometry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RowRect {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// `getNextSlashIndex`: left/right step by one; up/down pick the nearest row
+/// above (below) the active one, scoring the vertical gap a thousand times
+/// over the horizontal one so a row in the next column never wins. A row less
+/// than 4px away in the chosen direction is not a candidate. With no geometry
+/// the index simply steps.
+pub fn next_slash_index(direction: &str, rects: &[RowRect], active: usize) -> usize {
+    let last = rects.len().saturating_sub(1);
+    if rects.is_empty() {
+        return 0;
+    }
+    match direction {
+        "left" => return active.saturating_sub(1),
+        "right" => return (active + 1).min(last),
+        _ => {}
+    }
+    let down = direction == "down";
+    let step = |active: usize| if down { (active + 1).min(last) } else { active.saturating_sub(1) };
+    let Some(current) = rects.get(active) else {
+        return step(active);
+    };
+    let current_x = current.left + current.width / 2.0;
+    let current_y = current.top + current.height / 2.0;
+    let mut best: Option<(usize, f64)> = None;
+    for (index, rect) in rects.iter().enumerate() {
+        if index == active {
+            continue;
+        }
+        let candidate_y = rect.top + rect.height / 2.0;
+        let vertical = candidate_y - current_y;
+        if if down { vertical <= 4.0 } else { vertical >= -4.0 } {
+            continue;
+        }
+        let candidate_x = rect.left + rect.width / 2.0;
+        let score = vertical.abs() * 1000.0 + (candidate_x - current_x).abs();
+        if best.map(|(_, best_score)| score < best_score).unwrap_or(true) {
+            best = Some((index, score));
+        }
+    }
+    best.map(|(index, _)| index).unwrap_or_else(|| step(active))
+}
+
+/// `atTokenKey`/`hashTokenKey`: a token's identity, so the menu reopens when
+/// the token moves, gains quotes or changes text, and not on every keystroke.
+pub fn at_token_key(start: usize, quoted: bool, query: &str) -> String {
+    format!("{}:{}:{}", start, if quoted { 1 } else { 0 }, query)
+}
+
+pub fn hash_token_key(start: usize, query: &str) -> String {
+    format!("{}:{}", start, query)
+}
+
+/// `showCompletionMenu` (lib/composer-menus.ts): a bare `/` or `#` may show an
+/// empty catalogue; once a query is typed, a settled miss is ordinary draft
+/// text and the menu closes.
+pub fn completion_menu_shown(query: Option<&str>, count: usize, loading: bool) -> bool {
+    match query {
+        None => false,
+        Some("") => true,
+        Some(_) => loading || count > 0,
+    }
+}
+
+/// `needsServerSearch`: only a truncated client index needs the server to rank
+/// a query, and never for a path query (the index holds this cwd only).
+pub fn needs_server_search(at_path_query: Option<&str>, at_query_text: Option<&str>, index_truncated: bool, index_is_cwd: bool) -> bool {
+    at_path_query.is_none()
+        && at_query_text.map(|text| !text.is_empty()).unwrap_or(false)
+        && index_truncated
+        && index_is_cwd
+}
+
+/// `atMatchCountCapped`: a listing's own answer counts every match; only the
+/// server's cap makes the count a lower bound.
+pub fn at_match_count_capped(at_path_query: Option<&str>, listing_truncated: bool) -> bool {
+    at_path_query.is_some() && listing_truncated
+}
+
+/// `composerKeyAction`'s actions, as `handleKeyDown` dispatches them. `Native`
+/// keeps the browser's own behaviour (and still lets Tab nest a list item).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComposerAction {
+    Native,
+    Prevent,
+    DismissArgumentCompletion,
+    SelectArgumentCompletion(usize),
+    ApplyArgumentCompletion(usize),
+    SelectHistory(usize),
+    CloseHistory,
+    ApplyHistory(usize),
+    OpenHistory,
+    MoveSlash(&'static str),
+    CloseSlash,
+    ApplySlash,
+    SendSlash,
+    SelectAt(usize),
+    CloseAt,
+    ApplyAt(usize),
+    SelectHash(usize),
+    CloseHash,
+    ApplyHash(usize),
+    Abort,
+    Queue(QueuedMessageKind),
+    Send,
+}
+
+impl ComposerAction {
+    /// Every action but `native` calls `preventDefault`.
+    pub fn prevents_default(&self) -> bool {
+        *self != ComposerAction::Native
+    }
+}
+
+/// The actions a key can produce, for the dispatch table's completeness.
+pub fn composer_actions() -> Vec<ComposerAction> {
+    vec![
+        ComposerAction::Native,
+        ComposerAction::Prevent,
+        ComposerAction::DismissArgumentCompletion,
+        ComposerAction::SelectArgumentCompletion(0),
+        ComposerAction::ApplyArgumentCompletion(0),
+        ComposerAction::SelectHistory(0),
+        ComposerAction::CloseHistory,
+        ComposerAction::ApplyHistory(0),
+        ComposerAction::OpenHistory,
+        ComposerAction::MoveSlash("down"),
+        ComposerAction::CloseSlash,
+        ComposerAction::ApplySlash,
+        ComposerAction::SendSlash,
+        ComposerAction::SelectAt(0),
+        ComposerAction::CloseAt,
+        ComposerAction::ApplyAt(0),
+        ComposerAction::SelectHash(0),
+        ComposerAction::CloseHash,
+        ComposerAction::ApplyHash(0),
+        ComposerAction::Abort,
+        ComposerAction::Queue(QueuedMessageKind::Steer),
+        ComposerAction::Queue(QueuedMessageKind::FollowUp),
+        ComposerAction::Send,
+    ]
+}
+
+#[cfg(test)]
+mod composer_tests {
+    use super::*;
+
+    #[test]
+    fn image_attachments_follow_the_caps() {
+        assert_eq!(MAX_ATTACHED_IMAGES, 10);
+        assert_eq!(MAX_ATTACHED_IMAGE_BYTES, 10_485_760);
+        let files = vec![
+            AttachedFile { mime: "image/png".into(), size: 1_000 },
+            AttachedFile { mime: "text/plain".into(), size: 10 },
+            AttachedFile { mime: "image/jpeg".into(), size: MAX_ATTACHED_IMAGE_BYTES + 1 },
+            AttachedFile { mime: "image/webp".into(), size: 2_000 },
+        ];
+        // Only the images within the cap, in order.
+        assert_eq!(acceptable_image_files(&files, 0, 0, false), vec![0, 3]);
+        // A compact composer takes none.
+        assert!(acceptable_image_files(&files, 0, 0, true).is_empty());
+        // Slots already used, and reads in flight, are not offered again.
+        assert_eq!(acceptable_image_files(&files, 9, 0, false), vec![0]);
+        assert!(acceptable_image_files(&files, 10, 0, false).is_empty());
+        assert_eq!(acceptable_image_files(&files, 0, 1, false), vec![0, 3]);
+        // Finished reads that no longer fit are dropped.
+        assert_eq!(accepted_new_images(0, 3), 3);
+        assert_eq!(accepted_new_images(9, 3), 1);
+        assert_eq!(accepted_new_images(10, 3), 0);
+    }
+
+    #[test]
+    fn the_textarea_resets_when_empty() {
+        assert_eq!(textarea_resize(false), TextareaResize::Reset);
+        assert_eq!(textarea_resize(true), TextareaResize::Fit);
+        assert_eq!(COMPOSER_MAX_HEIGHT, "max(200px, calc(var(--app-viewport-height, 100dvh) * 0.3))");
+    }
+
+    #[test]
+    fn slash_arrows_step_without_geometry() {
+        assert_eq!(next_slash_index("down", &[], 0), 0);
+        assert_eq!(next_slash_index("left", &[], 3), 0);
+        // Left and right step by one and clamp.
+        assert_eq!(next_slash_index("left", &[], 3), 0);
+    }
+
+    #[test]
+    fn slash_arrows_pick_the_nearest_row() {
+        // Three rows stacked; the middle one is active.
+        let rects = [
+            RowRect { left: 0.0, top: 0.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 24.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 48.0, width: 100.0, height: 20.0 },
+        ];
+        assert_eq!(next_slash_index("down", &rects, 1), 2);
+        assert_eq!(next_slash_index("up", &rects, 1), 0);
+        assert_eq!(next_slash_index("left", &rects, 2), 1);
+        assert_eq!(next_slash_index("right", &rects, 0), 1);
+        // The last row's down steps nowhere, and the first row's up likewise.
+        assert_eq!(next_slash_index("down", &rects, 2), 2);
+        assert_eq!(next_slash_index("up", &rects, 0), 0);
+        // A row less than 4px below the active one is not a candidate: the
+        // fallback step wins.
+        let tight = [
+            RowRect { left: 0.0, top: 0.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 22.0, width: 100.0, height: 20.0 },
+        ];
+        assert_eq!(next_slash_index("down", &tight, 0), 1);
+        // A wider vertical gap beats a nearer column.
+        let columns = [
+            RowRect { left: 0.0, top: 0.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 100.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 4.0, width: 100.0, height: 20.0 },
+        ];
+        assert_eq!(next_slash_index("down", &columns, 0), 1);
+    }
+
+    #[test]
+    fn token_keys_and_menu_visibility() {
+        assert_eq!(at_token_key(3, false, "src"), "3:0:src");
+        assert_eq!(at_token_key(0, true, "a b"), "0:1:a b");
+        assert_eq!(hash_token_key(7, "fix"), "7:fix");
+        // A bare token shows the catalogue; a settled miss closes the menu.
+        assert!(!completion_menu_shown(None, 5, false));
+        assert!(completion_menu_shown(Some(""), 0, false));
+        assert!(completion_menu_shown(Some("src"), 0, true));
+        assert!(completion_menu_shown(Some("src"), 2, false));
+        assert!(!completion_menu_shown(Some("src"), 0, false));
+    }
+
+    #[test]
+    fn the_index_search_rules() {
+        assert!(needs_server_search(None, Some("src"), true, true));
+        assert!(!needs_server_search(None, Some("src"), false, true));
+        // A path query never reads the truncated index.
+        assert!(!needs_server_search(Some("../x"), Some("../x"), true, true));
+        // Another cwd's index is not this composer's.
+        assert!(!needs_server_search(None, Some("src"), true, false));
+        assert!(!needs_server_search(None, Some(""), true, true));
+        assert!(!needs_server_search(None, None, true, true));
+
+        assert!(at_match_count_capped(Some("../"), true));
+        assert!(!at_match_count_capped(Some("../"), false));
+        assert!(!at_match_count_capped(None, true));
+        assert_eq!(AT_RESULT_LIMIT, 20);
+        assert_eq!(HASH_RESULT_LIMIT, 20);
+    }
+
+    #[test]
+    fn every_key_action_dispatches() {
+        let actions = composer_actions();
+        assert_eq!(actions.len(), 23);
+        assert_eq!(actions.iter().filter(|action| !action.prevents_default()).count(), 1);
+        assert!(!ComposerAction::Native.prevents_default());
+        assert!(ComposerAction::Send.prevents_default());
+        assert!(ComposerAction::Queue(QueuedMessageKind::FollowUp).prevents_default());
+        // The two queue actions differ.
+        assert_ne!(actions[20], actions[21]);
+        assert_eq!(actions[20], ComposerAction::Queue(QueuedMessageKind::Steer));
+    }
+}

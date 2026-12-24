@@ -472,3 +472,147 @@ mod tests {
         assert_eq!(json_string("\u{1}"), "\"\\u0001\"");
     }
 }
+
+#[cfg(test)]
+mod terminal_client_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_constants_match_source() {
+        assert_eq!(TERMINAL_REQUEST_TIMEOUT_MS, 15_000);
+        assert_eq!(TERMINAL_INPUT_CHUNK_MAX, 32_768);
+        assert_eq!(TERMINAL_INPUT_BUFFER_MAX, 65_536);
+        assert_eq!(TERMINAL_ROUTE_PREFIX, "/api/terminal/");
+    }
+
+    #[test]
+    fn the_error_messages_match_source() {
+        assert_eq!(
+            terminal_invalid_json_message(502),
+            "Terminal request failed (HTTP 502): server returned an empty or invalid JSON response. Check the pi-web server log."
+        );
+        assert_eq!(
+            terminal_non_object_message(500),
+            "Terminal request failed (HTTP 500): invalid JSON response. Check the pi-web server log."
+        );
+    }
+
+    #[test]
+    fn the_request_path_encodes_the_id() {
+        assert_eq!(terminal_request_path("term-1"), "/api/terminal/term-1");
+        assert_eq!(terminal_request_path("a/b c"), "/api/terminal/a%2Fb%20c");
+        // The unreserved characters JavaScript's
+        // encodeURIComponent leaves.
+        assert_eq!(encode_uri_component("a-_.!~*'()"), "a-_.!~*'()");
+    }
+
+    #[test]
+    fn the_input_splits_into_chunks_of_at_most_32768() {
+        assert!(input_chunks("").is_empty());
+        let small = input_chunks("abc");
+        assert_eq!(small, vec!["abc".to_string()]);
+        // 40000 characters: two chunks, 32768 and
+        // 7232.
+        let big = "x".repeat(40_000);
+        let chunks = input_chunks(&big);
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks[0].chars().count(), 32_768);
+        assert_eq!(chunks[1].chars().count(), 40_000 - 32_768);
+    }
+
+    #[test]
+    fn the_bodies_serialize_as_json() {
+        assert_eq!(
+            TerminalRequestBody::Input { data: "a\nb".to_string() }.to_json(),
+            "{\"type\":\"input\",\"data\":\"a\\nb\"}"
+        );
+        assert_eq!(
+            TerminalRequestBody::Resize { cols: 80, rows: 24 }.to_json(),
+            "{\"type\":\"resize\",\"cols\":80,\"rows\":24}"
+        );
+        assert_eq!(json_string("a\"b\\c"), "\"a\\\"b\\\\c\"");
+        assert_eq!(json_string("\u{1}"), "\"\\u0001\"");
+    }
+
+    #[test]
+    fn the_writer_coalesces_until_the_limit() {
+        let mut writer = TerminalWriterState::new();
+        // First write enqueues one input; the
+        // chunk lives in the buffer object.
+        writer.write("abc");
+        // A small second write appends to the same
+        // buffer before the queued request runs.
+        writer.write("def");
+        let mut sent = Vec::new();
+        writer.flush(&mut |body| {
+            sent.push(body.clone());
+            Ok(())
+        });
+        assert_eq!(
+            sent,
+            vec![TerminalRequestBody::Input { data: "abcdef".to_string() }]
+        );
+        // After the flush the buffer slot is
+        // cleared: the next write is its own
+        // request.
+        writer.write("g");
+        sent.clear();
+        writer.flush(&mut |body| {
+            sent.push(body.clone());
+            Ok(())
+        });
+        assert_eq!(
+            sent,
+            vec![TerminalRequestBody::Input { data: "g".to_string() }]
+        );
+    }
+
+    #[test]
+    fn a_resize_clears_the_buffer_and_enqueues() {
+        let mut writer = TerminalWriterState::new();
+        writer.write("abc");
+        writer.resize(80, 24);
+        // The resize is queued after the pending
+        // input; the buffer was cleared so a
+        // following write starts its own buffer.
+        writer.write("z");
+        let mut sent = Vec::new();
+        writer.flush(&mut |body| {
+            sent.push(body.clone());
+            Ok(())
+        });
+        assert_eq!(
+            sent,
+            vec![
+                TerminalRequestBody::Input { data: "abc".to_string() },
+                TerminalRequestBody::Resize { cols: 80, rows: 24 },
+                TerminalRequestBody::Input { data: "z".to_string() },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failed_request_stops_the_writer_for_good() {
+        let mut writer = TerminalWriterState::new();
+        writer.write("abc");
+        writer.write("def");
+        // The first queued request fails; the
+        // second one is not sent.
+        let mut sent = Vec::new();
+        writer.flush(&mut |body| {
+            sent.push(body.clone());
+            Err("network down".to_string())
+        });
+        assert_eq!(sent.len(), 1);
+        assert!(writer.stopped());
+        // Nothing more is sent after the stop.
+        writer.write("ghi");
+        writer.resize(80, 24);
+        sent.clear();
+        writer.flush(&mut |body| {
+            sent.push(body.clone());
+            Ok(())
+        });
+        assert!(sent.is_empty());
+    }
+}

@@ -177,3 +177,73 @@ mod tests {
         assert!(!plant_uml_url_fits(PLANTUML_MAX_URL_LENGTH + 1));
     }
 }
+
+#[cfg(test)]
+mod plantuml_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_server_and_limits_match_source() {
+        assert_eq!(PLANTUML_SVG_SERVER, "https://www.plantuml.com/plantuml/svg/");
+        assert_eq!(PLANTUML_MAX_URL_LENGTH, 6000);
+        assert_eq!(PLANTUML_LANGS, ["plantuml", "puml"]);
+        assert_eq!(PLANTUML_HEX_PREFIX, "~h");
+        assert_eq!(PLANTUML_DEFLATE_FORMAT, "deflate-raw");
+    }
+
+    #[test]
+    fn the_base64_alphabet_is_plantuml_s_own() {
+        assert_eq!(PLANTUML_ALPHABET.len(), 64);
+        assert_eq!(PLANTUML_ALPHABET[62], b'-');
+        assert_eq!(PLANTUML_ALPHABET[63], b'_');
+        // One byte: `00000000` splits into four
+        // 6-bit groups, the last three zero.
+        assert_eq!(encode_plant_uml_base64(&[0]), "0000");
+        assert_eq!(encode_plant_uml_base64(&[255]), "0m00");
+        // Three bytes: four characters, no padding.
+        assert_eq!(encode_plant_uml_base64(&[1, 2, 3]), "0G83");
+        // Two bytes still give a full group of four.
+        assert_eq!(encode_plant_uml_base64(&[1, 2]), "0G80");
+        assert_eq!(encode_plant_uml_base64(&[]), "");
+    }
+
+    #[test]
+    fn the_hex_form_matches_source() {
+        assert_eq!(encode_plant_uml_hex(&[]), "~h");
+        assert_eq!(encode_plant_uml_hex(&[0x0a, 0xff]), "~h0aff");
+        assert_eq!(encode_plant_uml_hex(&[0]), "~h00");
+    }
+
+    #[test]
+    fn the_encoding_choice_matches_source() {
+        // With deflate available: the base64 of the
+        // deflated bytes.
+        assert_eq!(encode_plant_uml(&[1, 2, 3], Some(&[0])), "0000");
+        // Without: the hex of the raw bytes.
+        assert_eq!(encode_plant_uml(&[1, 2, 3], None), "~h010203");
+    }
+
+    #[test]
+    fn the_url_is_sent_only_when_it_fits() {
+        let url = plant_uml_svg_url("abc").unwrap();
+        assert_eq!(url, "https://www.plantuml.com/plantuml/svg/abc");
+        // Exactly 6000 characters fits.
+        let prefix = PLANTUML_SVG_SERVER.len();
+        let exact = "a".repeat(PLANTUML_MAX_URL_LENGTH - prefix);
+        assert!(plant_uml_svg_url(&exact).is_some());
+        // One more does not.
+        let too_long = "a".repeat(PLANTUML_MAX_URL_LENGTH - prefix + 1);
+        assert!(plant_uml_svg_url(&too_long).is_none());
+        assert!(plant_uml_url_fits(PLANTUML_MAX_URL_LENGTH));
+        assert!(!plant_uml_url_fits(PLANTUML_MAX_URL_LENGTH + 1));
+    }
+
+    #[test]
+    fn the_language_names_match_source() {
+        assert!(is_plant_uml_lang("plantuml"));
+        assert!(is_plant_uml_lang("puml"));
+        assert!(!is_plant_uml_lang("puml2"));
+        assert!(!is_plant_uml_lang("uml"));
+        assert!(is_plantuml_lang("plantuml"));
+    }
+}

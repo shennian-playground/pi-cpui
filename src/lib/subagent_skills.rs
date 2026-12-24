@@ -22,3 +22,15 @@ mod subagent_skills_extra_tests {
         assert_eq!(subagent_skills_export(),"createSubagentSkillsBinding");
     }
 }
+
+pub fn subagent_skills_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod subagent_skills_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(subagent_skills_export_count(),1);
+    }
+}

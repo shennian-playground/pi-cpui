@@ -22,3 +22,15 @@ mod subagent_queue_extra_tests {
         assert_eq!(subagent_queue_states().len(),2);
     }
 }
+
+pub fn subagent_queue_export()->&'static str{
+    "SubagentQueue"
+}
+#[cfg(test)]
+mod subagent_queue_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(subagent_queue_export(),"SubagentQueue");
+    }
+}

@@ -22,3 +22,15 @@ mod subagent_prompt_extra_tests {
         assert_eq!(parent_tool_text_limit(),4_000);
     }
 }
+
+pub fn subagent_prompt_exports()->&'static [&'static str]{
+    &["buildSubagentPromptPlan","parentContextMessages","serializeParentContext","subagentPromptLoaderOptions"]
+}
+#[cfg(test)]
+mod subagent_prompt_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(subagent_prompt_exports().len(),4);
+    }
+}

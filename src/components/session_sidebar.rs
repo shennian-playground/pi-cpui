@@ -702,3 +702,203 @@ mod menu_tests {
         assert_eq!(next_day_delay_ms(0, DAY_MS - 1), 2001);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The tab strip, read markers and the archive's chunking.
+
+/// `SidebarTab` (lib/sidebar-prefs.ts): the sidebar shows one of the two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SidebarTab {
+    Sessions,
+    Files,
+}
+
+impl SidebarTab {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SidebarTab::Sessions => "sessions",
+            SidebarTab::Files => "files",
+        }
+    }
+}
+
+/// `handleTabKeyDown`: Left/Right step to the other tab, Home/End jump to the
+/// first and last one; every other key is the browser's.
+pub fn tab_key_target(key: &str, current: SidebarTab) -> Option<SidebarTab> {
+    match key {
+        "Home" => Some(SidebarTab::Sessions),
+        "End" => Some(SidebarTab::Files),
+        "ArrowLeft" | "ArrowRight" => Some(match current {
+            SidebarTab::Sessions => SidebarTab::Files,
+            SidebarTab::Files => SidebarTab::Sessions,
+        }),
+        _ => None,
+    }
+}
+
+/// `MAX_SESSION_UI_IDS_PER_REQUEST` (lib/session-ui-state-shared.ts): a
+/// request carries at most this many families.
+pub const MAX_SESSION_UI_IDS_PER_REQUEST: usize = 500;
+
+/// `chunkForSessionUiRequests`: a big "archive older than 7 days" goes in
+/// parts; the write queue keeps them, and an Undo after them, in order.
+pub fn chunk_for_session_ui_requests<T: Clone>(items: &[T]) -> Vec<Vec<T>> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    items.chunks(MAX_SESSION_UI_IDS_PER_REQUEST).map(|chunk| chunk.to_vec()).collect()
+}
+
+/// `manualMarkTime` (lib/unread-markers.ts): mark as unread stays in this
+/// browser, dated after the last read so that read does not clear it at once.
+pub fn manual_mark_time(server_now: i64, read_at: Option<i64>) -> i64 {
+    match read_at {
+        None => server_now,
+        Some(read_at) => server_now.max(read_at + 1),
+    }
+}
+
+/// `markFamilyRead`: marking read drops the family's markers; marking unread
+/// puts one on the family's root only (subagents never carry one).
+pub fn mark_family_read_marks(
+    prev: &[(String, i64)],
+    family_ids: &[String],
+    root_id: &str,
+    read: bool,
+    marked_at: i64,
+) -> Vec<(String, i64)> {
+    if read {
+        prev.iter().filter(|(id, _)| !family_ids.iter().any(|member| member == id)).cloned().collect()
+    } else {
+        let mut next: Vec<(String, i64)> = prev.iter().filter(|(id, _)| id != root_id).cloned().collect();
+        next.push((root_id.to_string(), marked_at));
+        next
+    }
+}
+
+/// The ids marking a family read sends: the root, plus the family's members
+/// that carry a marker.
+pub fn family_read_ids(family_ids: &[String], root_id: &str, marks: &[(String, i64)]) -> Vec<String> {
+    let mut ids = vec![root_id.to_string()];
+    ids.extend(family_ids.iter().filter(|id| marks.iter().any(|(marked, _)| marked == *id)).cloned());
+    ids
+}
+
+/// `restoreUnread`: markers coming back (an Undo, a refused archive) with
+/// their times, except on the session that is open by now — it has been read.
+/// A marker that is already back keeps its own time.
+pub fn restore_unread_marks(prev: &[(String, i64)], entries: &[(String, i64)], selected_id: Option<&str>) -> Vec<(String, i64)> {
+    if entries.is_empty() {
+        return prev.to_vec();
+    }
+    let mut next = prev.to_vec();
+    for (id, at) in entries {
+        if Some(id.as_str()) == selected_id || next.iter().any(|(marked, _)| marked == id) {
+            continue;
+        }
+        next.push((id.clone(), *at));
+    }
+    next
+}
+
+/// `archiveFamilies`' snapshot of the markers it is about to drop: a family's
+/// members that are marked and still unread.
+pub fn unread_before_archive(members: &[String], marks: &[(String, i64)], unread_ids: &[String]) -> Vec<(String, i64)> {
+    members
+        .iter()
+        .filter(|id| unread_ids.iter().any(|unread| unread == *id))
+        .filter_map(|id| marks.iter().find(|(marked, _)| marked == id).cloned())
+        .collect()
+}
+
+/// Only a family whose root is not transient can be archived.
+pub fn archivable_families<T>(families: &[T], is_transient: impl Fn(&T) -> bool) -> Vec<usize> {
+    families
+        .iter()
+        .enumerate()
+        .filter(|(_, family)| !is_transient(family))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+#[cfg(test)]
+mod read_marker_tests {
+    use super::*;
+
+    #[test]
+    fn the_tab_keys() {
+        assert_eq!(tab_key_target("Home", SidebarTab::Files), Some(SidebarTab::Sessions));
+        assert_eq!(tab_key_target("End", SidebarTab::Sessions), Some(SidebarTab::Files));
+        assert_eq!(tab_key_target("ArrowLeft", SidebarTab::Files), Some(SidebarTab::Sessions));
+        assert_eq!(tab_key_target("ArrowRight", SidebarTab::Sessions), Some(SidebarTab::Files));
+        assert_eq!(tab_key_target("Tab", SidebarTab::Sessions), None);
+        assert_eq!(SidebarTab::Files.as_str(), "files");
+    }
+
+    #[test]
+    fn marking_read_and_unread() {
+        // Marking unread dates the marker after the last read, so that read
+        // does not clear it at once.
+        assert_eq!(manual_mark_time(100, None), 100);
+        assert_eq!(manual_mark_time(100, Some(100)), 101);
+        assert_eq!(manual_mark_time(100, Some(50)), 100);
+
+        let members = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        let marks = vec![("a".to_string(), 10), ("b".to_string(), 20)];
+        // Reading sends the root and every marked member.
+        assert_eq!(family_read_ids(&members, "a", &marks), vec!["a".to_string(), "b".to_string()]);
+        assert_eq!(family_read_ids(&members, "a", &[]), vec!["a".to_string()]);
+
+        // Marking read drops the whole family's markers.
+        let read = mark_family_read_marks(&marks, &members, "a", true, 30);
+        assert!(read.is_empty());
+        let kept = mark_family_read_marks(&[("a".to_string(), 10), ("z".to_string(), 5)], &members, "a", true, 30);
+        assert_eq!(kept, vec![("z".to_string(), 5)]);
+
+        // Marking unread puts one on the root only.
+        let unread = mark_family_read_marks(&[("b".to_string(), 20)], &members, "a", false, 30);
+        assert_eq!(unread, vec![("b".to_string(), 20), ("a".to_string(), 30)]);
+        let again = mark_family_read_marks(&[("a".to_string(), 5)], &members, "a", false, 30);
+        assert_eq!(again, vec![("a".to_string(), 30)]);
+    }
+
+    #[test]
+    fn restoring_markers_after_an_undo() {
+        let prev = vec![("z".to_string(), 5)];
+        let entries = vec![("a".to_string(), 10), ("z".to_string(), 7)];
+        // An open session has been read: its marker does not come back, and a
+        // marker already present keeps its own time.
+        let restored = restore_unread_marks(&prev, &entries, Some("b"));
+        assert_eq!(restored, vec![("z".to_string(), 5), ("a".to_string(), 10)]);
+        // The open session's own marker is skipped.
+        assert_eq!(restore_unread_marks(&prev, &entries, Some("a")), vec![("z".to_string(), 5)]);
+        // Nothing to restore leaves the map as it was.
+        let same = restore_unread_marks(&prev, &[], Some("a"));
+        assert_eq!(same, prev);
+    }
+
+    #[test]
+    fn the_archive_snapshot_and_chunks() {
+        let members = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        let marks = vec![("a".to_string(), 10), ("b".to_string(), 20), ("c".to_string(), 30)];
+        let unread = vec!["a".to_string(), "c".to_string()];
+        assert_eq!(
+            unread_before_archive(&members, &marks, &unread),
+            vec![("a".to_string(), 10), ("c".to_string(), 30)]
+        );
+        assert!(unread_before_archive(&members, &marks, &[]).is_empty());
+
+        assert_eq!(MAX_SESSION_UI_IDS_PER_REQUEST, 500);
+        assert!(chunk_for_session_ui_requests::<u8>(&[]).is_empty());
+        assert_eq!(chunk_for_session_ui_requests(&[1, 2, 3]), vec![vec![1, 2, 3]]);
+        let many: Vec<usize> = (0..1201).collect();
+        let chunks = chunk_for_session_ui_requests(&many);
+        assert_eq!(chunks.len(), 3);
+        assert_eq!(chunks[0].len(), 500);
+        assert_eq!(chunks[2].len(), 201);
+
+        // A transient family is never archived.
+        let families = vec![false, true, false];
+        assert_eq!(archivable_families(&families, |transient| *transient), vec![0, 2]);
+    }
+}

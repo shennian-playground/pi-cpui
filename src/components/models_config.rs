@@ -635,3 +635,169 @@ mod thinking_map_tests {
         assert_eq!(message(custom), Some("Custom"));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Saving: what is checked, in what order, and what a failure says.
+
+/// How long the "saved" mark stays.
+pub const SAVED_OK_MS: u64 = 2000;
+
+/// What saving checks, in `handleSave`'s order: the context-window overrides
+/// are normalized first, then the provider entries, the image size limits and
+/// the sampling parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveCheck {
+    NormalizeContextWindow,
+    ProviderEntries,
+    ImageMaxBytes,
+    SamplingParams,
+}
+
+pub const SAVE_CHECKS: [SaveCheck; 4] = [
+    SaveCheck::NormalizeContextWindow,
+    SaveCheck::ProviderEntries,
+    SaveCheck::ImageMaxBytes,
+    SaveCheck::SamplingParams,
+];
+
+/// A save that failed, as the pane reports it. The first two name a provider
+/// or a model, the last is the error's own text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaveFailure {
+    /// `ProviderEntryError`: pi would not load the entry, so the pane selects
+    /// it to be filled in or deleted.
+    ProviderEntry { problem: String, provider: String },
+    ContextWindow { model: String },
+    ImageMaxBytes { model: String },
+    SamplingParams { model: String, field: String },
+    /// `errorMessage(e)`.
+    Other { message: String },
+}
+
+impl SaveFailure {
+    /// The selection the pane moves to, if the failure names a provider.
+    pub fn selection(&self) -> Option<Selection> {
+        match self {
+            SaveFailure::ProviderEntry { provider, .. } => Some(Selection::Provider { name: provider.clone() }),
+            _ => None,
+        }
+    }
+
+    /// The message under the form.
+    pub fn message(&self) -> String {
+        let interpolate = |key: &str, params: &[(&str, &str)]| -> String {
+            match message(key) {
+                Some(template) => crate::lib::lib_i18n_format::interpolate_message(template, params),
+                None => key.to_string(),
+            }
+        };
+        match self {
+            SaveFailure::ProviderEntry { problem, provider } => match provider_entry_message(problem) {
+                Some(key) => interpolate(key, &[("provider", provider)]),
+                None => problem.clone(),
+            },
+            SaveFailure::ContextWindow { model } => interpolate("models.contextInvalid", &[("model", model)]),
+            SaveFailure::ImageMaxBytes { model } => interpolate("models.imageMaxBytesInvalid", &[("model", model)]),
+            SaveFailure::SamplingParams { model, field } => {
+                let key = if field == "samplingParams" { "models.samplingParamsInvalid" } else { "models.samplingByLevelInvalid" };
+                interpolate(key, &[("model", model)])
+            }
+            SaveFailure::Other { message } => message.clone(),
+        }
+    }
+}
+
+/// A provider name typed but not applied with Rename is still a visible edit:
+/// saving moves the provider first, and refuses when another provider has the
+/// ID.
+pub fn pending_rename_conflict(existing_ids: &[String], current_id: &str, pending_name: &str) -> bool {
+    let pending_name = pending_name.trim();
+    pending_name != current_id && existing_ids.iter().any(|id| id == pending_name)
+}
+
+/// `handleSave`'s first refusal: the ID is taken.
+pub fn provider_id_taken_message(name: &str) -> String {
+    let template = message("models.providerIdTaken").unwrap_or("models.providerIdTaken");
+    crate::lib::lib_i18n_format::interpolate_message(template, &[("name", name)])
+}
+
+/// `dirty`: the form differs from the file. A typed, unapplied provider name
+/// counts as a change on its own.
+pub fn config_dirty(loading: bool, load_error: bool, has_saved: bool, drafts_differ: bool, pending_rename: bool) -> bool {
+    if loading || load_error || !has_saved {
+        return false;
+    }
+    pending_rename || drafts_differ
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn the_save_checks_run_in_order() {
+        assert_eq!(SAVE_CHECKS.len(), 4);
+        assert_eq!(SAVE_CHECKS[0], SaveCheck::NormalizeContextWindow);
+        assert_eq!(SAVE_CHECKS[1], SaveCheck::ProviderEntries);
+        assert_eq!(SAVE_CHECKS[3], SaveCheck::SamplingParams);
+        assert_eq!(SAVED_OK_MS, 2000);
+    }
+
+    #[test]
+    fn a_refused_provider_names_itself() {
+        let failure = SaveFailure::ProviderEntry { problem: "baseUrl".into(), provider: "openai".into() };
+        assert_eq!(failure.message(), "openai needs a Base URL.");
+        assert_eq!(failure.selection(), Some(Selection::Provider { name: "openai".into() }));
+        // An unknown problem falls back to its own name.
+        let unknown = SaveFailure::ProviderEntry { problem: "weird".into(), provider: "x".into() };
+        assert_eq!(unknown.message(), "weird");
+    }
+
+    #[test]
+    fn the_other_failures_name_the_model() {
+        assert_eq!(
+            SaveFailure::ContextWindow { model: "m".into() }.message(),
+            "Context window of m: enter a positive whole number of tokens."
+        );
+        assert_eq!(
+            SaveFailure::ImageMaxBytes { model: "m".into() }.message(),
+            "Image size limit of m: enter a positive whole number of bytes."
+        );
+        assert_eq!(
+            SaveFailure::SamplingParams { model: "m".into(), field: "samplingParams".into() }.message(),
+            "Sampling parameters of m: enter a JSON object."
+        );
+        assert_eq!(
+            SaveFailure::SamplingParams { model: "m".into(), field: "samplingParamsByThinkingLevel".into() }.message(),
+            "Sampling by thinking level of m: enter a JSON object with an object per level."
+        );
+        let other = SaveFailure::Other { message: "network".into() };
+        assert_eq!(other.message(), "network");
+        assert_eq!(other.selection(), None);
+    }
+
+    #[test]
+    fn a_pending_rename() {
+        let ids = vec!["openai".to_string(), "anthropic".to_string()];
+        assert!(pending_rename_conflict(&ids, "openai", "anthropic"));
+        assert!(pending_rename_conflict(&ids, "openai", " anthropic "));
+        // Renaming to the same ID, or to a free one, is no conflict.
+        assert!(!pending_rename_conflict(&ids, "openai", "openai"));
+        assert!(!pending_rename_conflict(&ids, "openai", "google"));
+        assert_eq!(
+            provider_id_taken_message("anthropic"),
+            "Another provider already has the ID \"anthropic\". Choose a different ID."
+        );
+    }
+
+    #[test]
+    fn what_counts_as_dirty() {
+        assert!(!config_dirty(true, false, true, true, false));
+        assert!(!config_dirty(false, true, true, true, false));
+        assert!(!config_dirty(false, false, false, true, false));
+        assert!(!config_dirty(false, false, true, false, false));
+        assert!(config_dirty(false, false, true, true, false));
+        // A typed but unapplied name is a change on its own.
+        assert!(config_dirty(false, false, true, false, true));
+    }
+}

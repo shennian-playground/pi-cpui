@@ -692,3 +692,102 @@ mod composer_tests {
         assert_eq!(actions[20], ComposerAction::Queue(QueuedMessageKind::Steer));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The slash palette's query and the send gate.
+
+/// `slashQuery`: the draft starts with a slash and has no space yet, so the
+/// slash palette filters on what follows it. `/Users/` from the @ menu keeps
+/// its slash while that menu goes on inside the token. A compact composer has
+/// no palette.
+pub fn slash_query(value: &str, compact: bool, at_folder_active: bool) -> Option<String> {
+    if compact || at_folder_active {
+        return None;
+    }
+    let rest = value.strip_prefix('/')?;
+    if rest.contains(|character: char| character.is_whitespace()) {
+        return None;
+    }
+    Some(rest.to_lowercase())
+}
+
+/// `slashCommandCountLabel`: one command reads "1 command", several
+/// "{count} commands", and a query switches to matches.
+pub fn slash_command_count(count: usize, has_query: bool) -> Option<(String, Option<usize>)> {
+    match (count, has_query) {
+        (1, false) => Some(("chat.command".to_string(), None)),
+        (1, true) => Some(("chat.match".to_string(), None)),
+        (_, false) => Some(("chat.commands".to_string(), Some(count))),
+        (_, true) => Some(("chat.matches".to_string(), Some(count))),
+    }
+}
+
+/// `slashCommandCountLabel`'s text.
+pub fn slash_command_count_label(count: usize, has_query: bool) -> Option<String> {
+    let (key, params) = slash_command_count(count, has_query)?;
+    let template = message(&key)?;
+    Some(match params {
+        Some(count) => crate::lib::lib_i18n_format::interpolate_message(template, &[("count", &count.to_string())]),
+        None => template.to_string(),
+    })
+}
+
+/// `canQueueStreamingMessage`: a message can be queued while a run is going
+/// when it carries text, an image or a session reference.
+pub fn can_queue_streaming_message(has_text: bool, images: usize, references: usize) -> bool {
+    has_text || images > 0 || references > 0
+}
+
+/// `showImageUnsupportedWarning`: warn when images are attached but the
+/// selected model is known not to accept image input, including a resolved
+/// default. Unknown models stay silent, and a dismissed warning stays away
+/// until the images are gone.
+pub fn show_image_unsupported_warning(images: usize, model_supports_images: bool, dismissed: bool) -> bool {
+    images > 0 && !model_supports_images && !dismissed
+}
+
+#[cfg(test)]
+mod slash_tests {
+    use super::*;
+
+    #[test]
+    fn the_slash_query() {
+        assert_eq!(slash_query("/mod", false, false), Some("mod".to_string()));
+        assert_eq!(slash_query("/MOD", false, false), Some("mod".to_string()));
+        assert_eq!(slash_query("/", false, false), Some(String::new()));
+        // A space ends the command name.
+        assert_eq!(slash_query("/model gpt", false, false), None);
+        // Ordinary draft text.
+        assert_eq!(slash_query("hello", false, false), None);
+        assert_eq!(slash_query("", false, false), None);
+        // `/Users/` is an @ folder token: no palette, and no palette in a
+        // compact composer.
+        assert_eq!(slash_query("/Users/", false, true), None);
+        assert_eq!(slash_query("/mod", true, false), None);
+    }
+
+    #[test]
+    fn the_slash_count_label() {
+        assert_eq!(slash_command_count(1, false), Some(("chat.command".to_string(), None)));
+        assert_eq!(slash_command_count(1, true), Some(("chat.match".to_string(), None)));
+        assert_eq!(slash_command_count(4, false), Some(("chat.commands".to_string(), Some(4))));
+        assert_eq!(slash_command_count(0, true), Some(("chat.matches".to_string(), Some(0))));
+        assert_eq!(slash_command_count_label(1, false).as_deref(), Some("1 command"));
+        assert_eq!(slash_command_count_label(1, true).as_deref(), Some("1 match"));
+        assert_eq!(slash_command_count_label(3, false).as_deref(), Some("3 commands"));
+        assert_eq!(slash_command_count_label(3, true).as_deref(), Some("3 matches"));
+    }
+
+    #[test]
+    fn the_queue_and_image_gate() {
+        assert!(!can_queue_streaming_message(false, 0, 0));
+        assert!(can_queue_streaming_message(true, 0, 0));
+        assert!(can_queue_streaming_message(false, 1, 0));
+        assert!(can_queue_streaming_message(false, 0, 1));
+
+        assert!(!show_image_unsupported_warning(0, false, false));
+        assert!(show_image_unsupported_warning(1, false, false));
+        assert!(!show_image_unsupported_warning(1, true, false));
+        assert!(!show_image_unsupported_warning(1, false, true));
+    }
+}

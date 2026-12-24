@@ -10,3 +10,16 @@ mod tests {
         assert_eq!(MCP_STATUS_MAX_RECORDS, 500);
     }
 }
+
+pub fn mcp_status_key(scope:&str,source_path:&str,name:&str)->String{
+    format!("{scope}\0{source_path}\0{name}")
+}
+#[cfg(test)]
+mod mcp_status_extra_tests {
+    use super::*;
+    #[test]
+    fn status_rules_match_source() {
+        assert_eq!(MCP_STATUS_MAX_RECORDS,500);
+        assert_eq!(mcp_status_key("global","/home/u/.pi/mcp.json","server"),"global\0/home/u/.pi/mcp.json\0server");
+    }
+}

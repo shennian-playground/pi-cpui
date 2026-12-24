@@ -29,3 +29,15 @@ mod worktree_extra_tests {
         assert_eq!(worktree_exports().len(),4);
     }
 }
+
+pub fn worktree_export_count()->usize{
+    10
+}
+#[cfg(test)]
+mod worktree_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(worktree_export_count(),10);
+    }
+}

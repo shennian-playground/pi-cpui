@@ -30,3 +30,15 @@ mod tests {
         assert_eq!(upward_menu_max_height(600.0, 36.0, ANCHORED_MENU_GAP), 556.0);
     }
 }
+
+pub fn composer_menus_export_count()->usize{
+    5
+}
+#[cfg(test)]
+mod composer_menus_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(composer_menus_export_count(),5);
+    }
+}

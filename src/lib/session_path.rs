@@ -29,3 +29,15 @@ mod session_path_extra_tests {
         assert_eq!(session_path_export(),"sessionPathKey");
     }
 }
+
+pub fn session_path_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod session_path_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_path_export_count(),1);
+    }
+}

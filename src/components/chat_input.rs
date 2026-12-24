@@ -1622,3 +1622,94 @@ mod index_cache_tests {
         assert!(!skill_dormancy_loads(false, true));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The composer's session references.
+
+/// `MAX_SESSION_REFERENCES`: the chips one draft carries.
+pub const MAX_SESSION_REFERENCES: usize = 8;
+
+/// `canAddSessionReference`: a session joins the draft's chips while there is
+/// room and it is not already there.
+pub fn can_add_session_reference(current: &[String], id: &str) -> bool {
+    current.len() < MAX_SESSION_REFERENCES && !current.iter().any(|reference| reference == id)
+}
+
+/// The chip added, or nothing when the session is already a chip or the draft
+/// is full.
+pub fn add_session_reference(current: &[String], id: &str) -> Option<Vec<String>> {
+    if !can_add_session_reference(current, id) {
+        return None;
+    }
+    Some(current.iter().cloned().chain(std::iter::once(id.to_string())).collect())
+}
+
+/// `removeSessionReference`: the chip goes; the rest keep their order.
+pub fn remove_session_reference(current: &[String], id: &str) -> Vec<String> {
+    current.iter().filter(|reference| *reference != id).cloned().collect()
+}
+
+/// `referenceTooltip`: the project folder and when the session last changed —
+/// the two facts a title alone does not tell — or the title when neither is
+/// known.
+pub fn reference_tooltip(project: &str, updated: &str, title: &str) -> String {
+    let joined = [project, updated]
+        .iter()
+        .filter(|part| !part.is_empty())
+        .cloned()
+        .collect::<Vec<&str>>()
+        .join(" · ");
+    if joined.is_empty() {
+        title.to_string()
+    } else {
+        joined
+    }
+}
+
+/// The project part of a reference's tooltip: the last segment of its cwd.
+pub fn reference_project(cwd: Option<&str>) -> String {
+    match cwd {
+        None => String::new(),
+        Some(cwd) => crate::components::session_sidebar::project_name_of(cwd),
+    }
+}
+
+#[cfg(test)]
+mod reference_tests {
+    use super::*;
+
+    #[test]
+    fn adding_and_removing_chips() {
+        assert_eq!(MAX_SESSION_REFERENCES, 8);
+        assert!(can_add_session_reference(&[], "a"));
+        assert!(!can_add_session_reference(&["a".to_string()], "a"));
+        let full: Vec<String> = (0..MAX_SESSION_REFERENCES).map(|index| format!("s{}", index)).collect();
+        assert!(!can_add_session_reference(&full, "new"));
+
+        assert_eq!(add_session_reference(&[], "a"), Some(vec!["a".to_string()]));
+        assert_eq!(add_session_reference(&["a".to_string()], "a"), None);
+        assert_eq!(add_session_reference(&full, "new"), None);
+
+        assert_eq!(
+            remove_session_reference(&["a".to_string(), "b".to_string(), "a".to_string()], "a"),
+            vec!["b".to_string()]
+        );
+        assert!(remove_session_reference(&[], "a").is_empty());
+    }
+
+    #[test]
+    fn a_chips_tooltip() {
+        assert_eq!(reference_tooltip("pi-web", "5m", "My session"), "pi-web · 5m");
+        assert_eq!(reference_tooltip("pi-web", "", "My session"), "pi-web");
+        assert_eq!(reference_tooltip("", "5m", "My session"), "5m");
+        // Neither fact: the title alone.
+        assert_eq!(reference_tooltip("", "", "My session"), "My session");
+    }
+
+    #[test]
+    fn the_project_part_of_a_reference() {
+        assert_eq!(reference_project(Some("/home/u/pi-web")), "pi-web");
+        assert_eq!(reference_project(Some("/home/u/pi-web/")), "pi-web");
+        assert_eq!(reference_project(None), "");
+    }
+}

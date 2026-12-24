@@ -22,3 +22,15 @@ mod prism_language_table_extra_tests {
         assert_eq!(prism_language_table_exports().len(),2);
     }
 }
+
+pub fn prism_language_table_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod prism_language_table_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(prism_language_table_export_count(),2);
+    }
+}

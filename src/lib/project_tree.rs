@@ -22,3 +22,15 @@ mod project_tree_extra_tests {
         assert_eq!(max_projected_tree_depth(),200);
     }
 }
+
+pub fn project_tree_exports()->&'static [&'static str]{
+    &["toSummaryTree","projectTreeForResponse"]
+}
+#[cfg(test)]
+mod project_tree_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(project_tree_exports().len(),2);
+    }
+}

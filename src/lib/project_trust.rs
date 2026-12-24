@@ -22,3 +22,15 @@ mod project_trust_extra_tests {
         assert_eq!(nested_project_scan_depth(),4);
     }
 }
+
+pub fn project_trust_exports()->&'static [&'static str]{
+    &["getProjectTrustStatus","mayReadProjectConfigNow","trustProject","hasTrustRelevantEntries"]
+}
+#[cfg(test)]
+mod project_trust_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(project_trust_exports().len(),4);
+    }
+}

@@ -40,7 +40,7 @@ pub const LOGIN_AUTOCOMPLETE: &str = "current-password";
 
 /// `failureMessage(response)`: 401 → invalid password, anything but 429 →
 /// login failed, 429 → too many attempts with the retry-after seconds.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum LoginFailure {
     InvalidPassword,
     LoginFailed,

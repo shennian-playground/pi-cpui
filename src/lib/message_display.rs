@@ -128,17 +128,17 @@ pub struct ContentBlock {
     pub tool_call_id: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct UsageCost {
     pub total: Option<f64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct AgentUsage {
     pub cost: Option<UsageCost>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AssistantMessage {
     pub content: Option<Vec<ContentBlock>>,
     pub stop_reason: Option<String>,
@@ -369,7 +369,7 @@ pub fn live_output_preview(output: &str) -> String {
 }
 
 /// A message's role and assistant usage, for `sumCost`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CostMessage {
     pub role: Option<String>,
     pub usage: Option<AgentUsage>,

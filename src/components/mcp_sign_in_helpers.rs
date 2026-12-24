@@ -120,7 +120,7 @@ pub struct McpSignInResult {
 }
 
 /// The panel's sign-in for one server (by `mcpServerKey()`).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct McpSignInRun {
     /// `POST /api/mcp/sign-in` is on its way.
     pub starting: bool,

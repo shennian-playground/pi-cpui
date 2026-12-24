@@ -149,7 +149,7 @@ pub fn format_relative_time(target_ms: f64, now_ms: f64) -> String {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Timestamp {
     pub epoch_ms: f64,
     pub date: LocalDate,

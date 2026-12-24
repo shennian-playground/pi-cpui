@@ -30,7 +30,7 @@ pub const MODULE: &str = "components/FileViewer.tsx";
 /// Two columns where each still holds about 25 characters of code beside its
 /// gutter: the panel's default width on a desktop (42% of the window, at least
 /// 360px) has them, a phone's full-screen panel and one dragged narrow do not.
-pub const SPLIT_DIFF_MIN_WIDTH_PX: u32 = SPLIT_DIFF_MIN_WIDTH;
+pub const SPLIT_DIFF_MIN_WIDTH_PX: u32 = SPLIT_DIFF_MIN_WIDTH as u32;
 
 /// Show `DIFF_CONTEXT` lines around each change and fold the rest. Folded lines
 /// and the lines the patch leaves out between hunks share one marker; its count
@@ -1005,7 +1005,7 @@ pub fn discard_edit_confirm(
 /// `editableText()` from `lib/text-editor.ts` is not translated yet; the
 /// decision above it is `text_edit_block`, which says why a file is read-only.
 pub fn edit_block_reason(bytes: &[u8]) -> Option<&'static str> {
-    text_edit_block(bytes)
+    text_edit_block(bytes).map(|reason| reason.as_str())
 }
 
 /// The markdown preview's body: frontmatter split off, maths normalized.
@@ -1319,7 +1319,13 @@ pub fn initial_view_state(
     state_wrap: Option<bool>,
     file_path: &str,
 ) -> (String, bool) {
-    let mode = resolve_initial_file_display_mode(state_mode, initial_mode);
+    let restored = state_mode.map(|display_mode| crate::lib::file_viewer_state::FileViewerState {
+        display_mode,
+        wrap_lines: state_wrap,
+        scroll_top: 0.0,
+        scroll_left: 0.0,
+    });
+    let mode = resolve_initial_file_display_mode(restored.as_ref(), initial_mode);
     let mode = match mode {
         crate::lib::file_viewer_state::FileViewerDisplayMode::Source => "source",
         crate::lib::file_viewer_state::FileViewerDisplayMode::Preview => "preview",
@@ -1327,7 +1333,7 @@ pub fn initial_view_state(
     };
     (
         mode.to_string(),
-        resolve_initial_wrap_lines(state_wrap, Some(file_path)),
+        resolve_initial_wrap_lines(state_wrap.map(Some), Some(file_path)),
     )
 }
 

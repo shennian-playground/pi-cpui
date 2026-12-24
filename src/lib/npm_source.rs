@@ -20,12 +20,12 @@ pub fn parse_npm_source(source: &str) -> Option<ParsedNpmSource> {
     };
     match version_at {
         Some(index) => {
-            let name = &spec[..index];
-            let version = &spec[index + 1..];
+            let name = spec[..index].to_string();
+            let version = spec[index + 1..].to_string();
             if name.is_empty() || version.is_empty() {
                 return Some(ParsedNpmSource { name: spec.clone(), spec, version: None });
             }
-            Some(ParsedNpmSource { name: name.to_string(), spec, version: Some(version.to_string()) })
+            Some(ParsedNpmSource { name, spec, version: Some(version) })
         }
         None => Some(ParsedNpmSource { name: spec.clone(), spec, version: None }),
     }

@@ -89,7 +89,7 @@ impl FontField {
 
 /// `FONT_WEIGHT_OPTIONS.findIndex((option) => option.value === weight)`.
 pub fn font_weight_index(weight: u16) -> Option<usize> {
-    FONT_WEIGHT_OPTIONS.iter().position(|option| *option == weight)
+    FONT_WEIGHT_OPTIONS.iter().position(|option| option.value == weight)
 }
 
 /// `t(FONT_WEIGHT_OPTIONS[weightIndex].label)`, English table.
@@ -155,8 +155,8 @@ pub fn font_row_spec(field: &FontField, family: &str, weight: u16) -> FontRowSpe
         placeholder: message(field.placeholder).unwrap_or(field.placeholder).to_string(),
         max_length: FONT_FAMILY_MAX_LENGTH,
         described_by: FONT_TYPOGRAPHY_DESCRIPTION_ID,
-        range_min: FONT_WEIGHT_OPTIONS[0],
-        range_max: FONT_WEIGHT_OPTIONS[FONT_WEIGHT_OPTIONS.len() - 1],
+        range_min: FONT_WEIGHT_OPTIONS[0].value,
+        range_max: FONT_WEIGHT_OPTIONS[FONT_WEIGHT_OPTIONS.len() - 1].value,
         range_step: FONT_WEIGHT_SLIDER_STEP,
         weight,
         weight_label: font_weight_label(weight),

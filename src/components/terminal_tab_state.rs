@@ -41,7 +41,7 @@ pub struct TerminalTabsState {
 }
 
 /// A saved entry as JSON.parse gives it back, every field optional.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SavedTerminalTab {
     pub id: Option<String>,
     pub cwd: Option<String>,
@@ -49,7 +49,7 @@ pub struct SavedTerminalTab {
 }
 
 /// The stored value: `{ tabs, activeId, open }`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SavedTerminalTabs {
     pub tabs: Vec<SavedTerminalTab>,
     pub active_id: Option<String>,

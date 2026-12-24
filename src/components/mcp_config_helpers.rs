@@ -890,7 +890,7 @@ pub struct McpCodemodeMode {
 }
 
 /// A project's own inline budget.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CodemodeInlineBudgetOverride {
     pub value: Option<f64>,
     pub settings_path: String,
@@ -1767,9 +1767,9 @@ pub fn mcp_test_run_after(
 ) -> McpTestRun {
     let signed_out_at = previous.and_then(|previous| previous.signed_out_at);
     let started_at = previous.and_then(|previous| previous.started_at);
-    if let Some(signed_out_at) = signed_out_at {
-        if started_at.unwrap_or(0.0) <= signed_out_at {
-            return McpTestRun { running: false, started_at, signed_out_at, ..Default::default() };
+    if let Some(signed_out) = signed_out_at {
+        if started_at.unwrap_or(0.0) <= signed_out {
+            return McpTestRun { running: false, started_at, signed_out_at: Some(signed_out), ..Default::default() };
         }
     }
     let kept = previous.and_then(|previous| previous.response.clone());

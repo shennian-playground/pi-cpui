@@ -17,13 +17,13 @@ use crate::lib::ansi::strip_ansi;
 use crate::lib::chat_lazy_load::{
     prompt_anchor_spacer_height, visible_render_window, VISIBLE_PAGE_SIZE,
 };
-use crate::lib::done_chime::{claim_done_chime, DONE_CHIME_SAME_EVENT_MS};
+use crate::lib::done_chime::{DONE_CHIME_RECORD_MAX, DONE_CHIME_RECORD_MS, DONE_CHIME_SAME_EVENT_MS};
 use crate::lib::extension_dialog_fit::{fit_extension_dialog_width, EXTENSION_DIALOG_BASE_WIDTH};
 use crate::lib::message_display::{
-    is_blank_user_message, is_hidden_custom_message, live_output_preview, turn_anchors,
+    live_output_preview, turn_anchors, MessageContent as DisplayMessageContent, ContentBlock as DisplayContentBlock,
     TurnAnchorMessage, LIVE_OUTPUT_PREVIEW_LINES,
 };
-use crate::lib::model_onboarding::shows_model_onboarding;
+use crate::lib::model_onboarding::{shows_model_onboarding, ModelOnboardingState};
 use crate::lib::notice_text::{split_notice_links, split_notice_text};
 use crate::lib::panel_layout::layout;
 use crate::lib::session_family::SIDE_BOUNDARY_MESSAGE_TYPE;
@@ -315,7 +315,7 @@ pub fn process_details_header(
         super::transcript_notices_comp::cache_miss_summary_text(
             t,
             summary.count,
-            summary.missed_tokens,
+            summary.missed_tokens as u64,
             summary.missed_cost,
         )
     });
@@ -427,14 +427,19 @@ pub fn claim_done_sound(
     let Some(session_id) = session_id else {
         return true;
     };
-    claim_done_chime(
-        record,
-        &[session_id],
-        now_ms - DONE_CHIME_SAME_EVENT_MS as i64,
-        now_ms,
-        true,
-        false,
-    )
+    let since = now_ms - DONE_CHIME_SAME_EVENT_MS as i64;
+    if record.iter().any(|(key, at)| key == session_id && *at >= since) {
+        return false;
+    }
+    if let Some(slot) = record.iter_mut().find(|(key, _)| key == session_id) {
+        slot.1 = now_ms;
+    } else {
+        record.push((session_id.to_string(), now_ms));
+    }
+    record.retain(|(_, at)| now_ms - *at <= DONE_CHIME_RECORD_MS as i64);
+    record.sort_by(|a, b| b.1.cmp(&a.1));
+    record.truncate(DONE_CHIME_RECORD_MAX);
+    true
 }
 
 // ── Side chat history ────────────────────────────────────────────────────────
@@ -569,19 +574,22 @@ pub struct NoticeLinkView {
 pub fn notice_part_views(message: &str) -> Vec<NoticePartView> {
     split_notice_text(message)
         .into_iter()
-        .map(|part| NoticePartView {
-            is_art: part.is_art,
-            links: if part.is_art {
-                Vec::new()
-            } else {
-                split_notice_links(&part.text)
-                    .into_iter()
-                    .map(|piece| NoticeLinkView {
-                        is_link: piece.is_link,
-                        text: piece.text,
-                    })
-                    .collect()
-            },
+        .map(|part| {
+            let is_art = part.kind == "art";
+            NoticePartView {
+                is_art,
+                links: if is_art {
+                    Vec::new()
+                } else {
+                    split_notice_links(&part.text)
+                        .into_iter()
+                        .map(|piece| NoticeLinkView {
+                            is_link: piece.kind == "link",
+                            text: piece.text,
+                        })
+                        .collect()
+                },
+            }
         })
         .collect()
 }
@@ -1235,21 +1243,21 @@ impl TranscriptScrollState {
     /// `shouldShowScrollToLatest`: a box that scrolls, and a reader away from
     /// the tail.
     pub fn shows_scroll_to_latest(&self, tolerance: f32) -> bool {
-        crate::lib::chat_lazy_load::should_show_scroll_to_latest(
-            self.scroll_top,
-            self.client_height,
-            self.scroll_height,
-            tolerance,
+        crate::lib::chat_lazy_load::should_show_scroll_to_latest_with(
+            self.scroll_top as f64,
+            self.client_height as f64,
+            self.scroll_height as f64,
+            tolerance as f64,
         )
     }
 
     /// `isScrollAtTail`.
     pub fn at_tail(&self, tolerance: f32) -> bool {
-        crate::lib::chat_lazy_load::is_scroll_at_tail(
-            self.scroll_top,
-            self.client_height,
-            self.scroll_height,
-            tolerance,
+        crate::lib::chat_lazy_load::is_scroll_at_tail_with(
+            self.scroll_top as f64,
+            self.client_height as f64,
+            self.scroll_height as f64,
+            tolerance as f64,
         )
     }
 }
@@ -1261,7 +1269,7 @@ pub fn transcript_prompt_anchor_height(
     content_end: f32,
     client_height: f32,
 ) -> f32 {
-    prompt_anchor_spacer_height(target_top, content_end, client_height)
+    prompt_anchor_spacer_height(target_top as f64, content_end as f64, client_height as f64) as f32
 }
 
 /// The running command's own box: its last lines while it runs, at most as
@@ -1289,12 +1297,26 @@ pub fn streaming_reply_key(
 pub fn folded_cache_misses(
     notices: &[(bool, u64, f64)],
 ) -> Option<crate::lib::transcript_notices::CacheMissSummary> {
-    summarize_cache_misses(notices)
+    let mut summary: Option<crate::lib::transcript_notices::CacheMissSummary> = None;
+    for (missed, tokens, cost) in notices {
+        if !*missed {
+            continue;
+        }
+        let entry = summary.get_or_insert(crate::lib::transcript_notices::CacheMissSummary {
+            count: 0,
+            missed_tokens: 0.0,
+            missed_cost: 0.0,
+        });
+        entry.count += 1;
+        entry.missed_tokens += *tokens as f64;
+        entry.missed_cost += *cost;
+    }
+    summary
 }
 
 /// The transcript's window: which rendered row it starts at.
 pub fn transcript_window(rendered: usize, visible_count: usize) -> usize {
-    visible_render_window(rendered, visible_count).0
+    visible_render_window(rendered as i64, visible_count as i64).start_index
 }
 
 /// Whether the sentinel shows: rows sliced off above, or earlier pages left.
@@ -1322,44 +1344,104 @@ pub fn transcript_next_page(current: usize) -> usize {
 
 /// The fields turn grouping reads from a stored message.
 pub fn turn_anchor_message(message: &message_view::AgentMessage) -> TurnAnchorMessage {
-    let (content_len, blank_user, display, stop_reason) = match message {
-        message_view::AgentMessage::User(user) => (
-            match &user.content {
-                message_view::MessageContent::Text(text) => text.chars().count(),
-                message_view::MessageContent::Blocks(blocks) => blocks.len(),
-            },
-            is_blank_user_message("user", Some(&message_view::get_message_text(&user.content))),
-            None,
-            None,
+    let text_content = |content: &message_view::MessageContent| match content {
+        message_view::MessageContent::Text(text) => DisplayMessageContent::Text(text.clone()),
+        message_view::MessageContent::Blocks(blocks) => DisplayMessageContent::Blocks(
+            blocks
+                .iter()
+                .map(|block| match block {
+                    message_view::AssistantContentBlock::Text(text) => DisplayContentBlock {
+                        kind: "text".to_string(),
+                        text: Some(text.text.clone()),
+                        thinking: None,
+                        deferred: false,
+                        tool_call_id: None,
+                    },
+                    message_view::AssistantContentBlock::Thinking(thinking) => DisplayContentBlock {
+                        kind: "thinking".to_string(),
+                        text: None,
+                        thinking: Some(thinking.thinking.clone()),
+                        deferred: thinking.deferred,
+                        tool_call_id: None,
+                    },
+                    message_view::AssistantContentBlock::ToolCall(call) => DisplayContentBlock {
+                        kind: "toolCall".to_string(),
+                        text: None,
+                        thinking: None,
+                        deferred: false,
+                        tool_call_id: Some(call.tool_call_id.clone()),
+                    },
+                    message_view::AssistantContentBlock::Image(_) => DisplayContentBlock {
+                        kind: "image".to_string(),
+                        text: None,
+                        thinking: None,
+                        deferred: false,
+                        tool_call_id: None,
+                    },
+                })
+                .collect(),
         ),
-        message_view::AgentMessage::Assistant(assistant) => (
-            assistant.content.len(),
-            false,
-            None,
-            assistant.stop_reason.clone(),
+    };
+    let content = match message {
+        message_view::AgentMessage::User(user) => text_content(&user.content),
+        message_view::AgentMessage::Assistant(assistant) => DisplayMessageContent::Blocks(
+            assistant
+                .content
+                .iter()
+                .map(|block| match block {
+                    message_view::AssistantContentBlock::Text(text) => DisplayContentBlock {
+                        kind: "text".to_string(),
+                        text: Some(text.text.clone()),
+                        thinking: None,
+                        deferred: false,
+                        tool_call_id: None,
+                    },
+                    message_view::AssistantContentBlock::Thinking(thinking) => DisplayContentBlock {
+                        kind: "thinking".to_string(),
+                        text: None,
+                        thinking: Some(thinking.thinking.clone()),
+                        deferred: thinking.deferred,
+                        tool_call_id: None,
+                    },
+                    message_view::AssistantContentBlock::ToolCall(call) => DisplayContentBlock {
+                        kind: "toolCall".to_string(),
+                        text: None,
+                        thinking: None,
+                        deferred: false,
+                        tool_call_id: Some(call.tool_call_id.clone()),
+                    },
+                    message_view::AssistantContentBlock::Image(_) => DisplayContentBlock {
+                        kind: "image".to_string(),
+                        text: None,
+                        thinking: None,
+                        deferred: false,
+                        tool_call_id: None,
+                    },
+                })
+                .collect(),
         ),
-        message_view::AgentMessage::ToolResult(result) => (result.content.len(), false, None, None),
-        message_view::AgentMessage::Custom(custom) => (
-            match &custom.content {
-                message_view::MessageContent::Text(text) => text.chars().count(),
-                message_view::MessageContent::Blocks(blocks) => blocks.len(),
-            },
-            false,
-            custom.display,
-            None,
-        ),
-        message_view::AgentMessage::BashExecution(_) => (0, false, None, None),
+        message_view::AgentMessage::ToolResult(_) => DisplayMessageContent::Other,
+        message_view::AgentMessage::Custom(custom) => text_content(&custom.content),
+        message_view::AgentMessage::BashExecution(_) => DisplayMessageContent::Other,
+    };
+    let display = match message {
+        message_view::AgentMessage::Custom(custom) => custom.display,
+        _ => None,
+    };
+    let stop_reason = match message {
+        message_view::AgentMessage::Assistant(assistant) => assistant.stop_reason.clone(),
+        _ => None,
+    };
+    let custom_type = match message {
+        message_view::AgentMessage::Custom(custom) => Some(custom.custom_type.clone()),
+        _ => None,
     };
     TurnAnchorMessage {
-        role: message.role().to_string(),
-        custom_type: match message {
-            message_view::AgentMessage::Custom(custom) => Some(custom.custom_type.clone()),
-            _ => None,
-        },
+        role: Some(message.role().to_string()),
+        content,
+        custom_type,
         display,
         stop_reason,
-        blank_user,
-        content_len,
     }
 }
 
@@ -1380,17 +1462,13 @@ pub fn has_turn_ref(message: &message_view::AgentMessage, is_anchor: bool) -> bo
 
 /// `isHiddenMessage`: a custom message the app hides, or a blank prompt.
 pub fn is_hidden_message(message: &message_view::AgentMessage) -> bool {
-    if is_hidden_custom_message(
-        message.role(),
-        match message {
-            message_view::AgentMessage::Custom(custom) => custom.display,
-            _ => None,
-        },
-    ) {
-        return true;
+    match message {
+        message_view::AgentMessage::Custom(custom) => custom.display != Some(true),
+        message_view::AgentMessage::User(user) => {
+            message_view::get_message_text(&user.content).trim().is_empty()
+        }
+        _ => false,
     }
-    matches!(message, message_view::AgentMessage::User(user)
-        if is_blank_user_message("user", Some(&message_view::get_message_text(&user.content))))
 }
 
 /// How many of the drawn messages the minimap can name.
@@ -1432,13 +1510,13 @@ pub fn offer_providers(
 ) -> bool {
     is_empty_new
         && can_open_settings
-        && shows_model_onboarding(
+        && shows_model_onboarding(&ModelOnboardingState {
             models_listed,
             model_count,
-            model_error,
-            missing_cwd,
+            model_error: model_error.then(|| "error".to_string()),
+            missing_cwd: missing_cwd.then(|| "missing".to_string()),
             expects_none,
-        )
+        })
 }
 
 /// `showsMinimapRail`: the rail runs the chat's full height on a desktop, beside

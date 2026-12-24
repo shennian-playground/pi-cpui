@@ -32,7 +32,7 @@ pub type AliasMap = [(&'static str, &'static str)];
 
 /// `moduleOf(name)`: the language's own key when the table has it, else its
 /// alias's module, else `None` (a name Prism lacks, shown as text).
-pub fn module_of(name: &str, modules: &[&str], aliases: &AliasMap) -> Option<&'static str> {
+pub fn module_of<'a>(name: &str, modules: &[&'a str], aliases: &AliasMap) -> Option<&'a str> {
     if modules.contains(&name) {
         return modules
             .iter()
@@ -95,7 +95,7 @@ impl PrismLoadState {
             return None;
         }
         let lang = lang.expect("not ready means a language was given");
-        let source = module_of(lang, modules, aliases).expect("not ready means a module")?;
+        let source = module_of(lang, modules, aliases).expect("not ready means a module");
         let joined = self.in_flight.iter().any(|name| name == source);
         if !joined {
             self.in_flight.push(source.to_string());

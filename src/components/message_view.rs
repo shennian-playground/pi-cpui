@@ -1520,7 +1520,7 @@ pub fn format_custom_type(custom_type: &str) -> String {
 /// A collapsed custom message's one-line preview: its first 300 units, never
 /// half an emoji, whitespace runs collapsed.
 pub fn custom_message_preview(text: &str) -> String {
-    let cut = slice_text(text, 0, 300);
+    let cut = slice_text(text, 0, Some(300));
     let collapsed = cut.split_whitespace().collect::<Vec<_>>().join(" ");
     collapsed.trim().to_string()
 }
@@ -2685,7 +2685,7 @@ pub fn format_usage(usage: &AgentUsage) -> Vec<StatPart> {
     let mut parts: Vec<StatPart> = Vec::new();
     if usage.input > 0 {
         parts.push(StatPart {
-            text: format_notice_tokens(usage.input),
+            text: format_notice_tokens(usage.input as f64),
             icon: Some(StatIcon::Up),
             before: Some("\u{2191}".to_string()),
             after: None,
@@ -2693,7 +2693,7 @@ pub fn format_usage(usage: &AgentUsage) -> Vec<StatPart> {
     }
     if usage.output > 0 {
         parts.push(StatPart {
-            text: format_notice_tokens(usage.output),
+            text: format_notice_tokens(usage.output as f64),
             icon: Some(StatIcon::Down),
             before: Some("\u{2193}".to_string()),
             after: None,
@@ -2701,7 +2701,7 @@ pub fn format_usage(usage: &AgentUsage) -> Vec<StatPart> {
     }
     if usage.cache_read > 0 {
         parts.push(StatPart {
-            text: format!("R{}", format_notice_tokens(usage.cache_read)),
+            text: format!("R{}", format_notice_tokens(usage.cache_read as f64)),
             icon: None,
             before: None,
             after: None,
@@ -2709,7 +2709,7 @@ pub fn format_usage(usage: &AgentUsage) -> Vec<StatPart> {
     }
     if usage.cache_write > 0 {
         parts.push(StatPart {
-            text: format!("W{}", format_notice_tokens(usage.cache_write)),
+            text: format!("W{}", format_notice_tokens(usage.cache_write as f64)),
             icon: None,
             before: None,
             after: None,
@@ -3438,9 +3438,15 @@ pub fn mcp_label(tool_name: &str, details: &Json) -> Option<McpToolLabel> {
                 _ => None,
             })
     };
-    let server = field("server");
-    let tool = field("tool");
-    mcp_tool_label(tool_name, server.as_deref(), tool.as_deref())
+    if !tool_name.starts_with("mcp__") {
+        return None;
+    }
+    let server = field("server")?;
+    let tool = field("tool")?;
+    if server.is_empty() || tool.is_empty() {
+        return None;
+    }
+    Some(McpToolLabel { server, tool })
 }
 
 /// `prettyMcpResultText`: an MCP server's one JSON document, indented; anything
@@ -3491,7 +3497,7 @@ pub fn summarize_apply_patch_input(block: &ToolCallContent) -> Option<String> {
     if paths.is_empty() {
         return None;
     }
-    Some(slice_text(&paths.join(", "), 0, 120))
+    Some(slice_text(&paths.join(", "), 0, Some(120)))
 }
 
 /// `getApplyPatchFiles`: the split diff of an apply_patch call, from its input
@@ -4312,8 +4318,8 @@ pub fn assistant_message_state(
         message.stop_reason.as_deref(),
         message.error_message.as_deref(),
     );
-    let aborted = is_assistant_aborted(is_streaming, message.stop_reason.as_deref());
-    let truncated = is_assistant_truncated(is_streaming, message.stop_reason.as_deref());
+    let aborted = !is_streaming && message.stop_reason.as_deref() == Some("aborted");
+    let truncated = !is_streaming && message.stop_reason.as_deref() == Some("length");
     AssistantMessageState {
         provider_error,
         aborted,
@@ -4399,7 +4405,7 @@ pub fn clip_preview_line(text: &str) -> String {
     } else {
         format!(
             "{}\u{2026}",
-            slice_text(text, 0, EDIT_PREVIEW_MAX_LINE_CHARS)
+            slice_text(text, 0, Some(EDIT_PREVIEW_MAX_LINE_CHARS as i64))
         )
     }
 }

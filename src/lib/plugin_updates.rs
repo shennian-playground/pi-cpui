@@ -186,7 +186,7 @@ pub fn update_check_environment(
     };
     merged
         .into_iter()
-        .filter(|(name, _)| !is_host_runtime_variable(name, windows))
+        .filter(|(name, _)| !is_host_runtime_variable(name, if windows { "win32" } else { "" }))
         .collect()
 }
 

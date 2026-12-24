@@ -159,7 +159,7 @@ pub fn json_stringify(value: &SettingsValue) -> String {
 
 /// `invalidValueText(raw)`: JSON shortened for a notice.
 fn invalid_value_text(raw: &SettingsValue) -> String {
-    shorten_text(&json_stringify(raw), INVALID_VALUE_MAX_CHARS)
+    shorten_text(&json_stringify(raw), INVALID_VALUE_MAX_CHARS as i64)
 }
 
 /// `isToolModifier` from lib/powershell-settings.ts.

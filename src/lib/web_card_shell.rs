@@ -126,7 +126,7 @@ pub enum ColorScheme {
 }
 
 /// A message the frame sent, parsed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum WebCardFrameMessage {
     Ready,
     Error { message: String },
@@ -147,7 +147,7 @@ pub fn frame_json(serialized: Option<String>) -> Result<Option<String>, ()> {
 
 /// The raw fields a frame message may carry (already JSON-decoded by the
 /// caller's message event).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct RawFrameMessage {
     pub kind: Option<String>,
     pub message: Option<String>,

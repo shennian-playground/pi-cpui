@@ -130,11 +130,11 @@ impl SlashCommandPaletteItem {
     }
 
     fn mcp_candidate(&self) -> McpCommandCandidate {
-        McpCommandCandidate {
-            name: self.name.clone(),
-            source: Some(self.source.id().to_string()),
-            source_path: self.source_info_path.clone(),
+        let mut candidate = McpCommandCandidate::new(&self.name).with_source(self.source.id());
+        if let Some(path) = &self.source_info_path {
+            candidate = candidate.with_path(path);
         }
+        candidate
     }
 
     pub fn description_or_empty(&self) -> &str {

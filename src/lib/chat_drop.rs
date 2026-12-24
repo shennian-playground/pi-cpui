@@ -257,8 +257,8 @@ pub fn upload_dropped_items(
             message: t(
                 "files.uploadTooLarge",
                 &[
-                    ("size", format_image_bytes(total)),
-                    ("limit", format_image_bytes(MAX_UPLOAD_TOTAL_BYTES)),
+                    ("size", format_image_bytes(total as f64)),
+                    ("limit", format_image_bytes(MAX_UPLOAD_TOTAL_BYTES as f64)),
                 ],
             ),
         });

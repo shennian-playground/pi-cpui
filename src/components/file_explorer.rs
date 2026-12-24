@@ -894,10 +894,10 @@ pub fn upload_too_large_text(total: u64, t: &dyn Fn(&str, &[(&str, &str)]) -> St
     t(
         "files.uploadTooLarge",
         &[
-            ("size", format_image_bytes(total).as_str()),
+            ("size", format_image_bytes(total as f64).as_str()),
             (
                 "limit",
-                format_image_bytes(MAX_UPLOAD_TOTAL_BYTES as u64).as_str(),
+                format_image_bytes(MAX_UPLOAD_TOTAL_BYTES as f64).as_str(),
             ),
         ],
     )

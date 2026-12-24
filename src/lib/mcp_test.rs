@@ -152,15 +152,15 @@ pub struct ToolAnnotations {
 
 /// The start of a message, masked and then shortened.
 pub fn head_of(text: &str, redact: &dyn Fn(&str) -> String, max: usize) -> String {
-    shorten_text(&redact(&slice_text(text, 0, REDACT_WINDOW_CHARS)), max)
+    shorten_text(&redact(&slice_text(text, 0, Some(REDACT_WINDOW_CHARS as i64))), max as i64)
 }
 
 /// The end of a stderr tail, masked and then shortened.
 pub fn tail_of(text: &str, redact: &dyn Fn(&str) -> String, max: usize) -> String {
     let start = text.chars().count().saturating_sub(REDACT_WINDOW_CHARS);
-    let masked = redact(&slice_text(text, start, text.chars().count()));
+    let masked = redact(&slice_text(text, start as i64, Some(text.chars().count() as i64)));
     let length = masked.chars().count();
-    slice_text(&masked, length.saturating_sub(max), length)
+    slice_text(&masked, length.saturating_sub(max) as i64, Some(length as i64))
 }
 
 /// A status's `error`, as a test and a session's MCP host record it: masked, then its start.

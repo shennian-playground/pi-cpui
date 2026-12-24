@@ -101,7 +101,7 @@ pub fn clip_line(text: &str) -> String {
     if text.chars().count() <= EDIT_PREVIEW_MAX_LINE_CHARS {
         return text.to_string();
     }
-    format!("{}…", slice_text(text, 0, EDIT_PREVIEW_MAX_LINE_CHARS))
+    format!("{}…", slice_text(text, 0, Some(EDIT_PREVIEW_MAX_LINE_CHARS as i64)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

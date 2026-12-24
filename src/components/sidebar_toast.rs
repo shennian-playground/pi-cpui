@@ -132,7 +132,7 @@ pub fn toast_class_name() -> &'static str {
 }
 
 /// The region's class: the caller's own, else `sidebar-toast-region`.
-pub fn toast_region_class_name(custom: Option<&str>) -> &'static str {
+pub fn toast_region_class_name<'a>(custom: Option<&'a str>) -> &'a str {
     match custom {
         Some(custom) if !custom.is_empty() => custom,
         _ => TOAST_REGION_CLASS,

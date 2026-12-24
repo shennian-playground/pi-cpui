@@ -72,7 +72,7 @@ pub fn long_lived_ui_tab_view(
         None => LongLivedUiTabView::Nothing,
         Some(lines) => match session_id {
             Some(session_id) if card_shown => {
-                let label = long_lived_ui_label(&lines.iter().map(String::as_str).collect::<Vec<_>>());
+                let label = long_lived_ui_label(&lines);
                 LongLivedUiTabView::Card {
                     session_id: session_id.to_string(),
                     request_id: request_id.to_string(),

@@ -56,7 +56,7 @@ pub const ZOOM_IMAGE_CLASS: &str = "svg-zoom-image";
 pub struct PlantUmlApprovals(Mutex<HashSet<String>>);
 
 impl PlantUmlApprovals {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         PlantUmlApprovals(Mutex::new(HashSet::new()))
     }
 
@@ -82,9 +82,10 @@ impl PlantUmlApprovals {
     }
 }
 
+static APPROVALS: std::sync::LazyLock<PlantUmlApprovals> = std::sync::LazyLock::new(PlantUmlApprovals::new);
+
 /// The page's registry.
 pub fn approvals() -> &'static PlantUmlApprovals {
-    static APPROVALS: PlantUmlApprovals = PlantUmlApprovals::new();
     &APPROVALS
 }
 

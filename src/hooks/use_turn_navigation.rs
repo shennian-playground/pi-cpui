@@ -322,7 +322,7 @@ pub struct PendingNavigation {
 }
 
 /// A jump's decision: scroll now, or reveal history and wait for a measure.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum JumpDecision {
     Scroll { target_top: f64, behavior: &'static str },
     RevealPending(PendingNavigation),

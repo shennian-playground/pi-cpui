@@ -274,15 +274,13 @@ pub fn slice_active_branch(
         // two together.
         let splits_exchange = entry.kind() == Some("message")
             && entry.message().is_some_and(|message| {
-                crate::lib::message_display::is_empty_reply(
-                    json_text(message, "role").unwrap_or(""),
-                    json_text(message, "stopReason"),
-                    match json_field(message, "content") {
-                        Some(JsonValue::Array(blocks)) => blocks.len(),
-                        Some(JsonValue::Text(text)) => text.chars().count(),
-                        _ => 0,
-                    },
-                )
+                json_text(message, "role").unwrap_or("") == "assistant"
+                    && json_text(message, "stopReason") == Some("stop")
+                    && match json_field(message, "content") {
+                        Some(JsonValue::Array(blocks)) => blocks.is_empty(),
+                        Some(JsonValue::Text(text)) => text.is_empty(),
+                        _ => true,
+                    }
             });
         if (visible >= tail || chain.len() >= raw_cap) && !splits_exchange {
             break;

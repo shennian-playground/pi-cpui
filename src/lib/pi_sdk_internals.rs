@@ -223,6 +223,12 @@ pub enum ConditionalTarget {
     Target(String),
 }
 
+impl Default for ConditionalTarget {
+    fn default() -> Self {
+        ConditionalTarget::Undefined
+    }
+}
+
 pub fn conditional_target(target: &ConditionalTarget) -> ConditionalTarget {
     match target {
         ConditionalTarget::Target(_) | ConditionalTarget::Null => target.clone(),

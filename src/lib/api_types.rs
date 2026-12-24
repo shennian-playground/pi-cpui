@@ -8,7 +8,7 @@ use crate::lib::codemode_settings::{CodemodeInlineBudgetSetting, CodemodeMode, C
 
 pub type ApiValue = SettingsValue;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SubagentProfilesResponse { pub profiles: Vec<ApiValue> }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,7 +87,7 @@ pub struct SkillInfo {
     pub install: Option<SkillInstallInfo>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SkillsResponse {
     pub skills: Vec<SkillInfo>,
     pub diagnostics: Vec<ApiValue>,

@@ -11,7 +11,7 @@
 //! `onOpenModelsSettings`). The step numbering, states, ids, class names, i18n
 //! keys and folder paths are translated.
 
-use crate::lib::default_cwd_name::{local_date_stamp, DEFAULT_CWD_PARENT, STARTER_DIR};
+use crate::lib::default_cwd_name::{local_date_stamp, LocalDate, DEFAULT_CWD_PARENT, STARTER_DIR};
 use crate::lib::lib_i18n_messages_en::message;
 
 /// `id="get-started-title"` of the section heading.
@@ -142,7 +142,7 @@ pub fn starter_project_path() -> String {
 
 /// `~/${DEFAULT_CWD_PARENT}/${localDateStamp()}` — the page's "today".
 pub fn empty_project_path(year: i32, month: u32, day: u32) -> String {
-    format!("~/{}/{}", DEFAULT_CWD_PARENT, local_date_stamp(year, month, day))
+    format!("~/{}/{}", DEFAULT_CWD_PARENT, local_date_stamp(LocalDate { year, month, day }))
 }
 
 /// The `choose` step with both folder paths for today's date.

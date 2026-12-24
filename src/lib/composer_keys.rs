@@ -39,7 +39,7 @@ pub enum EnterSendMode {
     CtrlEnter,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ComposerSlashMenu {
     pub open: bool,
     pub selected: Option<SlashCommandPaletteItem>,

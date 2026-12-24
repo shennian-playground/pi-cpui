@@ -79,7 +79,7 @@ pub fn transcript_notice_text(t: Translate, notice: &TranscriptNotice) -> String
             idle_minutes,
             model_changed,
         } => {
-            let tokens = format_notice_tokens(*missed_tokens);
+            let tokens = format_notice_tokens(*missed_tokens as f64);
             let cost = cost_suffix(t, *missed_cost);
             if *model_changed {
                 return t(
@@ -125,7 +125,7 @@ pub fn transcript_notice_text(t: Translate, notice: &TranscriptNotice) -> String
             t(
                 key,
                 &[
-                    ("tokens", &format_notice_tokens(*tokens)),
+                    ("tokens", &format_notice_tokens(*tokens as f64)),
                     ("cost", &cost_suffix(t, *cost)),
                 ],
             )
@@ -165,7 +165,7 @@ pub fn cache_miss_summary_text(
 ) -> String {
     let params = [
         ("count", count.to_string()),
-        ("tokens", format_notice_tokens(missed_tokens)),
+        ("tokens", format_notice_tokens(missed_tokens as f64)),
         ("cost", cost_suffix(t, missed_cost)),
     ];
     let params: Vec<(&str, &str)> = params

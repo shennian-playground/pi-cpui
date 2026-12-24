@@ -432,7 +432,7 @@ pub fn read_pasted_redirect(flow: &mut SignInFlow, input: &str, now: u64) -> Pas
             flow,
             400,
             SignInRefusalReason::RedirectDenied,
-            shorten_text(&description, DENIAL_MAX_CHARS),
+            shorten_text(&description, DENIAL_MAX_CHARS as i64),
         );
     }
     if param("code").is_none_or(|code| code.is_empty()) {

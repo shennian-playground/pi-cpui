@@ -671,7 +671,7 @@ pub fn collect_transcript_notices(
                         .iter()
                         .position(|(id, _)| id.as_str() == parent)
                 });
-                let note = entry.note.as_ref().filter(|note| !note.is_empty());
+                let note = entry.note.as_deref().filter(|note| !note.is_empty());
                 if let Some(index) = previous_index {
                     let previous_clone = warm_lines[index].1.clone();
                     let previous_note = match &previous_clone {
@@ -688,7 +688,7 @@ pub fn collect_transcript_notices(
                         if let TranscriptNotice::CacheWarm { cost: total, .. } = &previous_clone {
                             let merged = TranscriptNotice::CacheWarm {
                                 cost: total + cost,
-                                note: previous_note.map(str::to_string),
+                                note: previous_note.as_deref().map(str::to_string),
                             };
                             warm_lines[index].1 = merged.clone();
                             // Replace the anchor's last line with the merged one.
@@ -706,7 +706,7 @@ pub fn collect_transcript_notices(
                 }
                 let line = TranscriptNotice::CacheWarm {
                     cost,
-                    note: note.cloned(),
+                    note: note.map(str::to_string),
                 };
                 warm_lines.push((entry.id.clone(), line.clone()));
                 push_notice(&mut notices, &anchor.id, Some(line));

@@ -85,7 +85,7 @@ pub fn bash_output_download_headers() -> [(&'static str, &'static str); 3] {
 pub fn bash_output_too_large_body(size: usize) -> (String, BashOutputLimit) {
     (
         bash_output_too_large_message(),
-        BashOutputLimit { size, max_bytes: MAX_INLINE_BASH_OUTPUT_BYTES },
+        BashOutputLimit { size, max_bytes: MAX_INLINE_BASH_OUTPUT_BYTES as usize },
     )
 }
 

@@ -619,15 +619,19 @@ pub fn scoped_profiles<'a>(
 /// at a higher scope wins. Mirrors `lib/subagent-profile-precedence.ts`; the
 /// helper there takes name/scope pairs, this one takes the rows.
 pub fn is_overridden(profile: &SubagentProfile, profiles: &[SubagentProfile]) -> bool {
-    let pairs: Vec<(&str, &str)> = profiles
-        .iter()
-        .map(|row| (row.name.as_str(), row.scope.as_str()))
-        .collect();
-    crate::lib::subagent_profile_precedence::is_subagent_profile_overridden(
-        &profile.name,
-        &profile.scope,
-        &pairs,
-    )
+    fn priority(scope: &str) -> u8 {
+        match scope {
+            "builtin" => 0,
+            "global" => 1,
+            "workspace" => 2,
+            "project" => 3,
+            _ => 0,
+        }
+    }
+    let priority_of_profile = priority(&profile.scope);
+    profiles.iter().any(|row| {
+        row.name.eq_ignore_ascii_case(&profile.name) && priority(&row.scope) > priority_of_profile
+    })
 }
 
 /// The sidebar row's text class: `is-grow` plus `is-muted` for a disabled one.

@@ -200,12 +200,12 @@ pub fn snippet(
     let before = format!(
         "{}{}",
         if start > 80 { "..." } else { "" },
-        fold_whitespace(&slice_text(text, start.saturating_sub(80), start)).trim_start()
+        fold_whitespace(&slice_text(text, start.saturating_sub(80) as i64, Some(start as i64))).trim_start()
     );
-    let match_text = fold_whitespace(&slice_text(text, start, end));
+    let match_text = fold_whitespace(&slice_text(text, start as i64, Some(end as i64)));
     let after = format!(
         "{}{}",
-        fold_whitespace(&slice_text(text, end, end + 80)).trim_end(),
+        fold_whitespace(&slice_text(text, end as i64, Some((end + 80) as i64))).trim_end(),
         if end + 80 < text.chars().count() {
             "..."
         } else {

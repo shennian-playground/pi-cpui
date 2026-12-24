@@ -10,7 +10,7 @@
 //! translated.
 
 use crate::lib::lib_i18n_messages_en::message;
-use crate::lib::model_onboarding::{onboarding_providers, shows_model_onboarding, OnboardingProvider};
+use crate::lib::model_onboarding::{onboarding_providers, shows_model_onboarding, AuthProvidersResponse as LibAuthProvidersResponse, ModelOnboardingState, OnboardingProvider};
 
 /// The list the rows come from.
 pub const AUTH_PROVIDERS_ENDPOINT: &str = "/api/auth/providers";
@@ -75,14 +75,12 @@ pub fn rows_after_response(response: Option<&AuthProvidersResponse>) -> Onboardi
         Some(response) => response.clone(),
         None => AuthProvidersResponse::default(),
     };
-    let oauth: Vec<&str> = response.oauth_ids.iter().map(String::as_str).collect();
-    let api_key: Vec<&str> = response.api_key_ids.iter().map(String::as_str).collect();
-    let names: Vec<(&str, &str)> = response
-        .provider_names
-        .iter()
-        .map(|(id, name)| (id.as_str(), name.as_str()))
-        .collect();
-    OnboardingRows::Listed(onboarding_providers(&oauth, &api_key, &names))
+    let lib_response = LibAuthProvidersResponse {
+        oauth_providers: response.oauth_ids.clone(),
+        api_key_providers: response.api_key_ids.clone(),
+        provider_names: response.provider_names.clone(),
+    };
+    OnboardingRows::Listed(onboarding_providers(&lib_response))
 }
 
 /// What the fetch failure branch sets: `setProviders([])` — but not after the
@@ -169,7 +167,7 @@ pub fn no_models_decision(enabled: bool, available_total: Option<f64>, model_err
         Some(total) if total.is_finite() => total,
         _ => return NoModelsDecision { no_models: false, record: false },
     };
-    let none = shows_model_onboarding(true, total.max(0.0) as usize, model_error, false, false);
+    let none = shows_model_onboarding(&ModelOnboardingState { models_listed: true, model_count: total.max(0.0) as usize, model_error: model_error.then(|| "error".to_string()), missing_cwd: None, expects_none: false });
     NoModelsDecision { no_models: none, record: true }
 }
 

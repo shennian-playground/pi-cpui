@@ -229,7 +229,7 @@ impl McpSignInRowView {
 }
 
 /// The props the row is given.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct McpSignInRowProps {
     pub run: Option<McpSignInRun>,
     /// Why Sign in cannot be used.

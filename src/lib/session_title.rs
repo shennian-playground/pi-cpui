@@ -344,9 +344,7 @@ pub fn build_title_transcript(messages: &[TitleMessage]) -> String {
     });
     let mut lines: Vec<String> = Vec::new();
     for (index, message) in messages.iter().enumerate() {
-        if message.role == "custom"
-            && (has_user_words || is_hidden_custom_message(&message.role, message.display))
-        {
+        if message.role == "custom" && (has_user_words || message.display != Some(true)) {
             continue;
         }
         if let Some(line) = line_for_message(message, last_assistant == Some(index)) {

@@ -22,7 +22,7 @@ impl DocumentPreviewKind {
     }
 }
 
-fn table(entries: &[(&str, &str)]) -> HashMap<&'static str, &'static str> {
+fn table(entries: &[(&'static str, &'static str)]) -> HashMap<&'static str, &'static str> {
     entries.iter().map(|(key, value)| (*key, *value)).collect()
 }
 

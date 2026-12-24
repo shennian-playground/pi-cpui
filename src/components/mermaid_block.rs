@@ -87,7 +87,7 @@ pub struct MermaidSvgCache {
 }
 
 impl MermaidSvgCache {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         MermaidSvgCache { entries: HashMap::new(), order: Vec::new() }
     }
 

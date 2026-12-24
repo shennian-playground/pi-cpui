@@ -395,13 +395,14 @@ pub fn table_width(total_width: f64) -> f64 {
 /// The rows to render, given the scroller's `scrollTop` and `clientHeight`.
 /// The header row sits above the first body row, hence `scrollTop - ROW_HEIGHT`.
 pub fn render_range(row_count: usize, scroll_top: f64, viewport_height: f64) -> (usize, usize) {
-    visible_row_range(
+    let range = visible_row_range(
         row_count,
         ROW_HEIGHT,
         scroll_top - ROW_HEIGHT,
         viewport_height,
         OVERSCAN_ROWS,
-    )
+    );
+    (range.start, range.end)
 }
 
 /// The total width: every column plus the gutter.

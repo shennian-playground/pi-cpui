@@ -705,9 +705,7 @@ pub fn refuse_write_capable_child(
     name: &str,
     child_tools: &[String],
 ) -> Result<(), String> {
-    let names: Vec<&str> = selection
-        .map(|tools| tools.iter().map(String::as_str).collect())
-        .unwrap_or_default();
+    let names: Vec<String> = selection.map(|tools| tools.to_vec()).unwrap_or_default();
     if !is_read_only_selection(Some(&names)) {
         return Ok(());
     }
@@ -730,9 +728,7 @@ pub fn refuse_write_capable_child(
 /// checkout on disk, mutating the repository even when the child profile itself only has
 /// read-only tools.
 pub fn refuse_read_only_worktree_isolation(selection: Option<&[String]>) -> Result<(), String> {
-    let names: Vec<&str> = selection
-        .map(|tools| tools.iter().map(String::as_str).collect())
-        .unwrap_or_default();
+    let names: Vec<String> = selection.map(|tools| tools.to_vec()).unwrap_or_default();
     if !is_read_only_selection(Some(&names)) {
         return Ok(());
     }

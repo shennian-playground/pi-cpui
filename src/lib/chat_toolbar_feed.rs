@@ -234,12 +234,14 @@ impl ChatToolbarFeed {
         if self.state.system_info_loading {
             return None;
         }
-        let load = self.actions.load_system_info.as_mut()?;
+        if self.actions.load_system_info.is_none() {
+            return None;
+        }
         self.system_info_load_id += 1;
         let load_id = self.system_info_load_id;
         self.state.system_info_loading = true;
         self.notify();
-        let result = load();
+        let result = (self.actions.load_system_info.as_mut()?)();
         if let Err(error) = result {
             eprintln!("Failed to load system information: {error}");
         }

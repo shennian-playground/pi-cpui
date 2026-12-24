@@ -327,10 +327,14 @@ pub fn local_file_click_opens(
     target: Option<&str>,
 ) -> bool {
     if !crate::lib::file_links::should_open_local_file_in_app(
-        default_prevented,
-        button,
-        shift_key,
-        alt_key,
+        &crate::lib::file_links::LocalFileClickEvent {
+            default_prevented,
+            button,
+            meta_key: false,
+            ctrl_key: false,
+            shift_key,
+            alt_key,
+        },
     ) {
         return false;
     }

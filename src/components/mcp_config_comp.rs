@@ -506,12 +506,13 @@ pub fn mcp_test_status_lines(status: &McpServerStatusView, show_state: bool, ent
         summary.push_str(&mcp_state_word(view.key, view.tone).text);
         summary.push(' ');
     }
+    let time_text = time.to_string();
     summary.push_str(&interpolate_message(
         message(summary_key).unwrap_or(summary_key),
         &[
             ("count", &status.tool_count.to_string()),
             ("seconds", &mcp_seconds(status.duration_ms)),
-            ("time", time),
+            ("time", &time_text),
         ],
     ));
     let mut lines = vec![McpStatusLine { class: LINE_CLASS, chip: None, block: None, text: summary }];
@@ -622,7 +623,7 @@ pub fn mcp_row_view(scope: McpScope, name: &str, state: McpServerRowState) -> Mc
 /// The panel's selection after a change: the current one while it is still
 /// listed, else the first server, else the Code mode row.
 pub fn selection_after_change(servers: &[McpServerInfo], current: Option<&str>, codemode_selected: bool) -> Option<String> {
-    let groups = mcp_server_groups(servers);
+    let groups = mcp_server_groups(&[], servers, true);
     if let Some(picked) = pick_mcp_selection(&groups, current) {
         return Some(picked);
     }
@@ -1492,7 +1493,7 @@ pub fn mcp_codemode_choice_view(
     if let Some(notice) = super::mcp_config_helpers::mcp_codemode_project_override_notice(codemode) {
         notices.push(notice);
     }
-    if let Some(notice) = super::mcp_config_helpers::mcp_codemode_automatic_notice(codemode, auto_enable) {
+    if let Some(notice) = super::mcp_config_helpers::mcp_codemode_automatic_notice(codemode, &auto_enable) {
         notices.push(notice);
     }
     McpCodemodeChoiceView {
@@ -2028,7 +2029,7 @@ pub fn mcp_group_list_view(
 ) -> McpGroupListView {
     let (enabled, total) = mcp_group_counts(&group.servers);
     let checked = super::mcp_config_helpers::mcp_group_switch_checked(&group.servers);
-    let scope_label = message(scope_label_key(group.scope)).unwrap_or("").to_string();
+    let scope_label = message(scope_label_key(group.scope.as_str())).unwrap_or("").to_string();
     let switch = if total > 0 {
         let key = if checked { "mcp.groupSwitchOn" } else { "mcp.groupSwitchOff" };
         let template = message(key).unwrap_or(key);
@@ -2049,7 +2050,7 @@ pub fn mcp_group_list_view(
         .servers
         .iter()
         .map(|server| {
-            let key = mcp_server_key(server);
+            let key = mcp_server_key(group.scope, &server.name);
             let state = super::mcp_config_helpers::mcp_server_row_state(server, context);
             let tone = super::mcp_config_helpers::mcp_row_state_tone(state);
             let name = reveal_hidden_characters(&server.name);
@@ -2057,7 +2058,7 @@ pub fn mcp_group_list_view(
             let template = message("mcp.rowLabel").unwrap_or("mcp.rowLabel");
             let aria_label = interpolate_message(
                 template,
-                &[("name", &name), ("state", message(state_label).unwrap_or(state_label))],
+                &[("name", name.as_str()), ("state", message(state_label).unwrap_or(state_label))],
             );
             McpGroupRowView {
                 key: key.clone(),

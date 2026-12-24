@@ -16,6 +16,8 @@
 
 pub const MODULE: &str = "lib/types.ts";
 
+use crate::lib::tool_fields::JsonValue;
+
 /// pi's own session entry types the source re-exports (kept as named stubs
 /// because the SDK owns their fields).
 #[derive(Debug, Clone, PartialEq)]
@@ -81,19 +83,19 @@ pub struct ThinkingContent {
 }
 
 /// A tool call block.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ToolCallContent {
     pub tool_call_id: String,
     pub tool_name: String,
-    /// `Record<string, unknown>` in the source; the JSON text is kept here.
-    pub input_json: String,
+    /// `Record<string, unknown>` in the source.
+    pub input: JsonValue,
     /// Client-only buffer for streamed tool input. Never persisted to session
     /// files.
     pub raw_input: Option<String>,
 }
 
 /// One block of an assistant message.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum AssistantContentBlock {
     Text(TextContent),
     Image(ImageContent),
@@ -102,7 +104,7 @@ pub enum AssistantContentBlock {
 }
 
 /// A user message.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct UserMessage {
     /// A plain string or a list of text/image blocks.
     pub content: UserContent,
@@ -176,7 +178,7 @@ pub struct ToolResultMessage {
 }
 
 /// A session custom message (an extension's message).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CustomMessage {
     pub custom_type: String,
     pub content: CustomMessageContent,
@@ -193,7 +195,7 @@ pub enum CustomMessageContent {
 }
 
 /// A bash execution message.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BashExecutionMessage {
     pub command: String,
     pub output: String,

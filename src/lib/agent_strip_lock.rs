@@ -30,7 +30,7 @@ pub fn save_agent_strip_locked(locked: bool, storage: Option<&mut dyn FlagStorag
     if let Some(store) = storage {
         store.set_item(
             AGENT_STRIP_LOCK_STORAGE_KEY,
-            save_browser_flag_value(locked),
+            &save_browser_flag_value(locked),
         );
     }
 }

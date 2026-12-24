@@ -785,9 +785,8 @@ pub fn mcp_add_failure_view(
     let text = |key: &str| message(key).unwrap_or(key).to_string();
     let trust_kept = failure.trust_kept.then(|| {
         let folder = failure
-            .trust
-            .as_ref()
-            .map(|(_, decision_path)| decision_path.clone())
+            .path
+            .clone()
             .or_else(|| cwd.map(str::to_string))
             .unwrap_or_default();
         interpolate_message(message(ADD_TRUST_KEPT_KEY).unwrap_or(ADD_TRUST_KEPT_KEY), &[("folder", &display_mcp_path(&folder))])

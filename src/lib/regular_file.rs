@@ -100,7 +100,7 @@ pub fn read_regular_file_decision(
             Some(code) if is_missing(Some(code)) => RegularFileOutcome::Missing,
             other => RegularFileOutcome::Error(format!(
                 "{path}: {}",
-                other.unwrap_or_else(|| "open failed".to_string())
+                other.unwrap_or("open failed")
             )),
         };
     }

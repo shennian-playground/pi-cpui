@@ -4,7 +4,6 @@
 //! the store the page reads it from: a chunk re-renders only the components that
 //! subscribe to the part of it they show, not everything around the reply.
 
-use crate::lib::normalize::normalize_streaming_tool_calls;
 use crate::lib::tool_fields::JsonValue;
 use crate::lib::types::{AssistantContentBlock, AssistantMessage, TextContent, ThinkingContent, ToolCallContent};
 
@@ -125,6 +124,86 @@ fn update_content_block(
     }
 }
 
+fn snapshot_field<'a>(entries: &'a [(String, JsonValue)], key: &str) -> Option<&'a JsonValue> {
+    entries.iter().find(|(name, _)| name == key).map(|(_, value)| value)
+}
+
+fn snapshot_text(entries: &[(String, JsonValue)], key: &str) -> Option<String> {
+    match snapshot_field(entries, key) {
+        Some(JsonValue::Text(text)) => Some(text.clone()),
+        _ => None,
+    }
+}
+
+fn normalize_snapshot(message: &JsonValue) -> Option<AssistantMessage> {
+    let JsonValue::Object(entries) = message else {
+        return None;
+    };
+    if snapshot_text(entries, "role").as_deref() != Some("assistant") {
+        return None;
+    }
+    let mut content = Vec::new();
+    let blocks: Vec<JsonValue> = match snapshot_field(entries, "content") {
+        Some(JsonValue::Text(text)) => vec![JsonValue::Object(vec![
+            ("type".to_string(), JsonValue::Text("text".to_string())),
+            ("text".to_string(), JsonValue::Text(text.clone())),
+        ])],
+        Some(JsonValue::Array(blocks)) => blocks.clone(),
+        _ => return None,
+    };
+    for block in blocks {
+        let JsonValue::Object(block) = block else { continue };
+        let kind = snapshot_text(&block, "type").unwrap_or_default();
+        let converted = match kind.as_str() {
+            "text" => Some(AssistantContentBlock::Text(TextContent {
+                text: snapshot_text(&block, "text").unwrap_or_default(),
+            })),
+            "thinking" => Some(AssistantContentBlock::Thinking(ThinkingContent {
+                thinking: snapshot_text(&block, "thinking").unwrap_or_default(),
+                deferred: snapshot_field(&block, "deferred").and_then(|value| match value {
+                    JsonValue::Bool(value) => Some(*value),
+                    _ => None,
+                }),
+            })),
+            "toolCall" | "tool_call" => {
+                let tool_call_id = snapshot_text(&block, "toolCallId")
+                    .or_else(|| snapshot_text(&block, "id"))
+                    .unwrap_or_default();
+                let tool_name = snapshot_text(&block, "toolName")
+                    .or_else(|| snapshot_text(&block, "name"))
+                    .unwrap_or_default();
+                let input = snapshot_field(&block, "input")
+                    .or_else(|| snapshot_field(&block, "arguments"))
+                    .cloned()
+                    .unwrap_or_else(|| JsonValue::Object(Vec::new()));
+                let raw_input = snapshot_text(&block, "rawInput")
+                    .or_else(|| snapshot_text(&block, "partialJson"))
+                    .or_else(|| snapshot_text(&block, "partialArgs"));
+                Some(AssistantContentBlock::ToolCall(ToolCallContent {
+                    tool_call_id,
+                    tool_name,
+                    input,
+                    raw_input,
+                }))
+            }
+            _ => None,
+        };
+        if let Some(block) = converted {
+            content.push(block);
+        }
+    }
+    Some(AssistantMessage {
+        content,
+        model: snapshot_text(entries, "model").unwrap_or_default(),
+        provider: snapshot_text(entries, "provider").unwrap_or_default(),
+        stop_reason: snapshot_text(entries, "stopReason"),
+        error_message: snapshot_text(entries, "errorMessage"),
+        timestamp: None,
+        duration_ms: None,
+        usage: None,
+    })
+}
+
 /// `applyDelta()`.
 fn apply_delta(state: &StreamingState, event: &ClientAssistantMessageEvent) -> StreamingState {
     match event {
@@ -170,7 +249,7 @@ fn apply_delta(state: &StreamingState, event: &ClientAssistantMessageEvent) -> S
             |_| {
                 Some(AssistantContentBlock::Thinking(ThinkingContent {
                     thinking: String::new(),
-                    deferred: false,
+                    deferred: Some(false),
                 }))
             },
         ),
@@ -192,7 +271,7 @@ fn apply_delta(state: &StreamingState, event: &ClientAssistantMessageEvent) -> S
         } => update_content_block(state, *content_index, |_| {
             Some(AssistantContentBlock::Thinking(ThinkingContent {
                 thinking: content.clone(),
-                deferred: false,
+                deferred: Some(false),
             }))
         }),
         ClientAssistantMessageEvent::ToolCallStart {
@@ -273,7 +352,7 @@ pub fn stream_reducer(state: &StreamingState, action: &StreamAction) -> Streamin
             is_streaming: true,
             streaming_message: state.streaming_message.clone(),
         },
-        StreamAction::Snapshot(message) => match normalize_streaming_tool_calls(message) {
+        StreamAction::Snapshot(message) => match normalize_snapshot(message) {
             Some(message) => StreamingState {
                 is_streaming: true,
                 streaming_message: Some(message),
@@ -355,7 +434,6 @@ mod tests {
 
     fn assistant() -> AssistantMessage {
         AssistantMessage {
-            role: "assistant".into(),
             content: Vec::new(),
             model: "m".into(),
             provider: "p".into(),

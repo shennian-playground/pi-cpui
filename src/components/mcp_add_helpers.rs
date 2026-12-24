@@ -179,7 +179,7 @@ impl Default for McpScope {
 }
 
 impl McpAddDraft {
-    fn field(&self, list: &[(String, String)], id: &str) -> Option<&String> {
+    fn field<'a>(&self, list: &'a [(String, String)], id: &str) -> Option<&'a String> {
         list.iter().find(|(key, _)| key == id).map(|(_, value)| value)
     }
 

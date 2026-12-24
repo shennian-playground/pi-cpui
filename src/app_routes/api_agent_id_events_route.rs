@@ -79,7 +79,7 @@ pub fn agent_events_holder(holder_param: Option<&str>, valid: bool) -> Option<&s
 /// TODO(untranslated): lib/stream-client.ts's describeStreamClient —
 /// browser-only headers (`sec-ch-ua`, address reporting).
 pub fn agent_events_stream_options(holder: Option<&str>) -> AgentEventsOptions {
-    AgentEventsOptions { holder }
+    AgentEventsOptions { holder: holder.map(str::to_string) }
 }
 
 /// `{ holder, ...describeStreamClient(req.headers) }` plus

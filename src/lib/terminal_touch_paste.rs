@@ -67,7 +67,7 @@ pub fn touch_paste_css_property(property: &str, x: f64, y: f64) -> (String, Stri
 }
 
 /// What `attachTouchPaste`'s touchstart handler does for `touch_count` fingers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TouchStartDecision {
     /// More than one finger (or none): release the held class.
     Release,

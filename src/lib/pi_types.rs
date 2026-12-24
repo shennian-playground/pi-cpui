@@ -89,7 +89,7 @@ pub struct BashResultLike {
 
 /// `ContextUsage`: `percent` and `tokens` are null before the first
 /// measurement.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ContextUsage {
     pub percent: Option<f64>,
     pub context_window: u64,

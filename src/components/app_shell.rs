@@ -30,7 +30,7 @@
 use cpui::{IconName, Ui};
 
 use crate::app::Shell;
-use crate::lib::agent_strip_lock::{load_agent_strip_locked, save_agent_strip_locked};
+use crate::lib::agent_strip_lock::AGENT_STRIP_LOCK_STORAGE_KEY;
 use crate::lib::file_paths::get_file_name;
 use crate::lib::panel_layout::layout;
 use crate::lib::panel_tab_order::panel_tab_after_closing;
@@ -269,12 +269,12 @@ pub fn sidebar_open_for_breakpoint(is_mobile: bool, desktop_open: bool) -> bool 
 /// its padlock off the page, and the Agents button takes focus back.
 pub fn toggle_agent_strip_lock(locked: bool) -> (bool, (&'static str, bool)) {
     let next = !locked;
-    (next, save_agent_strip_locked(next))
+    (next, (AGENT_STRIP_LOCK_STORAGE_KEY, next))
 }
 
 /// The lock as stored: a browser that stored nothing shows the strip unlocked.
 pub fn agent_strip_locked_from(stored: Option<bool>) -> bool {
-    load_agent_strip_locked(stored)
+    stored.unwrap_or(false)
 }
 
 // ── Top panels ──

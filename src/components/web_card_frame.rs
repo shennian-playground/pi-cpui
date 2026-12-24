@@ -93,7 +93,7 @@ pub fn web_card_waiting(request_id: Option<&str>) -> bool {
 }
 
 /// What one frame message does.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum WebCardMessageAction {
     /// `pi-web-card:ready`.
     Ready,

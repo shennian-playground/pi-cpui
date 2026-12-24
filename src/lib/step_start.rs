@@ -39,14 +39,14 @@ pub enum ContentBlock {
 }
 
 /// The assistant message fields the function reads.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StartMessage {
     pub content: Vec<ContentBlock>,
     pub timestamp: Option<f64>,
 }
 
 /// The tool result fields the function reads.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StartToolResult {
     pub timestamp: Option<f64>,
     pub duration_ms: Option<f64>,

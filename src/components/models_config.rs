@@ -1085,7 +1085,7 @@ pub fn oauth_login_working(phase: &OAuthLoginPhase) -> bool {
     matches!(
         phase,
         OAuthLoginPhase::Connecting
-            | OAuthLoginPhase::Progress
+            | OAuthLoginPhase::Progress { .. }
             | OAuthLoginPhase::Auth { .. }
             | OAuthLoginPhase::DeviceCode { .. }
             | OAuthLoginPhase::Prompt { .. }

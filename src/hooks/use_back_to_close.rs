@@ -33,10 +33,11 @@ pub fn back_to_close_armed(active: bool, coarse_pointer: bool, has_close_watcher
 
 /// One `CloseWatcher` as the effect sees it: live until destroyed, spent once
 /// its `"close"` listener has run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WatcherStatus {
     Live,
     Spent,
+    #[default]
     Destroyed,
 }
 

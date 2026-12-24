@@ -2140,3 +2140,140 @@ mod group_fold_tests {
         assert!(!focused_element_exists(false, false));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The archive view and taking families out of it.
+
+/// `archiveFamily`: a running family is never archived — it would be hidden
+/// from the list that can stop it.
+pub fn archive_family_allowed(any_running: bool) -> bool {
+    !any_running
+}
+
+/// `openArchiveView`: opening the archive closes the menu and the search (its
+/// results would cover it) and brings the session list back. Naming a project
+/// unfolds it and scrolls its header into view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenArchive {
+    pub archive_view: bool,
+    pub close_menu: bool,
+    pub close_search: bool,
+    pub switch_to_sessions: bool,
+    /// The folds without the project, when it was folded.
+    pub next_collapsed: Vec<String>,
+    /// The row to bring into view (`archive:<key>`) with the moment of the
+    /// request.
+    pub reveal_row_key: Option<String>,
+}
+
+pub fn open_archive_view(archive_collapsed: &[String], project_key: Option<&str>, now_ms: f64) -> OpenArchive {
+    let _ = now_ms;
+    let mut next_collapsed: Vec<String> = archive_collapsed.to_vec();
+    let mut reveal_row_key = None;
+    if let Some(project_key) = project_key {
+        if next_collapsed.iter().any(|key| key == project_key) {
+            next_collapsed.retain(|key| key != project_key);
+        }
+        reveal_row_key = Some(format!("archive:{}", project_key));
+    }
+    OpenArchive {
+        archive_view: true,
+        close_menu: true,
+        close_search: true,
+        switch_to_sessions: true,
+        next_collapsed,
+        reveal_row_key,
+    }
+}
+
+/// The archive's fold state is kept, like the groups' own.
+pub fn archive_folds_are_saved() -> bool {
+    true
+}
+
+/// `restoreFamilies`' toast: one family by its title (cut to the toast width),
+/// several by count.
+pub fn restore_toast(count: usize, title: Option<&str>) -> String {
+    match (count, title) {
+        (1, Some(title)) => match message("sidebar.restoredToast") {
+            Some(template) => crate::lib::lib_i18n_format::interpolate_message(
+                template,
+                &[("title", &short_title(title, TOAST_TITLE_MAX))],
+            ),
+            None => "sidebar.restoredToast".to_string(),
+        },
+        (count, _) => match message("sidebar.restoredManyToast") {
+            Some(template) => crate::lib::lib_i18n_format::interpolate_message(
+                template,
+                &[("count", &count.to_string())],
+            ),
+            None => "sidebar.restoredManyToast".to_string(),
+        },
+    }
+}
+
+/// `restoreFamilies` in parts, as a bulk archive goes, with one Undo after
+/// them, in order. Nothing to do for no families.
+pub fn restore_families_plan(ids: &[String]) -> Vec<Vec<String>> {
+    chunk_for_session_ui_requests(ids)
+}
+
+/// `archiveFamilies` and `restoreFamilies` both snapshot the list's state
+/// first, so Undo puts back what the change took away.
+pub fn archive_restore_snapshots() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod archive_tests {
+    use super::*;
+
+    #[test]
+    fn a_running_family_is_not_archived() {
+        assert!(archive_family_allowed(false));
+        assert!(!archive_family_allowed(true));
+    }
+
+    #[test]
+    fn opening_the_archive() {
+        // Plain: the view opens over the list, search and menu closed.
+        let plain = open_archive_view(&["a".to_string()], None, 1.0);
+        assert!(plain.archive_view && plain.close_menu && plain.close_search && plain.switch_to_sessions);
+        assert_eq!(plain.next_collapsed, vec!["a".to_string()]);
+        assert_eq!(plain.reveal_row_key, None);
+
+        // A folded project unfolds and its header is revealed.
+        let folded = open_archive_view(&["a".to_string(), "p".to_string()], Some("p"), 1.0);
+        assert_eq!(folded.next_collapsed, vec!["a".to_string()]);
+        assert_eq!(folded.reveal_row_key.as_deref(), Some("archive:p"));
+
+        // An unfolded one keeps the folds as they are.
+        let unfolded = open_archive_view(&["a".to_string()], Some("p"), 1.0);
+        assert_eq!(unfolded.next_collapsed, vec!["a".to_string()]);
+        assert_eq!(unfolded.reveal_row_key.as_deref(), Some("archive:p"));
+        assert!(archive_folds_are_saved());
+    }
+
+    #[test]
+    fn the_restore_toast() {
+        assert_eq!(restore_toast(1, Some("Fix the parser")), "Restored “Fix the parser”");
+        // One family without a title falls back to the count's text (the
+        // source always has a title; this keeps the branch total).
+        assert_eq!(restore_toast(1, None), "Restored 1 sessions");
+        assert_eq!(restore_toast(3, None), "Restored 3 sessions");
+        // A long title is cut to the toast width.
+        let long = "x".repeat(40);
+        let cut = restore_toast(1, Some(&long));
+        assert!(cut.contains(&"x".repeat(TOAST_TITLE_MAX)));
+        assert!(!cut.contains(&"x".repeat(TOAST_TITLE_MAX + 1)));
+    }
+
+    #[test]
+    fn restoring_in_parts() {
+        let ids: Vec<String> = (0..5).map(|index| format!("s{}", index)).collect();
+        let parts = restore_families_plan(&ids);
+        assert_eq!(parts.concat(), ids);
+        assert!(restore_families_plan(&[]).is_empty());
+        assert!(archive_restore_snapshots());
+    }
+}

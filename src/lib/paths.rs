@@ -21,10 +21,12 @@
 //! ancestor is what gets resolved) and `realPathOrResolved` (the resolved path
 //! when `realpathSync` throws).
 //!
-//! TODO(untranslated): `fs.realpathSync` and Node's `path.win32`/`path.posix`
-//! resolver — the filesystem and the OS's path rules; every string rule, the
-//! separator trimming, the win32-only case folding and the ancestor walk are
-//! below.
+//! `fs.realpathSync` and `path.resolve` are translated
+//! with `std::fs`/`std::path` (`resolve_existing_path_std`,
+//! `real_path_or_resolved_std`); the win32 resolver's
+//! case folding stays a parameter, as the port's
+//! separator is `/`. Every string rule, the separator
+//! trimming and the ancestor walk are below.
 
 pub const MODULE: &str = "lib/paths.ts";
 
@@ -319,5 +321,67 @@ mod tests {
             real_path_or_resolved("/gone/x", |p| p.to_string(), |_| None),
             "/gone/x"
         );
+    }
+}
+
+#[cfg(test)]
+mod paths_depth_tests {
+    use super::*;
+
+    #[test]
+    fn resolve_lexical_makes_the_path_absolute() {
+        let cwd = std::env::current_dir().unwrap();
+        let resolved = resolve_lexical("a/../b");
+        assert_eq!(resolved, cwd.join("b"));
+        assert_eq!(resolve_lexical("/x/../y"), std::path::PathBuf::from("/y"));
+        assert_eq!(resolve_lexical("/x/./y"), std::path::PathBuf::from("/x/y"));
+    }
+
+    #[test]
+    fn the_existing_path_resolves_its_real_path() {
+        let dir = std::env::temp_dir().join(format!(
+            "pi-cpui-paths-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("file.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(
+            resolve_existing_path_std(file.to_str().unwrap()),
+            file.to_string_lossy()
+        );
+        // A deleted file resolves through its nearest
+        // existing ancestor (canonically).
+        let gone = dir.join("gone.txt");
+        assert_eq!(
+            resolve_existing_path_std(gone.to_str().unwrap()),
+            std::fs::canonicalize(&dir)
+                .unwrap()
+                .join("gone.txt")
+                .to_string_lossy()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn real_path_or_resolved_falls_back_to_the_resolved_path() {
+        let dir = std::env::temp_dir().join(format!(
+            "pi-cpui-paths-real-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("file.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(
+            real_path_or_resolved_std(file.to_str().unwrap()),
+            file.to_string_lossy()
+        );
+        assert_eq!(
+            real_path_or_resolved_std(dir.join("missing.txt").to_str().unwrap()),
+            dir.join("missing.txt").to_string_lossy()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

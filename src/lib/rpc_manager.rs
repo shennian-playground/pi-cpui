@@ -366,14 +366,16 @@ pub fn set_rpc_session_tools_decision(input: &ToolsGuardInput) -> ToolsDecision 
         }
         return ToolsDecision::RestartFromFile;
     }
+    // The alive branch checks `isRunning()` before reading session entries:
+    // a running session cannot change tools even when it is a subagent/side chat.
+    if input.running {
+        return ToolsDecision::Running;
+    }
     if input.subagent_resources {
         return ToolsDecision::SubagentFixed;
     }
     if input.side_metadata {
         return ToolsDecision::SideFixed;
-    }
-    if input.running {
-        return ToolsDecision::Running;
     }
     let crosses_chat_only_boundary = input.tool_names_undefined
         || !input.has_resource_policy
@@ -386,6 +388,101 @@ pub fn set_rpc_session_tools_decision(input: &ToolsGuardInput) -> ToolsDecision 
     } else {
         ToolsDecision::RecreateFromScratch
     }
+}
+
+/// `startRpcSession`'s entry guards before the SDK construction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartRpcDecision {
+    /// An alive wrapper already holds the id: return it.
+    ReturnExisting,
+    /// A start lock already exists: share its promise.
+    UseInflight,
+    /// A closing wrapper still owns the session: wait for its bound, then retry.
+    WaitClosingThenRetry,
+    /// A session file was given but no longer exists: 404.
+    NotFound,
+    /// A new session without a cwd: `Error("cwd is required for a new session")`.
+    CwdRequired,
+    /// Proceed to open/create the SessionManager.
+    Proceed,
+}
+
+/// The guard order at the top of `startRpcSession`: alive existing, in-flight
+/// lock, closing wait, then the session-file/cwd checks.
+pub fn start_rpc_session_decision(
+    existing_alive: bool,
+    has_inflight_lock: bool,
+    has_closing_wait: bool,
+    session_file_present: bool,
+    session_file_exists: bool,
+    has_cwd: bool,
+) -> StartRpcDecision {
+    if existing_alive {
+        return StartRpcDecision::ReturnExisting;
+    }
+    if has_inflight_lock {
+        return StartRpcDecision::UseInflight;
+    }
+    if has_closing_wait {
+        return StartRpcDecision::WaitClosingThenRetry;
+    }
+    if session_file_present {
+        if !session_file_exists {
+            return StartRpcDecision::NotFound;
+        }
+    } else if !has_cwd {
+        return StartRpcDecision::CwdRequired;
+    }
+    StartRpcDecision::Proceed
+}
+
+/// `closingRpcSessionWait`'s guard: a wrapper exists, is not alive and has a
+/// `waitUntilDisposed` method.
+pub fn closing_wait_needed(wrapper: Option<&WrapperState>) -> bool {
+    match wrapper {
+        Some(wrapper) => !wrapper.alive && wrapper.has_wait_until_disposed,
+        None => false,
+    }
+}
+
+/// The warning when a closing wrapper outlives its wait bound:
+/// `[pi-web] session ${sessionId} is still shutting down; starting it again anyway`.
+pub fn closing_wait_warning(session_id: &str) -> String {
+    format!("[pi-web] session {session_id} {STILL_SHUTTING_DOWN_WARNING}")
+}
+
+/// `hasExistingMessages`: any non-system message in the branch.
+pub fn has_existing_non_system_messages(roles: &[&str]) -> bool {
+    roles.iter().any(|role| *role != "system")
+}
+
+/// `getRunningRpcSessionIds` / `getAwaitingInputRpcSessionIds`' filter over
+/// the registry, deduped by the effective session id (Set preserves first
+/// insertion order).
+pub fn rpc_session_ids_for<'a>(
+    registry: &'a std::collections::HashMap<String, WrapperState>,
+    include: impl Fn(&WrapperState) -> bool,
+) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for (key, session) in registry {
+        if !include(session) {
+            continue;
+        }
+        let id = session_id_of(key, &session.session_id);
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// `getCompletionNotificationSuppressedRpcSessionIds`: running AND suppressed.
+pub fn suppressed_completion_ids(
+    registry: &std::collections::HashMap<String, WrapperState>,
+) -> Vec<String> {
+    rpc_session_ids_for(registry, |session| {
+        session.running && session.suppressed_completion_notifications
+    })
 }
 
 /// A message entry's content, as `runtimeMessageText` reads it.
@@ -742,16 +839,19 @@ mod tests {
         let mut input = guard_input();
         input.running = true;
         assert_eq!(set_rpc_session_tools_decision(&input), ToolsDecision::Running);
-        // Subagent resources and side metadata come first.
+        // Running is checked before session entries are read.
         let mut input = guard_input();
         input.running = true;
+        input.subagent_resources = true;
+        assert_eq!(set_rpc_session_tools_decision(&input), ToolsDecision::Running);
+        // Subagent and side metadata guards still fire when idle.
+        let mut input = guard_input();
         input.subagent_resources = true;
         assert_eq!(
             set_rpc_session_tools_decision(&input),
             ToolsDecision::SubagentFixed
         );
         let mut input = guard_input();
-        input.running = true;
         input.side_metadata = true;
         assert_eq!(set_rpc_session_tools_decision(&input), ToolsDecision::SideFixed);
 
@@ -948,5 +1048,140 @@ mod tests {
             last_closed_at: None,
         };
         assert_eq!(session_lifecycle(Some(&lifecycle)), Some(lifecycle));
+    }
+}
+
+#[cfg(test)]
+mod rpc_manager_depth_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn wrapper(session_id: &str, cwd: &str) -> WrapperState {
+        WrapperState {
+            session_id: session_id.to_string(),
+            session_file: None,
+            cwd: cwd.to_string(),
+            alive: true,
+            running: false,
+            awaiting_input: false,
+            chat_only: false,
+            suppressed_completion_notifications: false,
+            has_wait_until_disposed: true,
+            has_debug_snapshot: true,
+            disk_ahead: false,
+        }
+    }
+
+    #[test]
+    fn start_session_entry_guards_match_source_order() {
+        assert_eq!(
+            start_rpc_session_decision(true, true, true, true, false, false),
+            StartRpcDecision::ReturnExisting
+        );
+        assert_eq!(
+            start_rpc_session_decision(false, true, true, true, false, false),
+            StartRpcDecision::UseInflight
+        );
+        assert_eq!(
+            start_rpc_session_decision(false, false, true, true, false, false),
+            StartRpcDecision::WaitClosingThenRetry
+        );
+        assert_eq!(
+            start_rpc_session_decision(false, false, false, true, false, true),
+            StartRpcDecision::NotFound
+        );
+        assert_eq!(
+            start_rpc_session_decision(false, false, false, true, true, false),
+            StartRpcDecision::Proceed
+        );
+        // New session needs a cwd.
+        assert_eq!(
+            start_rpc_session_decision(false, false, false, false, false, false),
+            StartRpcDecision::CwdRequired
+        );
+        assert_eq!(
+            start_rpc_session_decision(false, false, false, false, false, true),
+            StartRpcDecision::Proceed
+        );
+    }
+
+    #[test]
+    fn closing_wait_guard_and_warning_match_source() {
+        let mut closing = wrapper("s1", "/repo");
+        closing.alive = false;
+        assert!(closing_wait_needed(Some(&closing)));
+        let mut no_method = closing.clone();
+        no_method.has_wait_until_disposed = false;
+        assert!(!closing_wait_needed(Some(&no_method)));
+        let alive = wrapper("s1", "/repo");
+        assert!(!closing_wait_needed(Some(&alive)));
+        assert!(!closing_wait_needed(None));
+        assert_eq!(
+            closing_wait_warning("s1"),
+            "[pi-web] session s1 is still shutting down; starting it again anyway"
+        );
+    }
+
+    #[test]
+    fn running_and_awaiting_ids_dedupe_and_filter() {
+        let mut registry = HashMap::new();
+        let mut running = wrapper("own1", "/repo");
+        running.running = true;
+        running.suppressed_completion_notifications = true;
+        registry.insert("k1".to_string(), running);
+        let mut waiting = wrapper("", "/repo");
+        waiting.awaiting_input = true;
+        registry.insert("k2".to_string(), waiting);
+        let mut idle = wrapper("own3", "/repo");
+        idle.running = false;
+        registry.insert("k3".to_string(), idle);
+        let mut running_ids = rpc_session_ids_for(&registry, |s| s.running);
+        running_ids.sort();
+        assert_eq!(running_ids, vec!["own1"]);
+        let awaiting = rpc_session_ids_for(&registry, |s| s.awaiting_input);
+        assert_eq!(awaiting, vec!["k2"]);
+        let suppressed = suppressed_completion_ids(&registry);
+        assert_eq!(suppressed, vec!["own1"]);
+    }
+
+    #[test]
+    fn existing_messages_check_ignores_system_roles() {
+        assert!(!has_existing_non_system_messages(&[]));
+        assert!(!has_existing_non_system_messages(&["system", "system"]));
+        assert!(has_existing_non_system_messages(&["system", "user"]));
+        assert!(has_existing_non_system_messages(&["assistant"]));
+    }
+
+    #[test]
+    fn tools_guard_order_and_retry_paths() {
+        let mut input = ToolsGuardInput {
+            wrapper_alive: true,
+            running: false,
+            session_file_present: false,
+            session_file_exists: false,
+            pending_lock_or_wait: false,
+            subagent_resources: false,
+            side_metadata: false,
+            chat_only: Some(false),
+            has_resource_policy: true,
+            tool_names_undefined: false,
+            tool_names_empty: false,
+            persists_to_file: false,
+        };
+        // Alive wrapper does not need session_file_present.
+        assert_eq!(set_rpc_session_tools_decision(&input), ToolsDecision::ApplyInPlace);
+        input.wrapper_alive = false;
+        input.session_file_present = true;
+        input.pending_lock_or_wait = true;
+        assert_eq!(set_rpc_session_tools_decision(&input), ToolsDecision::WaitAndRetry);
+        input.pending_lock_or_wait = false;
+        input.session_file_exists = true;
+        input.subagent_resources = true;
+        assert_eq!(set_rpc_session_tools_decision(&input), ToolsDecision::SubagentFixed);
+        input.subagent_resources = false;
+        input.side_metadata = true;
+        assert_eq!(set_rpc_session_tools_decision(&input), ToolsDecision::SideFixed);
+        input.side_metadata = false;
+        assert_eq!(set_rpc_session_tools_decision(&input), ToolsDecision::RestartFromFile);
     }
 }

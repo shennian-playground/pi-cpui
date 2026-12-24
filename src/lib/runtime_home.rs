@@ -27,3 +27,31 @@ mod tests {
         assert_eq!(runtime_home(|| "".to_string()), "");
     }
 }
+
+#[cfg(test)]
+mod runtime_home_depth_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn every_call_reads_the_runtime_each_time() {
+        let calls = Cell::new(0);
+        let value = runtime_home(|| {
+            calls.set(calls.get() + 1);
+            format!("/home/user{}", calls.get())
+        });
+        assert_eq!(value, "/home/user1");
+        let second = runtime_home(|| "C:\\Users\\me".to_string());
+        assert_eq!(second, "C:\\Users\\me");
+        assert_eq!(calls.get(), 1);
+    }
+
+    #[test]
+    fn the_helper_does_not_inspect_paths_itself() {
+        // An empty or relative answer is returned verbatim; no path
+        // expression is evaluated around the homedir call.
+        assert_eq!(runtime_home(|| String::new()), "");
+        assert_eq!(runtime_home(|| "relative/home".to_string()), "relative/home");
+        assert_eq!(MODULE, "lib/runtime-home.ts");
+    }
+}

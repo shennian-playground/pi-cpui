@@ -95,7 +95,14 @@ fn is_key_line(line: &str) -> bool {
     match line.find(':') {
         Some(index) if index > 0 => {
             let key = &line[..index];
-            !key.trim_end_matches([' ', '\t']).is_empty() && !key.ends_with(' ')
+            if key.trim_end_matches([' ', '\t']).is_empty() {
+                return false;
+            }
+            // YAML only separates a mapping key from its value when the colon
+            // is followed by whitespace or the end of the line; `name:x` and
+            // `http://x` are scalars, not mappings.
+            let after = &line[index + 1..];
+            after.is_empty() || after.starts_with([' ', '\t'])
         }
         _ => false,
     }
@@ -406,5 +413,92 @@ mod tests {
         assert_eq!(find_frontmatter_block("---\nname: x\n"), None);
         assert!(starts_with_frontmatter_fence("\u{feff}---\n"));
         assert!(!starts_with_frontmatter_fence("body\n---\n"));
+    }
+}
+
+#[cfg(test)]
+mod skill_frontmatter_depth_tests {
+    use super::*;
+
+    #[test]
+    fn root_indent_accepts_spaces_before_colon_and_rejects_scalars() {
+        assert_eq!(root_indent("name : x\n").unwrap(), "");
+        assert_eq!(root_indent("  name: x\n").unwrap(), "  ");
+        // Comments and blank lines before the first key are skipped.
+        assert_eq!(root_indent("\n# comment\n\t# c2\nkey: v").unwrap(), "\t");
+        // A colon without following whitespace is a scalar root.
+        assert!(root_indent("http://example.com\n").is_err());
+        assert!(root_indent("name:x\n").is_err());
+        // Flow mappings and scalars are unsupported.
+        assert!(root_indent("{a: 1}\n").is_err());
+        assert!(root_indent("[a, b]\n").is_err());
+        assert!(root_indent("hello\n").is_err());
+        // Empty/comment-only frontmatter is the empty mapping indent.
+        assert_eq!(root_indent("\n# only comment\n").unwrap(), "");
+    }
+
+    #[test]
+    fn quoted_keys_and_inline_comments_are_replaced_with_true() {
+        assert_eq!(
+            set_disable_model_invocation(
+                "---\n\"disable-model-invocation\"  : false # comment\n---\n",
+                true,
+                true
+            )
+            .unwrap(),
+            "---\n\"disable-model-invocation\"  : true\n---\n"
+        );
+        assert_eq!(
+            set_disable_model_invocation(
+                "---\nname : x\n---\n",
+                true,
+                false
+            )
+            .unwrap(),
+            "---\ndisable-model-invocation: true\nname : x\n---\n"
+        );
+    }
+
+    #[test]
+    fn crlf_frontmatter_and_blank_line_continuations_are_handled() {
+        let removed = set_disable_model_invocation(
+            "---\r\nname: x\r\ndisable-model-invocation: true\r\nother: y\r\n---\r\nbody",
+            false,
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            removed,
+            "---\r\nname: x\r\nother: y\r\n---\r\nbody"
+        );
+        // Continuation with a blank line between is part of the key's region.
+        let updated = set_disable_model_invocation(
+            "---\nname: x\ndisable-model-invocation:\n\n  - a\nnext: y\n---\n",
+            true,
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            updated,
+            "---\nname: x\ndisable-model-invocation: true\nnext: y\n---\n"
+        );
+    }
+
+    #[test]
+    fn a_body_line_mentioning_the_key_is_never_edited() {
+        let content = "---\nname: x\n---\ndisable-model-invocation: true\n";
+        assert_eq!(
+            set_disable_model_invocation(content, true, false).unwrap(),
+            "---\ndisable-model-invocation: true\nname: x\n---\ndisable-model-invocation: true\n"
+        );
+    }
+
+    #[test]
+    fn find_block_requires_opening_fence_newline() {
+        assert!(find_frontmatter_block("---").is_none());
+        assert!(find_frontmatter_block("----\nname: x\n---").is_none());
+        let block = find_frontmatter_block("\u{feff}---\r\nname: x\r\n---\r\nbody").unwrap();
+        assert_eq!(block.newline, "\r\n");
+        assert_eq!(block.opening_end, 8);
     }
 }

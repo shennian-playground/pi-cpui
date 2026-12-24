@@ -171,9 +171,18 @@ fn parse_authority_and_path(
             None => (hostport.to_string(), String::new()),
         }
     };
-    if hostname.is_empty() {
+    if hostname.is_empty() || hostname.chars().any(|ch| ch.is_whitespace()) {
         return None;
     }
+    let hostname = hostname.to_ascii_lowercase();
+    // WHATWG URL drops the scheme's default port from `parsed.port`.
+    let port = if (protocol == "http:" && port == "80")
+        || (protocol == "https:" && port == "443")
+    {
+        String::new()
+    } else {
+        port
+    };
     Some(ParsedUrl {
         protocol,
         username,
@@ -351,8 +360,41 @@ fn query_param(search: &str, name: &str) -> Option<String> {
     let query = search.strip_prefix('?')?;
     query.split('&').find_map(|pair| {
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        (key == name).then(|| value.to_string())
+        (decode_query_component(key) == name).then(|| decode_query_component(value))
     })
+}
+
+/// URLSearchParams component decoding: `+` is a space, `%XX` is decoded, and
+/// malformed escapes are kept literally (URLSearchParams does not throw).
+fn decode_query_component(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            b'%' if index + 2 < bytes.len() => {
+                match (hex_digit(bytes[index + 1]), hex_digit(bytes[index + 2])) {
+                    (Some(high), Some(low)) => {
+                        out.push((high << 4) | low);
+                        index += 3;
+                    }
+                    _ => {
+                        out.push(b'%');
+                        index += 1;
+                    }
+                }
+            }
+            other => {
+                out.push(other);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// A strict percent-decoder: any malformed `%` sequence returns `None`.
@@ -464,6 +506,10 @@ pub fn is_api_request_origin_allowed(request: &RequestView) -> bool {
     let Some(origin) = origin else {
         return true;
     };
+    if origin.is_empty() {
+        // `if (!origin) return true;` — an empty Origin header is falsy.
+        return true;
+    }
     let request_origin = get_request_origin(request);
     if let Some(request_origin) = request_origin {
         if canonical_origin(origin).as_deref() == Some(request_origin.as_str()) {
@@ -786,5 +832,90 @@ mod tests {
         assert!(!has_json_content_type(&request));
         let request = RequestView::new("POST", "http://localhost/api", &[]);
         assert!(!has_json_content_type(&request));
+    }
+}
+
+#[cfg(test)]
+mod request_security_depth_tests {
+    use super::*;
+
+    #[test]
+    fn parse_url_drops_default_ports_and_lowercases_host() {
+        let parsed = parse_url("HTTP://Example.COM:80/a?b=c#d").unwrap();
+        assert_eq!(parsed.protocol, "http:");
+        assert_eq!(parsed.hostname, "example.com");
+        assert_eq!(parsed.port, "");
+        assert_eq!(parsed.host(), "example.com");
+        assert_eq!(parsed.origin(), "http://example.com");
+        let secure = parse_url("https://Example.com:443/").unwrap();
+        assert_eq!(secure.port, "");
+        assert_eq!(secure.origin(), "https://example.com");
+        // Non-default ports stay.
+        let custom = parse_url("https://example.com:8443/").unwrap();
+        assert_eq!(custom.port, "8443");
+        assert_eq!(custom.origin(), "https://example.com:8443");
+        assert_eq!(parse_url("http://example.com:8080").unwrap().origin(), "http://example.com:8080");
+        // Whitespace in the host is rejected like URL.
+        assert!(parse_url("http://a b/x").is_none());
+    }
+
+    #[test]
+    fn empty_origin_header_counts_as_no_origin() {
+        let request = RequestView::new(
+            "GET",
+            "http://localhost:3000/api/x",
+            &[("host", "localhost:3000"), ("origin", ""), ("sec-fetch-site", "same-origin")],
+        );
+        assert!(is_api_request_origin_allowed(&request));
+        assert!(is_api_request_allowed(&request, &[]));
+    }
+
+    #[test]
+    fn pdf_type_query_is_decoded_like_url_search_params() {
+        let url = parse_url("http://localhost/api/files/report.PDF?type=%72ead").unwrap();
+        assert!(is_pdf_file_read_url(&url));
+        let url = parse_url("http://localhost/api/files/report.pdf?type=+read+").unwrap();
+        assert!(!is_pdf_file_read_url(&url));
+        let url = parse_url("http://localhost/api/files/a%2Fb.PDF?type=read").unwrap();
+        assert!(is_pdf_file_read_url(&url));
+        // Malformed percent in the last path segment fails the decode.
+        let url = parse_url("http://localhost/api/files/a%ZZ.pdf?type=read").unwrap();
+        assert!(!is_pdf_file_read_url(&url));
+    }
+
+    #[test]
+    fn hostname_and_origin_helpers_match_source_edges() {
+        assert_eq!(normalize_hostname("[::1]"), "::1");
+        assert_eq!(normalize_hostname("Example.COM."), "example.com");
+        assert_eq!(normalize_hostname("example.com.."), "example.com.");
+        assert!(is_ip("::ffff:192.0.2.1"));
+        assert!(!is_ip("01.2.3.4"));
+        assert!(!is_ip("[::1]"));
+        let request = RequestView::new(
+            "GET",
+            "https://internal:8443/api/x",
+            &[("host", "internal:8443")],
+        );
+        assert_eq!(
+            get_request_origin(&request),
+            Some("https://internal:8443".to_string())
+        );
+        // No Host header: null.
+        let no_host = RequestView::new("GET", "https://internal/api/x", &[]);
+        assert_eq!(get_request_origin(&no_host), None);
+    }
+
+    #[test]
+    fn json_content_type_needs_application_prefix_and_json_suffix() {
+        let json = |value: &str| {
+            let request = RequestView::new("POST", "http://localhost/api", &[("content-type", value)]);
+            has_json_content_type(&request)
+        };
+        assert!(json("application/json;charset=utf-8"));
+        assert!(json(" application/vnd.test+json "));
+        assert!(!json("text/json"));
+        assert!(!json("application/jsonx"));
+        // `application/` + `+json` satisfies startsWith and endsWith in the source.
+        assert!(json("application/+json"));
     }
 }

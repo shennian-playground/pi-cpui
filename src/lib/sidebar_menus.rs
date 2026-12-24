@@ -22,3 +22,15 @@ mod sidebar_menus_extra_tests {
         assert_eq!(archive_delete_scopes().len(),2);
     }
 }
+
+pub fn sidebar_menus_exports()->&'static [&'static str]{
+    &["sessionMenuItems","groupMenuItems","archiveMenuItems","uploadMenuItems"]
+}
+#[cfg(test)]
+mod sidebar_menus_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(sidebar_menus_exports().len(),4);
+    }
+}

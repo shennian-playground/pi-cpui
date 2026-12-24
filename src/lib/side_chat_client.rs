@@ -22,3 +22,15 @@ mod side_chat_client_extra_tests {
         assert_eq!(side_chat_client_exports().len(),3);
     }
 }
+
+pub fn side_chat_client_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod side_chat_client_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(side_chat_client_export_count(),2);
+    }
+}

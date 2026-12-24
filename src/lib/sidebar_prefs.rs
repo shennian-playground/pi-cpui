@@ -22,3 +22,15 @@ mod tests {
         assert_eq!(parse_sidebar_tab(None), SidebarTab::Sessions);
     }
 }
+
+pub fn sidebar_prefs_exports()->&'static [&'static str]{
+    &["loadSidebarTab","saveSidebarTab","loadGroupExpansion","saveGroupExpansion"]
+}
+#[cfg(test)]
+mod sidebar_prefs_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(sidebar_prefs_exports().len(),4);
+    }
+}

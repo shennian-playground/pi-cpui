@@ -1,10 +1,10 @@
 # app 与非核心组件 任务单
 
-范围：全部 app 路由和剩余非核心 components。共 157 个 Rust 文件，只改本清单内文件。
+范围：全部 app 路由和剩余非核心 components。共 107 个 Rust 文件，只改本清单内文件。
 
 ## 基线
 
-- 仓库：shennian-playground/pi-cpui，本地 /mnt/shared/pi-cpui，master 基线提交 873，HEAD 2fa702a。
+- 仓库：shennian-playground/pi-cpui，本地 /mnt/shared/pi-cpui，master 基线提交 874，HEAD 547e074。
 - 源码：/mnt/shared/ref-project/agent/pi-web。Rust 文件名与源码文件同名 snake_case 对应，components 个别文件带 _comp 后缀，lib_i18n_* 对应 lib/i18n/*，app_routes/* 对应 app 路由文件。找不到对应源码先在交付说明里报集成，不要猜。
 - 当前状态：文件级对齐 lib327、hooks42、components96、app77，1398 测试全过，stub 全零，逻辑深度约一成。本任务是逐文件本体深译，不是补计数核心。
 
@@ -97,56 +97,6 @@
 - src/app_routes/login_page.rs
 - src/app_routes/manifest_webmanifest_route.rs
 - src/app_routes/page.rs
-- src/components/agent_mini_strip.rs
-- src/components/agent_session_panel.rs
-- src/components/agents_config.rs
-- src/components/agents_config_helpers.rs
-- src/components/ansi_text.rs
-- src/components/branch_navigator.rs
-- src/components/codemode_tool_view.rs
-- src/components/custom_ui_key_input.rs
-- src/components/debug_panel.rs
-- src/components/debug_panel_boundary.rs
-- src/components/debug_panel_state.rs
-- src/components/delimited_table_comp.rs
-- src/components/directory_picker.rs
-- src/components/dismiss_button.rs
-- src/components/enabled_models_helpers.rs
-- src/components/enabled_models_section.rs
-- src/components/entry_label.rs
-- src/components/expandable_block.rs
-- src/components/extension_status_bar.rs
-- src/components/extension_widgets.rs
-- src/components/file_explorer.rs
-- src/components/file_icons.rs
-- src/components/file_tab_state.rs
-- src/components/file_text_editor.rs
-- src/components/file_viewer.rs
-- src/components/font_settings.rs
-- src/components/frontmatter_card.rs
-- src/components/get_started.rs
-- src/components/http_proxy_form.rs
-- src/components/image_preview.rs
-- src/components/lock_toggle.rs
-- src/components/long_lived_ui_tab.rs
-- src/components/mcp_add_helpers.rs
-- src/components/mcp_add_server.rs
-- src/components/mcp_config_comp.rs
-- src/components/mcp_config_helpers.rs
-- src/components/mcp_sign_in_comp.rs
-- src/components/mcp_sign_in_helpers.rs
-- src/components/mermaid_block.rs
-- src/components/model_context_window.rs
-- src/components/model_onboarding.rs
-- src/components/models_config.rs
-- src/components/models_config_helpers.rs
-- src/components/new_session_context_bar.rs
-- src/components/oauth_paste_panel.rs
-- src/components/open_session_context.rs
-- src/components/password_icons.rs
-- src/components/pi_web_title.rs
-- src/components/plant_uml_block.rs
-- src/components/plugin_ui_card.rs
 - src/components/plugins_config.rs
 - src/components/project_trust_dialog.rs
 - src/components/project_worktree_picker.rs

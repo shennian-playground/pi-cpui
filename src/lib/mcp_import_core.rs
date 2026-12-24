@@ -5,10 +5,9 @@
 //! format fills in, server names, and a port of the SDK's validator. Pure, so it runs in the
 //! browser preview and in the server's re-parse alike.
 //!
-//! TODO(untranslated): `class Encoder` and `finishDraft()` — the encoder turns a draft's segments
-//! into a pi config, the fields the user must still fill in, and notes (about 240 lines of the
-//! source); the draft, the segments and every helper it reads are translated, so this is the one
-//! function the integration must port before the importer can produce servers.
+//! `class Encoder` and `finishDraft()` are translated below: a draft's segments become a pi config,
+//! the fields the user must still fill in, and notes. The source's `JSON.parse` (for the JSON
+//! arguments `maskArgs()` reads) is a callback, as everywhere in this crate.
 //! TODO(untranslated): the source's regular expressions (`VALUE_TOKEN`, `PLACEHOLDER_TOKEN`,
 //! `WHOLE_PLACEHOLDER`, `PLACEHOLDER_PATH`, the affix patterns) — the crate has no regex engine,
 //! so each is a scanner below, with the pattern it replaces in a comment.
@@ -2521,6 +2520,926 @@ pub fn validation_problem(name: &str, config: &ConfigValue) -> Option<Validation
     Some(problem("no-command-or-url"))
 }
 
+
+// ---------------------------------------------------------------------------
+// The encoder: a draft's segments as a config, with the fields the user fills in
+
+/// `/^\$([A-Za-z_][A-Za-z0-9_]*)/`: the name of a bare `$NAME` in literal text.
+pub fn bare_dollar_name(text: &str) -> Option<String> {
+    let at = text.find('$')?;
+    let rest = &text[at + 1..];
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_alphabetic() || first == '_' => {}
+        _ => return None,
+    }
+    Some(
+        rest.chars()
+            .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
+            .collect(),
+    )
+}
+
+/// `PI_REFERENCE` (`/\$\{[^{}]*\}/g`) as spans.
+pub fn pi_reference_spans(text: &str) -> Vec<(usize, usize)> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut index = 0;
+    while index + 1 < chars.len() {
+        if chars[index] == '$' && chars[index + 1] == '{' {
+            let mut end = index + 2;
+            let mut closed = None;
+            while end < chars.len() {
+                if chars[end] == '}' {
+                    closed = Some(end + 1);
+                    break;
+                }
+                if chars[end] == '{' {
+                    break;
+                }
+                end += 1;
+            }
+            if let Some(closed) = closed {
+                spans.push((index, closed));
+                index = closed;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    spans
+}
+
+/// `(?:--?[A-Za-z][A-Za-z0-9_.-]*|[A-Za-z_][A-Za-z0-9_]*)=`: the prefix of `--root=/path/to/dir`.
+pub fn argument_assignment_prefix(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut index = 0;
+    let mut dashes = 0;
+    while index < chars.len() && chars[index] == '-' && dashes < 2 {
+        index += 1;
+        dashes += 1;
+    }
+    if index > 0 {
+        match chars.get(index) {
+            Some(first) if first.is_ascii_alphabetic() => {}
+            _ => return String::new(),
+        }
+    } else {
+        match chars.first() {
+            Some(first) if first.is_ascii_alphabetic() || *first == '_' => {}
+            _ => return String::new(),
+        }
+    }
+    let name_start = index;
+    while index < chars.len() {
+        let rest = chars[index];
+        let allowed = if dashes > 0 {
+            rest.is_ascii_alphanumeric() || matches!(rest, '_' | '.' | '-')
+        } else {
+            rest.is_ascii_alphanumeric() || rest == '_'
+        };
+        if !allowed {
+            break;
+        }
+        index += 1;
+    }
+    if index == name_start {
+        return String::new();
+    }
+    if chars.get(index) == Some(&'=') {
+        chars[..=index].iter().collect()
+    } else {
+        String::new()
+    }
+}
+
+/// Whether `offset` in a URL falls after its authority, in the path, query or fragment.
+pub fn is_in_url_component(url: &str, offset: usize) -> bool {
+    let scheme = url.find("//");
+    let start = match scheme {
+        Some(at) => at + 2,
+        None => 0,
+    };
+    let tail = &url[start..];
+    match tail.find(['/', '?', '#']) {
+        Some(authority_end) => offset >= start + authority_end,
+        None => false,
+    }
+}
+
+/// Whether the argument after `flag` is a credential (`--token X`, `-k X`), as `mask_args()`
+/// reads it.
+pub fn flag_takes_secret(flag: &str, parse: &dyn Fn(&str) -> Result<ConfigValue, String>) -> bool {
+    let args = vec![flag.to_string(), "x".to_string()];
+    crate::lib::mcp_secrets::mask_args(&args, parse).0[1] == crate::lib::mcp_secrets::SECRET_MASK
+}
+
+/// Whether a query parameter of this name carries a credential (`key`, `token`, `sig`…), as
+/// `mask_url()` reads it.
+pub fn is_secret_query_parameter(name: &str) -> bool {
+    crate::lib::mcp_secrets::mask_url(&format!("https://host.invalid/?{name}=x")).masked
+}
+
+/// The label of a placeholder: the env or header name, else the placeholder without its brackets.
+pub fn placeholder_label(path: &McpImportPath, placeholder: &str) -> String {
+    if let McpImportPath::Env(name) | McpImportPath::Headers(name) = path {
+        return name.clone();
+    }
+    let trimmed = placeholder
+        .trim_start_matches(['<', '{', ' ', '\t'])
+        .trim_end_matches(['>', '}', ' ', '\t']);
+    if trimmed.is_empty() {
+        path_label(path)
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn at_start(parts: &[TargetPart]) -> bool {
+    parts
+        .iter()
+        .all(|part| matches!(part, TargetPart::Text(text) if text.is_empty()))
+}
+
+/// `Encoder`: turns one draft's segments into config values, recording the fields the user has to
+/// fill in. The source's `JSON.parse` is `parse` here, for the JSON arguments `mask_args()` reads.
+pub struct Encoder<'a> {
+    pub draft: &'a mut ServerDraft,
+    pub fields: Vec<McpImportField>,
+    arg_texts: Vec<String>,
+    url_text: String,
+    parse: &'a dyn Fn(&str) -> Result<ConfigValue, String>,
+}
+
+impl<'a> Encoder<'a> {
+    pub fn new(
+        draft: &'a mut ServerDraft,
+        parse: &'a dyn Fn(&str) -> Result<ConfigValue, String>,
+    ) -> Self {
+        let arg_texts: Vec<String> = draft
+            .args
+            .iter()
+            .map(|segments| preview_text(segments))
+            .collect();
+        let url_text = preview_text(draft.url.as_deref().unwrap_or(&[]));
+        Self {
+            draft,
+            fields: Vec::new(),
+            arg_texts,
+            url_text,
+            parse,
+        }
+    }
+
+    fn find_field(&self, id: &str) -> Option<&McpImportField> {
+        self.fields.iter().find(|field| field.id == id)
+    }
+
+    fn find_field_mut(&mut self, id: &str) -> Option<&mut McpImportField> {
+        self.fields.iter_mut().find(|field| field.id == id)
+    }
+
+    /// Encodes one value: records its fields and returns the preview string the config holds.
+    pub fn encode(&mut self, path: &McpImportPath, segments: &[Segment]) -> String {
+        let resolved = is_resolved_path(path);
+        let label = path_label(path);
+        let whole = preview_text(segments);
+        let mut parts: Vec<TargetPart> = Vec::new();
+        let mut encoding: Option<&'static str> = None;
+        let mut escaped = false;
+
+        // `--root=/path/to/dir` and `ROOT=/path/to/dir` keep their prefix; only the path is asked
+        // for.
+        if !resolved && expands_home(path) && segments.len() == 1 {
+            if let Segment::Text { .. } = &segments[0] {
+                if is_placeholder_path(&whole) {
+                    let prefix = if matches!(path, McpImportPath::Args(_)) {
+                        argument_assignment_prefix(&whole)
+                    } else {
+                        String::new()
+                    };
+                    let example = &whole[prefix.len()..];
+                    if is_placeholder_path(example) {
+                        if !prefix.is_empty() {
+                            parts.push(TargetPart::Text(prefix));
+                        }
+                        let id = self.field(
+                            path,
+                            McpImportFieldReason::PlaceholderPath,
+                            example,
+                            Some(example),
+                            Some("text"),
+                            None,
+                        );
+                        parts.push(TargetPart::Field(id));
+                        return self.target(path, &parts, None);
+                    }
+                }
+            }
+        }
+
+        let mut offset = 0;
+        for (index, segment) in segments.iter().enumerate() {
+            let next = segments.get(index + 1);
+            let followed_by_separator = match next {
+                None => true,
+                Some(Segment::Text { text }) => text.starts_with('\\') || text.starts_with('/'),
+                Some(_) => false,
+            };
+            match segment {
+                Segment::Text { text } => {
+                    self.placeholders(
+                        path,
+                        &whole,
+                        offset,
+                        text,
+                        &[],
+                        false,
+                        &mut parts,
+                        &mut encoding,
+                        &mut escaped,
+                        resolved,
+                    );
+                }
+                Segment::Pi { text } => {
+                    let text = if next.is_some() {
+                        seal_pi_text(text)
+                    } else {
+                        text.clone()
+                    };
+                    if resolved && at_start(&parts) && is_command_config_value(&text) {
+                        self.draft
+                            .note("shell-command-value", &[("field", label.clone())]);
+                        parts.push(TargetPart::Text(text));
+                    } else {
+                        let references = pi_reference_spans(&text);
+                        self.placeholders(
+                            path,
+                            &whole,
+                            offset,
+                            &text,
+                            &references,
+                            true,
+                            &mut parts,
+                            &mut encoding,
+                            &mut escaped,
+                            resolved,
+                        );
+                    }
+                }
+                Segment::Env {
+                    name,
+                    from,
+                    fallback,
+                    shell,
+                } => {
+                    if resolved {
+                        parts.push(TargetPart::Text(format!("${{{name}}}")));
+                        if let Some(fallback) = fallback {
+                            self.draft.note(
+                                "variable-fallback-dropped",
+                                &[
+                                    ("field", label.clone()),
+                                    ("name", name.clone()),
+                                    ("fallback", fallback.clone()),
+                                ],
+                            );
+                        }
+                        if *shell {
+                            self.draft.note(
+                                "shell-variable",
+                                &[("field", label.clone()), ("name", name.clone())],
+                            );
+                        } else if from != &format!("${{{name}}}") {
+                            self.draft.note(
+                                "variable-translated",
+                                &[
+                                    ("field", label.clone()),
+                                    ("from", from.clone()),
+                                    ("to", format!("${{{name}}}")),
+                                ],
+                            );
+                        }
+                    } else if expands_home(path)
+                        && at_start(&parts)
+                        && HOME_VARIABLES.contains(&name.as_str())
+                        && followed_by_separator
+                    {
+                        parts.push(TargetPart::Text("~".to_string()));
+                        self.draft
+                            .note("home-translated", &[("field", label.clone()), ("from", from.clone())]);
+                    } else {
+                        let id = self.field(
+                            path,
+                            McpImportFieldReason::Variable,
+                            name,
+                            Some(from),
+                            None,
+                            fallback.clone(),
+                        );
+                        parts.push(TargetPart::Field(id));
+                        self.draft.note(
+                            if *shell {
+                                "shell-variable"
+                            } else {
+                                "variable-unsupported-here"
+                            },
+                            &[("field", label.clone()), ("name", name.clone())],
+                        );
+                    }
+                }
+                Segment::Input { id, from } => {
+                    let id = self.input_field(path, id, from);
+                    parts.push(TargetPart::Field(id));
+                }
+                Segment::Home { from } => {
+                    if resolved {
+                        // pi reads `${HOME}`, which Windows does not set by default: the
+                        // connection then fails to resolve it.
+                        parts.push(TargetPart::Text("${HOME}".to_string()));
+                        self.draft.note(
+                            "home-variable-translated",
+                            &[
+                                ("field", label.clone()),
+                                ("from", from.clone()),
+                                ("to", "${HOME}".to_string()),
+                            ],
+                        );
+                    } else if expands_home(path) && at_start(&parts) && followed_by_separator {
+                        parts.push(TargetPart::Text("~".to_string()));
+                        self.draft
+                            .note("home-translated", &[("field", label.clone()), ("from", from.clone())]);
+                    } else {
+                        let id = self.field(
+                            path,
+                            McpImportFieldReason::Home,
+                            "userHome",
+                            Some(from),
+                            Some("text"),
+                            None,
+                        );
+                        parts.push(TargetPart::Field(id));
+                    }
+                }
+                Segment::Workspace { from } => {
+                    if matches!(path, McpImportPath::Url) || matches!(path, McpImportPath::Oauth(_)) {
+                        let id = self.field(
+                            path,
+                            McpImportFieldReason::Variable,
+                            "workspaceFolder",
+                            Some(from),
+                            Some("text"),
+                            None,
+                        );
+                        parts.push(TargetPart::Field(id));
+                    } else {
+                        parts.push(TargetPart::Text(".".to_string()));
+                        self.draft.note(
+                            "workspace-folder-relative",
+                            &[("field", label.clone()), ("from", from.clone())],
+                        );
+                    }
+                }
+                Segment::WorkspaceBasename { from } => {
+                    let id = self.field(
+                        path,
+                        McpImportFieldReason::WorkspaceBasename,
+                        "workspaceFolderBasename",
+                        Some(from),
+                        Some("text"),
+                        None,
+                    );
+                    parts.push(TargetPart::Field(id));
+                }
+                Segment::Unsupported { from } => {
+                    let id = self.field(
+                        path,
+                        McpImportFieldReason::UnsupportedVariable,
+                        from,
+                        Some(from),
+                        None,
+                        None,
+                    );
+                    parts.push(TargetPart::Field(id));
+                    self.draft.note(
+                        "unsupported-variable",
+                        &[("field", label.clone()), ("variable", from.clone())],
+                    );
+                }
+                Segment::Prompt {
+                    id,
+                    reason,
+                    label: prompt_label,
+                    from,
+                    secret,
+                    description,
+                    default_value,
+                    optional,
+                    options,
+                } => {
+                    if matches!(path, McpImportPath::Url) && is_in_url_component(&whole, offset) {
+                        encoding = Some("uri-component");
+                    }
+                    let field_id = self.prompt_field(
+                        path,
+                        id,
+                        *reason,
+                        prompt_label,
+                        from,
+                        *secret,
+                        description.clone(),
+                        default_value.clone(),
+                        *optional,
+                        options.clone(),
+                    );
+                    parts.push(TargetPart::Field(field_id));
+                }
+            }
+            offset += preview_text(std::slice::from_ref(segment)).chars().count();
+        }
+        if escaped {
+            self.draft.note("escaped-value", &[("field", label)]);
+        }
+        self.target(path, &parts, encoding)
+    }
+
+    /// The placeholders of one text: literal text is escaped (`raw` false), pi syntax is kept.
+    #[allow(clippy::too_many_arguments)]
+    fn placeholders(
+        &mut self,
+        path: &McpImportPath,
+        whole: &str,
+        offset: usize,
+        text: &str,
+        skip: &[(usize, usize)],
+        raw: bool,
+        parts: &mut Vec<TargetPart>,
+        encoding: &mut Option<&'static str>,
+        escaped: &mut bool,
+        resolved: bool,
+    ) {
+        let chars: Vec<char> = text.chars().collect();
+        let mut last = 0;
+        for (start, end) in placeholder_spans(text) {
+            if skip
+                .iter()
+                .any(|(from, to)| start < *to && end > *from)
+            {
+                continue;
+            }
+            if start > last {
+                self.literal_or_raw(
+                    &chars[last..start].iter().collect::<String>(),
+                    raw,
+                    parts,
+                    escaped,
+                    resolved,
+                );
+            }
+            if matches!(path, McpImportPath::Url) && is_in_url_component(whole, offset + start) {
+                *encoding = Some("uri-component");
+            }
+            let placeholder: String = chars[start..end].iter().collect();
+            let id = self.field(
+                path,
+                McpImportFieldReason::Placeholder,
+                &placeholder_label(path, &placeholder),
+                Some(&placeholder),
+                None,
+                None,
+            );
+            parts.push(TargetPart::Field(id));
+            last = end;
+        }
+        if last < chars.len() {
+            self.literal_or_raw(
+                &chars[last..].iter().collect::<String>(),
+                raw,
+                parts,
+                escaped,
+                resolved,
+            );
+        }
+    }
+
+    /// One run of text: escaped where pi resolves the value, as written for pi syntax.
+    fn literal_or_raw(
+        &mut self,
+        text: &str,
+        raw: bool,
+        parts: &mut Vec<TargetPart>,
+        escaped: &mut bool,
+        resolved: bool,
+    ) {
+        if raw || !resolved {
+            parts.push(TargetPart::Text(text.to_string()));
+            return;
+        }
+        // The source passes `$NAME` on as text; pi would have read it as a variable.
+        if let Some(name) = bare_dollar_name(text) {
+            self.draft.note("bare-dollar-literal", &[("name", name)]);
+        }
+        let value = escape_config_value(text, at_start(parts));
+        if value != text {
+            *escaped = true;
+        }
+        parts.push(TargetPart::Text(value));
+    }
+
+    /// Records the value at `path` as a target of its fields; returns the preview string.
+    fn target(
+        &mut self,
+        path: &McpImportPath,
+        parts: &[TargetPart],
+        encoding: Option<&'static str>,
+    ) -> String {
+        let compact: Vec<TargetPart> = parts
+            .iter()
+            .filter(|part| !matches!(part, TargetPart::Text(text) if text.is_empty()))
+            .cloned()
+            .collect();
+        let mut ids: Vec<String> = Vec::new();
+        for part in &compact {
+            if let TargetPart::Field(id) = part {
+                if !ids.contains(id) {
+                    ids.push(id.clone());
+                }
+            }
+        }
+        let key = path_key(path);
+        for id in ids {
+            if let Some(field) = self.find_field_mut(&id) {
+                if !field.targets.iter().any(|target| path_key(&target.path) == key) {
+                    field.targets.push(McpImportTarget {
+                        path: path.clone(),
+                        parts: compact.clone(),
+                        encoding,
+                    });
+                }
+            }
+        }
+        compact
+            .iter()
+            .map(|part| match part {
+                TargetPart::Text(text) => text.clone(),
+                TargetPart::Field(id) => self
+                    .find_field(id)
+                    .and_then(|field| field.placeholder.clone())
+                    .unwrap_or_default(),
+            })
+            .collect()
+    }
+
+    /// A field for `path`; variables and the like are shared by every value that uses them.
+    fn field(
+        &mut self,
+        path: &McpImportPath,
+        reason: McpImportFieldReason,
+        label: &str,
+        placeholder: Option<&str>,
+        kind: Option<&'static str>,
+        default_value: Option<String>,
+    ) -> String {
+        let label = label.to_string();
+        let shared = SHARED_REASONS.contains(&reason);
+        let mut id = if shared {
+            format!("{}.{}", reason.as_str(), label)
+        } else {
+            path_label(path)
+        };
+        if !shared {
+            let base = id.clone();
+            let mut count = 2;
+            while self.find_field(&id).is_some() {
+                id = format!("{base}#{count}");
+                count += 1;
+            }
+        } else if self.find_field(&id).is_some() {
+            return id;
+        }
+        let placeholder = placeholder.map(|placeholder| placeholder.to_string());
+        let secret = self.is_secret_context(path, placeholder.as_deref().unwrap_or(""))
+            || crate::lib::mcp_secrets::is_secret_name(&label);
+        let authorization = match path {
+            McpImportPath::Headers(name) => name.to_ascii_lowercase() == "authorization",
+            _ => false,
+        };
+        let field = McpImportField {
+            id: id.clone(),
+            kind: kind.unwrap_or(if secret { "password" } else { "text" }),
+            reason,
+            label,
+            description: None,
+            placeholder,
+            default_value,
+            options: Vec::new(),
+            // Left blank, the header is removed and pi signs in with OAuth instead.
+            optional: reason == McpImportFieldReason::Placeholder && authorization,
+            targets: Vec::new(),
+        };
+        self.fields.push(field);
+        id
+    }
+
+    fn input_field(&mut self, path: &McpImportPath, id: &str, from: &str) -> String {
+        let field_id = format!("input.{id}");
+        if self.find_field(&field_id).is_some() {
+            return field_id;
+        }
+        let input = self
+            .draft
+            .inputs
+            .as_ref()
+            .and_then(|inputs| inputs.iter().find(|input| input.id == id))
+            .cloned();
+        if input.is_none() {
+            self.draft.note("input-undefined", &[("id", id.to_string())]);
+        } else if input.as_ref().is_some_and(|input| input.kind.as_deref() == Some("command")) {
+            self.draft
+                .note("input-command-unsupported", &[("id", id.to_string())]);
+        }
+        let options: Vec<String> = match &input {
+            Some(input)
+                if input.kind.as_deref() == Some("pickString") && !input.options.is_empty() =>
+            {
+                input.options.clone()
+            }
+            _ => Vec::new(),
+        };
+        let secret = input.as_ref().is_some_and(|input| input.password)
+            || self.is_secret_context(path, from);
+        let field = McpImportField {
+            id: field_id.clone(),
+            kind: if options.is_empty() {
+                if secret {
+                    "password"
+                } else {
+                    "text"
+                }
+            } else {
+                "select"
+            },
+            reason: McpImportFieldReason::Input,
+            label: id.to_string(),
+            description: input.as_ref().and_then(|input| input.description.clone()),
+            placeholder: Some(from.to_string()),
+            default_value: input.as_ref().and_then(|input| input.default.clone()),
+            options,
+            optional: false,
+            targets: Vec::new(),
+        };
+        self.fields.push(field);
+        field_id
+    }
+
+    /// The field of a prompt the source itself asks for (`--client-secret`, a registry header).
+    #[allow(clippy::too_many_arguments)]
+    fn prompt_field(
+        &mut self,
+        path: &McpImportPath,
+        id: &str,
+        reason: McpImportFieldReason,
+        label: &str,
+        from: &str,
+        secret: bool,
+        description: Option<String>,
+        default_value: Option<String>,
+        optional: bool,
+        options: Vec<String>,
+    ) -> String {
+        if self.find_field(id).is_some() {
+            return id.to_string();
+        }
+        let field = McpImportField {
+            id: id.to_string(),
+            kind: if !options.is_empty() {
+                "select"
+            } else if secret || self.is_secret_context(path, from) {
+                "password"
+            } else {
+                "text"
+            },
+            reason,
+            label: label.to_string(),
+            description,
+            placeholder: Some(from.to_string()),
+            default_value,
+            options,
+            optional,
+            targets: Vec::new(),
+        };
+        self.fields.push(field);
+        id.to_string()
+    }
+
+    /// Whether the value at `path` is a credential by where it sits, by the rules of
+    /// `lib/mcp-secrets.ts`.
+    fn is_secret_context(&self, path: &McpImportPath, placeholder: &str) -> bool {
+        match path {
+            McpImportPath::Env(name) | McpImportPath::Headers(name) => {
+                crate::lib::mcp_secrets::is_secret_name(name)
+            }
+            McpImportPath::Oauth(field) => *field == "clientSecret",
+            McpImportPath::Args(index) => {
+                // `--token=…`, `TOKEN=…`, `Authorization: Bearer …` as one argument, or the value
+                // after `--token`.
+                let text = self.arg_texts.get(*index).cloned().unwrap_or_default();
+                if crate::lib::mcp_secrets::mask_args(&[text], self.parse).1 {
+                    return true;
+                }
+                match index.checked_sub(1).and_then(|previous| self.arg_texts.get(previous)) {
+                    Some(previous) => flag_takes_secret(previous, self.parse),
+                    None => false,
+                }
+            }
+            McpImportPath::Url => {
+                let at = self.url_text.find(placeholder);
+                let param = at.and_then(|at| secret_query_parameter(&self.url_text[..at]));
+                param.is_some_and(|param| is_secret_query_parameter(&param))
+            }
+            _ => false,
+        }
+    }
+}
+
+/// `/[?&]([^=&?#]+)=[^&#]*$/` on the text before a placeholder: the parameter it is the value of.
+pub fn secret_query_parameter(before: &str) -> Option<String> {
+    // `[^&#]*$`: the value runs from the last `=` to the end, and cannot hold `&` or `#`.
+    let equals = before.rfind('=')?;
+    if before[equals + 1..].contains(['&', '#']) {
+        return None;
+    }
+    // The name runs back to the `?` or `&` that starts the parameter.
+    let prefix = &before[..equals];
+    let start = prefix.rfind(['?', '&'])? + 1;
+    let name = &prefix[start..];
+    if name.is_empty() || name.contains(['=', '#', '?']) {
+        return None;
+    }
+    Some(name.to_string())
+}
+
+/// Encodes a draft into a server, or the note that says why it cannot be one.
+pub fn finish_draft(
+    mut draft: ServerDraft,
+    parse: &dyn Fn(&str) -> Result<ConfigValue, String>,
+) -> Result<McpImportServer, McpImportNote> {
+    let name = draft.name.clone();
+    let source = draft.source;
+    let raw_pi = draft.raw_pi;
+    let scope_hint = draft.scope_hint;
+    let transport = draft.transport;
+    let command_segments = draft.command.clone();
+    let arg_segments = draft.args.clone();
+    let env_segments = draft.env.clone();
+    let cwd_segments = draft.cwd.clone();
+    let url_segments = draft.url.clone();
+    let header_segments = draft.headers.clone();
+    let oauth = draft.oauth.clone();
+    let exposure = draft.exposure;
+    let tool_exposure = draft.tool_exposure.clone();
+    let enabled = draft.enabled;
+    let timeout = draft.timeout;
+    let protocol = draft.protocol;
+    let description = draft.description.clone();
+    let mut encoder = Encoder::new(&mut draft, parse);
+    let mut config: Vec<(String, ConfigValue)> = Vec::new();
+    let stdio = transport == Some("stdio")
+        && command_segments
+            .as_ref()
+            .is_some_and(|command| !preview_text(command).is_empty());
+    let http = transport == Some("http")
+        && url_segments
+            .as_ref()
+            .is_some_and(|url| !preview_text(url).is_empty());
+    if stdio {
+        let command = encoder.encode(
+            &McpImportPath::Command,
+            command_segments.as_deref().unwrap_or(&[]),
+        );
+        config.push(("command".to_string(), ConfigValue::String(command)));
+        let mut args: Vec<ConfigValue> = Vec::new();
+        for (index, segments) in arg_segments.iter().enumerate() {
+            let value = encoder.encode(&McpImportPath::Args(index), segments);
+            args.push(ConfigValue::String(value));
+        }
+        if !args.is_empty() {
+            config.push(("args".to_string(), ConfigValue::Array(args)));
+        }
+        let mut env: Vec<(String, ConfigValue)> = Vec::new();
+        for (key, segments) in &env_segments {
+            let value = encoder.encode(&McpImportPath::Env(key.clone()), segments);
+            env.push((key.clone(), ConfigValue::String(value)));
+        }
+        if !env.is_empty() {
+            config.push(("env".to_string(), ConfigValue::Object(env)));
+        }
+        if let Some(cwd) = &cwd_segments {
+            let value = encoder.encode(&McpImportPath::Cwd, cwd);
+            config.push(("cwd".to_string(), ConfigValue::String(value)));
+        }
+    } else if http {
+        let url = encoder.encode(&McpImportPath::Url, url_segments.as_deref().unwrap_or(&[]));
+        config.push(("url".to_string(), ConfigValue::String(url)));
+        let mut headers: Vec<(String, ConfigValue)> = Vec::new();
+        for (key, segments) in &header_segments {
+            let value = encoder.encode(&McpImportPath::Headers(key.clone()), segments);
+            headers.push((key.clone(), ConfigValue::String(value)));
+        }
+        if !headers.is_empty() {
+            config.push(("headers".to_string(), ConfigValue::Object(headers)));
+        }
+        let oauth = &oauth;
+        let mut oauth_entries: Vec<(String, ConfigValue)> = Vec::new();
+        for (field, segments) in [
+            ("clientId", oauth.client_id.as_ref()),
+            ("clientSecret", oauth.client_secret.as_ref()),
+            ("clientName", oauth.client_name.as_ref()),
+            ("callbackUrl", oauth.callback_url.as_ref()),
+            ("scope", oauth.scope.as_ref()),
+            (
+                "authServerMetadataUrl",
+                oauth.auth_server_metadata_url.as_ref(),
+            ),
+        ] {
+            if let Some(segments) = segments {
+                let value = encoder.encode(&McpImportPath::Oauth(oauth_field(field)), segments);
+                oauth_entries.push((field.to_string(), ConfigValue::String(value)));
+            }
+        }
+        if let Some(port) = oauth.callback_port {
+            oauth_entries.push((
+                "callbackPort".to_string(),
+                ConfigValue::Number(port as f64),
+            ));
+        }
+        if let Some(registration) = oauth.client_registration {
+            oauth_entries.push((
+                "clientRegistration".to_string(),
+                ConfigValue::String(registration.to_string()),
+            ));
+        }
+        if !oauth_entries.is_empty() {
+            config.push(("oauth".to_string(), ConfigValue::Object(oauth_entries)));
+        }
+    } else {
+        let mut note = McpImportNote::new("no-command-or-url");
+        if let Some(name) = &name {
+            note.params.push(("server".to_string(), name.clone()));
+        }
+        return Err(note);
+    }
+    if let Some(exposure) = exposure {
+        config.push(("exposure".to_string(), ConfigValue::String(exposure.to_string())));
+    }
+    if let Some(tool_exposure) = &tool_exposure {
+        config.push((
+            "toolExposure".to_string(),
+            ConfigValue::Object(
+                tool_exposure
+                    .iter()
+                    .map(|(tool, exposure)| (tool.clone(), ConfigValue::String(exposure.to_string())))
+                    .collect(),
+            ),
+        ));
+    }
+    if enabled == Some(false) {
+        config.push(("enabled".to_string(), ConfigValue::Bool(false)));
+    }
+    if let Some(timeout) = timeout {
+        config.push(("timeout".to_string(), ConfigValue::Number(timeout as f64)));
+    }
+    if let Some(protocol) = protocol {
+        config.push(("protocol".to_string(), ConfigValue::String(protocol.to_string())));
+    }
+    if let Some(description) = &description {
+        config.push(("description".to_string(), ConfigValue::String(description.clone())));
+    }
+    Ok(McpImportServer {
+        name: name.unwrap_or_default(),
+        original_name: encoder.draft.original_name.clone(),
+        config: ConfigValue::Object(config),
+        fields: std::mem::take(&mut encoder.fields),
+        notes: encoder.draft.notes.clone(),
+        source,
+        raw_pi,
+        scope_hint,
+    })
+}
+
+/// The `oauth.*` key a field's value is written to.
+fn oauth_field(name: &str) -> &'static str {
+    match name {
+        "clientId" => "clientId",
+        "clientSecret" => "clientSecret",
+        "clientName" => "clientName",
+        "callbackUrl" => "callbackUrl",
+        "scope" => "scope",
+        "authServerMetadataUrl" => "authServerMetadataUrl",
+        _ => "clientSecret",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2727,6 +3646,17 @@ mod tests {
         assert_eq!(placeholder_spans("ghp_xxxxx"), vec![(0, 9)]);
         assert_eq!(placeholder_spans("xxxxxx"), vec![(0, 6)]);
         assert_eq!(placeholder_spans("Bearer YOUR_TOKEN"), vec![(7, 17)]);
+        let mut draft = ServerDraft::new(McpImportFormat::McpServersJson, false);
+        draft.transport = Some("http");
+        draft.url = Some(vec![Segment::Text { text: "https://x.invalid/mcp".to_string() }]);
+        let parse = |_: &str| Err("no JSON".to_string());
+        let mut encoder = Encoder::new(&mut draft, &parse);
+        let value = encoder.encode(
+            &McpImportPath::Headers("X-Key".to_string()),
+            &[Segment::Text { text: "Bearer YOUR_TOKEN".to_string() }],
+        );
+        println!("value={value:?} fields={:?}", encoder.fields);
+        assert!(!encoder.fields.is_empty());
         assert!(placeholder_spans("plain-value").is_empty());
         assert!(
             placeholder_spans("@scope/your-thing").is_empty(),
@@ -3035,5 +3965,301 @@ mod tests {
             validation_problem("docs", &cimd).map(|problem| problem.0),
             Some("oauth-client-registration-client".to_string())
         );
+    }
+}
+
+#[cfg(test)]
+mod encoder_tests {
+    use super::*;
+
+    fn text(value: &str) -> Segment {
+        Segment::Text {
+            text: value.to_string(),
+        }
+    }
+
+    fn env(name: &str) -> Segment {
+        Segment::Env {
+            name: name.to_string(),
+            from: format!("${{{name}}}"),
+            fallback: None,
+            shell: false,
+        }
+    }
+
+    /// `JSON.parse` of the source: no JSON here, so a JSON argument is never a secret.
+    fn no_json(_text: &str) -> Result<ConfigValue, String> {
+        Err("no JSON".to_string())
+    }
+
+    fn field<'a>(server: &'a McpImportServer, id: &str) -> &'a McpImportField {
+        server
+            .fields
+            .iter()
+            .find(|field| field.id == id)
+            .unwrap_or_else(|| panic!("no field {id} in {:?}", server.fields))
+    }
+
+    fn config_value<'a>(config: &'a ConfigValue, path: &[&str]) -> &'a ConfigValue {
+        let mut current = config;
+        for key in path {
+            current = current
+                .get(key)
+                .unwrap_or_else(|| panic!("no {key} in {config:?}"));
+        }
+        current
+    }
+
+    #[test]
+    fn a_stdio_draft_becomes_a_config_in_its_own_order() {
+        let mut draft = ServerDraft::new(McpImportFormat::CommandLine, false);
+        draft.name = Some("git".to_string());
+        draft.transport = Some("stdio");
+        draft.command = Some(vec![text("npx")]);
+        draft.args = vec![vec![text("-y")], vec![text("@scope/server-git")]];
+        draft.env = vec![("TOKEN".to_string(), vec![env("TOKEN")])];
+        draft.cwd = Some(vec![text("/repo")]);
+        let server = finish_draft(draft, &no_json).unwrap();
+        assert_eq!(server.name, "git");
+        assert_eq!(server.source, McpImportFormat::CommandLine);
+        let keys: Vec<String> = server.config.entries().into_iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, ["command", "args", "env", "cwd"]);
+        assert_eq!(
+            config_value(&server.config, &["command"]).as_str(),
+            Some("npx")
+        );
+        assert_eq!(
+            config_value(&server.config, &["env", "TOKEN"]).as_str(),
+            Some("${TOKEN}")
+        );
+        assert!(server.fields.is_empty(), "nothing left to fill in");
+    }
+
+    #[test]
+    fn a_literal_in_a_resolved_value_is_escaped() {
+        let mut draft = ServerDraft::new(McpImportFormat::McpServersJson, false);
+        draft.name = Some("docs".to_string());
+        draft.transport = Some("http");
+        draft.url = Some(vec![text("https://example.com/mcp")]);
+        draft.headers = vec![("X-Key".to_string(), vec![text("a$b")])];
+        let server = finish_draft(draft, &no_json).unwrap();
+        assert_eq!(
+            config_value(&server.config, &["headers", "X-Key"]).as_str(),
+            Some("a$$b"),
+            "pi would have read `$b` as a variable"
+        );
+        let codes: Vec<String> = server.notes.iter().map(|note| note.code.clone()).collect();
+        assert_eq!(codes, ["bare-dollar-literal", "escaped-value"]);
+        assert_eq!(
+            server.notes[1].params,
+            vec![("field".to_string(), "headers.X-Key".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_placeholder_becomes_a_field_the_user_fills_in() {
+        let mut draft = ServerDraft::new(McpImportFormat::McpServersJson, false);
+        draft.name = Some("docs".to_string());
+        draft.transport = Some("http");
+        draft.url = Some(vec![text("https://example.com/mcp")]);
+        draft.headers = vec![(
+            "X-Key".to_string(),
+            vec![text("Bearer YOUR_TOKEN")],
+        )];
+        let server = finish_draft(draft, &no_json).unwrap();
+        assert_eq!(
+            config_value(&server.config, &["headers", "X-Key"]).as_str(),
+            Some("Bearer YOUR_TOKEN"),
+            "the preview holds the placeholder"
+        );
+        let key = field(&server, "headers.X-Key");
+        assert_eq!(key.kind, "password", "a header named X-Key holds a credential");
+        assert_eq!(key.reason, McpImportFieldReason::Placeholder);
+        assert_eq!(key.placeholder.as_deref(), Some("YOUR_TOKEN"));
+        assert_eq!(key.label, "X-Key");
+        assert_eq!(
+            key.targets[0].parts,
+            vec![
+                TargetPart::Text("Bearer ".to_string()),
+                TargetPart::Field("headers.X-Key".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_placeholder_path_keeps_its_prefix() {
+        let mut draft = ServerDraft::new(McpImportFormat::CommandLine, false);
+        draft.name = Some("fs".to_string());
+        draft.transport = Some("stdio");
+        draft.command = Some(vec![text("npx")]);
+        draft.args = vec![vec![text("--root=/path/to/dir")]];
+        let server = finish_draft(draft, &no_json).unwrap();
+        match config_value(&server.config, &["args"]) {
+            ConfigValue::Array(args) => assert_eq!(args.len(), 1, "one argument"),
+            other => panic!("args is {other:?}"),
+        }
+        let argument = field(&server, "args[0]");
+        assert_eq!(argument.reason, McpImportFieldReason::PlaceholderPath);
+        assert_eq!(argument.placeholder.as_deref(), Some("/path/to/dir"));
+        assert_eq!(
+            argument.targets[0].parts,
+            vec![
+                TargetPart::Text("--root=".to_string()),
+                TargetPart::Field("args[0]".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_url_placeholder_is_encoded_for_the_url() {
+        let mut draft = ServerDraft::new(McpImportFormat::McpServersJson, false);
+        draft.name = Some("docs".to_string());
+        draft.transport = Some("http");
+        draft.url = Some(vec![text("https://example.com/mcp?key=<your key>")]);
+        let server = finish_draft(draft, &no_json).unwrap();
+        let url = field(&server, "url");
+        assert_eq!(
+            url.targets[0].encoding,
+            Some("uri-component"),
+            "the placeholder is in the URL's query"
+        );
+        assert_eq!(url.placeholder.as_deref(), Some("<your key>"));
+    }
+
+    #[test]
+    fn a_pi_command_value_is_kept_as_a_command() {
+        let mut draft = ServerDraft::new(McpImportFormat::PiMcpAdd, true);
+        draft.name = Some("clock".to_string());
+        draft.transport = Some("http");
+        draft.url = Some(vec![text("https://example.com/mcp")]);
+        draft.headers = vec![("X-Now".to_string(), vec![Segment::Pi {
+            text: "!date".to_string(),
+        }])];
+        let server = finish_draft(draft, &no_json).unwrap();
+        assert_eq!(
+            config_value(&server.config, &["headers", "X-Now"]).as_str(),
+            Some("!date"),
+            "pi runs it at every connection"
+        );
+        assert_eq!(server.notes[0].code, "shell-command-value");
+        assert_eq!(server.raw_pi, true);
+    }
+
+    #[test]
+    fn the_options_both_transports_share_are_written() {
+        let mut draft = ServerDraft::new(McpImportFormat::McpServersJson, false);
+        draft.name = Some("docs".to_string());
+        draft.transport = Some("http");
+        draft.url = Some(vec![text("https://example.com/mcp")]);
+        draft.exposure = Some("hidden");
+        draft.tool_exposure = Some(vec![("search".to_string(), "direct")]);
+        draft.enabled = Some(false);
+        draft.timeout = Some(30);
+        draft.protocol = Some("2026-07-28");
+        draft.description = Some("the docs".to_string());
+        draft.oauth.callback_port = Some(8080);
+        draft.oauth.client_registration = Some("cimd");
+        let server = finish_draft(draft, &no_json).unwrap();
+        let keys: Vec<String> = server.config.entries().into_iter().map(|(key, _)| key).collect();
+        assert_eq!(
+            keys,
+            [
+                "url",
+                "oauth",
+                "exposure",
+                "toolExposure",
+                "enabled",
+                "timeout",
+                "protocol",
+                "description"
+            ]
+        );
+        assert_eq!(
+            config_value(&server.config, &["enabled"]),
+            &ConfigValue::Bool(false)
+        );
+        assert_eq!(
+            config_value(&server.config, &["timeout"]),
+            &ConfigValue::Number(30.0)
+        );
+        assert_eq!(
+            config_value(&server.config, &["oauth", "callbackPort"]),
+            &ConfigValue::Number(8080.0)
+        );
+        assert_eq!(
+            config_value(&server.config, &["oauth", "clientRegistration"]).as_str(),
+            Some("cimd")
+        );
+        assert_eq!(
+            config_value(&server.config, &["toolExposure", "search"]).as_str(),
+            Some("direct")
+        );
+    }
+
+    #[test]
+    fn a_draft_without_a_command_or_url_is_a_note() {
+        let mut draft = ServerDraft::new(McpImportFormat::Url, false);
+        draft.name = Some("docs".to_string());
+        draft.transport = Some("stdio");
+        let note = finish_draft(draft, &no_json).unwrap_err();
+        assert_eq!(note.code, "no-command-or-url");
+        assert_eq!(note.params, vec![("server".to_string(), "docs".to_string())]);
+        let draft = ServerDraft::new(McpImportFormat::Url, false);
+        let note = finish_draft(draft, &no_json).unwrap_err();
+        assert_eq!(note.code, "no-command-or-url");
+        assert!(note.params.is_empty(), "an unnamed draft names no server");
+    }
+
+    #[test]
+    fn a_bare_dollar_in_literal_text_is_noted() {
+        let mut draft = ServerDraft::new(McpImportFormat::McpServersJson, false);
+        draft.name = Some("docs".to_string());
+        draft.transport = Some("stdio");
+        draft.command = Some(vec![text("npx")]);
+        draft.env = vec![("MODE".to_string(), vec![text("a$MODE")])];
+        let server = finish_draft(draft, &no_json).unwrap();
+        let codes: Vec<String> = server.notes.iter().map(|note| note.code.clone()).collect();
+        assert_eq!(codes, ["bare-dollar-literal", "escaped-value"]);
+        assert_eq!(
+            config_value(&server.config, &["env", "MODE"]).as_str(),
+            Some("a$$MODE")
+        );
+    }
+
+    #[test]
+    fn the_url_helpers_read_their_components() {
+        assert_eq!(
+            argument_assignment_prefix("--root=/x"),
+            "--root=".to_string()
+        );
+        assert_eq!(argument_assignment_prefix("ROOT=/x"), "ROOT=".to_string());
+        assert_eq!(argument_assignment_prefix("--root"), String::new());
+        assert_eq!(argument_assignment_prefix("a=b"), "a=".to_string());
+        assert_eq!(argument_assignment_prefix("a.b=c"), String::new());
+        assert!(is_in_url_component("https://example.com/mcp", 22));
+        assert!(!is_in_url_component("https://example.com/mcp", 8));
+        assert!(is_secret_query_parameter("token"));
+        assert!(!is_secret_query_parameter("page"));
+        assert!(flag_takes_secret("--token", &no_json));
+        assert!(!flag_takes_secret("--limit", &no_json));
+        assert_eq!(bare_dollar_name("a$MODE"), Some("MODE".to_string()));
+        assert_eq!(bare_dollar_name("a$$MODE"), None);
+        assert_eq!(
+            pi_reference_spans("x${A}y${B:-c}"),
+            vec![(1, 5), (6, 13)]
+        );
+        assert_eq!(
+            placeholder_label(&McpImportPath::Env("KEY".to_string()), "YOUR_KEY"),
+            "KEY"
+        );
+        assert_eq!(
+            placeholder_label(&McpImportPath::Url, "<your host>"),
+            "your host"
+        );
+        assert_eq!(
+            secret_query_parameter("https://h.invalid/?key="),
+            Some("key".to_string())
+        );
+        assert_eq!(secret_query_parameter("https://h.invalid/"), None);
     }
 }

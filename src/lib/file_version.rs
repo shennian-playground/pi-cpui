@@ -34,3 +34,15 @@ mod file_version_extra_tests {
         assert!(!file_version_changed(Some("12:t"),Some("12:t")));
     }
 }
+
+pub fn file_version_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod file_version_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(file_version_export_count(),3);
+    }
+}

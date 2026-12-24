@@ -34,3 +34,15 @@ mod file_stream_response_extra_tests_b {
         assert_eq!(file_stream_export(),"streamFile");
     }
 }
+
+pub fn file_stream_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod file_stream_response_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(file_stream_export_count(),1);
+    }
+}

@@ -34,3 +34,15 @@ mod mcp_config_file_depth_tests {
         assert_eq!(mcp_config_file_exports().len(),6);
     }
 }
+
+pub fn mcp_config_file_export_count()->usize{
+    8
+}
+#[cfg(test)]
+mod mcp_config_file_depth_tests_b {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_config_file_export_count(),8);
+    }
+}

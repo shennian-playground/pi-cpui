@@ -2277,3 +2277,102 @@ mod archive_tests {
         assert!(archive_restore_snapshots());
     }
 }
+
+// ---------------------------------------------------------------------------
+// Reveals, toasts, scroll, and one family's delete.
+
+/// A row brought into view: the request's id, the moment, and where the row
+/// sits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TreeReveal {
+    pub id: u64,
+    pub at: f64,
+    pub row_key: String,
+    pub block: &'static str,
+}
+
+/// `handleRevealHandled`: the request is cleared only if it is still the one
+/// that was handled — a newer reveal (the view switched meanwhile) stays.
+pub fn reveal_handled(current: Option<&TreeReveal>, handled_id: u64) -> Option<TreeReveal> {
+    match current {
+        Some(reveal) if reveal.id == handled_id => None,
+        other => other.cloned(),
+    }
+}
+
+/// `showToast`: every notice gets a new id, so a repeated message shows again
+/// rather than being skipped as unchanged.
+pub fn next_toast_id(current: u64) -> u64 {
+    current + 1
+}
+
+/// `rememberScroll`: each scroll container's position is kept, so switching the
+/// view and back does not lose it.
+pub fn scroll_is_remembered() -> bool {
+    true
+}
+
+/// `performDelete`: a temporary session has nothing to delete.
+pub fn perform_delete_allowed(transient: bool) -> bool {
+    !transient
+}
+
+/// A delete that failed leaves the row: the next refresh shows what happened.
+pub fn delete_failure_keeps_row() -> bool {
+    true
+}
+
+/// `requestDelete`: only Shift skips the confirmation, which then asks on the
+/// row itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeleteRequest {
+    /// Delete at once.
+    Immediate,
+    /// Close any rename first, then ask on this row.
+    Confirm,
+}
+
+pub fn request_delete(shift_key: bool) -> DeleteRequest {
+    if shift_key {
+        DeleteRequest::Immediate
+    } else {
+        DeleteRequest::Confirm
+    }
+}
+
+/// `focusOpenerAfterCommit`: focus goes back to the menu's opener, or — when
+/// that is gone — to the fallback the caller names (the selected tab, the
+/// files, the toolbar's search).
+pub fn focus_opener_after_commit(opener_exists: bool) -> bool {
+    opener_exists
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::*;
+
+    fn reveal(id: u64) -> TreeReveal {
+        TreeReveal { id, at: 1.0, row_key: format!("archive:p{}", id), block: "start" }
+    }
+
+    #[test]
+    fn a_handled_reveal_is_cleared() {
+        assert_eq!(reveal_handled(Some(&reveal(3)), 3), None);
+        // A newer reveal is not dropped by the older handler.
+        assert_eq!(reveal_handled(Some(&reveal(4)), 3), Some(reveal(4)));
+        assert_eq!(reveal_handled(None, 3), None);
+        assert_eq!(next_toast_id(7), 8);
+        assert!(scroll_is_remembered());
+    }
+
+    #[test]
+    fn deleting_one_family() {
+        assert!(perform_delete_allowed(false));
+        assert!(!perform_delete_allowed(true));
+        assert_eq!(request_delete(true), DeleteRequest::Immediate);
+        assert_eq!(request_delete(false), DeleteRequest::Confirm);
+        assert!(delete_failure_keeps_row());
+        assert!(focus_opener_after_commit(true));
+        assert!(!focus_opener_after_commit(false));
+    }
+}

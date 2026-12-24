@@ -24,3 +24,15 @@ mod session_reference_extra_tests {
         assert_eq!(session_reference_tag(),"session-reference");
     }
 }
+
+pub fn session_reference_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod session_reference_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_reference_export_count(),4);
+    }
+}

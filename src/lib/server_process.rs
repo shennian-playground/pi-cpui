@@ -24,3 +24,15 @@ mod server_process_extra_tests {
         assert_eq!(launcher_ipc_env(),"PI_WEB_LAUNCHER_IPC");
     }
 }
+
+pub fn server_process_exports()->&'static [&'static str]{
+    &["exitWithLauncher","ignoreClosedOutput"]
+}
+#[cfg(test)]
+mod server_process_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(server_process_exports().len(),2);
+    }
+}

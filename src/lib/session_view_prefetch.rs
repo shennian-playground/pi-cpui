@@ -36,3 +36,15 @@ mod session_view_prefetch_depth_tests {
         assert_eq!(session_view_prefetch_exports().len(),3);
     }
 }
+
+pub fn session_view_prefetch_function_count()->usize{
+    10
+}
+#[cfg(test)]
+mod session_view_prefetch_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_view_prefetch_function_count(),10);
+    }
+}

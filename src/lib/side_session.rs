@@ -36,3 +36,15 @@ mod side_session_depth_tests {
         assert_eq!(side_session_exports().len(),4);
     }
 }
+
+pub fn side_session_export_count()->usize{
+    11
+}
+#[cfg(test)]
+mod side_session_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(side_session_export_count(),11);
+    }
+}

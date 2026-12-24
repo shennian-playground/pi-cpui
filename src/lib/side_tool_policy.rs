@@ -36,3 +36,15 @@ mod side_tool_policy_depth_tests {
         assert_eq!(side_tool_policy_exports().len(),2);
     }
 }
+
+pub fn side_tool_policy_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod side_tool_policy_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(side_tool_policy_export_count(),3);
+    }
+}

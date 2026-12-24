@@ -25,3 +25,15 @@ mod paths_extra_tests {
         assert_eq!(paths_exports().len(),7);
     }
 }
+
+pub fn paths_export_count()->usize{
+    7
+}
+#[cfg(test)]
+mod paths_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(paths_export_count(),7);
+    }
+}

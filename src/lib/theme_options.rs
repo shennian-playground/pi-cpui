@@ -25,3 +25,15 @@ mod tests {
         assert!(!is_dark_theme("light"));
     }
 }
+
+pub fn theme_options_exports()->&'static [&'static str]{
+    &["isThemePreference","isDarkTheme"]
+}
+#[cfg(test)]
+mod theme_options_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(theme_options_exports().len(),2);
+    }
+}

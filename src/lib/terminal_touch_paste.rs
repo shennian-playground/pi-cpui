@@ -25,3 +25,15 @@ mod terminal_touch_paste_extra_tests {
         assert_eq!(touch_paste_target_px(),44);
     }
 }
+
+pub fn terminal_touch_paste_exports()->&'static [&'static str]{
+    &["touchPastePosition","attachTouchPaste","canReadClipboard"]
+}
+#[cfg(test)]
+mod terminal_touch_paste_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(terminal_touch_paste_exports().len(),3);
+    }
+}

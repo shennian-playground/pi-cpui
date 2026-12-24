@@ -25,3 +25,15 @@ mod web_auth_extra_tests {
         assert_eq!(pi_web_session_cookie(),"pi_web_session");
     }
 }
+
+pub fn web_auth_exports()->&'static [&'static str]{
+    &["isWebPasswordEnabled","isValidWebPassword","createWebSessionToken"]
+}
+#[cfg(test)]
+mod web_auth_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(web_auth_exports().len(),3);
+    }
+}

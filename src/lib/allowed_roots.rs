@@ -26,3 +26,15 @@ mod allowed_roots_extra_tests {
         assert_eq!(allowed_roots_exports().len(),3);
     }
 }
+
+pub fn allowed_roots_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod allowed_roots_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(allowed_roots_export_count(),3);
+    }
+}

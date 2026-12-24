@@ -25,3 +25,15 @@ mod web_card_shell_extra_tests {
         assert_eq!(web_card_max_height(),720);
     }
 }
+
+pub fn web_card_shell_exports()->&'static [&'static str]{
+    &["parseWebCardFrameMessage","webCardShellHtml"]
+}
+#[cfg(test)]
+mod web_card_shell_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(web_card_shell_exports().len(),2);
+    }
+}

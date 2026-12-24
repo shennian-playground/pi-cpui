@@ -62,6 +62,23 @@ pub fn available_width(
         + room.max(0.0)
 }
 
+/// The layout effect's early return: `if (!node || !bounds || typeof
+/// ResizeObserver === "undefined") return;`.
+pub fn terminal_columns_effect_runs(
+    has_node: bool,
+    has_bounds: bool,
+    has_resize_observer: bool,
+) -> bool {
+    has_node && has_bounds && has_resize_observer
+}
+
+/// `fit`'s early return: `if (!measure || available <= 0) return;` — the
+/// column count is only written when a 2D context exists and the width is
+/// positive.
+pub fn fit_skips_measurement(has_measure_context: bool, available: f64) -> bool {
+    !has_measure_context || available <= 0.0
+}
+
 /// The column count: `Math.floor(available / cell)` when the context exists,
 /// the available width is above zero and the cell is above zero; else none
 /// (the previous count stays).
@@ -154,5 +171,46 @@ mod use_terminal_columns_extra_tests {
         // A web font that loads later draws wider cells.
         state.fit(true, 80.0, 10.0);
         assert_eq!(state.columns, Some(8));
+    }
+}
+
+#[cfg(test)]
+mod use_terminal_columns_depth_tests {
+    use super::*;
+
+    #[test]
+    fn effect_and_fit_guards_match_source() {
+        assert!(!terminal_columns_effect_runs(false, true, true));
+        assert!(!terminal_columns_effect_runs(true, false, true));
+        assert!(!terminal_columns_effect_runs(true, true, false));
+        assert!(terminal_columns_effect_runs(true, true, true));
+        assert!(fit_skips_measurement(false, 100.0));
+        assert!(fit_skips_measurement(true, 0.0));
+        assert!(fit_skips_measurement(true, -1.0));
+        assert!(!fit_skips_measurement(true, 0.001));
+    }
+
+    #[test]
+    fn panel_room_and_available_width_can_be_negative() {
+        assert_eq!(panel_room(500.0, 10.0, 10.0, 600.0), -120.0);
+        // Negative room contributes zero to the available content width.
+        assert_eq!(
+            available_width(300.0, 8.0, 4.0, 4.0, 1.0, 1.0, -120.0),
+            282.0
+        );
+        // A negative scrollbar arithmetic is added as-is (the source has no clamp).
+        assert_eq!(scrollbar_width(100.0, 110.0, 1.0, 1.0), -12.0);
+    }
+
+    #[test]
+    fn a_zero_cell_keeps_the_state_and_a_positive_cell_updates_it() {
+        let mut state = TerminalColumnsState::default();
+        state.fit(true, 80.0, 8.0);
+        assert_eq!(state.columns, Some(10));
+        // available / cell = 2.5 floors to 2.
+        assert_eq!(state.fit(true, 20.0, 8.0), Some(2));
+        // Negative available is skipped.
+        assert_eq!(state.fit(true, -20.0, 8.0), Some(2));
+        assert_eq!(state.fits, 3);
     }
 }

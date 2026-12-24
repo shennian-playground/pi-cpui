@@ -136,6 +136,36 @@ pub fn dom_theme_write(theme: &str) -> DomThemeWrite {
     }
 }
 
+/// `applyDomTheme`'s complete guard: an equal dataset theme does nothing at
+/// all (no class, no frames scheduled); otherwise the full write.
+pub fn apply_dom_theme_write(current_dataset_theme: Option<&str>, theme: &str) -> Option<DomThemeWrite> {
+    if apply_dom_theme_changed(current_dataset_theme, theme) {
+        Some(dom_theme_write(theme))
+    } else {
+        None
+    }
+}
+
+/// The three listeners `ensureSystemListener` registers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeSystemEvent {
+    /// `matchMedia("(prefers-color-scheme: dark)").addEventListener("change", …)`
+    MediaChange,
+    /// `window.addEventListener("focus", …)`
+    Focus,
+    /// `document.addEventListener("visibilitychange", …)`
+    Visibility { visible: bool },
+}
+
+/// The visibilitychange listener only resyncs when the document is visible;
+/// the media change and focus listeners always resync.
+pub fn theme_system_event_syncs(event: ThemeSystemEvent) -> bool {
+    match event {
+        ThemeSystemEvent::MediaChange | ThemeSystemEvent::Focus => true,
+        ThemeSystemEvent::Visibility { visible } => visible,
+    }
+}
+
 /// The view-transition circle: the two clip-path stops the animate call uses.
 pub fn transition_clip_paths(x: f64, y: f64, end_radius: f64) -> [String; 2] {
     [
@@ -194,6 +224,8 @@ pub struct ThemeStore {
     pub writes: Vec<String>,
     pub persisted: Vec<String>,
     pub resyncs: u64,
+    /// How many listener callbacks `set_theme_state` has invoked (`emit`).
+    pub emits: u64,
 }
 
 impl ThemeStore {
@@ -232,6 +264,20 @@ impl ThemeStore {
             preference: preference.to_string(),
             theme: theme.to_string(),
         });
+        self.emits += self.listeners as u64;
+    }
+
+    /// One system listener event: resync automatically when the event is one
+    /// that runs `syncAutoThemeFromSystem`.
+    pub fn handle_system_event(
+        &mut self,
+        event: ThemeSystemEvent,
+        system_prefers_dark: bool,
+    ) -> Option<String> {
+        if !theme_system_event_syncs(event) {
+            return None;
+        }
+        self.sync_auto(system_prefers_dark)
     }
 
     /// `syncAutoThemeFromSystem`.
@@ -270,7 +316,9 @@ impl ThemeStore {
     ) -> Option<ThemeTransition> {
         let current = self.ensure_state(false, None, system_prefers_dark);
         let next_theme = resolve_theme(next_preference, system_prefers_dark);
-        if !theme_preference_changes(&current.preference, next_preference) && current.theme == next_theme {
+        // `if (current.preference === nextPreference) return;` — the same
+        // preference is a no-op even if the system's answer moved meanwhile.
+        if !theme_preference_changes(&current.preference, next_preference) {
             return None;
         }
         self.set_theme_state(next_preference, &next_theme, true);
@@ -442,7 +490,11 @@ mod use_theme_extra_tests {
         // Setting "auto" resolves against the system.
         store.set_preference("auto", true, false);
         assert_eq!(store.state.as_ref().unwrap().theme, "dark");
-        store.set_preference("auto", false, false);
+        // Already "auto": setThemePreference returns early; a changed system
+        // answer arrives through the system listener's resync, not this call.
+        assert!(store.set_preference("auto", false, false).is_none());
+        assert_eq!(store.state.as_ref().unwrap().theme, "dark");
+        assert_eq!(store.sync_auto(false), Some("light".to_string()));
         assert_eq!(store.state.as_ref().unwrap().theme, "light");
     }
 
@@ -475,5 +527,71 @@ mod use_theme_extra_tests {
         store.subscribe(Some("auto"), true);
         assert_eq!(store.state.as_ref().unwrap().theme, "dark");
         assert_eq!(store.resyncs, 1);
+    }
+}
+
+#[cfg(test)]
+mod use_theme_depth_tests {
+    use super::*;
+
+    #[test]
+    fn dom_write_skips_equal_theme_and_emits_on_state_changes() {
+        assert_eq!(apply_dom_theme_write(Some("dark"), "dark"), None);
+        let write = apply_dom_theme_write(Some("light"), "dark").unwrap();
+        assert!(write.add_switching_class);
+        assert_eq!(write.dataset_theme, "dark");
+        assert!(write.dark_class);
+
+        let mut store = ThemeStore::default();
+        store.subscribe(Some("light"), false);
+        assert_eq!(store.emits, 0);
+        store.set_theme_state("dark", "dark", true);
+        assert_eq!(store.emits, 1);
+        // The same theme still stores/emits but does not write the DOM again.
+        store.set_theme_state("dark", "dark", false);
+        assert_eq!(store.emits, 2);
+        assert_eq!(store.writes, vec!["light".to_string(), "dark".to_string()]);
+    }
+
+    #[test]
+    fn system_events_only_resync_when_the_source_does() {
+        assert!(theme_system_event_syncs(ThemeSystemEvent::MediaChange));
+        assert!(theme_system_event_syncs(ThemeSystemEvent::Focus));
+        assert!(theme_system_event_syncs(ThemeSystemEvent::Visibility { visible: true }));
+        assert!(!theme_system_event_syncs(ThemeSystemEvent::Visibility { visible: false }));
+
+        let mut store = ThemeStore::default();
+        store.subscribe(Some("auto"), false);
+        assert_eq!(
+            store.handle_system_event(ThemeSystemEvent::Visibility { visible: false }, true),
+            None
+        );
+        assert_eq!(
+            store.handle_system_event(ThemeSystemEvent::Focus, true),
+            Some("dark".to_string())
+        );
+        // Persist stays false on a system resync.
+        assert!(store.persisted.is_empty());
+    }
+
+    #[test]
+    fn subscribe_resyncs_starting_state_without_persisting() {
+        let mut store = ThemeStore::default();
+        assert!(store.subscribe(Some("auto"), true));
+        assert_eq!(store.state.as_ref().unwrap().theme, "dark");
+        // ensureState already resolved the system answer; syncAuto finds no change.
+        assert_eq!(store.resyncs, 0);
+        assert!(store.persisted.is_empty());
+        // A second subscriber leaves the already-updated state alone.
+        assert!(!store.subscribe(Some("auto"), true));
+        assert_eq!(store.resyncs, 0);
+    }
+
+    #[test]
+    fn origin_and_radius_are_clamped_by_window_edges() {
+        assert_eq!(transition_origin(Some((0.0, 0.0)), 800.0, 600.0), (0.0, 0.0));
+        assert_eq!(transition_end_radius(0.0, 0.0, 800.0, 600.0), 1000.0);
+        assert_eq!(transition_end_radius(800.0, 600.0, 800.0, 600.0), 1000.0);
+        assert_eq!(transition_end_radius(400.0, 300.0, 800.0, 600.0), 500.0);
     }
 }

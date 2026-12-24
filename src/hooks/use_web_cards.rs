@@ -45,21 +45,57 @@ pub fn web_cards_key(session_id: Option<&str>, cwd: Option<&str>) -> Option<Stri
 pub fn web_plugins_url(session_id: &str, cwd: &str) -> String {
     format!(
         "{WEB_PLUGINS_URL}?{WEB_PLUGINS_SESSION_PARAM}={}&{WEB_PLUGINS_CWD_PARAM}={}",
-        encode_uri_component(session_id),
-        encode_uri_component(cwd)
+        form_encode(session_id),
+        form_encode(cwd)
     )
 }
 
-fn encode_uri_component(value: &str) -> String {
+/// `new URLSearchParams({ session, cwd }).toString()` uses the WHATWG
+/// `application/x-www-form-urlencoded` serializer: spaces become `+`, and
+/// `* - . _` stay literal while `! ' ( ) ~` are percent-encoded.
+pub fn form_encode(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {
         match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~'
-            | b'*' | b'\'' | b'(' | b')' => out.push(byte as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => {
+                out.push(byte as char)
+            }
+            b' ' => out.push('+'),
             other => out.push_str(&format!("%{other:02X}")),
         }
     }
     out
+}
+
+/// One entry of an untyped `body.cards` array: only string entries survive
+/// `filter(name => typeof name === "string")`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebCardNameValue {
+    String(String),
+    Other,
+}
+
+/// `Array.isArray(body.cards) ? body.cards.filter(name => typeof name ===
+/// "string") : []` on an untyped array.
+pub fn web_card_names_from_values(values: &[WebCardNameValue]) -> Vec<String> {
+    values
+        .iter()
+        .filter_map(|value| match value {
+            WebCardNameValue::String(name) => Some(name.clone()),
+            WebCardNameValue::Other => None,
+        })
+        .collect()
+}
+
+/// `new Set(names)`: keeps insertion order, drops duplicates.
+pub fn web_card_names_set(names: &[String]) -> Vec<String> {
+    let mut set = Vec::new();
+    for name in names {
+        if !set.contains(name) {
+            set.push(name.clone());
+        }
+    }
+    set
 }
 
 /// `Array.isArray(body.cards) ? body.cards.filter(name => typeof name ===
@@ -99,12 +135,14 @@ impl WebCardsState {
     /// The answer for `request_key`: keep the identity when the names match,
     /// else replace both key and names.
     pub fn answer(&mut self, request_key: &str, names: Vec<String>) -> bool {
+        // Compare the previous Set's size with the raw array's length and
+        // membership, then store `new Set(names)`.
         let same = self.key.as_deref() == Some(request_key) && web_cards_same(&self.names, &names);
         if same {
             return false;
         }
         self.key = Some(request_key.to_string());
-        self.names = names;
+        self.names = web_card_names_set(&names);
         true
     }
 
@@ -213,5 +251,63 @@ mod use_web_cards_extra_tests {
         assert!(!WebCardsState::may_request(Some("s1"), None));
         assert!(!WebCardsState::may_request(Some(""), Some("/repo")));
         assert!(!WebCardsState::may_request(Some("s1"), Some("")));
+    }
+}
+
+#[cfg(test)]
+mod use_web_cards_depth_tests {
+    use super::*;
+
+    #[test]
+    fn url_params_use_url_search_params_encoding() {
+        assert_eq!(form_encode("a b"), "a+b");
+        assert_eq!(form_encode("!'()~"), "%21%27%28%29%7E");
+        assert_eq!(
+            web_plugins_url("s 1", "/a/b?c=d&e"),
+            "/api/web-plugins?session=s+1&cwd=%2Fa%2Fb%3Fc%3Dd%26e"
+        );
+        // `* - . _` are safe in URLSearchParams.
+        assert_eq!(form_encode("*-._"), "*-._");
+    }
+
+    #[test]
+    fn non_string_card_values_are_dropped() {
+        let values = vec![
+            WebCardNameValue::String("a".into()),
+            WebCardNameValue::Other,
+            WebCardNameValue::String("b".into()),
+        ];
+        assert_eq!(web_card_names_from_values(&values), vec!["a", "b"]);
+        assert!(web_card_names_from_values(&[WebCardNameValue::Other]).is_empty());
+    }
+
+    #[test]
+    fn duplicate_names_are_stored_as_a_set_and_identity_is_kept() {
+        let mut state = WebCardsState::default();
+        let key = web_cards_key(Some("s1"), Some("/repo")).unwrap();
+        // First answer duplicates collapse into the Set.
+        assert!(state.answer(&key, vec!["a".into(), "a".into(), "b".into()]));
+        assert_eq!(state.names, vec!["a".to_string(), "b".to_string()]);
+        // Same set from a different order keeps identity.
+        assert!(!state.answer(&key, vec!["b".into(), "a".into()]));
+        // The array length is compared to the Set's size: a duplicate in the
+        // raw array fails the size check and replaces with a fresh Set.
+        assert!(state.answer(&key, vec!["a".into(), "b".into(), "b".into()]));
+        assert_eq!(state.names, vec!["a".to_string(), "b".to_string()]);
+        // An extra distinct name replaces.
+        assert!(state.answer(&key, vec!["a".into(), "b".into(), "c".into()]));
+        assert_eq!(state.names.len(), 3);
+    }
+
+    #[test]
+    fn a_different_key_with_identical_names_replaces_the_cache() {
+        let mut state = WebCardsState::default();
+        let first = web_cards_key(Some("s1"), Some("/repo")).unwrap();
+        let second = web_cards_key(Some("s2"), Some("/repo")).unwrap();
+        assert!(state.answer(&first, vec!["a".into()]));
+        assert!(state.answer(&second, vec!["a".into()]));
+        assert_eq!(state.key.as_deref(), Some(second.as_str()));
+        assert!(state.view(Some(&first)).is_empty());
+        assert_eq!(state.view(Some(&second)), vec!["a".to_string()]);
     }
 }

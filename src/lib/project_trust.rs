@@ -207,6 +207,101 @@ pub fn may_read_project_config_now(requires_trust: bool, trusted_by_decision: bo
     requires_trust && trusted_by_decision
 }
 
+/// `trustProject`'s result after the store's `set(cwd, true)`: a folder that
+/// requires no trust is returned unchanged; a trust-requiring one answers the
+/// written decision built from the real path (never re-read from disk).
+pub fn trust_project_status(status: ProjectTrustStatus, cwd_real: &str) -> ProjectTrustStatus {
+    if !status.requires_trust {
+        return status;
+    }
+    ProjectTrustStatus {
+        requires_trust: true,
+        trusted: true,
+        decision: Some(true),
+        decision_path: Some(cwd_real.to_string()),
+        inherited: false,
+        decision_error: None,
+    }
+}
+
+/// The per-process bounded set of distinct trust-read errors: one warning per
+/// `${trustPath}\0${message}`, evicting the oldest at 200 entries.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct TrustReadWarnings {
+    pub keys: Vec<String>,
+}
+
+impl TrustReadWarnings {
+    /// `warned.has(key)` / add; returns whether this is a first sighting.
+    pub fn warn(&mut self, key: &str) -> bool {
+        if self.keys.iter().any(|known| known == key) {
+            return false;
+        }
+        if self.keys.len() >= TRUST_READ_WARNINGS_MAX {
+            self.keys.remove(0);
+        }
+        self.keys.push(key.to_string());
+        true
+    }
+}
+
+/// The warning key the source builds: `${trustPath}\0${message}`.
+pub fn trust_read_warning_key(trust_path: &str, message: &str) -> String {
+    format!("{trust_path}\u{0000}{message}")
+}
+
+/// The console warning text for a trust read failure.
+pub fn trust_read_warning_text(trust_path: &str, message: &str) -> String {
+    format!(
+        "[pi-web] cannot read project trust from {trust_path}; projects that need it count as untrusted meanwhile: {message}"
+    )
+}
+
+/// The two error messages `trustFreshFolderAndWrite` builds for breadth and
+/// freshness refusals.
+pub fn trust_too_broad_error(cwd: &str, breadth_path: &str) -> String {
+    format!("Trusting {cwd} would also trust {breadth_path}")
+}
+
+pub fn folder_not_fresh_resources_error(cwd: &str) -> String {
+    format!("{cwd} now has project resources that need trust")
+}
+
+pub fn folder_not_fresh_decision_error(entry_path: &str) -> String {
+    format!("{entry_path} has a trust decision now")
+}
+
+/// The warning logged when a failed write could not roll the trust back.
+pub fn trust_rollback_warning(cwd: &str, rollback_message: &str) -> String {
+    format!(
+        "[pi-web] could not take back the trust given to {cwd} after a failed write: {rollback_message}"
+    )
+}
+
+/// `findInheritingTrustProject`'s per-folder `needsTrust` test:
+/// `(names.has(".pi") && hasOwnTrustEntries(dir)) || (names.has(".agents") && somethingAt(join(dir, ".agents", "skills")))`.
+pub fn nested_folder_needs_trust(
+    has_pi_name: bool,
+    own_trust_entries: bool,
+    has_agents_name: bool,
+    has_skills_path: bool,
+) -> bool {
+    (has_pi_name && own_trust_entries) || (has_agents_name && has_skills_path)
+}
+
+/// Only levels below the fresh folder (`depth > 0`) are checked for nested
+/// projects; the folder itself was checked by `hasTrustRelevantEntries`.
+pub fn nested_scan_checks_depth(depth: u32) -> bool {
+    depth > 0
+}
+
+/// The `too-many-folders` refusal path is the fresh folder itself.
+pub fn nested_scan_over_budget(fresh_folder: &str) -> FreshFolderTrustBreadth {
+    FreshFolderTrustBreadth::TooManyFolders {
+        path: fresh_folder.to_string(),
+    }
+}
+
 /// `projectTrustReloadOptions`: undefined without a cwd or without
 /// trust-requiring resources; else the resolver answering `get(cwd) === true`.
 pub fn project_trust_reload_options(
@@ -284,6 +379,7 @@ pub enum FreshFolderTrustBreadth {
     ContainsAgentDir { path: String },
     ContainsFolder { path: String },
     InheritingProject { path: String },
+    TooManyFolders { path: String },
 }
 
 impl FreshFolderTrustBreadth {
@@ -295,6 +391,7 @@ impl FreshFolderTrustBreadth {
             FreshFolderTrustBreadth::ContainsAgentDir { .. } => "contains-agent-dir",
             FreshFolderTrustBreadth::ContainsFolder { .. } => "contains-folder",
             FreshFolderTrustBreadth::InheritingProject { .. } => "inherits-project",
+            FreshFolderTrustBreadth::TooManyFolders { .. } => "too-many-folders",
         }
     }
 
@@ -305,7 +402,8 @@ impl FreshFolderTrustBreadth {
             | FreshFolderTrustBreadth::ContainsHome { path }
             | FreshFolderTrustBreadth::ContainsAgentDir { path }
             | FreshFolderTrustBreadth::ContainsFolder { path }
-            | FreshFolderTrustBreadth::InheritingProject { path } => path,
+            | FreshFolderTrustBreadth::InheritingProject { path }
+            | FreshFolderTrustBreadth::TooManyFolders { path } => path,
         }
     }
 }
@@ -795,5 +893,121 @@ mod tests {
         assert!(folder_is_fresh(false, false));
         assert!(!folder_is_fresh(true, false));
         assert!(!folder_is_fresh(false, true));
+    }
+}
+
+#[cfg(test)]
+mod project_trust_depth_tests {
+    use super::*;
+
+    fn same(a: &str, b: &str) -> bool {
+        a == b
+    }
+
+    #[test]
+    fn trust_project_rewrites_only_when_trust_is_required() {
+        let untrusted = ProjectTrustStatus {
+            requires_trust: false,
+            trusted: true,
+            decision: None,
+            decision_path: None,
+            inherited: false,
+            decision_error: None,
+        };
+        assert_eq!(trust_project_status(untrusted.clone(), "/repo"), untrusted);
+        let required = ProjectTrustStatus {
+            requires_trust: true,
+            trusted: false,
+            decision: Some(false),
+            decision_path: Some("/".into()),
+            inherited: true,
+            decision_error: None,
+        };
+        assert_eq!(
+            trust_project_status(required, "/repo"),
+            ProjectTrustStatus {
+                requires_trust: true,
+                trusted: true,
+                decision: Some(true),
+                decision_path: Some("/repo".into()),
+                inherited: false,
+                decision_error: None
+            }
+        );
+    }
+
+    #[test]
+    fn warnings_are_deduped_bounded_and_evict_the_oldest() {
+        let mut warnings = TrustReadWarnings::default();
+        let key = trust_read_warning_key("/tmp/trust.json", "locked");
+        assert_eq!(key, "/tmp/trust.json\u{0000}locked");
+        assert!(warnings.warn(&key));
+        assert!(!warnings.warn(&key));
+        for index in 0..TRUST_READ_WARNINGS_MAX {
+            warnings.warn(&format!("k{index}"));
+        }
+        assert_eq!(warnings.keys.len(), TRUST_READ_WARNINGS_MAX);
+        // The oldest (the first key, /tmp/trust.json) was evicted first.
+        assert!(!warnings.keys.iter().any(|known| known == &key));
+        // A later duplicate still doesn't add.
+        assert!(!warnings.warn("k10"));
+        assert_eq!(
+            trust_read_warning_text("/tmp/trust.json", "locked"),
+            "[pi-web] cannot read project trust from /tmp/trust.json; projects that need it count as untrusted meanwhile: locked"
+        );
+    }
+
+    #[test]
+    fn fresh_folder_errors_match_source_text() {
+        assert_eq!(
+            trust_too_broad_error("/work", "/home/me"),
+            "Trusting /work would also trust /home/me"
+        );
+        assert_eq!(
+            folder_not_fresh_resources_error("/work"),
+            "/work now has project resources that need trust"
+        );
+        assert_eq!(
+            folder_not_fresh_decision_error("/work/sub"),
+            "/work/sub has a trust decision now"
+        );
+        assert_eq!(
+            trust_rollback_warning("/work", "locked"),
+            "[pi-web] could not take back the trust given to /work after a failed write: locked"
+        );
+    }
+
+    #[test]
+    fn nested_scan_rules_match_source() {
+        assert!(nested_folder_needs_trust(true, true, false, false));
+        assert!(!nested_folder_needs_trust(true, false, false, false));
+        assert!(nested_folder_needs_trust(false, false, true, true));
+        assert!(!nested_folder_needs_trust(false, false, true, false));
+        assert!(!nested_scan_checks_depth(0));
+        assert!(nested_scan_checks_depth(1));
+        let over = nested_scan_over_budget("/fresh");
+        assert_eq!(over.kind(), "too-many-folders");
+        assert_eq!(over.path(), "/fresh");
+    }
+
+    #[test]
+    fn a_dangling_pi_link_counts_before_listed_entries() {
+        assert_eq!(
+            own_trust_entries(true, &["mcp.json".to_string()]),
+            Some(TrustRelevant::DanglingConfigLink)
+        );
+        // Player order follows TRUST_REQUIRING_PROJECT_ENTRIES.
+        assert_eq!(
+            own_trust_entries(
+                false,
+                &["APPEND_SYSTEM.md".to_string(), "settings.json".to_string()]
+            ),
+            Some(TrustRelevant::OwnEntry("settings.json".to_string()))
+        );
+        // An inherited decision status describes the path as inherited.
+        let entry = TrustEntry { decision: false, path: "/".into() };
+        let described = describe_decision("/repo", Some(&entry), same);
+        assert!(described.inherited);
+        assert_eq!(described.decision, Some(false));
     }
 }

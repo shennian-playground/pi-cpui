@@ -210,6 +210,49 @@ pub fn on_data_release_guard(released: bool) -> bool {
     !released
 }
 
+/// The shell cache in `createProjectCommandBashExtension`: `!shell ||
+/// shell.path !== path` rebuilds the operations.
+pub fn shell_cache_matches(
+    cached_path: Option<&str>,
+    cached_has_shell: bool,
+    current_path: Option<&str>,
+) -> bool {
+    cached_has_shell && cached_path == current_path
+}
+
+/// The release wrapper's plan: whether the promise wrapper is installed, the
+/// timeout rejection (delay, message), and whether an already-aborted signal
+/// fires the abort path immediately after setup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectCommandReleasePlan {
+    pub install: bool,
+    pub timeout: Option<(u64, String)>,
+    pub abort_on_start: bool,
+}
+
+pub fn project_command_release_plan(
+    has_signal: bool,
+    signal_aborted: bool,
+    timeout_seconds: Option<f64>,
+    abort_settle_grace_ms: u64,
+) -> ProjectCommandReleasePlan {
+    let timeout_ms = execution_timeout_ms(timeout_seconds);
+    let install = needs_release_wrapper(has_signal, timeout_ms);
+    if !install {
+        return ProjectCommandReleasePlan {
+            install: false,
+            timeout: None,
+            abort_on_start: false,
+        };
+    }
+    let timeout = timeout_seconds.and_then(timeout_release_plan);
+    ProjectCommandReleasePlan {
+        install: true,
+        timeout,
+        abort_on_start: has_signal && signal_aborted,
+    }
+}
+
 /// The extension's registration: always hidden, its tool never
 /// `defaultActive` ("active only when named… as pi's own is").
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -608,5 +651,95 @@ mod tests {
             .extensions
             .iter()
             .all(|extension| extension.path.starts_with("/user/")));
+    }
+}
+
+#[cfg(test)]
+mod project_command_env_depth_tests {
+    use super::*;
+
+    #[test]
+    fn release_plan_matches_signal_and_timeout_guards() {
+        let plan = project_command_release_plan(false, false, None, 1000);
+        assert!(!plan.install);
+        assert_eq!(plan.timeout, None);
+        assert!(!plan.abort_on_start);
+
+        let plan = project_command_release_plan(false, true, Some(2.0), 1000);
+        assert!(plan.install);
+        assert_eq!(plan.timeout, Some((3000, "timeout:2".to_string())));
+        // No signal means no abort path even if aborted flag is set.
+        assert!(!plan.abort_on_start);
+
+        let plan = project_command_release_plan(true, true, None, 750);
+        assert!(plan.install);
+        assert_eq!(plan.timeout, None);
+        assert!(plan.abort_on_start);
+        // A zero/NaN timeout yields no timeout timer.
+        assert_eq!(
+            project_command_release_plan(true, false, Some(0.0), 1000).timeout,
+            None
+        );
+        assert_eq!(
+            project_command_release_plan(true, false, Some(f64::NAN), 1000).timeout,
+            None
+        );
+    }
+
+    #[test]
+    fn shell_cache_rebuilds_when_path_changes_or_absent() {
+        assert!(!shell_cache_matches(None, false, None));
+        assert!(!shell_cache_matches(Some("/bin/bash"), false, Some("/bin/bash")));
+        assert!(shell_cache_matches(Some("/bin/bash"), true, Some("/bin/bash")));
+        assert!(shell_cache_matches(None, true, None));
+        assert!(!shell_cache_matches(Some("/bin/bash"), true, Some("/bin/sh")));
+        assert!(!shell_cache_matches(Some("/bin/bash"), true, None));
+    }
+
+    #[test]
+    fn sanitizer_and_bin_dir_edge_cases() {
+        // win32 folds NEXT_ prefix and password too.
+        let env = vec![
+            ("port".to_string(), "3000".to_string()),
+            ("next_private".to_string(), "x".to_string()),
+            ("pi_web_password".to_string(), "y".to_string()),
+            ("Path".to_string(), "C:/a;;C:/b;".to_string()),
+        ];
+        let cleaned = sanitize_project_command_environment(&env, "win32");
+        assert_eq!(cleaned.len(), 1);
+        let mut cleaned = cleaned;
+        let after = with_agent_bin_directory(&mut cleaned, "C:/agent", "win32");
+        // Empty pieces are dropped; the existing Path spelling is preserved.
+        assert_eq!(
+            after,
+            vec![("Path".to_string(), "C:/agent;C:/a;C:/b".to_string())]
+        );
+        // Already present later in the list keeps the value untouched.
+        let mut present = vec![("PATH".to_string(), "/usr/bin::/agent/bin".to_string())];
+        let before = present.clone();
+        assert_eq!(with_agent_bin_directory(&mut present, "/agent/bin", "linux"), before);
+    }
+
+    #[test]
+    fn conflict_text_and_powershell_preference_only_drops_matching_error() {
+        let host = powershell_host_extension_path();
+        assert_eq!(
+            conflict_error_text("powershell", "/user/ps"),
+            "Tool \"powershell\" conflicts with /user/ps"
+        );
+        let base = LoadExtensionsResult {
+            extensions: vec![
+                LoadedExtension { path: "/user/ps".into(), tools: vec!["powershell".into()] },
+                LoadedExtension { path: host.clone(), tools: vec!["powershell".into()] },
+            ],
+            errors: vec![
+                LoadError { path: host.clone(), error: conflict_error_text("powershell", "/user/ps") },
+                LoadError { path: host.clone(), error: "other error".into() },
+            ],
+        };
+        let preferred = prefer_user_powershell_extension(&base);
+        assert_eq!(preferred.extensions.len(), 1);
+        assert_eq!(preferred.errors.len(), 1);
+        assert_eq!(preferred.errors[0].error, "other error");
     }
 }

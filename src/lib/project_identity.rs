@@ -56,6 +56,18 @@ pub fn normalize_like_posix(path: &str) -> String {
     for segment in path.split('/') {
         match segment {
             "" | "." => continue,
+            ".." => {
+                if let Some(last) = parts.last() {
+                    if *last != ".." {
+                        parts.pop();
+                    } else if !absolute {
+                        parts.push("..");
+                    }
+                    // An absolute path's `..` at the root is ignored.
+                } else if !absolute {
+                    parts.push("..");
+                }
+            }
             other => parts.push(other),
         }
     }
@@ -136,5 +148,57 @@ mod tests {
         // The same path on posix is not folded.
         let key = project_identity_key("D:/Repo", "linux", normalize, root_length, '\\');
         assert_eq!(key, "D:\\Repo");
+    }
+}
+
+#[cfg(test)]
+mod project_identity_depth_tests {
+    use super::*;
+
+    fn posix_key(root: &str) -> String {
+        project_identity_key(root, "linux", normalize_like_posix, posix_root_length, POSIX_SEP)
+    }
+
+    #[test]
+    fn dot_dot_segments_normalize_like_posix() {
+        assert_eq!(normalize_like_posix("/repo/a/../b"), "/repo/b");
+        assert_eq!(normalize_like_posix("/.."), "/");
+        assert_eq!(normalize_like_posix("/repo/../../x"), "/x");
+        assert_eq!(normalize_like_posix("a/../../b"), "../b");
+        assert_eq!(normalize_like_posix("a/.."), ".");
+        assert_eq!(normalize_like_posix("../../a"), "../../a");
+        assert_eq!(posix_key("/repo/sub/../"), "/repo");
+    }
+
+    #[test]
+    fn root_protection_survives_extra_separators_and_normalization() {
+        assert_eq!(posix_key("///"), "/");
+        // Normalized relative dot stays "." (not emptied).
+        assert_eq!(posix_key("."), ".");
+        // A unicode path keeps its bytes intact.
+        assert_eq!(posix_key("/仓库/子目录/"), "/仓库/子目录");
+        // Trailing separator trimming stops at root_length even if more slashes.
+        assert_eq!(
+            project_identity_key("/repo//", "linux", |p| p.to_string(), posix_root_length, POSIX_SEP),
+            "/repo"
+        );
+    }
+
+    #[test]
+    fn windows_lowercases_and_preserves_drive_root() {
+        let normalize = |path: &str| path.replace('/', "\");
+        let root_length = |path: &str| if path.len() >= 3 && path.as_bytes()[1] == b':' { 3 } else { 0 };
+        assert_eq!(
+            project_identity_key("C:/Users/Me/", "win32", normalize, root_length, '\'),
+            "c:\users\me"
+        );
+        assert_eq!(
+            project_identity_key("C:/", "win32", normalize, root_length, '\'),
+            "c:\"
+        );
+        assert_eq!(
+            project_identity_key("C:/A", "linux", normalize, root_length, '\'),
+            "C:\A"
+        );
     }
 }

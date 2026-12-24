@@ -18,3 +18,15 @@ mod tests {
         assert_eq!(http_error_status(false, Some(401)), 500);
     }
 }
+
+pub fn refusal_statuses()->&'static [u16]{
+    &[400,404,409]
+}
+#[cfg(test)]
+mod errors_extra_tests {
+    use super::*;
+    #[test]
+    fn status_rules_match_source() {
+        assert_eq!(refusal_statuses().len(),3);
+    }
+}

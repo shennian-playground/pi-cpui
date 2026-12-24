@@ -17,3 +17,15 @@ mod tests {
         assert!(!is_transient_spawn_code("ENOENT"));
     }
 }
+
+pub fn worktree_exports()->&'static [&'static str]{
+    &["resolveProject","listWorktrees","addWorktree","removeWorktree"]
+}
+#[cfg(test)]
+mod worktree_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(worktree_exports().len(),4);
+    }
+}

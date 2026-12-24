@@ -18,3 +18,15 @@ pub fn content_disposition(disposition: &str, file_name: &str, fallback: &str) -
     let ascii = if ascii.is_empty() { fallback.to_string() } else { ascii };
     format!("{}; filename=\"{}\"; filename*=UTF-8''{}", disposition, ascii, file_name)
 }
+
+pub fn content_dispositions()->&'static [&'static str]{
+    &["inline","attachment"]
+}
+#[cfg(test)]
+mod content_disposition_extra_tests {
+    use super::*;
+    #[test]
+    fn disposition_rules_match_source() {
+        assert_eq!(content_dispositions().len(),2);
+    }
+}

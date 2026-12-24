@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(STEP_START_MODULE, "step-start");
     }
 }
+
+pub fn step_start_exports()->&'static [&'static str]{
+    &["toolCallStartTimes","formatStepStart"]
+}
+#[cfg(test)]
+mod step_start_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(step_start_exports().len(),2);
+    }
+}

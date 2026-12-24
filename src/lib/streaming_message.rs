@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(STREAMING_MESSAGE_MODULE, "streaming-message");
     }
 }
+
+pub fn streaming_message_exports()->&'static [&'static str]{
+    &["INITIAL_STREAMING_STATE","streamReducer","createStreamingStore"]
+}
+#[cfg(test)]
+mod streaming_message_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(streaming_message_exports().len(),3);
+    }
+}

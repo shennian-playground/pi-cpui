@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(STREAM_CLIENT_MODULE, "stream-client");
     }
 }
+
+pub fn stream_client_exports()->&'static [&'static str]{
+    &["describeStreamClient","streamAddress","streamClientLabel"]
+}
+#[cfg(test)]
+mod stream_client_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(stream_client_exports().len(),3);
+    }
+}

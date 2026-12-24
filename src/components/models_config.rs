@@ -911,3 +911,132 @@ mod field_tests {
         assert_eq!(CHECK_FONT_SIZE, 12.0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// An API key provider's pane.
+
+/// `LLAMA_CPP_PROVIDER_ID`: the local router, whose pane asks for a server URL
+/// instead of only a key.
+pub const LLAMA_CPP_PROVIDER_ID: &str = "llama.cpp";
+
+/// `ApiKeyDetail`'s reading of one provider.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApiKeyDetailView {
+    pub llama: bool,
+    /// A key is stored, or one is stored that did not resolve.
+    pub has_stored_key: bool,
+    /// The dot's color: success, danger, or the border's own.
+    pub status_color: &'static str,
+    /// `i18n.configured` / `models.storedKeyUnresolved` / `i18n.notConfigured`.
+    pub status_key: &'static str,
+    /// The local router's field starts at pi-web's default when it is not
+    /// configured yet.
+    pub server_url_prefill: Option<&'static str>,
+}
+
+pub fn api_key_detail_view(provider_id: &str, configured: bool, unresolved: bool) -> ApiKeyDetailView {
+    let llama = provider_id == LLAMA_CPP_PROVIDER_ID;
+    ApiKeyDetailView {
+        llama,
+        has_stored_key: configured || unresolved,
+        status_color: if configured {
+            "var(--success)"
+        } else if unresolved {
+            "var(--danger)"
+        } else {
+            "var(--border)"
+        },
+        status_key: if configured {
+            "i18n.configured"
+        } else if unresolved {
+            "models.storedKeyUnresolved"
+        } else {
+            "i18n.notConfigured"
+        },
+        server_url_prefill: if llama && !configured { Some(DEFAULT_LLAMA_ROUTER_URL) } else { None },
+    }
+}
+
+/// `canSave`: the local router needs a server URL, everything else an API key;
+/// both are trimmed.
+pub fn api_key_can_save(llama: bool, key: &str, server_url: &str) -> bool {
+    if llama {
+        !server_url.trim().is_empty()
+    } else {
+        !key.trim().is_empty()
+    }
+}
+
+/// The save's body: the key, plus the server URL for the local router only.
+pub fn api_key_save_body(llama: bool, key: &str, server_url: &str) -> (String, Option<String>) {
+    (key.trim().to_string(), if llama { Some(server_url.trim().to_string()) } else { None })
+}
+
+/// After a local router's save, a catalog that did not complete says why: pi
+/// is offline, or the router could not be reached.
+pub fn catalog_incomplete_key(reason: Option<&str>) -> &'static str {
+    if reason == Some("offline") {
+        "models.catalogOffline"
+    } else {
+        "models.catalogUnreachable"
+    }
+}
+
+#[cfg(test)]
+mod api_key_tests {
+    use super::*;
+
+    #[test]
+    fn the_local_router_asks_for_a_url() {
+        let llama = api_key_detail_view(LLAMA_CPP_PROVIDER_ID, false, false);
+        assert!(llama.llama);
+        assert!(api_key_detail_view(LLAMA_CPP_PROVIDER_ID, false, false).llama);
+        assert!(!llama.has_stored_key);
+        assert_eq!(llama.status_key, "i18n.notConfigured");
+        assert_eq!(llama.status_color, "var(--border)");
+        // The URL field starts at pi-web's default router.
+        assert_eq!(llama.server_url_prefill, Some(DEFAULT_LLAMA_ROUTER_URL));
+
+        // Configured, the prefill goes away and the dot is green.
+        let configured = api_key_detail_view(LLAMA_CPP_PROVIDER_ID, true, false);
+        assert_eq!(configured.server_url_prefill, None);
+        assert_eq!(configured.status_key, "i18n.configured");
+        assert_eq!(configured.status_color, "var(--success)");
+        assert!(configured.has_stored_key);
+
+        // Another provider needs a key, and has no URL prefill.
+        let other = api_key_detail_view("openai", false, false);
+        assert!(!other.llama);
+        assert_eq!(other.server_url_prefill, None);
+        // A stored key that did not resolve is an error.
+        let unresolved = api_key_detail_view("openai", false, true);
+        assert_eq!(unresolved.status_key, "models.storedKeyUnresolved");
+        assert_eq!(unresolved.status_color, "var(--danger)");
+        assert!(unresolved.has_stored_key);
+
+        assert_eq!(message("i18n.configured"), Some("configured"));
+        assert_eq!(message("i18n.notConfigured"), Some("not configured"));
+    }
+
+    #[test]
+    fn what_the_save_sends() {
+        assert!(!api_key_can_save(false, "  ", "http://x"));
+        assert!(api_key_can_save(false, " sk-1 ", ""));
+        assert!(api_key_can_save(true, "", " http://127.0.0.1:9931 "));
+        assert!(!api_key_can_save(true, "sk-1", "   "));
+
+        assert_eq!(api_key_save_body(false, " sk-1 ", "http://x"), ("sk-1".to_string(), None));
+        assert_eq!(
+            api_key_save_body(true, "", " http://127.0.0.1:9931 "),
+            (String::new(), Some("http://127.0.0.1:9931".to_string()))
+        );
+    }
+
+    #[test]
+    fn an_incomplete_catalog_says_why() {
+        assert_eq!(catalog_incomplete_key(Some("offline")), "models.catalogOffline");
+        assert_eq!(catalog_incomplete_key(Some("unreachable")), "models.catalogUnreachable");
+        assert_eq!(catalog_incomplete_key(None), "models.catalogUnreachable");
+        assert_eq!(message("models.catalogOffline"), Some("PI_OFFLINE is set, so pi-web does not fetch catalogs."));
+    }
+}

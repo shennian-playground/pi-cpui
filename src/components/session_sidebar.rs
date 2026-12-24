@@ -1051,3 +1051,195 @@ mod question_tests {
         assert_eq!(project_menu_label("pi-web"), "pi-web actions");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Fork names and the Fork's toast.
+//
+// These live in pi-web's lib/session-fork-name.ts and lib/sidebar-actions.ts;
+// they are translated here because the sidebar's rows and its toast are their
+// only callers. Integration may move them into lib.
+
+/// `FORK_NAME_BASE_MAX`: code points of the source's title kept — a name, not
+/// a whole first message.
+pub const FORK_NAME_BASE_MAX: usize = 40;
+/// The Fork's suffix: the separator and 4 lowercase hex digits.
+pub const FORK_SUFFIX_DIGITS: usize = 4;
+pub const FORK_SUFFIX_SEPARATOR: &str = " · ";
+
+/// `shortenToCodePoints`: `text` cut to at most `max` code points, the last an
+/// ellipsis. A surrogate pair is never split (Rust's `chars` are code points).
+pub fn shorten_to_code_points(text: &str, max: usize) -> String {
+    let points: Vec<char> = text.chars().collect();
+    if points.len() <= max {
+        return text.to_string();
+    }
+    let kept: String = points[..max.saturating_sub(1)].iter().collect();
+    format!("{}…", kept.trim_end())
+}
+
+/// The index where a Fork suffix starts, when `name` ends in one and is not
+/// nothing but one.
+fn fork_suffix_start(name: &str) -> Option<usize> {
+    let points: Vec<char> = name.chars().collect();
+    let suffix_len = FORK_SUFFIX_SEPARATOR.chars().count() + FORK_SUFFIX_DIGITS;
+    if points.len() <= suffix_len {
+        return None;
+    }
+    let start = points.len() - suffix_len;
+    let separator: String = points[start..start + FORK_SUFFIX_SEPARATOR.chars().count()].iter().collect();
+    if separator != FORK_SUFFIX_SEPARATOR {
+        return None;
+    }
+    let digits: String = points[start + FORK_SUFFIX_SEPARATOR.chars().count()..].iter().collect();
+    if digits.chars().count() != FORK_SUFFIX_DIGITS {
+        return None;
+    }
+    if !digits.chars().all(|character| character.is_ascii_digit() || ('a'..='f').contains(&character)) {
+        return None;
+    }
+    // The byte offset of the suffix, since the name may hold multi-byte code
+    // points before it.
+    Some(points[..start].iter().map(|character| character.len_utf8()).sum())
+}
+
+/// `splitForkSuffix`: a name split into its base, which a one-line view may
+/// cut, and its suffix (" · 3f9a", separator included), which it keeps in
+/// view. Null when the name does not end in one or is nothing but one.
+pub fn split_fork_suffix(name: &str) -> Option<(String, String)> {
+    let start = fork_suffix_start(name)?;
+    Some((name[..start].to_string(), name[start..].to_string()))
+}
+
+/// `forkSessionName`: the copy's name — the source's title on one line, cut to
+/// `FORK_NAME_BASE_MAX` code points, then " · " and the suffix. An earlier
+/// Fork's suffix is dropped first, but only when the source is itself a fork,
+/// so a session its user named "Weekly sync · 2024" keeps its whole name.
+pub fn fork_session_name(source_title: &str, suffix: &str, source_is_fork: bool) -> String {
+    let mut base: String = source_title.split_whitespace().collect::<Vec<_>>().join(" ");
+    if source_is_fork {
+        if let Some(start) = fork_suffix_start(&base) {
+            base = base[..start].to_string();
+            base = base.trim_end().to_string();
+        }
+    }
+    let base = shorten_to_code_points(&base, FORK_NAME_BASE_MAX);
+    if base.is_empty() {
+        suffix.to_string()
+    } else {
+        format!("{}{}{}", base, FORK_SUFFIX_SEPARATOR, suffix)
+    }
+}
+
+/// `splitBeforeForkSuffix`: a message naming a fork split before the name's
+/// suffix — the head a one-line view may cut, and the tail (the suffix and
+/// what follows it in the message) it keeps in view. Null when the name has no
+/// suffix or the message does not contain it.
+pub fn split_before_fork_suffix(message: &str, name: &str) -> Option<(String, String)> {
+    let (_, suffix) = split_fork_suffix(name)?;
+    let at = message.rfind(&suffix)?;
+    if at == 0 {
+        return None;
+    }
+    Some((message[..at].to_string(), message[at..].to_string()))
+}
+
+/// `forkFailureMessage`: why a Fork failed, in the panel's words; an unknown
+/// code shows the server's own error.
+pub fn fork_failure_message(code: Option<&str>, error: &str) -> (String, Option<String>) {
+    match code {
+        Some("not_found") => ("sidebar.forkNotFound".to_string(), None),
+        Some("unsaved") => ("sidebar.forkUnsaved".to_string(), None),
+        Some("empty") => ("sidebar.forkEmpty".to_string(), None),
+        Some("subagent") | Some("request-denied") => ("sidebar.forkUnavailable".to_string(), None),
+        _ => ("sidebar.forkFailed".to_string(), Some(error.to_string())),
+    }
+}
+
+/// One Fork per session at a time: F again on a session whose fork is under way
+/// does nothing; another session's Fork goes ahead. A transient session has
+/// nothing to fork.
+pub fn fork_allowed(transient: bool, in_flight: bool) -> bool {
+    !transient && !in_flight
+}
+
+/// `not_found` means the session was deleted elsewhere (the pi CLI, another
+/// window), so its row goes and the list is read again.
+pub fn fork_reloads_list(code: Option<&str>) -> bool {
+    code == Some("not_found")
+}
+
+#[cfg(test)]
+mod fork_tests {
+    use super::*;
+
+    #[test]
+    fn shortening_never_splits_a_pair() {
+        assert_eq!(shorten_to_code_points("short", 10), "short");
+        assert_eq!(shorten_to_code_points("abcdefghij", 4), "abc…");
+        // Trailing space goes before the ellipsis.
+        assert_eq!(shorten_to_code_points("abcde fgh", 5), "abcd…");
+        assert_eq!(FORK_NAME_BASE_MAX, 40);
+        // 40 code points stay whole.
+        let long = "x".repeat(45);
+        assert_eq!(shorten_to_code_points(&long, 40).chars().count(), 40);
+    }
+
+    #[test]
+    fn fork_suffixes() {
+        assert_eq!(split_fork_suffix("PR#1030 · 3f9a"), Some(("PR#1030".to_string(), " · 3f9a".to_string())));
+        // Not a suffix: uppercase, wrong length, nothing before it.
+        assert_eq!(split_fork_suffix("PR#1030 · 3F9A"), None);
+        assert_eq!(split_fork_suffix("PR#1030 · 3f9"), None);
+        assert_eq!(split_fork_suffix(" · 3f9a"), None);
+        assert_eq!(split_fork_suffix("plain"), None);
+
+        // A name, cut to 40, then the suffix.
+        assert_eq!(fork_session_name("Weekly sync", "3f9a", false), "Weekly sync · 3f9a");
+        // Whitespace on one line.
+        assert_eq!(fork_session_name("  Weekly \n sync ", "3f9a", false), "Weekly sync · 3f9a");
+        // A fork of a fork drops the earlier suffix.
+        assert_eq!(fork_session_name("Weekly sync · 1111", "3f9a", true), "Weekly sync · 3f9a");
+        // A user's own " · 2024" stays when the source is not a fork.
+        assert_eq!(fork_session_name("Weekly sync · 2024", "3f9a", false), "Weekly sync · 2024 · 3f9a");
+        // A blank title is the suffix alone.
+        assert_eq!(fork_session_name("   ", "3f9a", false), "3f9a");
+        // A title of multi-byte code points splits at the right place.
+        let chinese = split_fork_suffix("状态栏命令按钮 · 3f9a").expect("a Chinese title splits");
+        assert_eq!(chinese.0, "状态栏命令按钮");
+        assert_eq!(chinese.1, " · 3f9a");
+        assert_eq!(fork_session_name("状态栏命令按钮", "3f9a", false), "状态栏命令按钮 · 3f9a");
+    }
+
+    #[test]
+    fn the_fork_toast_splits_before_the_suffix() {
+        let message = "Forked “Weekly sync · 3f9a”";
+        let split = split_before_fork_suffix(message, "Weekly sync · 3f9a").expect("a fork's name splits");
+        assert_eq!(split.0, "Forked “Weekly sync");
+        assert_eq!(split.1, " · 3f9a”");
+        // A name without a suffix, or one the message lacks.
+        assert_eq!(split_before_fork_suffix(message, "Weekly sync"), None);
+        assert_eq!(split_before_fork_suffix("Forked “x”", "x · 3f9a"), None);
+        assert_eq!(message("sidebar.forkedToast"), Some("Forked “{title}”"));
+    }
+
+    #[test]
+    fn fork_failures_and_the_one_at_a_time_rule() {
+        assert_eq!(fork_failure_message(Some("not_found"), "HTTP 404").0, "sidebar.forkNotFound");
+        assert_eq!(fork_failure_message(Some("unsaved"), "x").0, "sidebar.forkUnsaved");
+        assert_eq!(fork_failure_message(Some("empty"), "x").0, "sidebar.forkEmpty");
+        assert_eq!(fork_failure_message(Some("subagent"), "x").0, "sidebar.forkUnavailable");
+        assert_eq!(fork_failure_message(Some("request-denied"), "x").0, "sidebar.forkUnavailable");
+        let unknown = fork_failure_message(Some("weird"), "HTTP 500");
+        assert_eq!(unknown.0, "sidebar.forkFailed");
+        assert_eq!(unknown.1.as_deref(), Some("HTTP 500"));
+
+        assert!(fork_reloads_list(Some("not_found")));
+        assert!(!fork_reloads_list(Some("empty")));
+        assert!(!fork_reloads_list(None));
+
+        assert!(fork_allowed(false, false));
+        assert!(!fork_allowed(false, true));
+        assert!(!fork_allowed(true, false));
+        assert!(!fork_allowed(true, true));
+    }
+}

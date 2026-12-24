@@ -1064,3 +1064,116 @@ mod send_tests {
         assert!(!send_clears_draft(SendDecision::Builtin));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Applying a menu's row to the draft.
+
+/// `applyHashCompletion`: the `#query` leaves the draft and the chip takes its
+/// place. The text goes by state rather than by typing, because a native edit
+/// there raced the controlled value (the text came back on the next render).
+pub fn hash_completion_text(value: &str, start: usize, caret: usize) -> (String, usize) {
+    let start = start.min(value.len());
+    let caret = caret.max(start).min(value.len());
+    let next = format!("{}{}", &value[..start], &value[caret..]);
+    (next, start)
+}
+
+/// A session reference's title: its name, else its first message, else its id.
+pub fn session_reference_title(name: &str, first_message: &str, id: &str) -> String {
+    if !name.is_empty() {
+        name.to_string()
+    } else if !first_message.is_empty() {
+        first_message.to_string()
+    } else {
+        id.to_string()
+    }
+}
+
+/// `applySlashCommand`: the draft becomes the command and a space, with the
+/// caret after it.
+pub fn slash_command_text(name: &str) -> String {
+    format!("/{} ", name)
+}
+
+/// `applyHistoryInput`: an earlier input replaces the draft and every menu
+/// closes; the caret goes to the end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HistoryApply {
+    pub close_history: bool,
+    pub close_at: bool,
+    pub close_hash: bool,
+    /// The history's selection starts again at the first row.
+    pub reset_history_index: bool,
+    /// The caret after applying.
+    pub caret: usize,
+}
+
+pub fn history_apply(text: &str) -> HistoryApply {
+    HistoryApply {
+        close_history: true,
+        close_at: true,
+        close_hash: true,
+        reset_history_index: true,
+        caret: text.chars().count(),
+    }
+}
+
+/// `sendToSideChat`: the draft goes to the side chat only with text, no
+/// images and a side chat to send it to.
+pub fn side_chat_send_allowed(has_text: bool, images: usize, has_side_chat: bool) -> bool {
+    has_text && images == 0 && has_side_chat
+}
+
+/// `applyAtCompletion`: completing inside a quoted token replaces the closing
+/// quote too, since the insertion brings its own.
+pub fn at_completion_replace_end(caret: usize, quoted: bool, value_at_caret: Option<char>) -> usize {
+    if quoted && value_at_caret == Some('"') {
+        caret + 1
+    } else {
+        caret
+    }
+}
+
+#[cfg(test)]
+mod apply_tests {
+    use super::*;
+
+    #[test]
+    fn a_session_chip_replaces_its_query() {
+        let value = "look at #fix and this";
+        let (next, caret) = hash_completion_text(value, 8, 12);
+        assert_eq!(next, "look at  and this");
+        assert_eq!(caret, 8);
+        // A caret past the end is clamped, and so is a start past it.
+        assert_eq!(hash_completion_text("ab #x", 100, 100).0, "ab #x");
+        assert_eq!(hash_completion_text("#x", 0, 2), (String::new(), 0));
+
+        assert_eq!(session_reference_title("Name", "first", "id"), "Name");
+        assert_eq!(session_reference_title("", "first", "id"), "first");
+        assert_eq!(session_reference_title("", "", "id"), "id");
+    }
+
+    #[test]
+    fn a_command_and_an_earlier_input() {
+        assert_eq!(slash_command_text("model"), "/model ");
+        assert_eq!(slash_command_text(""), "/ ");
+
+        let apply = history_apply("hello");
+        assert!(apply.close_history && apply.close_at && apply.close_hash);
+        assert!(apply.reset_history_index);
+        assert_eq!(apply.caret, 5);
+
+        assert!(!side_chat_send_allowed(false, 0, true));
+        assert!(!side_chat_send_allowed(true, 1, true));
+        assert!(!side_chat_send_allowed(true, 0, false));
+        assert!(side_chat_send_allowed(true, 0, true));
+    }
+
+    #[test]
+    fn a_quoted_at_token_takes_its_quote() {
+        assert_eq!(at_completion_replace_end(4, true, Some('"')), 5);
+        assert_eq!(at_completion_replace_end(4, true, Some('x')), 4);
+        assert_eq!(at_completion_replace_end(4, false, Some('"')), 4);
+        assert_eq!(at_completion_replace_end(4, true, None), 4);
+    }
+}

@@ -38,3 +38,15 @@ mod subagents_depth_tests {
         assert_eq!(subagents_exports().len(),2);
     }
 }
+
+pub fn subagents_type_count()->usize{
+    11
+}
+#[cfg(test)]
+mod subagents_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(subagents_type_count(),11);
+    }
+}

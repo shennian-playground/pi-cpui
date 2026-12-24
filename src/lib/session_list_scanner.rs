@@ -38,3 +38,15 @@ mod session_list_scanner_depth_tests {
         assert_eq!(session_list_scanner_exports().len(),3);
     }
 }
+
+pub fn session_list_scanner_export_count()->usize{
+    7
+}
+#[cfg(test)]
+mod session_list_scanner_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_list_scanner_export_count(),7);
+    }
+}

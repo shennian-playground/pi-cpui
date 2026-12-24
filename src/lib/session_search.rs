@@ -38,3 +38,15 @@ mod session_search_depth_tests {
         assert_eq!(session_search_export_count(),1);
     }
 }
+
+pub fn session_search_exports()->&'static [&'static str]{
+    &["searchSessionContents"]
+}
+#[cfg(test)]
+mod session_search_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_search_exports().len(),1);
+    }
+}

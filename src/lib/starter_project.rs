@@ -12,3 +12,15 @@ mod tests {
 }
 
 pub fn starter_project_path(home:&str)->String{format!("{}/pi-cwd/starter",home.trim_end_matches('/'))}
+
+pub fn starter_project_exports()->&'static [&'static str]{
+    &["STARTER_FILES","starterProjectPath","ensureStarterProject"]
+}
+#[cfg(test)]
+mod starter_project_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(starter_project_exports().len(),3);
+    }
+}

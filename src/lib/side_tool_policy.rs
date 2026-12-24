@@ -12,3 +12,15 @@ mod tests {
 }
 
 pub fn side_tool_block_reason(tool:&str,runnable:&[&str])->String{let runs=if runnable.is_empty(){"runs no tools".to_string()}else{format!("only runs {}",runnable.join(", "))};format!("\"{}\" was blocked: this side chat {} (ADR 0007).",tool,runs)}
+
+pub fn side_tool_policy_extension_name()->&'static str{
+    "pi-web-side-tool-policy"
+}
+#[cfg(test)]
+mod side_tool_policy_extra_tests {
+    use super::*;
+    #[test]
+    fn name_rules_match_source() {
+        assert_eq!(side_tool_policy_extension_name(),"pi-web-side-tool-policy");
+    }
+}

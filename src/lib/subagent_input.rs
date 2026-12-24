@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(MAX_SUBAGENT_INPUT_BYTES, 524288);
     }
 }
+
+pub fn max_subagent_input_files()->usize{
+    8
+}
+#[cfg(test)]
+mod subagent_input_extra_tests {
+    use super::*;
+    #[test]
+    fn limit_rules_match_source() {
+        assert_eq!(max_subagent_input_files(),8);
+    }
+}

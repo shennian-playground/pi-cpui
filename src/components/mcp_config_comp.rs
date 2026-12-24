@@ -15,7 +15,10 @@
 //! the dialog stack) and every fetch. What is translated: the load states and
 //! their text, a notice's and a refusal's text, the Code mode save state, a
 //! group switch's report, the Add and removal notices, where focus goes back
-//! to, and the status lines' words and thresholds.
+//! to, the status lines' words and thresholds, one server's detail (its flags,
+//! the note under its controls, its three buttons and its Status row), the Code
+//! mode pane's choice, mode and budget rows, a scope group's list and switch,
+//! and the sign-in poll's key.
 
 use crate::lib::display_path::display_path_within;
 use crate::lib::lib_i18n_format::interpolate_message;
@@ -1574,5 +1577,728 @@ mod codemode_choice_tests {
         assert_eq!(message("mcp.codemode.preferenceError"), Some("Cannot read the global settings file:"));
         assert_eq!(message("mcp.codemode.saveFailed"), Some("Could not save the choice:"));
         assert_eq!(message("i18n.saving"), Some("Saving…"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The Code mode pane's mode and budget rows.
+
+/// `McpCodemodeSaveFailure`: a Code mode save's reason, in the file's words
+/// where they exist. A timeout and an internal error have none of their own,
+/// so the timeout says it may not have saved and an internal one shows the
+/// error text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpSaveFailureView {
+    TimedOut(&'static str),
+    /// `mcp.reason.{reason}`.
+    Reason(String),
+    /// The raw error, drawn in a chip.
+    Text(String),
+}
+
+pub fn mcp_codemode_save_failure(error: &McpLoadFailure) -> McpSaveFailureView {
+    if error.timed_out {
+        return McpSaveFailureView::TimedOut("mcp.codemode.saveTimedOut");
+    }
+    match error.reason.as_deref() {
+        Some(reason) if reason != "internal" => McpSaveFailureView::Reason(format!("mcp.reason.{}", reason)),
+        _ => McpSaveFailureView::Text(reveal_hidden_characters(&error.error)),
+    }
+}
+
+/// `McpCodemodeModeRow`: the global `codemode.mode`, whether the active
+/// built-in and extension tools stay declared to the model while Code mode is
+/// on (`on`, pi's default) or are reached only from scripts (`only`). Sessions
+/// read it when they start. Choosing the pressed option saves too while the
+/// stored value is not a mode, which that replaces.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpCodemodeModeRowView {
+    pub label_key: &'static str,
+    pub on_label_key: &'static str,
+    pub only_label_key: &'static str,
+    pub value: CodemodeMode,
+    /// Both options wait while a save or a server change is on its way.
+    pub disabled: bool,
+    pub description_key: &'static str,
+    pub notices: Vec<McpNoticeText>,
+    /// The mode's own save, when the save is the mode's.
+    pub own_saving: bool,
+    pub own_error: Option<McpLoadFailure>,
+    pub saving_key: &'static str,
+    pub save_failed_key: &'static str,
+}
+
+pub fn mcp_codemode_mode_row_view(
+    mode: &super::mcp_config_helpers::McpCodemodeMode,
+    codemode: &McpCodemodeInfo,
+    save: &McpCodemodeSaveState,
+    waiting: bool,
+) -> McpCodemodeModeRowView {
+    let own = save.target == Some(McpCodemodeSaveTarget::Mode);
+    McpCodemodeModeRowView {
+        label_key: "mcp.codemode.toolMode",
+        on_label_key: super::mcp_config_helpers::mcp_codemode_mode_key(CodemodeMode::On),
+        only_label_key: super::mcp_config_helpers::mcp_codemode_mode_key(CodemodeMode::Only),
+        value: mode.value,
+        disabled: waiting,
+        description_key: super::mcp_config_helpers::mcp_codemode_mode_description_key(mode.value),
+        notices: super::mcp_config_helpers::mcp_codemode_mode_notices(codemode, Some(mode)),
+        own_saving: own && save.saving,
+        own_error: if own { save.error.clone() } else { None },
+        saving_key: "i18n.saving",
+        save_failed_key: "mcp.codemode.toolMode.saveFailed",
+    }
+}
+
+/// Whether choosing an option saves: only a different value (or one that
+/// replaces an unreadable stored value) does.
+pub fn mcp_codemode_mode_choice_saves(mode: &super::mcp_config_helpers::McpCodemodeMode, value: CodemodeMode) -> bool {
+    super::mcp_config_helpers::mcp_codemode_mode_changes(
+        &super::mcp_config_helpers::CodemodeModeSetting { value: mode.value, invalid: mode.invalid.clone() },
+        value,
+    )
+}
+
+/// `McpCodemodeInlineBudgetRow`: the estimated tokens the codemode tool's
+/// description may spend declaring tools. The field is empty for pi's default,
+/// which its placeholder shows; Save (or Enter) writes the change, and saving
+/// it empty removes the key. While any Code mode or server write is on its way
+/// the field is read-only rather than disabled, so it keeps focus, and Save,
+/// which is disabled then, gives focus back to the field once its answer is in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpCodemodeBudgetRowView {
+    pub label_key: &'static str,
+    pub unit_key: &'static str,
+    pub save_key: &'static str,
+    pub saving_key: &'static str,
+    pub description_key: &'static str,
+    pub invalid_draft_key: &'static str,
+    pub save_failed_key: &'static str,
+    /// The field's text and its placeholder: pi's default.
+    pub draft: String,
+    pub placeholder: String,
+    /// A whole number in range, or an empty field.
+    pub valid: bool,
+    /// The draft differs from what is stored.
+    pub changes: bool,
+    pub read_only: bool,
+    pub save_disabled: bool,
+    /// The hint under the field, with pi's default filled in.
+    pub description: String,
+    /// The invalid draft's sentence, with the maximum filled in.
+    pub invalid_draft: String,
+    pub notices: Vec<McpNoticeText>,
+    pub own_saving: bool,
+    pub own_error: Option<McpLoadFailure>,
+}
+
+pub fn mcp_codemode_budget_row_view(
+    budget: &super::mcp_config_helpers::McpCodemodeInlineBudget,
+    save: &McpCodemodeSaveState,
+    waiting: bool,
+    draft: &str,
+) -> McpCodemodeBudgetRowView {
+    let parsed = super::mcp_config_helpers::parse_mcp_inline_budget_draft(draft, budget.max);
+    let changes = super::mcp_config_helpers::mcp_inline_budget_draft_changes(budget, parsed);
+    let own = save.target == Some(McpCodemodeSaveTarget::InlineBudget);
+    let number = |value: f64| value.to_string();
+    let description = match message("mcp.codemode.inlineBudget.description") {
+        Some(template) => interpolate_message(template, &[("default", &number(budget.default))]),
+        None => "mcp.codemode.inlineBudget.description".to_string(),
+    };
+    let invalid_draft = match message("mcp.codemode.inlineBudget.invalidDraft") {
+        Some(template) => interpolate_message(template, &[("max", &number(budget.max))]),
+        None => "mcp.codemode.inlineBudget.invalidDraft".to_string(),
+    };
+    McpCodemodeBudgetRowView {
+        label_key: "mcp.codemode.inlineBudget",
+        unit_key: "mcp.codemode.inlineBudget.unit",
+        save_key: "mcp.codemode.inlineBudget.save",
+        saving_key: "i18n.saving",
+        description_key: "mcp.codemode.inlineBudget.description",
+        invalid_draft_key: "mcp.codemode.inlineBudget.invalidDraft",
+        save_failed_key: "mcp.codemode.inlineBudget.saveFailed",
+        draft: draft.to_string(),
+        placeholder: number(budget.default),
+        valid: parsed.ok(),
+        changes,
+        read_only: waiting,
+        save_disabled: !changes || waiting,
+        description,
+        invalid_draft,
+        notices: super::mcp_config_helpers::mcp_codemode_inline_budget_notices(budget),
+        own_saving: own && save.saving,
+        own_error: if own { save.error.clone() } else { None },
+    }
+}
+
+/// The budget's Save: Enter or the button, only for a valid draft that differs
+/// and while nothing is on its way.
+pub fn mcp_budget_save_submits(valid: bool, changes: bool, waiting: bool) -> bool {
+    valid && changes && !waiting
+}
+
+/// `focusIfLost` after a budget save: the button is disabled while the save
+/// runs, so the field gets focus back once the answer is in.
+pub fn mcp_budget_focus_return(was_saving: bool, saving: bool) -> bool {
+    was_saving && !saving
+}
+
+#[cfg(test)]
+mod codemode_rows_tests {
+    use super::*;
+
+    fn codemode_with_mode(_mode: CodemodeMode) -> McpCodemodeInfo {
+        McpCodemodeInfo {
+            preference: Some(super::mcp_config_helpers::McpCodemodePreference::Automatic),
+            preference_error: None,
+            sandbox_state: None,
+            builtin_disabled: false,
+            builtin_settings_path: None,
+            global_builtin_settings_path: None,
+            project_override: None,
+        }
+    }
+
+    fn budget(value: Option<f64>, max: f64, default: f64) -> super::mcp_config_helpers::McpCodemodeInlineBudget {
+        super::mcp_config_helpers::McpCodemodeInlineBudget {
+            settings_path: "~/.pi/settings.json".into(),
+            default,
+            max,
+            value,
+            invalid: None,
+            project_override: None,
+        }
+    }
+
+    #[test]
+    fn a_save_failure_names_its_reason() {
+        let timed_out = McpLoadFailure { error: "aborted".into(), reason: None, timed_out: true };
+        assert_eq!(
+            mcp_codemode_save_failure(&timed_out),
+            McpSaveFailureView::TimedOut("mcp.codemode.saveTimedOut")
+        );
+        assert_eq!(
+            message("mcp.codemode.saveTimedOut"),
+            Some("Pi Web did not answer in time, so the choice may not have been saved.")
+        );
+        // A reason in the file's words.
+        let refused = McpLoadFailure { error: "nope".into(), reason: Some("read-only".into()), timed_out: false };
+        assert_eq!(mcp_codemode_save_failure(&refused), McpSaveFailureView::Reason("mcp.reason.read-only".into()));
+        // An internal error shows its own text.
+        let internal = McpLoadFailure { error: "boom".into(), reason: Some("internal".into()), timed_out: false };
+        assert_eq!(mcp_codemode_save_failure(&internal), McpSaveFailureView::Text("boom".into()));
+        let bare = McpLoadFailure { error: "plain".into(), reason: None, timed_out: false };
+        assert_eq!(mcp_codemode_save_failure(&bare), McpSaveFailureView::Text("plain".into()));
+    }
+
+    #[test]
+    fn the_mode_rows_options() {
+        let mode = super::mcp_config_helpers::McpCodemodeMode {
+            settings_path: "~/.pi/settings.json".into(),
+            value: CodemodeMode::On,
+            invalid: None,
+            project_override: None,
+        };
+        let codemode = codemode_with_mode(CodemodeMode::On);
+        let save = McpCodemodeSaveState { saving: false, error: None, target: None };
+        let view = mcp_codemode_mode_row_view(&mode, &codemode, &save, false);
+        assert_eq!(view.label_key, "mcp.codemode.toolMode");
+        assert_eq!(view.value, CodemodeMode::On);
+        assert!(!view.disabled);
+        assert_eq!(view.description_key, super::mcp_config_helpers::mcp_codemode_mode_description_key(CodemodeMode::On));
+        assert_eq!(view.saving_key, "i18n.saving");
+        assert!(!view.own_saving);
+        assert_eq!(view.own_error, None);
+
+        // Waiting disables both options.
+        assert!(mcp_codemode_mode_row_view(&mode, &codemode, &save, true).disabled);
+        // Its own save shows here; another row's does not.
+        let own = McpCodemodeSaveState { saving: true, error: None, target: Some(McpCodemodeSaveTarget::Mode) };
+        assert!(mcp_codemode_mode_row_view(&mode, &codemode, &own, false).own_saving);
+        let other = McpCodemodeSaveState { saving: true, error: None, target: Some(McpCodemodeSaveTarget::InlineBudget) };
+        assert!(!mcp_codemode_mode_row_view(&mode, &codemode, &other, false).own_saving);
+
+        // Only a different value saves; an unreadable stored value saves too.
+        assert!(!mcp_codemode_mode_choice_saves(&mode, CodemodeMode::On));
+        assert!(mcp_codemode_mode_choice_saves(&mode, CodemodeMode::Only));
+        let unreadable = super::mcp_config_helpers::McpCodemodeMode {
+            invalid: Some("yes".into()),
+            ..mode.clone()
+        };
+        assert!(mcp_codemode_mode_choice_saves(&unreadable, CodemodeMode::On));
+        assert_eq!(message("mcp.codemode.toolMode"), Some("Built-in tools"));
+        assert_eq!(message("mcp.codemode.toolMode.saveFailed"), Some("Could not save the setting:"));
+    }
+
+    #[test]
+    fn the_budget_rows_field() {
+        let stored = budget(Some(1_200.0), 10_000.0, 2_000.0);
+        let save = McpCodemodeSaveState { saving: false, error: None, target: None };
+        // The field shows the stored value; the placeholder is pi's default.
+        let view = mcp_codemode_budget_row_view(&stored, &save, false, "1200");
+        assert_eq!(view.draft, "1200");
+        assert_eq!(view.placeholder, "2000");
+        assert!(view.valid);
+        assert!(!view.changes);
+        assert!(!view.save_disabled);
+        assert!(view.description.contains("2000"), "{}", view.description);
+        assert!(view.description.starts_with("Tokens the code mode section"));
+        assert!(view.invalid_draft.contains("10000"), "{}", view.invalid_draft);
+
+        // A changed number can be saved; an empty field removes the key.
+        let changed = mcp_codemode_budget_row_view(&stored, &save, false, "1500");
+        assert!(changed.valid && changed.changes && !changed.save_disabled);
+        assert!(mcp_budget_save_submits(changed.valid, changed.changes, false));
+        let cleared = mcp_codemode_budget_row_view(&stored, &save, false, "");
+        assert!(cleared.valid && cleared.changes);
+
+        // An invalid draft cannot be saved and says so.
+        let invalid = mcp_codemode_budget_row_view(&stored, &save, false, "20k");
+        assert!(!invalid.valid);
+        assert!(!invalid.changes);
+        assert!(invalid.save_disabled);
+        assert!(!mcp_budget_save_submits(invalid.valid, invalid.changes, false));
+        // Over the maximum is invalid too.
+        assert!(!mcp_codemode_budget_row_view(&stored, &save, false, "99999").valid);
+
+        // While a write is on its way the field is read-only, not disabled.
+        let waiting = mcp_codemode_budget_row_view(&stored, &save, true, "1200");
+        assert!(waiting.read_only);
+        assert!(waiting.save_disabled);
+
+        // Its own save shows in this row.
+        let own = McpCodemodeSaveState { saving: true, error: None, target: Some(McpCodemodeSaveTarget::InlineBudget) };
+        assert!(mcp_codemode_budget_row_view(&stored, &own, true, "1200").own_saving);
+        assert!(mcp_budget_focus_return(true, false));
+        assert!(!mcp_budget_focus_return(false, true));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The sign-in poll's key.
+
+/// `activeFlowsKey`: the flows the panel is waiting on, as one string, so the
+/// poll's effect re-runs only when that set changes. Each flow is
+/// `key\u{1}flowId`, the flows joined by `\u{2}`.
+pub const ACTIVE_FLOW_SEPARATOR: char = '\u{2}';
+pub const ACTIVE_FLOW_FIELD_SEPARATOR: char = '\u{1}';
+
+pub fn active_sign_in_flows<'a>(runs: impl IntoIterator<Item = (&'a str, &'a super::mcp_sign_in_helpers::McpSignInRun)>) -> String {
+    let mut flows: Vec<String> = Vec::new();
+    for (key, run) in runs {
+        if super::mcp_sign_in_helpers::mcp_sign_in_active(Some(run)) {
+            if let Some(flow) = &run.flow {
+                flows.push(format!("{}{}{}", key, ACTIVE_FLOW_FIELD_SEPARATOR, flow.flow_id));
+            }
+        }
+    }
+    flows.join(&ACTIVE_FLOW_SEPARATOR.to_string())
+}
+
+/// The poll's key split back into the server key and the flow to ask about.
+pub fn parse_active_sign_in_flows(key: &str) -> Vec<(String, String)> {
+    if key.is_empty() {
+        return Vec::new();
+    }
+    key.split(ACTIVE_FLOW_SEPARATOR)
+        .filter_map(|item| {
+            let mut parts = item.splitn(2, ACTIVE_FLOW_FIELD_SEPARATOR);
+            let server_key = parts.next()?;
+            let flow_id = parts.next()?;
+            Some((server_key.to_string(), flow_id.to_string()))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod sign_in_poll_tests {
+    use super::super::mcp_sign_in_helpers::{McpSignInFlowInfo, McpSignInPhase, McpSignInRun, MCP_SIGN_IN_POLL_MS};
+    use super::*;
+
+    fn run(flow_id: &str, phase: McpSignInPhase) -> McpSignInRun {
+        McpSignInRun {
+            starting: false,
+            flow: Some(McpSignInFlowInfo {
+                scope: McpScope::Global,
+                name: "github".into(),
+                flow_id: flow_id.into(),
+                config_key: "github".into(),
+                phase,
+                authorization_url: None,
+                redirect_url: None,
+                expires_in_ms: 300_000,
+                already_signed_in: false,
+                refreshed: false,
+                result: None,
+                failure: None,
+                error: None,
+            }),
+            deadline_at: None,
+            error: None,
+            gone: false,
+            pasting: false,
+            paste_error: None,
+            cancelling: false,
+            cancel_error: None,
+            sign_out_error: None,
+            signed_out: None,
+            version: None,
+        }
+    }
+
+    #[test]
+    fn only_waiting_flows_are_polled() {
+        let waiting = run("flow-1", McpSignInPhase::Authorize);
+        let ended = run("flow-2", McpSignInPhase::Failed);
+        let starting = McpSignInRun { starting: true, flow: None, ..run("flow-3", McpSignInPhase::Authorize) };
+        let key = active_sign_in_flows(vec![("github", &waiting), ("broken", &ended), ("new", &starting)]);
+        assert_eq!(key, format!("github{}flow-1", ACTIVE_FLOW_FIELD_SEPARATOR));
+        assert_eq!(parse_active_sign_in_flows(&key), vec![("github".to_string(), "flow-1".to_string())]);
+
+        // Several flows are joined and split back in order.
+        let second = run("flow-9", McpSignInPhase::Finishing);
+        let key = active_sign_in_flows(vec![("a", &waiting), ("b", &second)]);
+        assert_eq!(
+            parse_active_sign_in_flows(&key),
+            vec![("a".to_string(), "flow-1".to_string()), ("b".to_string(), "flow-9".to_string())]
+        );
+        // Nothing waiting: no poll.
+        assert!(active_sign_in_flows(vec![("broken", &ended)]).is_empty());
+        assert!(parse_active_sign_in_flows("").is_empty());
+        assert_eq!(MCP_SIGN_IN_POLL_MS, 1_000);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A scope's group of servers in the list.
+
+/// The group's switch: on only while every server it can turn on is, so a
+/// partial group reads as off beside its count and one click completes it. An
+/// entry it never turns on (`PI_WEB_PASSWORD`, not an object) cannot hold it
+/// off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpGroupSwitchView {
+    pub enabled: usize,
+    pub total: usize,
+    pub checked: bool,
+    pub disabled: bool,
+    pub loading: bool,
+    pub described_by_notice: bool,
+    /// `mcp.groupSwitchOn` / `mcp.groupSwitchOff`, naming the scope.
+    pub label: String,
+}
+
+/// One row of the group: the server's name, its dot's tone and its badge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpGroupRowView {
+    pub key: String,
+    pub name: String,
+    /// The row's name for a screen reader: the dot is hidden, so the state is
+    /// part of the name.
+    pub aria_label: String,
+    pub text_class: String,
+    pub tone: McpStateTone,
+    pub badge_key: Option<&'static str>,
+    pub selected: bool,
+}
+
+/// `McpServerGroupList` as the list draws it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpGroupListView {
+    pub label: String,
+    /// Absent when the group lists nothing to turn on.
+    pub switch: Option<McpGroupSwitchView>,
+    pub status_note: Option<String>,
+    pub status_error: Option<String>,
+    pub empty_key: Option<&'static str>,
+    pub rows: Vec<McpGroupRowView>,
+}
+
+pub fn mcp_group_list_view(
+    group: &super::mcp_config_helpers::McpServerGroup,
+    context: super::mcp_config_helpers::McpRowContext,
+    selected: Option<&str>,
+    blocked: bool,
+    busy: Option<&str>,
+    controls_busy: bool,
+    status: Option<&McpGroupStatus>,
+) -> McpGroupListView {
+    let (enabled, total) = super::mcp_group_counts(&group.servers);
+    let checked = super::mcp_config_helpers::mcp_group_switch_checked(&group.servers);
+    let scope_label = message(scope_label_key(group.scope)).unwrap_or("").to_string();
+    let switch = if total > 0 {
+        let key = if checked { "mcp.groupSwitchOn" } else { "mcp.groupSwitchOff" };
+        let template = message(key).unwrap_or(key);
+        Some(McpGroupSwitchView {
+            enabled,
+            total,
+            checked,
+            disabled: controls_busy || blocked,
+            loading: busy == Some(format!("group:{}", group.scope.as_str()).as_str()),
+            described_by_notice: blocked,
+            label: interpolate_message(template, &[("group", &scope_label)]),
+        })
+    } else {
+        None
+    };
+    let status_text = status.map(group_status_text);
+    let rows = group
+        .servers
+        .iter()
+        .map(|server| {
+            let key = mcp_server_key(server);
+            let state = super::mcp_config_helpers::mcp_server_row_state(server, context);
+            let tone = super::mcp_config_helpers::mcp_row_state_tone(state);
+            let name = reveal_hidden_characters(&server.name);
+            let state_label = super::mcp_config_helpers::mcp_row_state_label_key(state, server.status.as_ref().map(|row| &row.0));
+            let template = message("mcp.rowLabel").unwrap_or("mcp.rowLabel");
+            let aria_label = interpolate_message(
+                template,
+                &[("name", &name), ("state", message(state_label).unwrap_or(state_label))],
+            );
+            McpGroupRowView {
+                key: key.clone(),
+                name: name.clone(),
+                aria_label,
+                text_class: if tone == McpStateTone::On { "is-grow".to_string() } else { "is-grow is-muted".to_string() },
+                tone,
+                badge_key: super::mcp_config_helpers::mcp_row_state_badge_key(state),
+                selected: selected == Some(key.as_str()),
+            }
+        })
+        .collect();
+    McpGroupListView {
+        label: scope_label,
+        switch,
+        status_note: status_text.as_ref().and_then(|text| text.note.clone()),
+        status_error: status_text.and_then(|text| text.error),
+        empty_key: super::mcp_config_helpers::mcp_group_empty_key(group),
+        rows,
+    }
+}
+
+#[cfg(test)]
+mod group_list_tests {
+    use super::*;
+    use super::super::mcp_config_helpers::{McpRowContext, McpServerGroup, McpServerInfo, McpScope};
+
+    fn server(name: &str, enabled: bool, _state: McpServerRowState) -> McpServerInfo {
+        McpServerInfo { scope: Some(McpScope::Global), name: name.into(), enabled, ..McpServerInfo::default() }
+    }
+
+    fn group(servers: Vec<McpServerInfo>) -> McpServerGroup {
+        McpServerGroup { scope: McpScope::Global, file: None, servers }
+    }
+
+    #[test]
+    fn a_partial_group_reads_as_off() {
+        let servers = vec![server("a", true, McpServerRowState::On), server("b", false, McpServerRowState::Off)];
+        let context = McpRowContext { mcp_available: true, project_servers_load: false };
+        let view = mcp_group_list_view(&group(servers), context, None, false, None, false, None);
+        let switch = view.switch.expect("a group with servers has a switch");
+        assert_eq!((switch.enabled, switch.total), (1, 2));
+        // One server is off, so the switch reads off and one click completes it.
+        assert!(!switch.checked);
+        assert!(!switch.disabled);
+        assert!(!switch.loading);
+        assert_eq!(view.rows.len(), 2);
+        assert!(!view.rows[0].selected);
+        // The dot is hidden, so the state is part of the row's name.
+        assert!(view.rows[0].aria_label.contains(':'), "{}", view.rows[0].aria_label);
+        assert_eq!(view.rows[0].text_class, "is-grow");
+        assert_eq!(view.rows[1].text_class, "is-grow is-muted");
+    }
+
+    #[test]
+    fn an_empty_group_says_why() {
+        let context = McpRowContext { mcp_available: true, project_servers_load: false };
+        let view = mcp_group_list_view(&group(Vec::new()), context, None, false, None, false, None);
+        assert!(view.switch.is_none());
+        assert_eq!(view.empty_key, Some("mcp.group.notListed"));
+        assert!(view.rows.is_empty());
+        assert_eq!(message("mcp.group.empty"), Some("No servers"));
+        assert_eq!(message("mcp.rowLabel"), Some("{name}: {state}"));
+        assert_eq!(message("mcp.groupSwitchOn"), Some("Turn off every {group} server"));
+        assert_eq!(message("mcp.groupSwitchOff"), Some("Turn on every {group} server"));
+    }
+
+    #[test]
+    fn the_group_switch_states() {
+        let servers = vec![server("a", true, McpServerRowState::On)];
+        let context = McpRowContext { mcp_available: true, project_servers_load: false };
+        // Loading names the scope.
+        let loading = mcp_group_list_view(&group(servers.clone()), context, Some("global:a"), false, Some("group:global"), true, None);
+        let switch = loading.switch.unwrap();
+        assert!(switch.loading);
+        assert!(switch.disabled);
+        assert!(switch.checked);
+        assert!(switch.label.starts_with("Turn off every "));
+        assert_eq!(loading.rows[0].key, "global:a");
+        assert!(loading.rows[0].selected);
+        // A block disables the switch and points it at the notice.
+        let blocked = mcp_group_list_view(&group(servers), context, None, true, None, false, None).switch.unwrap();
+        assert!(blocked.disabled);
+        assert!(blocked.described_by_notice);
+        // Another scope's busy flag does not show here.
+        let other = mcp_group_list_view(&group(vec![server("a", false, McpServerRowState::Off)]), context, None, false, Some("group:project"), false, None);
+        assert!(!other.switch.unwrap().loading);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The pane's notices.
+
+/// Every control waits while a change, a Code mode save or a load is on its
+/// way, so the listing a click acts on is the one shown, and one write's
+/// answer never replaces what another just saved.
+pub fn mcp_controls_busy(busy: bool, refreshing: bool, codemode_saving: bool) -> bool {
+    busy || refreshing || codemode_saving
+}
+
+/// Which notice above the list says why a switch cannot be used; a disabled
+/// control points at it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpNoticeId {
+    /// The MCP-off notice.
+    Unavailable,
+    /// The project's trust notice.
+    Trust,
+}
+
+pub fn mcp_block_notice_id(block: Option<&str>, unavailable_notice: bool, trust_untrusted: bool) -> Option<McpNoticeId> {
+    match block {
+        Some("mcp-off") => {
+            if unavailable_notice {
+                Some(McpNoticeId::Unavailable)
+            } else {
+                None
+            }
+        }
+        Some(_) => {
+            if trust_untrusted {
+                Some(McpNoticeId::Trust)
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
+}
+
+/// The trust notice's message: the notice's own text, then, when the project
+/// has servers of its own and is read-only for another reason, why.
+pub fn mcp_trust_message(notice_text: &str, project_read_only_key: Option<&str>, has_project_servers: bool) -> String {
+    match project_read_only_key {
+        Some(key) if has_project_servers => {
+            let extra = message(key).unwrap_or(key);
+            format!("{} {}", notice_text, extra)
+        }
+        _ => notice_text.to_string(),
+    }
+}
+
+/// The removal's Undo notice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpUndoNoticeView {
+    /// `undo-unavailable`: the removal cannot be undone, so no button shows.
+    pub action_hidden: bool,
+    /// `mcp.undo` / `mcp.undoing`.
+    pub action_key: &'static str,
+    pub action_disabled: bool,
+    pub message: String,
+    /// The undo's own failure, after the message.
+    pub failed_text: Option<String>,
+}
+
+pub fn mcp_undo_notice_view(
+    undo_name: &str,
+    undo_path: &str,
+    undoing: bool,
+    controls_busy: bool,
+    undo_unavailable: bool,
+    undo_error: Option<&McpActionFailure>,
+) -> McpUndoNoticeView {
+    let template = message("mcp.removed").unwrap_or("mcp.removed");
+    McpUndoNoticeView {
+        action_hidden: undo_unavailable,
+        action_key: if undoing { "mcp.undoing" } else { "mcp.undo" },
+        action_disabled: undoing || controls_busy,
+        message: interpolate_message(
+            template,
+            &[("name", &reveal_hidden_characters(undo_name)), ("path", &display_mcp_path(undo_path))],
+        ),
+        failed_text: undo_error.map(|error| {
+            format!(
+                "{} {}",
+                message("mcp.undoFailed").unwrap_or("mcp.undoFailed"),
+                action_failure_text(error)
+            )
+        }),
+    }
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+
+    #[test]
+    fn every_control_waits() {
+        assert!(!mcp_controls_busy(false, false, false));
+        assert!(mcp_controls_busy(true, false, false));
+        assert!(mcp_controls_busy(false, true, false));
+        assert!(mcp_controls_busy(false, false, true));
+    }
+
+    #[test]
+    fn a_block_points_at_its_notice() {
+        // MCP off: the unavailable notice, when there is one.
+        assert_eq!(mcp_block_notice_id(Some("mcp-off"), true, true), Some(McpNoticeId::Unavailable));
+        assert_eq!(mcp_block_notice_id(Some("mcp-off"), false, true), None);
+        // Any other block: the trust notice, when it is showing.
+        assert_eq!(mcp_block_notice_id(Some("project-untrusted"), false, true), Some(McpNoticeId::Trust));
+        assert_eq!(mcp_block_notice_id(Some("project-untrusted"), true, false), None);
+        assert_eq!(mcp_block_notice_id(None, true, true), None);
+    }
+
+    #[test]
+    fn the_trust_message() {
+        assert_eq!(mcp_trust_message("Trust this folder", None, false), "Trust this folder");
+        // Another read-only reason is added when the project has servers.
+        let key = super::super::mcp_config_helpers::McpWriteBlock::ProjectUntrusted.read_only_key();
+        let message = mcp_trust_message("Trust this folder", Some(key), true);
+        assert!(message.starts_with("Trust this folder "), "{}", message);
+        assert!(message.len() > "Trust this folder ".len());
+        // With no project servers, the extra sentence is left out.
+        assert_eq!(mcp_trust_message("Trust this folder", Some(key), false), "Trust this folder");
+    }
+
+    #[test]
+    fn the_undo_notice() {
+        let view = mcp_undo_notice_view("github", "/home/u/.pi/mcp.json", false, false, false, None);
+        assert!(!view.action_hidden);
+        assert_eq!(view.action_key, "mcp.undo");
+        assert!(!view.action_disabled);
+        assert!(view.message.starts_with("Removed github from "), "{}", view.message);
+        assert_eq!(view.failed_text, None);
+
+        // While the undo runs, or anything else waits, the button is disabled.
+        let undoing = mcp_undo_notice_view("github", "~/.pi/mcp.json", true, false, false, None);
+        assert_eq!(undoing.action_key, "mcp.undoing");
+        assert!(undoing.action_disabled);
+        assert!(mcp_undo_notice_view("github", "~/.pi/mcp.json", false, true, false, None).action_disabled);
+        // A removal that cannot be undone shows no button.
+        assert!(mcp_undo_notice_view("github", "~/.pi/mcp.json", false, false, true, None).action_hidden);
+        // A failed undo says why.
+        let failed = mcp_undo_notice_view(
+            "github",
+            "~/.pi/mcp.json",
+            false,
+            false,
+            false,
+            Some(&McpActionFailure { error: "gone".into(), ..McpActionFailure::default() }),
+        );
+        assert!(failed.failed_text.unwrap().starts_with("Could not undo:"));
+        assert_eq!(message("mcp.undoing"), Some("Undoing…"));
     }
 }

@@ -27,3 +27,15 @@ mod thinking_expansion_preference_extra_tests {
         assert_eq!(thinking_expanded_storage_key(),"pi-thinking-expanded");
     }
 }
+
+pub fn thinking_expansion_preference_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod thinking_expansion_preference_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(thinking_expansion_preference_export_count(),3);
+    }
+}

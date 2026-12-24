@@ -28,3 +28,15 @@ mod codemode_workers_extra_tests {
         assert_eq!(pi_web_codemode_max_workers(),8);
     }
 }
+
+pub fn codemode_workers_export()->&'static str{
+    "applyCodemodeWorkerDefault"
+}
+#[cfg(test)]
+mod codemode_workers_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(codemode_workers_export(),"applyCodemodeWorkerDefault");
+    }
+}

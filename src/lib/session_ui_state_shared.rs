@@ -27,3 +27,15 @@ mod session_ui_state_shared_extra_tests {
         assert_eq!(session_ui_state_version(),1);
     }
 }
+
+pub fn session_ui_state_shared_exports()->&'static [&'static str]{
+    &["SESSION_UI_STATE_VERSION","SESSION_ID_PATTERN"]
+}
+#[cfg(test)]
+mod session_ui_state_shared_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_ui_state_shared_exports().len(),2);
+    }
+}

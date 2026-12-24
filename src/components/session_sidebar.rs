@@ -2407,14 +2407,14 @@ pub fn archive_menu_toggle(open_kind: Option<&str>) -> bool {
 /// `askArchiveDelete`: the bar's menu takes the scope; a project header's menu
 /// only turns into its question (it has one scope: that project).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ArchiveDeleteAsk {
+pub struct ArchiveDeleteAsk<'a> {
     /// The menu's own scope (`all` / `old` / a project), for the bar's menu.
-    pub scope: Option<&'static str>,
+    pub scope: Option<&'a str>,
     /// Whether the menu shows its question at all.
     pub asks: bool,
 }
 
-pub fn ask_archive_delete(menu_kind: &str, scope: Option<&'static str>) -> Option<ArchiveDeleteAsk> {
+pub fn ask_archive_delete<'a>(menu_kind: &str, scope: Option<&'a str>) -> Option<ArchiveDeleteAsk<'a>> {
     match menu_kind {
         "archive" => Some(ArchiveDeleteAsk { scope, asks: scope.is_some() }),
         "archive-group" => Some(ArchiveDeleteAsk { scope: None, asks: scope.is_some() }),

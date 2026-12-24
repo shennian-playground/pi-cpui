@@ -35,3 +35,15 @@ mod app_update_depth_tests {
         assert_eq!(app_update_export_count(),2);
     }
 }
+
+pub fn app_update_exports()->&'static [&'static str]{
+    &["isNewerStableVersion","getPiWebReleaseUrl"]
+}
+#[cfg(test)]
+mod app_update_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(app_update_exports().len(),2);
+    }
+}

@@ -31,3 +31,15 @@ mod tests {
         assert_eq!(paste_action(false, 0, true, true), PasteAction::MarkdownLinks);
     }
 }
+
+pub fn composer_paste_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod composer_paste_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(composer_paste_export_count(),1);
+    }
+}

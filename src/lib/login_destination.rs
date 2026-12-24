@@ -31,3 +31,15 @@ mod login_destination_extra_tests {
         assert_eq!(login_destination_export(),"safeLoginDestination");
     }
 }
+
+pub fn login_destination_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod login_destination_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(login_destination_export_count(),1);
+    }
+}

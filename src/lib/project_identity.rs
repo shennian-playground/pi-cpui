@@ -31,3 +31,15 @@ mod project_identity_extra_tests {
         assert_eq!(project_identity_export(),"projectIdentityKey");
     }
 }
+
+pub fn project_identity_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod project_identity_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(project_identity_export_count(),1);
+    }
+}

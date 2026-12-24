@@ -2118,28 +2118,58 @@ pub fn clear_input_plan() -> ClearInputPlan {
     }
 }
 
-/// `sendDraft` (lib/composer-send.ts): a message that is a built-in command runs
-/// it instead of sending, and a shell command (`!`) goes out as a prompt.
-/// Nothing at all (no text, no images, no references) sends nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SendDraft {
-    Nothing,
-    Builtin { message: String },
-    Prompt { message: String, streaming: bool },
+/// `offersBuiltinSlashCommandWhileStreaming` (lib/composer-slash-commands.ts):
+/// a built-in that may run then, or a bare `/mcp`, which opens Settings › MCP
+/// when pi's built-in MCP extension owns it and is otherwise sent as before.
+/// Translated here because this composer is its only caller.
+pub fn offers_builtin_while_streaming(message: &str) -> bool {
+    crate::lib::composer_slash_commands::can_run_builtin_while_streaming(message)
+        || crate::lib::mcp_command::is_bare_mcp_command(message)
 }
 
-pub fn send_draft(value: &str, message: &str, images: usize, references: usize, streaming: bool, has_builtin: bool) -> SendDraft {
-    if message.trim().is_empty() && images == 0 && references == 0 {
-        return SendDraft::Nothing;
+/// `sendDraft` (lib/composer-send.ts), as the steps the button and the send key
+/// take:
+/// 1. nothing to send (no text, no images, no references) → return,
+/// 2. the audio is unlocked,
+/// 3. the built-in handler is offered the message — a run only while streaming
+///    when the built-in may run then; if it handles it, nothing is sent,
+/// 4. while a run streams, anything but a `!` command (with no image) is
+///    steered or queued elsewhere, so nothing is sent here,
+/// 5. otherwise the composer is cleared and the message sent, the reference
+///    chips as `[title](#session:id)` tokens at its end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendDraftPlan {
+    pub nothing: bool,
+    pub unlock_audio: bool,
+    /// The message the built-in handler is offered, if at all.
+    pub builtin: Option<String>,
+    /// The built-in was offered, but the send stops here: a run streams and
+    /// this is not a shell command.
+    pub stop: bool,
+    /// Clear the composer and send this.
+    pub send: Option<String>,
+}
+
+pub fn send_draft_plan(
+    value: &str,
+    message: &str,
+    images: usize,
+    references: usize,
+    streaming: bool,
+) -> SendDraftPlan {
+    let msg = value.trim();
+    if msg.is_empty() && images == 0 && references == 0 {
+        return SendDraftPlan { nothing: true, unlock_audio: false, builtin: None, stop: false, send: None };
     }
-    if has_builtin && crate::lib::composer_slash_commands::can_run_builtin_while_streaming(message) {
-        return SendDraft::Builtin { message: message.to_string() };
+    let builtin_allowed = !streaming || offers_builtin_while_streaming(msg);
+    let stop = streaming && !(msg.starts_with('!') && images == 0);
+    SendDraftPlan {
+        nothing: false,
+        unlock_audio: true,
+        builtin: if builtin_allowed { Some(msg.to_string()) } else { None },
+        stop,
+        send: if stop { None } else { Some(message.to_string()) },
     }
-    if has_builtin && crate::lib::mcp_command::is_bare_mcp_command(message) {
-        return SendDraft::Builtin { message: message.to_string() };
-    }
-    let _ = value;
-    SendDraft::Prompt { message: message.to_string(), streaming }
 }
 
 #[cfg(test)]
@@ -2176,27 +2206,42 @@ mod notice_tests {
 
     #[test]
     fn sending_a_draft() {
-        assert_eq!(send_draft("", "", 0, 0, false, true), SendDraft::Nothing);
+        // Nothing at all: no send, and the audio is not touched.
+        let nothing = send_draft_plan("", "", 0, 0, false);
+        assert!(nothing.nothing && !nothing.unlock_audio && nothing.builtin.is_none() && nothing.send.is_none());
         // A reference alone is something to send.
-        assert!(matches!(send_draft("", "", 0, 1, false, true), SendDraft::Prompt { .. }));
-        // A built-in runs instead of being sent.
-        assert_eq!(
-            send_draft("/session", "/session", 0, 0, false, true),
-            SendDraft::Builtin { message: "/session".into() }
-        );
-        assert_eq!(
-            send_draft("/mcp", "/mcp", 0, 0, false, true),
-            SendDraft::Builtin { message: "/mcp".into() }
-        );
-        // Without a handler it is a prompt.
-        assert_eq!(
-            send_draft("/session", "/session", 0, 0, false, false),
-            SendDraft::Prompt { message: "/session".into(), streaming: false }
-        );
-        // A plain message carries whether a run streams.
-        assert_eq!(
-            send_draft("hi", "hi", 0, 0, true, true),
-            SendDraft::Prompt { message: "hi".into(), streaming: true }
-        );
+        let refs = send_draft_plan("", "", 0, 1, false);
+        assert!(!refs.nothing && refs.unlock_audio);
+        assert_eq!(refs.send.as_deref(), Some(""));
+
+        // A built-in is offered first, whether or not a run streams.
+        let session = send_draft_plan("/session", "/session", 0, 0, false);
+        assert_eq!(session.builtin.as_deref(), Some("/session"));
+        assert_eq!(session.send.as_deref(), Some("/session"));
+        assert!(!session.stop);
+
+        // While streaming only a built-in that may run then is offered; the
+        // message would be queued elsewhere, so nothing is sent here.
+        let streaming_builtin = send_draft_plan("/session", "/session", 0, 0, true);
+        assert_eq!(streaming_builtin.builtin.as_deref(), Some("/session"));
+        assert!(streaming_builtin.stop && streaming_builtin.send.is_none());
+        let streaming_plain = send_draft_plan("/compact", "/compact", 0, 0, true);
+        assert!(streaming_plain.builtin.is_none());
+        assert!(streaming_plain.stop);
+
+        // A `!` command runs beside the run: it is sent.
+        let shell = send_draft_plan("!ls", "!ls", 0, 0, true);
+        assert!(!shell.stop);
+        assert_eq!(shell.send.as_deref(), Some("!ls"));
+        // With an image it is a message again, and queues.
+        assert!(send_draft_plan("!ls", "!ls", 1, 0, true).stop);
+
+        // A plain message carries the chips in its text (the caller's job) and
+        // is sent.
+        let plain = send_draft_plan("hi", "hi [a](#session:1)", 0, 1, false);
+        assert_eq!(plain.send.as_deref(), Some("hi [a](#session:1)"));
+        assert!(offers_builtin_while_streaming("/session"));
+        assert!(offers_builtin_while_streaming("/mcp"));
+        assert!(!offers_builtin_while_streaming("hi"));
     }
 }

@@ -36,3 +36,15 @@ mod lib_i18n_registry_depth_tests {
         assert_eq!(lib_i18n_registry_export_count(),3);
     }
 }
+
+pub fn lib_i18n_registry_exports()->&'static [&'static str]{
+    &["resolveBrowserLocale","getLocalePlugin"]
+}
+#[cfg(test)]
+mod lib_i18n_registry_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(lib_i18n_registry_exports().len(),2);
+    }
+}

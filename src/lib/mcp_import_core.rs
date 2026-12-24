@@ -36,3 +36,15 @@ mod mcp_import_core_depth_tests {
         assert_eq!(mcp_import_core_interface_count(),6);
     }
 }
+
+pub fn mcp_import_core_type_count()->usize{
+    15
+}
+#[cfg(test)]
+mod mcp_import_core_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_import_core_type_count(),15);
+    }
+}

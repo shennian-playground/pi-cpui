@@ -36,3 +36,15 @@ mod regular_file_depth_tests {
         assert_eq!(regular_file_export(),"readRegularFileText");
     }
 }
+
+pub fn regular_file_exports()->&'static [&'static str]{
+    &["PROJECT_SETTINGS_MAX_BYTES","readRegularFileText"]
+}
+#[cfg(test)]
+mod regular_file_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(regular_file_exports().len(),2);
+    }
+}

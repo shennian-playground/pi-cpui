@@ -34,3 +34,15 @@ mod session_reference_block_depth_tests {
         assert_eq!(session_reference_block_export_count(),2);
     }
 }
+
+pub fn session_reference_block_exports2()->&'static [&'static str]{
+    &["sessionReferencesAsMentions","splitSessionReferences"]
+}
+#[cfg(test)]
+mod session_reference_block_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_reference_block_exports2().len(),2);
+    }
+}

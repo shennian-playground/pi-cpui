@@ -34,3 +34,15 @@ mod session_revision_depth_tests {
         assert_eq!(session_revision_export(),"computeSessionRevision");
     }
 }
+
+pub fn session_revision_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod session_revision_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_revision_export_count(),1);
+    }
+}

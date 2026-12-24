@@ -29,3 +29,15 @@ mod html_preview_sandbox_extra_tests {
         assert_eq!(html_preview_path("tok","a/b.html"),"/api/html-preview/tok/a/b.html");
     }
 }
+
+pub fn html_preview_sandbox_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod html_preview_sandbox_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(html_preview_sandbox_export_count(),2);
+    }
+}

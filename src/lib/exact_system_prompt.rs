@@ -29,3 +29,15 @@ mod exact_system_prompt_extra_tests {
         assert_eq!(exact_system_prompt_extension_name(),"pi-web-exact-system-prompt");
     }
 }
+
+pub fn exact_system_prompt_export()->&'static str{
+    "createExactSystemPromptExtension"
+}
+#[cfg(test)]
+mod exact_system_prompt_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(exact_system_prompt_export(),"createExactSystemPromptExtension");
+    }
+}

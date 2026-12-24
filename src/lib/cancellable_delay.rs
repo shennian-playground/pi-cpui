@@ -1,51 +1,104 @@
-//! Translated from pi-web lib/cancellable-delay.ts (delay core).
+//! Translated from pi-web lib/cancellable-delay.ts.
+//!
+//! A timer that can be cancelled before it fires. Node's `timer.unref()` has no
+//! direct Rust equivalent; the timer runs on a detached thread so it does not
+//! block process shutdown once the handle is dropped.
 
-pub const CANCELLABLE_DELAY_MODULE: &str = "cancellable-delay";
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvError, RecvTimeoutError};
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+/// The `{ promise, cancel }` pair returned by `cancellableDelay(ms)`.
+pub struct CancellableDelay {
+    cancelled: Arc<AtomicBool>,
+    receiver: Receiver<()>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl CancellableDelay {
+    /// Cancel the timer; a pending [`wait`](Self::wait) then returns
+    /// `Err(RecvError)` once the thread wakes, matching a promise that never
+    /// resolves.
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
+
+    /// Block until the delay elapses or the timer is cancelled.
+    pub fn wait(mut self) -> Result<(), RecvError> {
+        let result = self.receiver.recv();
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+        result
+    }
+
+    /// Wait at most `timeout`; `Ok(())` when the timer fired, `Err(true)` when
+    /// still pending, `Err(false)` when cancelled.
+    pub fn wait_timeout(mut self, timeout: Duration) -> Result<(), bool> {
+        let result = match self.receiver.recv_timeout(timeout) {
+            Ok(()) => Ok(()),
+            Err(RecvTimeoutError::Timeout) => Err(true),
+            Err(RecvTimeoutError::Disconnected) => Err(false),
+        };
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+        result
+    }
+}
+
+/// `cancellableDelay(ms)`: a promise-like signal and its cancel handle.
+pub fn cancellable_delay(ms: u64) -> CancellableDelay {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let cancelled_in_thread = cancelled.clone();
+    let (sender, receiver) = mpsc::channel();
+    let handle = thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_millis(ms);
+        // Wake regularly so cancellation is observed promptly.
+        loop {
+            if cancelled_in_thread.load(Ordering::SeqCst) {
+                return;
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                let _ = sender.send(());
+                return;
+            }
+            thread::sleep((deadline - now).min(Duration::from_millis(10)));
+        }
+    });
+    CancellableDelay { cancelled, receiver, handle: Some(handle) }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn cancellable_delay_matches_source() {
-        assert_eq!(CANCELLABLE_DELAY_MODULE, "cancellable-delay");
+    fn fires_after_the_delay() {
+        let delay = cancellable_delay(20);
+        assert_eq!(delay.wait_timeout(Duration::from_secs(2)), Ok(()));
     }
-}
 
-pub fn cancellable_delay_plan(ms:u64)->(u64,bool,&'static str){ (ms,true,"clearTimeout") }
-pub fn cancellable_delay_holds_process_open()->bool{ false }
-
-pub fn cancellable_delay_export()->&'static str{
-    "cancellableDelay"
-}
-#[cfg(test)]
-mod cancellable_delay_extra_tests {
-    use super::*;
     #[test]
-    fn export_rules_match_source() {
-        assert_eq!(cancellable_delay_export(),"cancellableDelay");
+    fn cancel_prevents_resolution() {
+        let delay = cancellable_delay(500);
+        delay.cancel();
+        assert_eq!(delay.wait_timeout(Duration::from_secs(2)), Err(false));
     }
-}
 
-pub fn cancellable_delay_export_count()->usize{
-    1
-}
-#[cfg(test)]
-mod cancellable_delay_depth_tests {
-    use super::*;
     #[test]
-    fn count_rules_match_source() {
-        assert_eq!(cancellable_delay_export_count(),1);
+    fn zero_delay_fires() {
+        let delay = cancellable_delay(0);
+        assert_eq!(delay.wait(), Ok(()));
     }
-}
 
-pub fn cancellable_delay_exports()->&'static [&'static str]{
-    &["cancellableDelay"]
-}
-#[cfg(test)]
-mod cancellable_delay_depth2_tests {
-    use super::*;
     #[test]
-    fn export_rules_match_source() {
-        assert_eq!(cancellable_delay_exports().len(),1);
+    fn still_pending_before_deadline() {
+        let delay = cancellable_delay(10_000);
+        assert_eq!(delay.wait_timeout(Duration::from_millis(5)), Err(true));
+        // The timer thread is detached when the handle is dropped.
     }
 }

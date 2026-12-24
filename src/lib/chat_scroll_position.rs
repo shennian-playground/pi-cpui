@@ -1,53 +1,93 @@
 //! Translated from pi-web lib/chat-scroll-position.ts.
+//!
+//! Pure geometry used to keep the reader's place when older rows land above.
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChatScrollAnchorCandidate {
+    pub entry_id: String,
+    pub top: f64,
+    pub bottom: f64,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ChatScrollPosition {
     AtBottom,
-    Anchored { anchor_entry_id: String, anchor_offset: f32, oldest_entry_id: Option<String> },
+    Scrolled {
+        anchor_entry_id: String,
+        anchor_offset: f64,
+        oldest_entry_id: Option<String>,
+    },
 }
 
-pub struct ChatScrollAnchorCandidate {
-    pub entry_id: String,
-    pub top: f32,
-    pub bottom: f32,
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChatScrollAnchor {
+    pub anchor_entry_id: String,
+    pub anchor_offset: f64,
 }
 
+/// `findChatScrollAnchor`: pick the last candidate whose top is at or above the
+/// viewport top, and report its offset from that top.
 pub fn find_chat_scroll_anchor(
     candidates: &[ChatScrollAnchorCandidate],
-    viewport_top: f32,
-) -> Option<(String, f32)> {
-    let mut candidate = candidates.first()?;
+    viewport_top: f64,
+) -> Option<ChatScrollAnchor> {
+    let mut candidate: Option<&ChatScrollAnchorCandidate> = None;
     for item in candidates {
         if item.top > viewport_top {
             break;
         }
-        candidate = item;
+        candidate = Some(item);
     }
-    Some((candidate.entry_id.clone(), candidate.top - viewport_top))
+    let candidate = candidate?;
+    Some(ChatScrollAnchor {
+        anchor_entry_id: candidate.entry_id.clone(),
+        anchor_offset: candidate.top - viewport_top,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn candidate(id: &str, top: f64, bottom: f64) -> ChatScrollAnchorCandidate {
+        ChatScrollAnchorCandidate { entry_id: id.into(), top, bottom }
+    }
+
     #[test]
-    fn anchor_matches_source() {
-        let cands = vec![
-            ChatScrollAnchorCandidate { entry_id: "a".into(), top: 0.0, bottom: 100.0 },
-            ChatScrollAnchorCandidate { entry_id: "b".into(), top: 100.0, bottom: 200.0 },
+    fn picks_the_last_row_starting_above_the_viewport() {
+        let candidates = vec![
+            candidate("a", 0.0, 20.0),
+            candidate("b", 20.0, 50.0),
+            candidate("c", 50.0, 80.0),
         ];
-        assert_eq!(find_chat_scroll_anchor(&cands, 150.0), Some(("b".into(), -50.0)));
+        assert_eq!(
+            find_chat_scroll_anchor(&candidates, 25.0),
+            Some(ChatScrollAnchor { anchor_entry_id: "b".into(), anchor_offset: -5.0 })
+        );
+    }
+
+    #[test]
+    fn a_row_exactly_at_the_viewport_top_is_an_anchor() {
+        let candidates = vec![candidate("a", 0.0, 10.0), candidate("b", 10.0, 30.0)];
+        assert_eq!(
+            find_chat_scroll_anchor(&candidates, 10.0),
+            Some(ChatScrollAnchor { anchor_entry_id: "b".into(), anchor_offset: 0.0 })
+        );
+    }
+
+    #[test]
+    fn no_candidate_when_every_row_starts_below() {
+        let candidates = vec![candidate("a", 5.0, 10.0)];
+        assert_eq!(find_chat_scroll_anchor(&candidates, 0.0), None);
         assert_eq!(find_chat_scroll_anchor(&[], 0.0), None);
     }
-}
 
-pub fn chat_scroll_position_exports()->&'static [&'static str]{
-    &["findChatScrollAnchor"]
-}
-#[cfg(test)]
-mod chat_scroll_position_depth2_tests {
-    use super::*;
     #[test]
-    fn export_rules_match_source() {
-        assert_eq!(chat_scroll_position_exports().len(),1);
+    fn later_rows_after_the_break_are_ignored_even_if_above() {
+        let candidates = vec![candidate("a", 0.0, 10.0), candidate("b", 90.0, 100.0), candidate("c", 1.0, 2.0)];
+        assert_eq!(
+            find_chat_scroll_anchor(&candidates, 50.0).unwrap().anchor_entry_id,
+            "a"
+        );
     }
 }

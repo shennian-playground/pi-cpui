@@ -192,7 +192,9 @@ impl SignOutGuard<'_> {
 /// guarded store wraps any of them.
 pub trait McpOAuthServerStore {
     fn load(&self) -> ConfigValue;
-    fn save(&self, state: &ConfigValue);
+    /// `save(state)`: the source's promise rejects when the store fails; a guarded store also
+    /// rejects with `McpSignedOutError` before it writes at all.
+    fn save(&self, state: &ConfigValue) -> Result<(), McpSignedOutError>;
     fn with_refresh_lock(&self, run: &dyn Fn());
 }
 
@@ -212,11 +214,11 @@ impl McpOAuthServerStore for GuardedCredentialStore<'_> {
         self.inner.load()
     }
 
-    fn save(&self, state: &ConfigValue) {
-        // A sign-out after this run started keeps the tokens removed.
-        if (self.guard)().is_ok() {
-            self.inner.save(state);
-        }
+    fn save(&self, state: &ConfigValue) -> Result<(), McpSignedOutError> {
+        // A sign-out after this run started keeps the tokens removed: the guard throws before the
+        // SDK's write, as the source's `guard(); return store.save(state)` does.
+        (self.guard)()?;
+        self.inner.save(state)
     }
 
     fn with_refresh_lock(&self, run: &dyn Fn()) {
@@ -324,8 +326,9 @@ mod tests {
             ConfigValue::Null
         }
 
-        fn save(&self, _state: &ConfigValue) {
+        fn save(&self, _state: &ConfigValue) -> Result<(), McpSignedOutError> {
             self.saves.set(self.saves.get() + 1);
+            Ok(())
         }
 
         fn with_refresh_lock(&self, run: &dyn Fn()) {
@@ -349,14 +352,18 @@ mod tests {
             guard: &|| guard.check(),
         };
         let _ = store.load();
-        store.save(&ConfigValue::Null);
+        assert_eq!(store.save(&ConfigValue::Null), Ok(()));
         store.with_refresh_lock(&|| {});
         assert_eq!(
             (inner.loads.get(), inner.saves.get(), inner.locked.get()),
             (1, 1, 1)
         );
         counts.note_sign_out(&key);
-        store.save(&ConfigValue::Null);
+        assert_eq!(
+            store.save(&ConfigValue::Null),
+            Err(McpSignedOutError::new()),
+            "a write after the sign-out is refused with McpSignedOutError"
+        );
         assert_eq!(
             inner.saves.get(),
             1,
@@ -364,5 +371,145 @@ mod tests {
         );
         let _ = store.load();
         assert_eq!(inner.loads.get(), 2, "a load is not guarded");
+    }
+}
+
+#[cfg(test)]
+mod mcp_sign_out_depth_tests {
+    //! `mcpOAuthUrl()`'s rule, the SDK's `mcp-auth.json` keys, and the count every guard compares:
+    //! what a sign-out bars, read from the source's bodies.
+    use super::*;
+
+    fn text(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    #[test]
+    fn only_a_url_without_other_authentication_signs_in() {
+        // `typeof config.url !== "string"`: a number is no URL.
+        assert_eq!(
+            mcp_oauth_url(&ConfigValue::object(vec![(
+                "url",
+                ConfigValue::Number(1.0)
+            )])),
+            None
+        );
+        // A non-object config has no `url` in it.
+        assert_eq!(mcp_oauth_url(&text("https://x")), None);
+        assert_eq!(mcp_oauth_url(&ConfigValue::Null), None);
+        // `config.auth` is truthy: a non-empty string, a number but 0, a non-empty container.
+        for auth in [
+            text("provider"),
+            ConfigValue::Number(1.0),
+            ConfigValue::Bool(true),
+            ConfigValue::Array(vec![ConfigValue::Null]),
+            ConfigValue::object(vec![("provider", text("x"))]),
+        ] {
+            assert_eq!(
+                mcp_oauth_url(&ConfigValue::object(vec![
+                    ("url", text("https://x/mcp")),
+                    ("auth", auth),
+                ])),
+                None,
+                "auth is truthy"
+            );
+        }
+        // A falsy `auth` does not stop the sign-in.
+        for auth in [
+            ConfigValue::Null,
+            ConfigValue::Bool(false),
+            ConfigValue::Number(0.0),
+            text(""),
+            ConfigValue::Array(vec![]),
+            ConfigValue::object(vec![]),
+        ] {
+            assert_eq!(
+                mcp_oauth_url(&ConfigValue::object(vec![
+                    ("url", text("https://x/mcp")),
+                    ("auth", auth),
+                ])),
+                Some("https://x/mcp".to_string())
+            );
+        }
+        // An `Authorization` header in any case means the entry authenticates another way.
+        for header in ["Authorization", "authorization", "AUTHORIZATION"] {
+            assert_eq!(
+                mcp_oauth_url(&ConfigValue::object(vec![
+                    ("url", text("https://x/mcp")),
+                    (
+                        "headers",
+                        ConfigValue::object(vec![(header, text("Bearer t"))])
+                    ),
+                ])),
+                None
+            );
+        }
+        // Another header is fine.
+        assert_eq!(
+            mcp_oauth_url(&ConfigValue::object(vec![
+                ("url", text("https://x/mcp")),
+                ("headers", ConfigValue::object(vec![("X-Key", text("v"))])),
+            ]))
+            .as_deref(),
+            Some("https://x/mcp")
+        );
+    }
+
+    #[test]
+    fn the_store_keys_are_the_sdks_spelling() {
+        // `mcp__${name.replace(/-/g, "_")}|${String(new URL(url))}`.
+        let keys = mcp_oauth_store_keys("my-docs", "https://x/mcp").unwrap();
+        assert_eq!(keys.key, "mcp__my_docs|https://x/mcp");
+        assert_eq!(keys.legacy_key, "https://x/mcp");
+        // `new URL()` normalizes: no path is `/`, and a bare host gets its slash.
+        let keys = mcp_oauth_store_keys("docs", "https://example.com").unwrap();
+        assert_eq!(keys.legacy_key, "https://example.com/");
+        assert_eq!(keys.key, "mcp__docs|https://example.com/");
+        assert_eq!(
+            mcp_sign_in_key("my-docs", "https://x/mcp").unwrap(),
+            "mcp__my_docs|https://x/mcp"
+        );
+        // `new URL(url)` throws for what is not a URL.
+        assert!(mcp_oauth_store_keys("docs", "not a url").is_err());
+        assert!(mcp_oauth_store_keys("docs", "").is_err());
+    }
+
+    #[test]
+    fn a_count_only_moves_on_a_sign_out() {
+        let counts = McpSignOutCounts::new();
+        let key = mcp_sign_in_key("docs", "https://x/mcp").unwrap();
+        assert_eq!(counts.count(&key), 0);
+        assert_eq!(counts.count("another"), 0);
+        counts.note_sign_out(&key);
+        counts.note_sign_out(&key);
+        counts.note_sign_out("another");
+        assert_eq!(counts.count(&key), 2);
+        assert_eq!(counts.count("another"), 1);
+    }
+
+    #[test]
+    fn a_guard_holds_until_its_servers_sign_out() {
+        let counts = McpSignOutCounts::new();
+        let guard = counts.guard("docs", "https://x/mcp").unwrap();
+        assert_eq!(guard.check(), Ok(()));
+        // A sign-out of another server does not touch this guard.
+        counts.note_sign_out(&mcp_sign_in_key("other", "https://x/mcp").unwrap());
+        assert_eq!(guard.check(), Ok(()));
+        counts.note_sign_out(&mcp_sign_in_key("docs", "https://x/mcp").unwrap());
+        assert!(guard.check().is_err());
+        // A URL the store cannot key has no guard.
+        assert!(counts.guard("docs", "not a url").is_err());
+    }
+
+    #[test]
+    fn the_error_is_named_and_worded_as_the_sources() {
+        let error = McpSignedOutError::new();
+        assert_eq!(error.name, "McpSignedOutError");
+        assert_eq!(
+            error.message,
+            "The server was signed out of while this connection was under way, so it stores nothing more"
+        );
+        assert_eq!(MCP_SIGNED_OUT_ERROR_NAME, "McpSignedOutError");
+        assert_eq!(MCP_SIGNED_OUT_MESSAGE, error.message);
     }
 }

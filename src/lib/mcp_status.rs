@@ -16,12 +16,14 @@
 //! drop or a reconnect of that old content. That report must not replace a Test of the entry as
 //! it is now, which the next read would then drop as stale, leaving the row untested.
 //!
-//! TODO(untranslated): `globalThis` — the store is `StatusStore`, one per process, which the
-//! routes and the hosts share; `McpServerStatus`, `McpSessionState` and `McpHostInactiveInfo`
-//! live in `lib/api-types.ts` (a shared file, not this line's), so they are defined here for
+//! TODO(untranslated): `globalThis` — the source's store is process state, one `StatusStore` per
+//! process, shared by the routes and the hosts; the crate passes the store in instead of reaching
+//! for it. `McpServerStatus`, `McpSessionState`, `McpHostInactiveInfo` and `McpStatusEntry` live in
+//! `lib/api-types.ts` (a shared file, not this line's manifest), so they are defined here for
 //! integration to move.
-//! TODO(untranslated): `samePath()` (`lib/paths.ts`, not in this line's manifest) — it comes in
-//! as `read_inactive_host()`'s callback.
+//! TODO(untranslated): `samePath()` (`lib/paths.ts`) is a seam here, as it is across the crate:
+//! `crate::lib::paths::same_path(a, b, platform_windows, root_length, normalize)` is the
+//! translation, and the caller wires it into `read_inactive_host()`'s callback.
 
 use crate::lib::mcp_config_read::{McpScope, McpServerInfo};
 
@@ -773,5 +775,365 @@ mod tests {
             store.read(&docs, "k"),
             Some(McpServerStatus::test(McpTestState::Failed))
         );
+    }
+}
+
+#[cfg(test)]
+mod mcp_status_depth_tests {
+    //! The store `recordMcpStatus()` / `readMcpStatus()` / `withMcpStatuses()` keep: one record per
+    //! entry and content, a stale record dropped on read, the identity checks `isCurrentMcpStatus()`
+    //! and friends make, the eviction at the cap, and the inactive-session list.
+    use super::*;
+
+    fn entry(name: &str) -> McpStatusEntry {
+        McpStatusEntry::new(McpScope::Global, "/agent/mcp.json", name)
+    }
+
+    fn project(name: &str) -> McpStatusEntry {
+        McpStatusEntry::new(McpScope::Project, "/repo/.pi/mcp.json", name)
+    }
+
+    fn server(name: &str, config_key: &str) -> McpServerInfo {
+        McpServerInfo {
+            name: name.to_string(),
+            scope: McpScope::Global,
+            source_path: "/agent/mcp.json".to_string(),
+            config_key: config_key.to_string(),
+            enabled: true,
+            validated: true,
+            invalid_error: None,
+            not_an_object: false,
+            transport: None,
+            exposure: None,
+            tool_exposure_count: None,
+            description: None,
+            command: None,
+            args: None,
+            cwd: None,
+            env_names: Vec::new(),
+            url: None,
+            header_names: Vec::new(),
+            uses_oauth: false,
+            auth_provider: None,
+            signed_in: None,
+            oauth_state_stored: None,
+            command_fields: Vec::new(),
+            variable_references: Vec::new(),
+            web_password_field: None,
+            masked: false,
+            shadowed_by_project: false,
+            replaces_global: false,
+            override_keys: None,
+            overridden_by_project: false,
+            status: None,
+        }
+    }
+
+    #[test]
+    fn a_key_names_the_file_and_the_name() {
+        // `scope\0sourcePath\0name`: the name alone would be ambiguous across files.
+        assert_eq!(
+            mcp_status_key(&entry("docs")),
+            "global\0/agent/mcp.json\0docs"
+        );
+        assert_ne!(
+            mcp_status_key(&entry("docs")),
+            mcp_status_key(&project("docs")),
+            "two files may define the same name"
+        );
+    }
+
+    #[test]
+    fn a_record_is_read_only_for_the_content_it_was_written_for() {
+        let mut store = StatusStore::new();
+        let entry = entry("docs");
+        store.record(
+            &entry,
+            "old-key",
+            McpServerStatus::test(McpTestState::Connected),
+        );
+        // Edited since: the record of the old content is stale and dropped, so the row reads
+        // untested.
+        assert_eq!(store.read(&entry, "new-key"), None);
+        assert_eq!(store.record_count(), 0);
+        // Even once it is edited back, the record is gone.
+        assert_eq!(store.read(&entry, "old-key"), None);
+    }
+
+    #[test]
+    fn one_record_per_content_is_held_beside_the_others() {
+        let mut store = StatusStore::new();
+        let entry = entry("docs");
+        store.record(&entry, "a", McpServerStatus::test(McpTestState::Connected));
+        store.record(&entry, "b", McpServerStatus::test(McpTestState::Failed));
+        assert_eq!(store.record_count(), 2);
+        // Reading one drops the rest.
+        assert_eq!(
+            store.read(&entry, "b").unwrap().state,
+            McpSessionState::Failed
+        );
+        assert_eq!(store.record_count(), 0);
+        assert_eq!(store.read(&entry, "a"), None);
+    }
+
+    #[test]
+    fn a_write_is_current_until_someone_writes_again() {
+        let mut store = StatusStore::new();
+        let entry = entry("docs");
+        let first = store.record(&entry, "k", McpServerStatus::test(McpTestState::Connected));
+        assert!(store.is_current(&entry, "k", first));
+        assert!(!store.forget(&entry, "k", first + 1), "not this write");
+        assert!(store.forget(&entry, "k", first));
+        assert_eq!(store.record_count(), 0);
+        assert!(!store.forget(&entry, "k", first), "already forgotten");
+
+        // A later write replaces the first: a session's older report does not win.
+        let first = store.record(&entry, "k", McpServerStatus::test(McpTestState::Connected));
+        let second = store.record(
+            &entry,
+            "k",
+            McpServerStatus::session(McpSessionState::Failed),
+        );
+        assert!(!store.is_current(&entry, "k", first));
+        assert!(store.is_current(&entry, "k", second));
+        assert!(!store.forget(&entry, "k", first));
+        assert_eq!(store.record_count(), 1);
+    }
+
+    #[test]
+    fn replace_amends_only_the_writers_own_record() {
+        let mut store = StatusStore::new();
+        let entry = entry("docs");
+        let write = store.record(
+            &entry,
+            "k",
+            McpServerStatus::session(McpSessionState::Connecting),
+        );
+        assert!(store.replace(
+            &entry,
+            "k",
+            write,
+            McpServerStatus::session(McpSessionState::Disconnected)
+        ));
+        assert_eq!(
+            store.read(&entry, "k").unwrap().state,
+            McpSessionState::Disconnected
+        );
+        // Someone wrote since: the amendment is refused and the newer record stays.
+        let first = store.record(
+            &entry,
+            "k",
+            McpServerStatus::session(McpSessionState::Connecting),
+        );
+        store.record(
+            &entry,
+            "k",
+            McpServerStatus::session(McpSessionState::Failed),
+        );
+        assert!(!store.replace(
+            &entry,
+            "k",
+            first,
+            McpServerStatus::session(McpSessionState::Disconnected)
+        ));
+        assert_eq!(
+            store.read(&entry, "k").unwrap().state,
+            McpSessionState::Failed
+        );
+    }
+
+    #[test]
+    fn forget_entry_drops_every_content_of_it() {
+        let mut store = StatusStore::new();
+        let entry = entry("docs");
+        store.record(&entry, "a", McpServerStatus::test(McpTestState::Connected));
+        store.record(&entry, "b", McpServerStatus::test(McpTestState::Connected));
+        let other = entry("other");
+        store.record(&other, "a", McpServerStatus::test(McpTestState::Connected));
+        store.forget_entry(&entry);
+        assert_eq!(store.record_count(), 1);
+        assert!(store.read(&other, "a").is_some());
+    }
+
+    #[test]
+    fn the_oldest_record_goes_past_the_cap() {
+        let mut store = StatusStore::new();
+        let entry = entry("docs");
+        for index in 0..(MCP_STATUS_MAX_RECORDS + 2) {
+            store.record(
+                &entry,
+                &format!("k{index}"),
+                McpServerStatus::test(McpTestState::Connected),
+            );
+        }
+        assert_eq!(store.record_count(), MCP_STATUS_MAX_RECORDS);
+        // The two oldest contents went; the newest is there.
+        assert!(store
+            .entry(&mcp_status_key(&entry))
+            .unwrap()
+            .held
+            .iter()
+            .all(|(content, _)| content != "k0" && content != "k1"));
+        assert!(store.is_current(
+            &entry,
+            &format!("k{}", MCP_STATUS_MAX_RECORDS + 1),
+            store
+                .entry(&mcp_status_key(&entry))
+                .unwrap()
+                .held
+                .last()
+                .unwrap()
+                .1
+                .id
+        ));
+    }
+
+    #[test]
+    fn a_listing_carries_the_status_of_the_content_it_holds() {
+        let mut store = StatusStore::new();
+        let mut servers = vec![server("docs", "k1")];
+        store.record(
+            &McpStatusEntry::of(&servers[0]),
+            "k1",
+            McpServerStatus::test(McpTestState::Connected),
+        );
+        // A record for another content is dropped, and the row reads untested.
+        store.record(
+            &McpStatusEntry::of(&servers[0]),
+            "k0",
+            McpServerStatus::test(McpTestState::Failed),
+        );
+        store.with_statuses(
+            &mut servers,
+            &[(McpScope::Global, "/agent/mcp.json".to_string())],
+        );
+        assert_eq!(
+            servers[0].status.as_ref().unwrap().state,
+            McpSessionState::Connected
+        );
+        // A name the read file no longer defines loses its record.
+        let gone = McpStatusEntry::new(McpScope::Global, "/agent/mcp.json", "gone");
+        store.record(&gone, "k", McpServerStatus::test(McpTestState::Connected));
+        assert_eq!(store.record_count(), 1);
+        store.with_statuses(
+            &mut servers,
+            &[(McpScope::Global, "/agent/mcp.json".to_string())],
+        );
+        assert!(store.entry(&mcp_status_key(&gone)).is_none());
+        // A file that was not read keeps its records, whatever the listing holds.
+        let unread = McpStatusEntry::new(McpScope::Project, "/repo/.pi/mcp.json", "x");
+        store.record(&unread, "k", McpServerStatus::test(McpTestState::Connected));
+        store.with_statuses(
+            &mut servers,
+            &[(McpScope::Global, "/agent/mcp.json".to_string())],
+        );
+        assert!(store.entry(&mcp_status_key(&unread)).is_some());
+    }
+
+    #[test]
+    fn an_inactive_session_is_the_latest_in_its_folder_or_the_latest_anywhere() {
+        let mut store = StatusStore::new();
+        let same = |a: &str, b: &str| a == b;
+        store.record_inactive_host(
+            "s1",
+            McpHostInactiveInfo {
+                owner: "other".to_string(),
+                cwd: "/repo/a".to_string(),
+                updated_at: 10,
+            },
+        );
+        store.record_inactive_host(
+            "s2",
+            McpHostInactiveInfo {
+                owner: "other".to_string(),
+                cwd: "/repo/b".to_string(),
+                updated_at: 20,
+            },
+        );
+        // The folder named wins, even when another folder is newer.
+        assert_eq!(
+            store
+                .read_inactive_host(Some("/repo/a"), &same)
+                .unwrap()
+                .cwd,
+            "/repo/a"
+        );
+        // A folder without a record falls back to the latest anywhere.
+        assert_eq!(
+            store
+                .read_inactive_host(Some("/repo/c"), &same)
+                .unwrap()
+                .cwd,
+            "/repo/b"
+        );
+        // No folder: the latest anywhere.
+        assert_eq!(
+            store.read_inactive_host(None, &same).unwrap().cwd,
+            "/repo/b"
+        );
+        // The same session written again moves to the end.
+        store.record_inactive_host(
+            "s1",
+            McpHostInactiveInfo {
+                owner: "other".to_string(),
+                cwd: "/repo/a".to_string(),
+                updated_at: 30,
+            },
+        );
+        assert_eq!(
+            store.read_inactive_host(None, &same).unwrap().cwd,
+            "/repo/a"
+        );
+        // Forgotten with its info: only while it is still that record.
+        store.forget_inactive_host(
+            "s1",
+            Some(&McpHostInactiveInfo {
+                owner: "other".to_string(),
+                cwd: "/repo/a".to_string(),
+                updated_at: 10,
+            }),
+        );
+        assert!(store.read_inactive_host(Some("/repo/a"), &same).is_some());
+        store.forget_inactive_host(
+            "s1",
+            Some(&McpHostInactiveInfo {
+                owner: "other".to_string(),
+                cwd: "/repo/a".to_string(),
+                updated_at: 30,
+            }),
+        );
+        assert!(store.read_inactive_host(Some("/repo/a"), &same).is_none());
+    }
+
+    #[test]
+    fn a_test_that_connects_tells_the_listeners() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let mut store = StatusStore::new();
+        let heard: Rc<RefCell<Vec<(String, String)>>> = Rc::new(RefCell::new(Vec::new()));
+        let sink = heard.clone();
+        let index = store.on_test_connected(Box::new(move |entry, config_key| {
+            sink.borrow_mut()
+                .push((entry.name.clone(), config_key.to_string()));
+        }));
+        assert_eq!(store.test_connected_listener_count(), 1);
+        let entry = entry("docs");
+        // A session's report and a failed test say nothing about connecting.
+        store.record(
+            &entry,
+            "k",
+            McpServerStatus::session(McpSessionState::Connected),
+        );
+        store.record(&entry, "k", McpServerStatus::test(McpTestState::Failed));
+        assert!(heard.borrow().is_empty());
+        store.record(&entry, "k", McpServerStatus::test(McpTestState::Connected));
+        assert_eq!(
+            heard.borrow().as_slice(),
+            &[("docs".to_string(), "k".to_string())]
+        );
+        store.unsubscribe_test_connected(index);
+        assert_eq!(store.test_connected_listener_count(), 0);
+        store.record(&entry, "k2", McpServerStatus::test(McpTestState::Connected));
+        assert_eq!(heard.borrow().len(), 1);
     }
 }

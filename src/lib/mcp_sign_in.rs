@@ -208,6 +208,9 @@ pub struct SignInFlow {
     pub stored_state: Option<String>,
     /// The `state` a pasted address must carry: the stored one when the page was shown.
     pub expected_state: Option<String>,
+    /// The SDK's prompt is waiting for a pasted address: `flow.prompt !== undefined`. A paste to a
+    /// flow that is not waiting is refused, as the SDK would end the sign-in on it.
+    pub prompt_waiting: bool,
     pub saw_page: bool,
     pub already_signed_in: bool,
     pub refreshed: bool,
@@ -236,6 +239,16 @@ pub fn set_phase(flow: &mut SignInFlow, phase: McpSignInPhase) {
     if !is_ended(flow) {
         flow.phase = phase;
     }
+}
+
+/// `askForRedirect()`: the SDK's prompt starts waiting for a pasted address. `false` when the flow
+/// has already ended, where the source settles the prompt with "" instead.
+pub fn ask_for_redirect(flow: &mut SignInFlow) -> bool {
+    if is_ended(flow) {
+        return false;
+    }
+    flow.prompt_waiting = true;
+    true
 }
 
 /// `describeFlow()`: a flow as the browser reads it.
@@ -360,7 +373,9 @@ fn search_params(search: &str) -> Vec<(String, String)> {
 /// show.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PasteResult {
-    Ok { flow: McpSignInFlowInfo },
+    Ok {
+        flow: McpSignInFlowInfo,
+    },
     Refused {
         status: u16,
         reason: SignInRefusalReason,
@@ -381,7 +396,9 @@ pub fn read_pasted_redirect(flow: &mut SignInFlow, input: &str, now: u64) -> Pas
             flow: Some(describe_flow(flow, now)),
         }
     };
-    if input.trim().is_empty() || input.chars().count() > MCP_SIGN_IN_MAX_PASTE_CHARS {
+    // `!input.trim() || input.length > MCP_SIGN_IN_MAX_PASTE_CHARS`: `String.length` is UTF-16
+    // code units.
+    if input.trim().is_empty() || input.encode_utf16().count() > MCP_SIGN_IN_MAX_PASTE_CHARS {
         return refuse(
             flow,
             400,
@@ -391,7 +408,7 @@ pub fn read_pasted_redirect(flow: &mut SignInFlow, input: &str, now: u64) -> Pas
             ),
         );
     }
-    if flow.phase != McpSignInPhase::Authorize {
+    if !flow.prompt_waiting || flow.phase != McpSignInPhase::Authorize {
         return refuse(
             flow,
             409,
@@ -444,6 +461,8 @@ pub fn read_pasted_redirect(flow: &mut SignInFlow, input: &str, now: u64) -> Pas
         );
     }
     set_phase(flow, McpSignInPhase::Finishing);
+    // The SDK's prompt is answered: `prompt(text)` resolves, and the flow no longer waits.
+    flow.prompt_waiting = false;
     PasteResult::Ok {
         flow: describe_flow(flow, now),
     }
@@ -528,6 +547,7 @@ impl McpSignInRegistry {
             redirect_url: None,
             stored_state: None,
             expected_state: None,
+            prompt_waiting: false,
             saw_page: false,
             already_signed_in: false,
             refreshed: false,
@@ -556,9 +576,8 @@ impl McpSignInRegistry {
             return PasteResult::Refused {
                 status: 404,
                 reason: SignInRefusalReason::SignInUnknown,
-                error:
-                    "No sign-in has that id: it ended over a minute ago, or Pi Web restarted"
-                        .to_string(),
+                error: "No sign-in has that id: it ended over a minute ago, or Pi Web restarted"
+                    .to_string(),
                 flow: None,
             };
         };
@@ -580,6 +599,8 @@ impl McpSignInRegistry {
         flow.failure = extra.failure;
         flow.error = extra.error;
         flow.phase = phase;
+        // `end()` answers a waiting prompt with "", so nothing waits after it.
+        flow.prompt_waiting = false;
         let key = flow.key.clone();
         let flow_id = flow.id.clone();
         if self
@@ -640,6 +661,7 @@ mod tests {
             redirect_url: None,
             stored_state: None,
             expected_state: None,
+            prompt_waiting: false,
             saw_page: false,
             already_signed_in: false,
             refreshed: false,
@@ -653,13 +675,18 @@ mod tests {
         let mut flow = flow();
         flow.phase = McpSignInPhase::Authorize;
         flow.expected_state = Some("st-1".to_string());
+        // The SDK's prompt waits for a pasted address while the page is shown.
+        flow.prompt_waiting = true;
         flow
     }
 
     #[test]
     fn a_phase_ends_or_it_does_not() {
         assert_eq!(McpSignInPhase::Connecting.as_str(), "connecting");
-        assert_eq!(McpSignInPhase::parse("authorize"), Some(McpSignInPhase::Authorize));
+        assert_eq!(
+            McpSignInPhase::parse("authorize"),
+            Some(McpSignInPhase::Authorize)
+        );
         assert_eq!(McpSignInPhase::parse("nope"), None);
         assert!(!McpSignInPhase::Connecting.is_ended());
         assert!(McpSignInPhase::Done.is_ended());
@@ -765,7 +792,10 @@ mod tests {
     fn the_page_moves_the_flow_to_authorize() {
         let mut fresh = flow();
         let query = vec![
-            ("redirect_uri".to_string(), "http://localhost:1/cb".to_string()),
+            (
+                "redirect_uri".to_string(),
+                "http://localhost:1/cb".to_string(),
+            ),
             ("state".to_string(), "from-url".to_string()),
         ];
         assert!(show_authorization_url(
@@ -792,7 +822,11 @@ mod tests {
         // An ended flow shows nothing.
         let mut ended = authorizing();
         ended.phase = McpSignInPhase::Expired;
-        assert!(!show_authorization_url(&mut ended, "https://auth.example.com/x", &[]));
+        assert!(!show_authorization_url(
+            &mut ended,
+            "https://auth.example.com/x",
+            &[]
+        ));
         assert_eq!(ended.authorization_url, None);
     }
 
@@ -828,9 +862,7 @@ mod tests {
     fn a_paste_that_would_end_the_sign_in_is_refused() {
         let mut waiting = authorizing();
         let refused = |result: PasteResult| match result {
-            PasteResult::Refused {
-                status, reason, ..
-            } => (status, reason.as_str()),
+            PasteResult::Refused { status, reason, .. } => (status, reason.as_str()),
             other => panic!("{other:?}"),
         };
         assert_eq!(
@@ -838,7 +870,11 @@ mod tests {
             (400, "invalid-request")
         );
         assert_eq!(
-            refused(read_pasted_redirect(&mut waiting, &"x".repeat(20_000), 1_000)),
+            refused(read_pasted_redirect(
+                &mut waiting,
+                &"x".repeat(20_000),
+                1_000
+            )),
             (400, "invalid-request")
         );
         assert_eq!(
@@ -902,7 +938,10 @@ mod tests {
             panic!("{result:?}");
         };
         assert_eq!(status, 409);
-        assert_eq!(error, "The sign-in is connecting, not waiting for a redirected address");
+        assert_eq!(
+            error,
+            "The sign-in is connecting, not waiting for a redirected address"
+        );
     }
 
     #[test]
@@ -910,12 +949,28 @@ mod tests {
         let counts = McpSignOutCounts::new();
         let mut registry = McpSignInRegistry::new();
         let first = registry
-            .start("docs", "https://example.com/mcp", "global", "key", &counts, 1_000, MCP_SIGN_IN_TTL_MS)
+            .start(
+                "docs",
+                "https://example.com/mcp",
+                "global",
+                "key",
+                &counts,
+                1_000,
+                MCP_SIGN_IN_TTL_MS,
+            )
             .expect("a flow");
         assert!(!first.joined);
         assert_eq!(first.flow.expires_in_ms, MCP_SIGN_IN_TTL_MS);
         let second = registry
-            .start("docs", "https://example.com/mcp", "global", "key", &counts, 2_000, MCP_SIGN_IN_TTL_MS)
+            .start(
+                "docs",
+                "https://example.com/mcp",
+                "global",
+                "key",
+                &counts,
+                2_000,
+                MCP_SIGN_IN_TTL_MS,
+            )
             .expect("the same flow");
         assert!(second.joined);
         assert_eq!(second.flow.flow_id, first.flow.flow_id);
@@ -930,7 +985,15 @@ mod tests {
         let counts = McpSignOutCounts::new();
         let mut registry = McpSignInRegistry::new();
         let first = registry
-            .start("docs", "https://example.com/mcp", "global", "key", &counts, 1_000, MCP_SIGN_IN_TTL_MS)
+            .start(
+                "docs",
+                "https://example.com/mcp",
+                "global",
+                "key",
+                &counts,
+                1_000,
+                MCP_SIGN_IN_TTL_MS,
+            )
             .unwrap();
         let cancelled = registry.cancel(&first.flow.flow_id, 2_000).expect("a flow");
         assert_eq!(cancelled.phase, McpSignInPhase::Cancelled);
@@ -939,7 +1002,15 @@ mod tests {
             .is_none());
         // The next start is a new flow, not a join.
         let next = registry
-            .start("docs", "https://example.com/mcp", "global", "key", &counts, 3_000, MCP_SIGN_IN_TTL_MS)
+            .start(
+                "docs",
+                "https://example.com/mcp",
+                "global",
+                "key",
+                &counts,
+                3_000,
+                MCP_SIGN_IN_TTL_MS,
+            )
             .unwrap();
         assert!(!next.joined);
         assert_ne!(next.flow.flow_id, first.flow.flow_id);
@@ -972,7 +1043,15 @@ mod tests {
         let counts = McpSignOutCounts::new();
         let mut registry = McpSignInRegistry::new();
         let started = registry
-            .start("docs", "https://example.com/mcp", "global", "key", &counts, 1_000, MCP_SIGN_IN_TTL_MS)
+            .start(
+                "docs",
+                "https://example.com/mcp",
+                "global",
+                "key",
+                &counts,
+                1_000,
+                MCP_SIGN_IN_TTL_MS,
+            )
             .unwrap();
         let key = mcp_sign_in_key("docs", "https://example.com/mcp").unwrap();
         assert!(write_guard_holds(&counts, &key, 0));
@@ -995,13 +1074,207 @@ mod tests {
         let counts = McpSignOutCounts::new();
         let mut registry = McpSignInRegistry::new();
         registry
-            .start("docs", "https://example.com/mcp", "global", "key", &counts, 1_000, MCP_SIGN_IN_TTL_MS)
+            .start(
+                "docs",
+                "https://example.com/mcp",
+                "global",
+                "key",
+                &counts,
+                1_000,
+                MCP_SIGN_IN_TTL_MS,
+            )
             .unwrap();
         registry
-            .start("other", "https://other.example.com/mcp", "project", "key2", &counts, 1_000, MCP_SIGN_IN_TTL_MS)
+            .start(
+                "other",
+                "https://other.example.com/mcp",
+                "project",
+                "key2",
+                &counts,
+                1_000,
+                MCP_SIGN_IN_TTL_MS,
+            )
             .unwrap();
         assert_eq!(registry.flows().len(), 2);
         registry.clear();
         assert!(registry.flows().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod mcp_sign_in_depth_tests {
+    //! The registry and the paste checks `pasteMcpSignInRedirect()` makes: an unknown id, a flow
+    //! whose SDK prompt is not waiting, the size limit (`String.length`), and the flow that joins.
+    use super::*;
+
+    fn registry() -> (McpSignInRegistry, McpSignOutCounts) {
+        (McpSignInRegistry::new(), McpSignOutCounts::new())
+    }
+
+    fn started(registry: &mut McpSignInRegistry, counts: &McpSignOutCounts) -> SignInStart {
+        registry
+            .start(
+                "docs",
+                "https://example.com/mcp",
+                "global",
+                "key",
+                counts,
+                1_000,
+                MCP_SIGN_IN_TTL_MS,
+            )
+            .unwrap()
+    }
+
+    fn refused(result: PasteResult) -> (u16, &'static str) {
+        match result {
+            PasteResult::Refused { status, reason, .. } => (status, reason.as_str()),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_unknown_id_is_a_404_without_a_flow() {
+        let (mut registry, _) = registry();
+        match registry.paste("nope", "http://localhost/cb?state=s&code=c", 1_000) {
+            PasteResult::Refused {
+                status,
+                reason,
+                error,
+                flow,
+            } => {
+                assert_eq!(status, 404);
+                assert_eq!(reason, SignInRefusalReason::SignInUnknown);
+                assert_eq!(
+                    error,
+                    "No sign-in has that id: it ended over a minute ago, or Pi Web restarted"
+                );
+                assert_eq!(flow, None);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_paste_waits_for_the_sdk_prompt() {
+        let (mut registry, counts) = registry();
+        let start = started(&mut registry, &counts);
+        let id = start.flow.flow_id.clone();
+        assert!(!start.joined);
+        // The page shown, but the prompt not asked for yet: `!prompt || phase !== "authorize"`.
+        {
+            let flow = registry
+                .flows
+                .iter_mut()
+                .find(|flow| flow.id == id)
+                .unwrap();
+            flow.phase = McpSignInPhase::Authorize;
+            flow.expected_state = Some("st-1".to_string());
+        }
+        assert_eq!(
+            refused(registry.paste(&id, "http://localhost/cb?state=st-1&code=abc", 1_000)),
+            (409, "sign-in-not-waiting")
+        );
+        // The SDK asks for the address: the flow waits, and the same paste is taken.
+        {
+            let flow = registry
+                .flows
+                .iter_mut()
+                .find(|flow| flow.id == id)
+                .unwrap();
+            assert!(ask_for_redirect(flow));
+        }
+        let PasteResult::Ok { flow } =
+            registry.paste(&id, "http://localhost/cb?state=st-1&code=abc", 1_000)
+        else {
+            panic!("expected the paste to be taken");
+        };
+        assert_eq!(flow.phase, McpSignInPhase::Finishing);
+    }
+
+    #[test]
+    fn a_paste_after_the_flow_ended_is_refused() {
+        let (mut registry, counts) = registry();
+        let start = started(&mut registry, &counts);
+        let id = start.flow.flow_id.clone();
+        {
+            let flow = registry
+                .flows
+                .iter_mut()
+                .find(|flow| flow.id == id)
+                .unwrap();
+            flow.phase = McpSignInPhase::Authorize;
+            flow.expected_state = Some("st-1".to_string());
+            ask_for_redirect(flow);
+        }
+        registry.cancel(&id, 1_000);
+        // `end()` answers the waiting prompt with "" and clears it.
+        assert_eq!(
+            refused(registry.paste(&id, "http://localhost/cb?state=st-1&code=abc", 1_000)),
+            (409, "sign-in-not-waiting")
+        );
+        let flow = registry.flow(&id).unwrap();
+        assert_eq!(flow.phase, McpSignInPhase::Cancelled);
+        assert!(!flow.prompt_waiting);
+    }
+
+    #[test]
+    fn the_paste_limit_counts_utf16_code_units() {
+        // `input.length > MCP_SIGN_IN_MAX_PASTE_CHARS`; a URL parser would refuse these anyway,
+        // so the difference shows as `redirect-invalid` at the limit and `invalid-request` past it.
+        let (mut registry, counts) = registry();
+        let start = started(&mut registry, &counts);
+        let id = start.flow.flow_id.clone();
+        {
+            let flow = registry
+                .flows
+                .iter_mut()
+                .find(|flow| flow.id == id)
+                .unwrap();
+            flow.phase = McpSignInPhase::Authorize;
+            flow.expected_state = Some("st-1".to_string());
+            ask_for_redirect(flow);
+        }
+        let at_limit = "h".repeat(MCP_SIGN_IN_MAX_PASTE_CHARS);
+        assert_eq!(
+            refused(registry.paste(&id, &at_limit, 1_000)),
+            (400, "redirect-invalid")
+        );
+        let past_limit = "h".repeat(MCP_SIGN_IN_MAX_PASTE_CHARS + 1);
+        assert_eq!(
+            refused(registry.paste(&id, &past_limit, 1_000)),
+            (400, "invalid-request")
+        );
+    }
+
+    #[test]
+    fn a_second_start_joins_the_flow_under_way() {
+        let (mut registry, counts) = registry();
+        let first = started(&mut registry, &counts);
+        let second = started(&mut registry, &counts);
+        assert!(second.joined);
+        assert_eq!(second.flow.flow_id, first.flow.flow_id);
+        assert_eq!(registry.flows().len(), 1);
+        // Once it ended, a start is a new flow with a new id.
+        registry.end(
+            &first.flow.flow_id,
+            McpSignInPhase::Done,
+            FlowEnding::default(),
+        );
+        let third = started(&mut registry, &counts);
+        assert!(!third.joined);
+        assert_ne!(third.flow.flow_id, first.flow.flow_id);
+    }
+
+    #[test]
+    fn a_flow_records_the_sign_outs_it_started_with() {
+        let (mut registry, counts) = registry();
+        let start = started(&mut registry, &counts);
+        assert_eq!(start.flow.flow_id, "flow-1");
+        let flow = registry.flow(&start.flow.flow_id).unwrap();
+        assert_eq!(flow.sign_outs_at_start, 0);
+        let key = mcp_sign_in_key("docs", "https://example.com/mcp").unwrap();
+        assert!(write_guard_holds(&counts, &key, flow.sign_outs_at_start));
+        counts.note_sign_out(&key);
+        assert!(!write_guard_holds(&counts, &key, flow.sign_outs_at_start));
     }
 }

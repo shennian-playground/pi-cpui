@@ -801,3 +801,113 @@ mod save_tests {
         assert!(config_dirty(false, false, true, false, true));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The form's fields.
+
+/// The secret field's reveal button, drawn inside the input's right edge.
+pub const SECRET_INPUT_PADDING_RIGHT: f32 = 34.0;
+pub const SECRET_BUTTON_SIZE: f32 = 24.0;
+pub const SECRET_BUTTON_RIGHT: f32 = 5.0;
+pub const SECRET_ICON_SIZE: f32 = 15.0;
+
+/// `SecretTextInput`'s state: hidden until revealed, and hidden again as soon
+/// as the field empties, so a cleared key is never shown.
+pub fn secret_field_revealed(value: &str, visible: bool) -> bool {
+    !value.is_empty() && visible
+}
+
+/// The button's label, which is also its title.
+pub fn secret_field_label_key(revealed: bool) -> &'static str {
+    if revealed {
+        "i18n.hideDetails"
+    } else {
+        "i18n.showDetails"
+    }
+}
+
+/// `inputStyle` for a mono field (a header name, an ID).
+pub fn field_font_family(mono: bool) -> &'static str {
+    if mono {
+        "var(--font-mono)"
+    } else {
+        "inherit"
+    }
+}
+
+/// `NumInput`: a number that cannot be parsed marks itself invalid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NumFieldStyle {
+    pub border_color: Option<&'static str>,
+    pub aria_invalid: bool,
+}
+
+pub fn num_field_style(invalid: bool) -> NumFieldStyle {
+    NumFieldStyle {
+        border_color: if invalid { Some("var(--danger)") } else { None },
+        aria_invalid: invalid,
+    }
+}
+
+/// `Select`: an optional field shows "— Default / none —" first, and its
+/// value reads dim while it is empty.
+pub fn select_placeholder(required: bool) -> Option<String> {
+    if required {
+        return None;
+    }
+    let default = message("i18n.default").unwrap_or("i18n.default");
+    Some(format!("— {} / none —", default))
+}
+
+pub fn select_value_color(has_value: bool) -> &'static str {
+    if has_value {
+        "var(--text)"
+    } else {
+        "var(--text-dim)"
+    }
+}
+
+/// `Check`: a small box in the accent color beside its label.
+pub const CHECK_BOX_SIZE: f32 = 13.0;
+pub const CHECK_GAP: f32 = 6.0;
+pub const CHECK_FONT_SIZE: f32 = 12.0;
+
+#[cfg(test)]
+mod field_tests {
+    use super::*;
+
+    #[test]
+    fn the_secret_field_hides_again_when_cleared() {
+        assert!(secret_field_revealed("sk-1", true));
+        assert!(!secret_field_revealed("sk-1", false));
+        assert!(!secret_field_revealed("", true));
+        assert_eq!(secret_field_label_key(true), "i18n.hideDetails");
+        assert_eq!(secret_field_label_key(false), "i18n.showDetails");
+        assert_eq!(message("i18n.hideDetails"), Some("Hide details"));
+        assert_eq!(message("i18n.showDetails"), Some("Show details"));
+        assert_eq!(SECRET_INPUT_PADDING_RIGHT, 34.0);
+        assert_eq!(SECRET_BUTTON_SIZE, 24.0);
+        assert_eq!(SECRET_BUTTON_RIGHT, 5.0);
+        assert_eq!(SECRET_ICON_SIZE, 15.0);
+        assert_eq!(field_font_family(true), "var(--font-mono)");
+        assert_eq!(field_font_family(false), "inherit");
+    }
+
+    #[test]
+    fn a_number_and_a_select() {
+        let invalid = num_field_style(true);
+        assert!(invalid.aria_invalid);
+        assert_eq!(invalid.border_color, Some("var(--danger)"));
+        let valid = num_field_style(false);
+        assert!(!valid.aria_invalid);
+        assert_eq!(valid.border_color, None);
+
+        assert_eq!(select_placeholder(true), None);
+        assert_eq!(select_placeholder(false).as_deref(), Some("— Default / none —"));
+        assert_eq!(select_value_color(true), "var(--text)");
+        assert_eq!(select_value_color(false), "var(--text-dim)");
+        assert_eq!(CHECK_BOX_SIZE, 13.0);
+        assert_eq!(CHECK_GAP, 6.0);
+        assert_eq!(CHECK_FONT_SIZE, 12.0);
+    }
+}

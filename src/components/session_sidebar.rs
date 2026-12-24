@@ -1,4 +1,4 @@
-//! Mirrors pi-web components/SessionSidebar.tsx.
+//! Translated from pi-web components/SessionSidebar.tsx.
 
 use cpui::{IconName, Ui};
 
@@ -6,6 +6,7 @@ use crate::app::Shell;
 use crate::model::GROUPS;
 use crate::theme::{self, c};
 use crate::lib::panel_layout::layout;
+use crate::lib::lib_i18n_messages_en::message;
 use crate::lib::session_tree::{row_height, SidebarLayout, SidebarRowKind, GROUP_VISIBLE_LIMIT};
 
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
@@ -900,5 +901,166 @@ mod read_marker_tests {
         // A transient family is never archived.
         let families = vec![false, true, false];
         assert_eq!(archivable_families(&families, |transient| *transient), vec![0, 2]);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The files section's notices.
+
+/// A notice at the bottom of the files: a move's Undo, an upload's result, or
+/// a question (Replace or Skip) waiting for its answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileToast {
+    pub message: String,
+    pub actions: Vec<String>,
+    /// A notice that stays until it is answered or dismissed.
+    pub sticky: bool,
+    /// A question blocks the notices after it: they queue behind it.
+    pub question: bool,
+}
+
+impl FileToast {
+    /// `sticky || question`.
+    pub fn shows_sticky(&self) -> bool {
+        self.sticky || self.question
+    }
+}
+
+/// The files section's toast state: the one on screen, whether it is a
+/// question, and the notices queued behind it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FileToastQueue {
+    /// A question is on screen, so later notices wait.
+    pub question_shown: bool,
+    pub queued: Vec<FileToast>,
+}
+
+impl FileToastQueue {
+    /// `putFileToast`: replace what is on screen; nothing at all clears it.
+    pub fn put(&mut self, next: Option<FileToast>) -> Option<FileToast> {
+        self.question_shown = next.as_ref().map(|toast| toast.question).unwrap_or(false);
+        next
+    }
+
+    /// `showFileToast`: behind a question the notice waits; otherwise it
+    /// replaces what is on screen.
+    pub fn show(&mut self, next: FileToast) -> Option<FileToast> {
+        if self.question_shown {
+            self.queued.push(next);
+            None
+        } else {
+            self.put(Some(next))
+        }
+    }
+
+    /// `dismissFileToast`: the next queued notice takes its place, or nothing.
+    pub fn dismiss(&mut self) -> Option<FileToast> {
+        let next = if self.queued.is_empty() { None } else { Some(self.queued.remove(0)) };
+        self.put(next)
+    }
+}
+
+#[cfg(test)]
+mod file_toast_tests {
+    use super::*;
+
+    fn notice(message: &str) -> FileToast {
+        FileToast { message: message.to_string(), actions: Vec::new(), sticky: false, question: false }
+    }
+
+    fn question(message: &str) -> FileToast {
+        FileToast { message: message.to_string(), actions: Vec::new(), sticky: false, question: true }
+    }
+
+    #[test]
+    fn notices_replace_and_questions_queue() {
+        let mut queue = FileToastQueue::default();
+        // A plain notice replaces what is on screen.
+        assert_eq!(queue.show(notice("moved")).map(|toast| toast.message), Some("moved".to_string()));
+        assert!(!queue.question_shown);
+        assert!(queue.queued.is_empty());
+
+        // A question takes the place, and later notices wait behind it.
+        assert_eq!(queue.show(question("Replace or skip?")).map(|toast| toast.message), Some("Replace or skip?".to_string()));
+        assert!(queue.question_shown);
+        assert_eq!(queue.show(notice("uploaded")), None);
+        assert_eq!(queue.queued.len(), 1);
+
+        // Answering it brings the queued notice, and the queue empties.
+        assert_eq!(queue.dismiss().map(|toast| toast.message), Some("uploaded".to_string()));
+        assert!(!queue.question_shown);
+        assert!(queue.queued.is_empty());
+        assert_eq!(queue.dismiss(), None);
+    }
+
+    #[test]
+    fn sticky_notices_stay() {
+        let sticky = FileToast { message: "x".to_string(), actions: vec!["Undo".to_string()], sticky: true, question: false };
+        assert!(sticky.shows_sticky());
+        assert!(question("q").shows_sticky());
+        assert!(!notice("n").shows_sticky());
+        // A sticky notice is not a question: it does not block the next one.
+        let mut queue = FileToastQueue::default();
+        assert!(queue.show(sticky).is_some());
+        assert!(!queue.question_shown);
+        assert_eq!(queue.show(notice("after")).map(|toast| toast.message), Some("after".to_string()));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The delete question and the menus' labels.
+
+/// The delete question's two buttons: the confirm names the count and is
+/// disabled at zero, and on a phone the question is a sheet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteQuestionButtons {
+    pub confirm_label: String,
+    pub confirm_disabled: bool,
+    pub cancel_label: &'static str,
+    pub sheet: bool,
+}
+
+pub fn delete_question_buttons(count: usize, is_mobile: bool) -> DeleteQuestionButtons {
+    let template = message("sidebar.deleteCount").unwrap_or("sidebar.deleteCount");
+    DeleteQuestionButtons {
+        confirm_label: crate::lib::lib_i18n_format::interpolate_message(template, &[("count", &count.to_string())]),
+        confirm_disabled: count == 0,
+        cancel_label: "sidebar.cancel",
+        sheet: is_mobile,
+    }
+}
+
+/// The session menu's accessible label.
+pub fn session_menu_label_key() -> &'static str {
+    "sidebar.sessionActions"
+}
+
+/// The project menu's label names the project.
+pub fn project_menu_label(project_name: &str) -> String {
+    let template = message("sidebar.projectActions").unwrap_or("sidebar.projectActions");
+    crate::lib::lib_i18n_format::interpolate_message(template, &[("name", project_name)])
+}
+
+#[cfg(test)]
+mod question_tests {
+    use super::*;
+
+    #[test]
+    fn the_delete_question() {
+        let one = delete_question_buttons(1, false);
+        assert_eq!(one.confirm_label, "Delete 1");
+        assert!(!one.confirm_disabled);
+        assert_eq!(one.cancel_label, "sidebar.cancel");
+        assert!(!one.sheet);
+        assert_eq!(message(one.cancel_label), Some("Cancel"));
+        // Nothing to delete: the confirm is disabled.
+        let none = delete_question_buttons(0, true);
+        assert_eq!(none.confirm_label, "Delete 0");
+        assert!(none.confirm_disabled);
+        assert!(none.sheet);
+        assert_eq!(delete_question_buttons(12, false).confirm_label, "Delete 12");
+
+        assert_eq!(message(session_menu_label_key()), Some("Session actions"));
+        assert_eq!(project_menu_label("pi-web"), "pi-web actions");
     }
 }

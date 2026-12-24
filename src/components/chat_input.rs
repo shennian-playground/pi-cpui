@@ -791,3 +791,103 @@ mod slash_tests {
         assert!(!show_image_unsupported_warning(1, false, true));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The argument completion's requests.
+
+/// The delay before asking for argument completions.
+pub const ARGUMENT_COMPLETION_DELAY_MS: u64 = 100;
+
+/// Whether a keystroke should ask for argument completions: a handler, a
+/// draft, no extension UI, no composition, a selection at rest, and a caret
+/// inside a slash command an extension completes. A suppressed snapshot asks
+/// again only once the text moves on.
+pub fn argument_completion_should_request(input: &ArgumentCompletionInput) -> bool {
+    if !input.has_handler || !input.has_draft_key || input.extension_ui_open || input.composing || !input.has_textarea {
+        return false;
+    }
+    if input.snapshot_suppressed || !input.selection_collapsed {
+        return false;
+    }
+    input.target_command_completable
+}
+
+/// What a keystroke knows when it decides to ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ArgumentCompletionInput {
+    pub has_handler: bool,
+    pub has_draft_key: bool,
+    pub extension_ui_open: bool,
+    pub composing: bool,
+    pub has_textarea: bool,
+    pub snapshot_suppressed: bool,
+    pub selection_collapsed: bool,
+    pub target_command_completable: bool,
+}
+
+/// `ownsArgumentCompletionRequest`: the answer belongs to the request still in
+/// flight, so a later request's answer never shows under an older snapshot.
+pub fn owns_argument_completion_request(request_id: u64, current_request_id: u64, controller_is_current: bool) -> bool {
+    request_id == current_request_id && controller_is_current
+}
+
+/// Whether an answer may be shown: it is its request's, nothing was aborted,
+/// no composition started, and the text and caret are still the ones asked
+/// about.
+pub fn argument_completion_accepts(is_current_request: bool, aborted: bool, composing: bool, result_snapshot_is_current: bool) -> bool {
+    is_current_request && !aborted && !composing && result_snapshot_is_current
+}
+
+/// `applyArgumentCompletion`: only a completion whose snapshot still matches
+/// the caret's own text, with the caret at rest, is applied.
+pub fn argument_completion_applicable(stored_snapshot: Option<&str>, snapshot: &str, collapsed: bool, has_target: bool) -> bool {
+    stored_snapshot == Some(snapshot) && collapsed && has_target
+}
+
+#[cfg(test)]
+mod argument_tests {
+    use super::*;
+
+    #[test]
+    fn when_to_ask_for_arguments() {
+        let ready = ArgumentCompletionInput {
+            has_handler: true,
+            has_draft_key: true,
+            extension_ui_open: false,
+            composing: false,
+            has_textarea: true,
+            snapshot_suppressed: false,
+            selection_collapsed: true,
+            target_command_completable: true,
+        };
+        assert!(argument_completion_should_request(&ready));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { has_handler: false, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { has_draft_key: false, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { extension_ui_open: true, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { composing: true, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { has_textarea: false, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { snapshot_suppressed: true, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { selection_collapsed: false, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { target_command_completable: false, ..ready }));
+    }
+
+    #[test]
+    fn whose_answer_shows() {
+        assert!(owns_argument_completion_request(3, 3, true));
+        assert!(!owns_argument_completion_request(2, 3, true));
+        assert!(!owns_argument_completion_request(3, 3, false));
+
+        assert!(argument_completion_accepts(true, false, false, true));
+        assert!(!argument_completion_accepts(false, false, false, true));
+        assert!(!argument_completion_accepts(true, true, false, true));
+        assert!(!argument_completion_accepts(true, false, true, true));
+        assert!(!argument_completion_accepts(true, false, false, false));
+
+        assert!(argument_completion_applicable(Some("s"), "s", true, true));
+        assert!(!argument_completion_applicable(None, "s", true, true));
+        assert!(!argument_completion_applicable(Some("s"), "t", true, true));
+        assert!(!argument_completion_applicable(Some("s"), "s", false, true));
+        assert!(!argument_completion_applicable(Some("s"), "s", true, false));
+        assert_eq!(ARGUMENT_COMPLETION_DELAY_MS, 100);
+    }
+}

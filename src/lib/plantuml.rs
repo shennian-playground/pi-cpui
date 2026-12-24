@@ -14,3 +14,15 @@ mod tests {
 pub const PLANTUML_SVG_SERVER: &str = "https://www.plantuml.com/plantuml/svg/";
 pub fn is_plantuml_lang(lang:&str)->bool{lang=="plantuml"||lang=="puml"}
 pub fn encode_plantuml_hex(bytes:&[u8])->String{ let mut s="~h".to_string(); for b in bytes{s.push_str(&format!("{:02x}",b));} s }
+
+pub fn plantuml_max_url_length()->usize{
+    6000
+}
+#[cfg(test)]
+mod plantuml_extra_tests {
+    use super::*;
+    #[test]
+    fn limit_rules_match_source() {
+        assert_eq!(plantuml_max_url_length(),6000);
+    }
+}

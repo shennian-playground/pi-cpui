@@ -14,3 +14,15 @@ mod tests {
         assert_eq!(MAX_CONCURRENT_SCANS, 10);
     }
 }
+
+pub fn session_membership_check_ms()->u64{
+    1_000
+}
+#[cfg(test)]
+mod session_list_scanner_extra_tests {
+    use super::*;
+    #[test]
+    fn timing_rules_match_source() {
+        assert_eq!(session_membership_check_ms(),1_000);
+    }
+}

@@ -14,3 +14,15 @@ mod tests {
 // full logic
 
 pub const NO_STORE_CACHE_CONTROL: &str = "no-store";
+
+pub fn session_ids_no_store()->&'static str{
+    "no-store"
+}
+#[cfg(test)]
+mod session_ids_request_extra_tests {
+    use super::*;
+    #[test]
+    fn cache_rules_match_source() {
+        assert_eq!(session_ids_no_store(),"no-store");
+    }
+}

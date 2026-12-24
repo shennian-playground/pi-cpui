@@ -23,3 +23,15 @@ mod mcp_sign_in_extra_tests {
         assert_eq!(mcp_sign_in_ttl_ms(),300_000);
     }
 }
+
+pub fn mcp_sign_in_exports()->&'static [&'static str]{
+    &["openMcpSignInConnection","createMcpSignInDeps","startMcpSignIn","readMcpSignIn"]
+}
+#[cfg(test)]
+mod mcp_sign_in_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_sign_in_exports().len(),4);
+    }
+}

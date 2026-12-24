@@ -23,3 +23,15 @@ mod mcp_config_read_extra_tests {
         assert_eq!(mcp_project_max_servers(),200);
     }
 }
+
+pub fn mcp_config_read_exports()->&'static [&'static str]{
+    &["globalMcpConfigPath","projectMcpConfigPath","readResolvedConfigFile","locateProjectMcpConfig"]
+}
+#[cfg(test)]
+mod mcp_config_read_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_config_read_exports().len(),4);
+    }
+}

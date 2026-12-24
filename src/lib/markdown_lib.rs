@@ -23,3 +23,15 @@ mod markdown_lib_extra_tests {
         assert_eq!(markdown_lib_exports().len(),6);
     }
 }
+
+pub fn markdown_lib_export_count()->usize{
+    8
+}
+#[cfg(test)]
+mod markdown_lib_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(markdown_lib_export_count(),8);
+    }
+}

@@ -1387,3 +1387,153 @@ mod initial_cwd_tests {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Moving, renaming and revealing a project.
+
+/// `projectNameOf`: a root's last segment; "/" (or "\\", "//") is a
+/// filesystem root and shows as it is.
+pub fn project_name_of(root: &str) -> String {
+    let trimmed = root.trim_end_matches(|character| character == '/' || character == '\\');
+    if trimmed.is_empty() {
+        return root.chars().next().map(|character| character.to_string()).unwrap_or_default();
+    }
+    let separator = trimmed.rfind(['/', '\\']).map(|index| index + 1).unwrap_or(0);
+    trimmed[separator..].to_string()
+}
+
+/// `moveProject`: a move never crosses bands — a project pinned or unpinned in
+/// another window meanwhile is not moved.
+pub fn move_project_allowed(project_pinned: bool, anchor_pinned: bool, same_project: bool) -> bool {
+    !same_project && project_pinned == anchor_pinned
+}
+
+/// `moveProject`'s `add`: the last ids of the band, so a server that does not
+/// know a project yet still keeps it.
+pub fn move_project_add(unordered_keys_in_band: &[String], limit: usize) -> Vec<String> {
+    let start = unordered_keys_in_band.len().saturating_sub(limit);
+    unordered_keys_in_band[start..].to_vec()
+}
+
+/// `switchTab`: with the files below the sessions there are no tabs, so
+/// whatever would pick one leaves the saved tab as it is, for the tabs layout
+/// and phones.
+pub fn switch_tab_applies(stacked: bool) -> bool {
+    !stacked
+}
+
+/// `commitRename`'s no-op: an unchanged title is not a stored name — the
+/// fallback (first message, id) is not one — so an untouched rename persists
+/// nothing (and a skill-invoked session's raw XML is not stored).
+pub fn session_rename_is_noop(rename_value: &str, title: &str, stored_name: Option<&str>) -> bool {
+    rename_value == title || Some(rename_value.trim()) == stored_name
+}
+
+/// `startRename`: a transient session has no stored name to change.
+pub fn session_rename_allowed(transient: bool) -> bool {
+    !transient
+}
+
+/// `projectRenameRequest`: null when the value changes nothing; clearing
+/// (empty, or the root's own name) is a rename to null, and is null itself
+/// when the project has no custom name to clear.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProjectRename {
+    /// Nothing to send.
+    NoRequest,
+    /// `{ action: "rename-project", name: null }`.
+    Clear,
+    /// `{ action: "rename-project", name }`.
+    Set(String),
+}
+
+pub fn project_rename_request(value: &str, project_name: &str, root: &str, custom_name: Option<&str>) -> ProjectRename {
+    let name = value.trim();
+    if name == project_name {
+        return ProjectRename::NoRequest;
+    }
+    let clear = name.is_empty() || name == project_name_of(root);
+    if clear && custom_name.is_none() {
+        return ProjectRename::NoRequest;
+    }
+    if clear {
+        ProjectRename::Clear
+    } else {
+        ProjectRename::Set(name.to_string())
+    }
+}
+
+/// The row key a reveal scrolls to.
+pub fn group_row_key(project_key: &str) -> String {
+    format!("group:{}", project_key)
+}
+
+pub fn archive_row_key(project_key: &str) -> String {
+    format!("archive:{}", project_key)
+}
+
+#[cfg(test)]
+mod project_move_tests {
+    use super::*;
+
+    #[test]
+    fn a_root_names_itself() {
+        assert_eq!(project_name_of("/home/u/pi-web"), "pi-web");
+        assert_eq!(project_name_of("/home/u/pi-web/"), "pi-web");
+        assert_eq!(project_name_of("/"), "/");
+        assert_eq!(project_name_of("C:\\work\\app"), "app");
+        assert_eq!(project_name_of("app"), "app");
+    }
+
+    #[test]
+    fn a_move_stays_in_its_band() {
+        assert!(move_project_allowed(true, true, false));
+        assert!(move_project_allowed(false, false, false));
+        // Pinned against unpinned, or onto itself.
+        assert!(!move_project_allowed(true, false, false));
+        assert!(!move_project_allowed(false, true, false));
+        assert!(!move_project_allowed(true, true, true));
+
+        let keys: Vec<String> = (0..600).map(|index| format!("k{}", index)).collect();
+        assert_eq!(move_project_add(&keys, 500).len(), 500);
+        assert_eq!(move_project_add(&keys, 500)[0], "k100");
+        assert_eq!(move_project_add(&keys[..3], 500), vec!["k0", "k1", "k2"]);
+        assert!(move_project_add(&[], 500).is_empty());
+        assert_eq!(MAX_SESSION_UI_IDS_PER_REQUEST, 500);
+    }
+
+    #[test]
+    fn a_stacked_layout_has_no_tabs() {
+        assert!(switch_tab_applies(false));
+        assert!(!switch_tab_applies(true));
+        assert_eq!(group_row_key("p1"), "group:p1");
+        assert_eq!(archive_row_key("p1"), "archive:p1");
+    }
+
+    #[test]
+    fn renaming_a_session_and_a_project() {
+        assert!(session_rename_is_noop("hello", "hello", None));
+        assert!(session_rename_is_noop("  hello ", "hello", Some("x")));
+        assert!(session_rename_is_noop("name", "title", Some("name")));
+        assert!(!session_rename_is_noop("new", "title", Some("old")));
+        assert!(!session_rename_is_noop("new", "title", None));
+        assert!(session_rename_allowed(false));
+        assert!(!session_rename_allowed(true));
+
+        // Unchanged: nothing to send.
+        assert_eq!(project_rename_request("pi-web", "pi-web", "/home/u/pi-web", None), ProjectRename::NoRequest);
+        // Clearing a custom name sends null.
+        assert_eq!(project_rename_request("", "custom", "/home/u/pi-web", Some("custom")), ProjectRename::Clear);
+        assert_eq!(
+            project_rename_request("pi-web", "custom", "/home/u/pi-web", Some("custom")),
+            ProjectRename::Clear
+        );
+        // Nothing to clear: no request.
+        assert_eq!(project_rename_request("", "pi-web", "/home/u/pi-web", None), ProjectRename::NoRequest);
+        // A new name.
+        assert_eq!(
+            project_rename_request(" Mine ", "pi-web", "/home/u/pi-web", None),
+            ProjectRename::Set("Mine".to_string())
+        );
+    }
+}

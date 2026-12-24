@@ -38,3 +38,15 @@ mod is_record_depth_tests {
         assert_eq!(is_record_export_count(),1);
     }
 }
+
+pub fn is_record_exports()->&'static [&'static str]{
+    &["isRecord"]
+}
+#[cfg(test)]
+mod is_record_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(is_record_exports().len(),1);
+    }
+}

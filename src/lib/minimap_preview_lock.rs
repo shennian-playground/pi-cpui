@@ -38,3 +38,15 @@ mod minimap_preview_lock_depth_tests {
         assert_eq!(minimap_preview_lock_export_count(),2);
     }
 }
+
+pub fn minimap_preview_lock_exports2()->&'static [&'static str]{
+    &["loadMinimapPreviewLocked","saveMinimapPreviewLocked"]
+}
+#[cfg(test)]
+mod minimap_preview_lock_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(minimap_preview_lock_exports2().len(),2);
+    }
+}

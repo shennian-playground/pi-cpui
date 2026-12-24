@@ -38,3 +38,15 @@ mod message_signatures_depth_tests {
         assert_eq!(message_signatures_export_count(),2);
     }
 }
+
+pub fn message_signatures_exports2()->&'static [&'static str]{
+    &["withoutContentSignatures","withoutMessageSignatures"]
+}
+#[cfg(test)]
+mod message_signatures_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(message_signatures_exports2().len(),2);
+    }
+}

@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PROMPT_RECOVERY_MODULE, "prompt-recovery");
     }
 }
+
+pub fn prompt_recovery_text_joiner()->&'static str{
+    "\n"
+}
+#[cfg(test)]
+mod prompt_recovery_extra_tests {
+    use super::*;
+    #[test]
+    fn joiner_rules_match_source() {
+        assert_eq!(prompt_recovery_text_joiner(),"\n");
+    }
+}

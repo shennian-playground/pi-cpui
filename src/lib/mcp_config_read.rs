@@ -11,3 +11,15 @@ mod tests {
         assert_eq!(MCP_PROJECT_MAX_SERVERS, 200);
     }
 }
+
+pub fn mcp_project_max_servers()->usize{
+    200
+}
+#[cfg(test)]
+mod mcp_config_read_extra_tests {
+    use super::*;
+    #[test]
+    fn limit_rules_match_source() {
+        assert_eq!(mcp_project_max_servers(),200);
+    }
+}

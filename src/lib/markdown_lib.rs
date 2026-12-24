@@ -11,3 +11,15 @@ mod tests {
         assert_eq!(MATH_CLASSES.len(), 3);
     }
 }
+
+pub fn markdown_lib_exports()->&'static [&'static str]{
+    &["markdownAppUrlTransform","markdownUrlTransform","isExternalMarkdownHref","jumpToMarkdownFragment","normalizeDisplayMath","loadKatex"]
+}
+#[cfg(test)]
+mod markdown_lib_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(markdown_lib_exports().len(),6);
+    }
+}

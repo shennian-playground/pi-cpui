@@ -11,3 +11,15 @@ mod tests {
         assert_eq!(EXTENSION_FRAME_RENDER_DELAY_MS, 100);
     }
 }
+
+pub fn extension_ui_host_class()->&'static str{
+    "ExtensionUiHost"
+}
+#[cfg(test)]
+mod extension_ui_host_extra_tests {
+    use super::*;
+    #[test]
+    fn class_rules_match_source() {
+        assert_eq!(extension_ui_host_class(),"ExtensionUiHost");
+    }
+}

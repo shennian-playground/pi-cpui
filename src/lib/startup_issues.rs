@@ -52,10 +52,52 @@ pub fn limit_startup_notices(issues:&[StartupIssue])->Vec<StartupIssue>{
 }
 pub fn extension_error_message(extension_path:Option<&str>,error:&str)->String{
     match extension_path {
-        Some(path) if !path.is_empty() && !path.starts_with("custom-ui:") && !path.starts_with("extension-widget:")=>{
+        Some(path) if !path.is_empty() && !pi_web_error_key(path)=>{
             format!("Extension \"{path}\" error: {error}")
         }
         _=>error.to_string(),
+    }
+}
+
+/// pi-web's own `extension_error`s (a custom panel's input, a widget factory)
+/// carry a key, not a path: `/^(?:custom-ui|extension-widget):/`.
+pub fn pi_web_error_key(key: &str) -> bool {
+    key.starts_with("custom-ui:") || key.starts_with("extension-widget:")
+}
+
+/// `createShownNotices(limit)`: the notice ids a page has shown. A session's
+/// wrapper tells its startup issues to every stream it opens, under the same
+/// ids, so a reconnect or a return to the session would say them again.
+/// Remembers the latest `limit` ids; true the first time an id is seen.
+#[derive(Debug)]
+pub struct ShownNotices {
+    limit: usize,
+    shown: Vec<String>,
+}
+
+impl ShownNotices {
+    /// `createShownNotices(limit = 200)`.
+    pub fn new(limit: usize) -> Self {
+        Self { limit, shown: Vec::new() }
+    }
+
+    /// `shown(id)`: true the first time, false afterwards.
+    pub fn first_time(&mut self, id: &str) -> bool {
+        if self.shown.iter().any(|shown| shown == id) {
+            return false;
+        }
+        self.shown.push(id.to_string());
+        if self.shown.len() > self.limit {
+            // `shown.delete(shown.values().next().value)`: the oldest insertion.
+            self.shown.remove(0);
+        }
+        true
+    }
+}
+
+impl Default for ShownNotices {
+    fn default() -> Self {
+        Self::new(200)
     }
 }
 #[cfg(test)]
@@ -73,5 +115,41 @@ mod startup_issues_extra_tests {
         assert_eq!(issues[0].message,"/x.ts: careful");
         assert_eq!(extension_error_message(Some("custom-ui:x"),"bad"),"bad");
         assert_eq!(extension_error_message(Some("/x.ts"),"bad"),"Extension \"/x.ts\" error: bad");
+        assert_eq!(extension_error_message(Some("extension-widget:y"),"bad"),"bad");
+        assert_eq!(extension_error_message(Some(""),"bad"),"bad");
+    }
+
+    #[test]
+    fn limit_keeps_a_count_of_the_rest() {
+        let issues: Vec<StartupIssue> = (0..10)
+            .map(|index| StartupIssue { issue_type: "error".into(), message: format!("e{index}") })
+            .collect();
+        let shown = limit_startup_notices(&issues);
+        assert_eq!(shown.len(), STARTUP_ISSUE_LIMIT);
+        assert_eq!(shown.last().unwrap().issue_type, "warning");
+        // `issues.length - shown.length` counts the summary itself.
+        assert_eq!(shown.last().unwrap().message, "3 more startup issues: see the server log");
+        assert_eq!(limit_startup_notices(&issues[..3]).len(), 3);
+    }
+
+    #[test]
+    fn warnings_are_prefixed() {
+        let issues = collect_startup_issues(&[], None, &[], &[("/w.ts".into(), "slow".into())]);
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].issue_type, "warning");
+        assert_eq!(issues[0].message, "Extension: /w.ts: slow");
+    }
+
+    #[test]
+    fn shown_notices_remember_the_latest_ids() {
+        let mut shown = ShownNotices::new(2);
+        assert!(shown.first_time("a"));
+        assert!(!shown.first_time("a"));
+        assert!(shown.first_time("b"));
+        assert!(shown.first_time("c"));
+        // `a` has fallen out of the window.
+        assert!(shown.first_time("a"));
+        assert!(!shown.first_time("c"));
+        assert_eq!(ShownNotices::default().limit, 200);
     }
 }

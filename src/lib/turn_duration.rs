@@ -242,15 +242,16 @@ mod tests {
     #[test]
     fn a_later_extension_run_is_subtracted_as_idle() {
         // The answer ended at 150 (answers the turn). A custom message at 200
-        // started another run; the next assistant started at 300 and ended at
-        // 350. Idle = 300 - 150 = 150; the turn is 350 - 0 - 150 = 200.
+        // started another run (the run's start is that message's time, not the
+        // next request's 300); the next assistant ended at 350.
+        // Idle = 200 - 150 = 50; the turn is 350 - 0 - 50 = 300.
         let messages = vec![
             message(MessageRole::User, Some(0.0)),
             assistant(Some(100.0), Some(50.0), Some("stop")),
             message(MessageRole::Custom, Some(200.0)),
             assistant(Some(300.0), Some(50.0), Some("stop")),
         ];
-        assert_eq!(get_turn_duration_ms(&messages, 0, 4), Some(200.0));
+        assert_eq!(get_turn_duration_ms(&messages, 0, 4), Some(300.0));
     }
 
     #[test]

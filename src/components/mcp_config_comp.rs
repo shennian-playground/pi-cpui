@@ -3381,3 +3381,133 @@ mod status_lines_tests {
         assert!(lines[0].text.starts_with("Name taken "));
     }
 }
+
+// ---------------------------------------------------------------------------
+// What an Add's answer does to the pane.
+
+/// `submitAdd` on a refusal: the failure shows only when the draft has not been
+/// edited since it was sent — a refusal of the old draft says nothing of the
+/// new one, and acting on it (the host-variable confirmation, Use <name>) would
+/// send the new draft with the old answer's names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddRefusal {
+    pub show_failure: bool,
+    /// A folder whose trust changed under the step: the page shows its trust as
+    /// it is now.
+    pub trust_changed: Option<(bool, bool)>,
+    pub focus_back: bool,
+}
+
+pub fn add_refusal(edited: bool, trust: Option<(bool, bool)>, has_cwd: bool) -> AddRefusal {
+    AddRefusal {
+        show_failure: !edited,
+        trust_changed: if has_cwd { trust } else { None },
+        focus_back: true,
+    }
+}
+
+/// `submitAdd` on success: the pane's own Add step is done, the draft is
+/// cleared only if it was not edited since (what was typed is kept for the next
+/// Add), and focus goes to the new server's row — the pane went with its button
+/// and its box.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddAccepted {
+    pub adding: bool,
+    pub reset_draft: bool,
+    pub focus_selected_row: bool,
+    /// The server written, with its key, and the folder trusted with it.
+    pub added: Option<String>,
+    pub trusted_folder: Option<String>,
+    pub trust_changed: Option<(bool, bool)>,
+    /// The listed entry to test once, as the ADR has it — only when the entry
+    /// does not block a test.
+    pub test_key: Option<String>,
+}
+
+pub fn add_accepted(
+    edited: bool,
+    added_key: Option<&str>,
+    trusted_folder: Option<&str>,
+    trust: Option<(bool, bool)>,
+    has_cwd: bool,
+    test_blocked: bool,
+) -> AddAccepted {
+    let added = added_key.map(str::to_string);
+    AddAccepted {
+        adding: false,
+        reset_draft: !edited,
+        focus_selected_row: true,
+        trusted_folder: if added.is_some() && has_cwd { trusted_folder.map(str::to_string) } else { None },
+        trust_changed: if added.is_some() && has_cwd { trust } else { None },
+        test_key: match (&added, test_blocked) {
+            (Some(key), false) => Some(key.clone()),
+            _ => None,
+        },
+        added,
+    }
+}
+
+/// An Add is busy under this key, so its button shows it and every other
+/// control waits.
+pub fn add_busy_key() -> String {
+    mcp_busy_key(BUSY_ADD, None)
+}
+
+/// The Undo notice's timer: when it expires, the notice goes — but only if it is
+/// still the one that was offered (a later removal's notice keeps its own).
+pub fn undo_notice_expired(current_token: Option<&str>, expired_token: &str) -> bool {
+    current_token == Some(expired_token)
+}
+
+#[cfg(test)]
+mod add_answer_tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_add() {
+        let refused = add_refusal(false, Some((false, true)), true);
+        assert!(refused.show_failure);
+        assert_eq!(refused.trust_changed, Some((false, true)));
+        assert!(refused.focus_back);
+
+        // Edited since: the failure is about the old draft, so it does not show;
+        // the folder's trust still updates.
+        let edited = add_refusal(true, Some((true, false)), true);
+        assert!(!edited.show_failure);
+        assert_eq!(edited.trust_changed, Some((true, false)));
+
+        // No folder: no trust to report.
+        assert_eq!(add_refusal(false, Some((true, false)), false).trust_changed, None);
+    }
+
+    #[test]
+    fn an_accepted_add() {
+        let added = add_accepted(false, Some("global:fs"), Some("/p"), Some((true, true)), true, false);
+        assert!(!added.adding);
+        assert!(added.reset_draft && added.focus_selected_row);
+        assert_eq!(added.added.as_deref(), Some("global:fs"));
+        assert_eq!(added.trusted_folder.as_deref(), Some("/p"));
+        assert_eq!(added.trust_changed, Some((true, true)));
+        // The server is tested once.
+        assert_eq!(added.test_key.as_deref(), Some("global:fs"));
+
+        // Edited since: the draft stays for the next Add.
+        assert!(!add_accepted(true, Some("global:fs"), None, None, true, false).reset_draft);
+
+        // Nothing written: no notice, no test, no trust.
+        let nothing = add_accepted(false, None, Some("/p"), Some((true, true)), true, false);
+        assert!(nothing.added.is_none() && nothing.test_key.is_none() && nothing.trust_changed.is_none());
+        assert!(nothing.trusted_folder.is_none());
+
+        // A test the route would refuse is not started.
+        assert!(add_accepted(false, Some("k"), None, None, true, true).test_key.is_none());
+        assert_eq!(add_busy_key(), "add");
+    }
+
+    #[test]
+    fn the_undo_notice_timer() {
+        assert!(undo_notice_expired(Some("t1"), "t1"));
+        assert!(!undo_notice_expired(Some("t2"), "t1"));
+        assert!(!undo_notice_expired(None, "t1"));
+    }
+}

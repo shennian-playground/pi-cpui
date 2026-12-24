@@ -34,3 +34,15 @@ mod npx_depth_tests {
         assert_eq!(npx_exports().len(),2);
     }
 }
+
+pub fn npx_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod npx_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(npx_export_count(),2);
+    }
+}

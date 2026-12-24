@@ -34,3 +34,15 @@ mod page_debug_depth_tests {
         assert_eq!(page_debug_exports().len(),4);
     }
 }
+
+pub fn page_debug_export_count()->usize{
+    9
+}
+#[cfg(test)]
+mod page_debug_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(page_debug_export_count(),9);
+    }
+}

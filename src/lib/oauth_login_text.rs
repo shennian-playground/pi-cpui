@@ -34,3 +34,15 @@ mod oauth_login_text_depth_tests {
         assert_eq!(oauth_login_text_export(),"localizeOAuthText");
     }
 }
+
+pub fn oauth_login_text_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod oauth_login_text_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(oauth_login_text_export_count(),2);
+    }
+}

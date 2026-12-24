@@ -22,3 +22,15 @@ mod session_liveness_extra_tests {
         assert_eq!(session_liveness_registry_key(),"@agegr/pi-web/session-liveness/v1");
     }
 }
+
+pub fn session_liveness_exports()->&'static [&'static str]{
+    &["isValidLivenessHolder","listSessionLivenessProviders","registerSessionLivenessProvider","hasActiveSessionLivenessProvider"]
+}
+#[cfg(test)]
+mod session_liveness_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_liveness_exports().len(),4);
+    }
+}

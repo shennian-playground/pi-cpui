@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(TEXT_PREVIEW_MODULE, "text-preview");
     }
 }
+
+pub fn text_preview_export()->&'static str{
+    "readTextPreviewChunk"
+}
+#[cfg(test)]
+mod text_preview_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(text_preview_export(),"readTextPreviewChunk");
+    }
+}

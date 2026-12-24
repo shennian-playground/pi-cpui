@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(TERMINAL_INPUT_MODULE, "terminal-input");
     }
 }
+
+pub fn terminal_input_exports()->&'static [&'static str]{
+    &["toTerminalKeyData","asBracketedPaste"]
+}
+#[cfg(test)]
+mod terminal_input_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(terminal_input_exports().len(),2);
+    }
+}

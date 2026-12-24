@@ -75,3 +75,24 @@ mod tests {
         assert_eq!(clip("abcdef", 3), "abc…");
     }
 }
+
+pub fn resolve_title_thinking_level(reasoning:bool,api:&str,model_id:&str,supported:&[&str])->String{
+    if !reasoning {return "off".to_string();}
+    let rejects_minimal=api=="google-generative-ai" || model_id.to_ascii_lowercase().contains("gemini");
+    if rejects_minimal {
+        if let Some(level)=supported.iter().find(|level|**level!="off" && **level!="minimal") {
+            return level.to_string();
+        }
+    }
+    supported.first().copied().unwrap_or("off").to_string()
+}
+#[cfg(test)]
+mod session_title_extra_tests {
+    use super::*;
+    #[test]
+    fn thinking_rules_match_source() {
+        assert_eq!(resolve_title_thinking_level(false,"openai","gpt",&["off","low"]),"off");
+        assert_eq!(resolve_title_thinking_level(true,"google-generative-ai","gemini",&["off","minimal","low"]),"low");
+        assert_eq!(resolve_title_thinking_level(true,"openai","gpt",&["off","low"]),"off");
+    }
+}

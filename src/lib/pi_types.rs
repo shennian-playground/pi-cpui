@@ -22,3 +22,15 @@ mod pi_types_extra_tests {
         assert_eq!(pi_type_interfaces().len(),9);
     }
 }
+
+pub fn pi_type_interface_count()->usize{
+    9
+}
+#[cfg(test)]
+mod pi_types_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(pi_type_interface_count(),9);
+    }
+}

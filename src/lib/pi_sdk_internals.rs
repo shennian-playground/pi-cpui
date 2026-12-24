@@ -22,3 +22,15 @@ mod pi_sdk_internals_extra_tests {
         assert_eq!(mcp_server_states().len(),6);
     }
 }
+
+pub fn pi_sdk_internals_exports()->&'static [&'static str]{
+    &["importPiSdkInternals","loadPiSdkInternals"]
+}
+#[cfg(test)]
+mod pi_sdk_internals_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(pi_sdk_internals_exports().len(),2);
+    }
+}

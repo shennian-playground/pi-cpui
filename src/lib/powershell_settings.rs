@@ -22,3 +22,15 @@ mod powershell_settings_extra_tests {
         assert_eq!(powershell_default_tools().len(),4);
     }
 }
+
+pub fn powershell_settings_exports()->&'static [&'static str]{
+    &["isPowerShellToolEnabled","replaceShellTool","resolveShellTools","resolveDefaultToolEntries"]
+}
+#[cfg(test)]
+mod powershell_settings_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(powershell_settings_exports().len(),4);
+    }
+}

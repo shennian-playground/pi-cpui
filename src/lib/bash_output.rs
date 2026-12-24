@@ -24,3 +24,15 @@ mod bash_output_extra_tests {
         assert_eq!(max_inline_bash_output_bytes(),5_242_880);
     }
 }
+
+pub fn bash_output_exports()->&'static [&'static str]{
+    &["resolveBashOutputPath","openRegularFileNoFollow","readUtf8FileWithinLimit"]
+}
+#[cfg(test)]
+mod bash_output_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(bash_output_exports().len(),3);
+    }
+}

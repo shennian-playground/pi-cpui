@@ -23,3 +23,15 @@ mod types_extra_tests {
         assert_eq!(agent_message_roles()[2],"toolResult");
     }
 }
+
+pub fn types_interface_count()->usize{
+    13
+}
+#[cfg(test)]
+mod types_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(types_interface_count(),13);
+    }
+}

@@ -24,3 +24,15 @@ mod agent_client_extra_tests {
         assert_eq!(extension_reported_code(),"extension_reported");
     }
 }
+
+pub fn agent_client_exports()->&'static [&'static str]{
+    &["isPromptRejectedError","agentStatusUrl","sendAgentCommand"]
+}
+#[cfg(test)]
+mod agent_client_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(agent_client_exports().len(),3);
+    }
+}

@@ -3511,3 +3511,88 @@ mod add_answer_tests {
         assert!(!undo_notice_expired(None, "t1"));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The Test button and a sign-in's cancel.
+
+/// `McpTestButton`'s label and whether it takes a click: while its test runs it
+/// says so and waits, and a test the route would refuse stays disabled with the
+/// reason named by the Status row's line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestButtonView {
+    pub label_key: &'static str,
+    pub disabled: bool,
+    pub busy: bool,
+    /// The id of the line that says why Test cannot be used.
+    pub described_by: Option<String>,
+}
+
+pub fn test_button_view(running: bool, has_block: bool, described_by: Option<&str>) -> TestButtonView {
+    TestButtonView {
+        label_key: if running { "mcp.test.testing" } else { "mcp.test.button" },
+        disabled: running || has_block,
+        busy: running,
+        described_by: if has_block { described_by.map(str::to_string) } else { None },
+    }
+}
+
+/// The button is disabled while its test runs, which drops focus to the page
+/// behind Settings; it gets it back once the answer is in, and only from there.
+pub fn test_button_focus_returns(was_running: bool, running: bool, focus_is_on_page: bool) -> bool {
+    was_running && !running && focus_is_on_page
+}
+
+/// `cancelSignIn`: the cancel shows only on the flow it was asked for — a newer
+/// flow's Cancel button does not take an older flow's answer.
+pub fn sign_in_cancel_applies(run_flow_id: Option<&str>, flow_id: &str) -> bool {
+    run_flow_id == Some(flow_id)
+}
+
+/// A cancel's answer is dropped when the run it belongs to is gone, or when the
+/// answer leaves the run exactly as it was.
+pub fn sign_in_cancel_keeps_run(next_is_some: bool, next_same_as_run: bool) -> bool {
+    next_is_some && !next_same_as_run
+}
+
+/// The panel asks where a sign-in stands about once a second while one runs:
+/// the flow moves on by itself when the browser reaches the loopback listener,
+/// and a round ends with a new round number, which schedules the next.
+pub fn sign_in_poll_interval_ms() -> u64 {
+    crate::components::mcp_sign_in_helpers::MCP_SIGN_IN_POLL_MS
+}
+
+#[cfg(test)]
+mod test_button_tests {
+    use super::*;
+
+    #[test]
+    fn the_test_button() {
+        let idle = test_button_view(false, false, None);
+        assert_eq!(idle.label_key, "mcp.test.button");
+        assert!(!idle.disabled && !idle.busy && idle.described_by.is_none());
+        let running = test_button_view(true, false, None);
+        assert_eq!(running.label_key, "mcp.test.testing");
+        assert!(running.disabled && running.busy);
+        // A refusal disables it and points at the line that says why.
+        let blocked = test_button_view(false, true, Some("status-reason"));
+        assert!(blocked.disabled && !blocked.busy);
+        assert_eq!(blocked.described_by.as_deref(), Some("status-reason"));
+
+        // Focus comes back only as the test ends and only from the page.
+        assert!(test_button_focus_returns(true, false, true));
+        assert!(!test_button_focus_returns(true, false, false));
+        assert!(!test_button_focus_returns(false, false, true));
+        assert!(!test_button_focus_returns(true, true, true));
+    }
+
+    #[test]
+    fn cancelling_a_sign_in() {
+        assert!(sign_in_cancel_applies(Some("f1"), "f1"));
+        assert!(!sign_in_cancel_applies(Some("f2"), "f1"));
+        assert!(!sign_in_cancel_applies(None, "f1"));
+        assert!(sign_in_cancel_keeps_run(true, false));
+        assert!(!sign_in_cancel_keeps_run(true, true));
+        assert!(!sign_in_cancel_keeps_run(false, false));
+        assert_eq!(sign_in_poll_interval_ms(), 1_000);
+    }
+}

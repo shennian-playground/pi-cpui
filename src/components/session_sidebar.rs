@@ -276,12 +276,6 @@ pub fn header_fit_level(scroll_widths: &[f64], client_width: f64) -> &'static st
     "2"
 }
 
-/// The delay `useLocalDayStart` sets after local midnight: the next day's
-/// start from `now`, plus a second.
-pub fn next_day_delay_ms(next_day_start: i64, now: i64) -> i64 {
-    next_day_start - now + 1_000
-}
-
 /// `parseUnreadMarks`: `{ id: markedAt }` as the browser keeps it; an older
 /// build's list of ids reads as markedAt 0; a malformed value means no marks.
 pub fn parse_unread_marks(raw: Option<&str>) -> std::collections::BTreeMap<String, i64> {
@@ -333,12 +327,6 @@ pub fn serialize_unread_marks(marks: &std::collections::BTreeMap<String, i64>) -
         .map(|(id, at)| format!("\"{}\":{}", id, at))
         .collect();
     Some(format!("{{{}}}", pairs.join(",")))
-}
-
-/// `buttonAnchor`: a menu placed below (or above) a button, lined up with its
-/// left (`start`) or right (`end`) edge.
-pub fn button_anchor(rect: (f64, f64, f64, f64), align_end: bool) -> (f64, f64, f64, f64, bool) {
-    (rect.0, rect.1, rect.2, rect.3, align_end)
 }
 
 #[cfg(test)]
@@ -428,8 +416,8 @@ mod session_sidebar_translated_tests {
         assert_eq!(header_fit_level(&[400.0, 300.0], 350.0), "1");
         assert_eq!(header_fit_level(&[300.0, 400.0], 500.0), "0");
         assert_eq!(header_fit_level(&[300.0, 400.0], 200.0), "2");
-        assert_eq!(next_day_delay_ms(1_000, 0), 2_000);
-        assert_eq!(next_day_delay_ms(86_400_000, 86_400_000), 1_000);
+        assert_eq!(next_day_delay_ms(0, 0), 86_400_000 + 1_000);
+        assert_eq!(next_day_delay_ms(86_400_000, 86_400_000), 86_400_000 + 1_000);
     }
 
     #[test]
@@ -455,7 +443,6 @@ mod session_sidebar_translated_tests {
         assert_eq!(text, "{\"a\":1000,\"b\":2000}");
         assert_eq!(parse_unread_marks(Some(&text)), marks);
 
-        assert_eq!(button_anchor((10.0, 20.0, 30.0, 40.0), true), (10.0, 20.0, 30.0, 40.0, true));
     }
 }
 

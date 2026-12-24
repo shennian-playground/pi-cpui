@@ -891,3 +891,176 @@ mod argument_tests {
         assert_eq!(ARGUMENT_COMPLETION_DELAY_MS, 100);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The composer's token menus (`useTokenMenu`).
+
+/// A menu that follows a token in the draft (`/command`, `@file`,
+/// `#session`): it opens whenever the token appears or changes, Esc closes it
+/// until the token changes again, and a new token selects its first row. The
+/// menu is derived from the token in the same render, so it never shows a
+/// frame behind the draft; the selection stays within the rows there are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenMenuState {
+    /// The token this state is for; any other token starts afresh.
+    pub key: Option<String>,
+    pub open: bool,
+    pub index: usize,
+}
+
+impl TokenMenuState {
+    /// `freshState`: a token opens the menu on its first row; no token leaves
+    /// it closed.
+    pub fn fresh(key: Option<&str>) -> Self {
+        TokenMenuState { key: key.map(str::to_string), open: key.is_some(), index: 0 }
+    }
+
+    /// The state after a render with this token and this many rows: a changed
+    /// token starts afresh, and fewer rows than the selection move it to the
+    /// last one. The move is kept, so rows that come back later leave the
+    /// selection where it is.
+    pub fn with_token(&self, token_key: Option<&str>, item_count: usize) -> Self {
+        let mut state = if self.key.as_deref() == token_key { self.clone() } else { TokenMenuState::fresh(token_key) };
+        let last = item_count.saturating_sub(1);
+        if state.index > last {
+            state.index = last;
+        }
+        state
+    }
+
+    pub fn select(&mut self, index: usize) {
+        self.index = index;
+    }
+
+    /// Closes the menu until the token changes.
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+}
+
+#[cfg(test)]
+mod token_menu_tests {
+    use super::*;
+
+    #[test]
+    fn a_token_opens_and_closes() {
+        let closed = TokenMenuState::fresh(None);
+        assert!(!closed.open);
+        let open = TokenMenuState::fresh(Some("0:0:src"));
+        assert!(open.open);
+        assert_eq!(open.index, 0);
+    }
+
+    #[test]
+    fn a_changed_token_starts_afresh() {
+        let mut state = TokenMenuState::fresh(Some("a"));
+        state.select(2);
+        state.close();
+        assert!(!state.open);
+        // The same token keeps the closed menu and the selection.
+        let same = state.with_token(Some("a"), 5);
+        assert!(!same.open);
+        assert_eq!(same.index, 2);
+        // Another token reopens on its first row.
+        let other = state.with_token(Some("b"), 5);
+        assert!(other.open);
+        assert_eq!(other.index, 0);
+        // No token: closed.
+        let none = state.with_token(None, 5);
+        assert!(!none.open);
+    }
+
+    #[test]
+    fn the_selection_stays_within_the_rows() {
+        let mut state = TokenMenuState::fresh(Some("a"));
+        state.select(4);
+        // Fewer rows than the selection: the last one.
+        let fewer = state.with_token(Some("a"), 2);
+        assert_eq!(fewer.index, 1);
+        // No rows at all: 0.
+        let none = state.with_token(Some("a"), 0);
+        assert_eq!(none.index, 0);
+        // The move is kept, so rows coming back leave it alone.
+        let back = fewer.with_token(Some("a"), 9);
+        assert_eq!(back.index, 1);
+        // Selecting past the rows is clamped on the next render.
+        let mut beyond = TokenMenuState::fresh(Some("a"));
+        beyond.select(7);
+        assert_eq!(beyond.with_token(Some("a"), 3).index, 2);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// What the send button and the send key do (lib/composer-send.ts, whose rules
+// the composer only passes the draft to).
+
+/// `offersBuiltinSlashCommandWhileStreaming`: a built-in command that still
+/// applies while a run is going.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SendDecision {
+    /// Nothing to send: no text, no image, no reference.
+    Nothing,
+    /// A built-in command, which may hold the draft.
+    Builtin,
+    /// A `!` command with no image runs beside the run.
+    BesideRun,
+    /// Anything else while a run is going waits in the queue.
+    Queue,
+    /// A message is sent.
+    Send,
+}
+
+/// `sendDraft`'s decision, once the built-in command has declined.
+pub fn send_decision(message: &str, images: usize, references: usize, is_streaming: bool) -> SendDecision {
+    let text = message.trim();
+    if text.is_empty() && images == 0 && references == 0 {
+        return SendDecision::Nothing;
+    }
+    if !is_streaming {
+        return SendDecision::Send;
+    }
+    if text.starts_with('!') && images == 0 {
+        SendDecision::BesideRun
+    } else {
+        SendDecision::Queue
+    }
+}
+
+/// `sendDraft` clears the draft only when something leaves it: not for
+/// nothing, and not for a message that only queued (the queue keeps its own
+/// copy).
+pub fn send_clears_draft(decision: SendDecision) -> bool {
+    matches!(decision, SendDecision::Send | SendDecision::BesideRun)
+}
+
+#[cfg(test)]
+mod send_tests {
+    use super::*;
+
+    #[test]
+    fn what_the_send_button_does() {
+        assert_eq!(send_decision("", 0, 0, false), SendDecision::Nothing);
+        assert_eq!(send_decision("   ", 0, 0, false), SendDecision::Nothing);
+        assert_eq!(send_decision("", 1, 0, false), SendDecision::Send);
+        assert_eq!(send_decision("", 0, 1, false), SendDecision::Send);
+        assert_eq!(send_decision("hi", 0, 0, false), SendDecision::Send);
+    }
+
+    #[test]
+    fn the_streaming_rules() {
+        // While a run is going, a bare `!` command runs beside it.
+        assert_eq!(send_decision("!ls", 0, 0, true), SendDecision::BesideRun);
+        // With an image, even a `!` message queues.
+        assert_eq!(send_decision("!ls", 1, 0, true), SendDecision::Queue);
+        // Anything else queues too.
+        assert_eq!(send_decision("hi", 0, 0, true), SendDecision::Queue);
+        // Nothing is still nothing.
+        assert_eq!(send_decision("", 0, 0, true), SendDecision::Nothing);
+
+        assert!(send_clears_draft(SendDecision::Send));
+        assert!(send_clears_draft(SendDecision::BesideRun));
+        assert!(!send_clears_draft(SendDecision::Queue));
+        assert!(!send_clears_draft(SendDecision::Nothing));
+        assert!(!send_clears_draft(SendDecision::Builtin));
+    }
+}

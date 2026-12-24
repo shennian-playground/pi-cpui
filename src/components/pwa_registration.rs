@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PWA_REGISTRATION_COMPONENT, "PwaRegistration");
     }
 }
+
+pub fn pwa_service_worker_scope()->&'static str{
+    "/"
+}
+#[cfg(test)]
+mod pwa_registration_extra_tests {
+    use super::*;
+    #[test]
+    fn scope_rules_match_source() {
+        assert_eq!(pwa_service_worker_scope(),"/");
+    }
+}

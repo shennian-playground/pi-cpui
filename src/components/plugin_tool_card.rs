@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PLUGIN_TOOL_CARD_COMPONENT, "PluginToolCard");
     }
 }
+
+pub fn plugin_tool_card_title<'a>(tool_name:&'a str)->&'a str{
+    tool_name
+}
+#[cfg(test)]
+mod plugin_tool_card_extra_tests {
+    use super::*;
+    #[test]
+    fn title_rules_match_source() {
+        assert_eq!(plugin_tool_card_title("bash"),"bash");
+    }
+}

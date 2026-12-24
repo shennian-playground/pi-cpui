@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SESSION_CHAT_PANEL_FONT_SIZE, 12.0);
     }
 }
+
+pub fn session_chat_retry_ms()->u64{
+    1000
+}
+#[cfg(test)]
+mod session_chat_panel_extra_tests {
+    use super::*;
+    #[test]
+    fn retry_rules_match_source() {
+        assert_eq!(session_chat_retry_ms(),1000);
+    }
+}

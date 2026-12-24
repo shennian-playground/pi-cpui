@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(MAX_NAME_LENGTH, 48);
     }
 }
+
+pub fn mcp_import_grammars()->&'static [&'static str]{
+    &["LITERAL_GRAMMAR","UNION_GRAMMAR","GEMINI_GRAMMAR","OPENCODE_GRAMMAR"]
+}
+#[cfg(test)]
+mod mcp_import_core_extra_tests {
+    use super::*;
+    #[test]
+    fn grammar_rules_match_source() {
+        assert_eq!(mcp_import_grammars().len(),4);
+    }
+}

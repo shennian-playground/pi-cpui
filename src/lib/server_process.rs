@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(LAUNCHER_GONE_EXIT_MS, 5000);
     }
 }
+
+pub fn launcher_ipc_env()->&'static str{
+    "PI_WEB_LAUNCHER_IPC"
+}
+#[cfg(test)]
+mod server_process_extra_tests {
+    use super::*;
+    #[test]
+    fn env_rules_match_source() {
+        assert_eq!(launcher_ipc_env(),"PI_WEB_LAUNCHER_IPC");
+    }
+}

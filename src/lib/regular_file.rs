@@ -12,3 +12,15 @@ mod tests {
 }
 
 
+
+pub fn project_settings_max_bytes()->usize{
+    1024 * 1024
+}
+#[cfg(test)]
+mod regular_file_extra_tests {
+    use super::*;
+    #[test]
+    fn limit_rules_match_source() {
+        assert_eq!(project_settings_max_bytes(),1_048_576);
+    }
+}

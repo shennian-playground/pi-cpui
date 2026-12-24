@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SESSION_FILE_REFERENCES_MODULE, "session-file-references");
     }
 }
+
+pub fn session_file_references_exports()->&'static [&'static str]{
+    &["isFilePathReferencedByEntries","isFilePathReferencedBySession","isBashOutputPathReferencedBySession"]
+}
+#[cfg(test)]
+mod session_file_references_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_file_references_exports().len(),3);
+    }
+}

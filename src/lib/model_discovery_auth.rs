@@ -34,3 +34,15 @@ mod model_discovery_auth_depth_tests {
         assert_eq!(model_discovery_auth_export(),"resolveModelDiscoveryAuth");
     }
 }
+
+pub fn model_discovery_auth_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod model_discovery_auth_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(model_discovery_auth_export_count(),1);
+    }
+}

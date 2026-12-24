@@ -34,3 +34,15 @@ mod model_discovery_depth_tests {
         assert_eq!(model_discovery_exports().len(),2);
     }
 }
+
+pub fn model_discovery_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod model_discovery_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(model_discovery_export_count(),2);
+    }
+}

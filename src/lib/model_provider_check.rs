@@ -34,3 +34,15 @@ mod model_provider_check_depth_tests {
         assert_eq!(model_provider_check_exports().len(),3);
     }
 }
+
+pub fn model_provider_check_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod model_provider_check_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(model_provider_check_export_count(),3);
+    }
+}

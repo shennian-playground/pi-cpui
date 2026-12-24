@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(TERMINAL_RECONNECT_MS, 120000);
     }
 }
+
+pub fn terminal_reconnect_ms()->u64{
+    120_000
+}
+#[cfg(test)]
+mod terminal_manager_extra_tests {
+    use super::*;
+    #[test]
+    fn reconnect_rules_match_source() {
+        assert_eq!(terminal_reconnect_ms(),120_000);
+    }
+}

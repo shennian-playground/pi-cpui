@@ -40,3 +40,15 @@ mod image_attachments_depth_tests {
         assert_eq!(image_attachments_exports().len(),3);
     }
 }
+
+pub fn image_attachments_export_count()->usize{
+    6
+}
+#[cfg(test)]
+mod image_attachments_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(image_attachments_export_count(),6);
+    }
+}

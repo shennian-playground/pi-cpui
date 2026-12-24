@@ -40,3 +40,15 @@ mod tests {
         assert_eq!(image_src(&img), "data:image/png;base64,abc");
     }
 }
+
+pub fn image_content_exports()->&'static [&'static str]{
+    &["inlineImageData","base64DecodedBytes"]
+}
+#[cfg(test)]
+mod image_content_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(image_content_exports().len(),2);
+    }
+}

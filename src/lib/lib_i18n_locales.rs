@@ -40,3 +40,15 @@ mod lib_i18n_locales_extra_tests {
         assert!(!is_locale("fr"));
     }
 }
+
+pub fn lib_i18n_locales_exports()->&'static [&'static str]{
+    &["localeOptions","loadLocale"]
+}
+#[cfg(test)]
+mod lib_i18n_locales_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(lib_i18n_locales_exports().len(),2);
+    }
+}

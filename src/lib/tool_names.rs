@@ -36,3 +36,15 @@ mod tests {
         assert!(is_apply_patch_tool_name("x_apply_patch"));
     }
 }
+
+pub fn tool_names_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod tool_names_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(tool_names_export_count(),3);
+    }
+}

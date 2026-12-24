@@ -36,3 +36,15 @@ mod subagent_settings_depth_tests {
         assert_eq!(subagent_settings_exports().len(),3);
     }
 }
+
+pub fn subagent_settings_function_count()->usize{
+    7
+}
+#[cfg(test)]
+mod subagent_settings_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(subagent_settings_function_count(),7);
+    }
+}

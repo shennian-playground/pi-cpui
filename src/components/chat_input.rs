@@ -1177,3 +1177,135 @@ mod apply_tests {
         assert_eq!(at_completion_replace_end(4, true, None), 4);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The draft store (lib/composer-draft.ts, as this component keeps it).
+
+/// The drafts `clearInput` drops: the current one, and the one the composer
+/// still held before a key change, so a cleared draft never comes back when
+/// the key returns.
+pub fn drafts_cleared_by_clear_input(draft_key: Option<&str>, held_key: Option<&str>) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    if let Some(key) = draft_key {
+        keys.push(key.to_string());
+    }
+    if let Some(held) = held_key {
+        if Some(held) != draft_key {
+            keys.push(held.to_string());
+        }
+    }
+    keys
+}
+
+/// The draft a composer key shows when it is opened.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StoredDraft {
+    pub value: String,
+    pub images: Vec<String>,
+    pub references: Vec<String>,
+}
+
+/// `clearInput`'s other work: the argument completion is invalidated (a new
+/// request number, nothing in flight), both menus close, and the textarea's
+/// height resets so the placeholder fits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClearInputState {
+    pub close_at: bool,
+    pub close_hash: bool,
+    pub close_history: bool,
+    pub reset_textarea_height: bool,
+}
+
+pub fn clear_input_state() -> ClearInputState {
+    ClearInputState { close_at: true, close_hash: true, close_history: true, reset_textarea_height: true }
+}
+
+/// A key change: the draft held under the old key is saved, and the new key's
+/// draft is loaded (empty when there is none). The old value comes from the
+/// ref, since the effect that saves on every edit has not run for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftSwitch {
+    /// The key whose draft is saved first.
+    pub save_previous: Option<String>,
+    /// The key whose draft is loaded.
+    pub load: Option<String>,
+    pub draft: StoredDraft,
+    /// The argument completion is invalidated on every key change.
+    pub invalidate_argument_completion: bool,
+    pub close_at: bool,
+    pub close_hash: bool,
+    pub close_history: bool,
+}
+
+pub fn draft_switch(previous_key: Option<&str>, draft_key: Option<&str>, loaded: Option<StoredDraft>) -> Option<DraftSwitch> {
+    if previous_key == draft_key {
+        return None;
+    }
+    Some(DraftSwitch {
+        save_previous: previous_key.map(str::to_string),
+        load: draft_key.map(str::to_string),
+        draft: loaded.unwrap_or_default(),
+        invalidate_argument_completion: true,
+        close_at: true,
+        close_hash: true,
+        close_history: true,
+    })
+}
+
+/// Whether an edit is written back to the store: only while the composer still
+/// holds the key it reads, so a stale effect never overwrites the draft now
+/// showing.
+pub fn draft_saves_while_held(draft_key: Option<&str>, held_key: Option<&str>) -> bool {
+    match (draft_key, held_key) {
+        (Some(key), Some(held)) => key == held,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod draft_tests {
+    use super::*;
+
+    #[test]
+    fn clearing_drops_both_drafts() {
+        assert_eq!(drafts_cleared_by_clear_input(Some("s1"), Some("s1")), vec!["s1".to_string()]);
+        assert_eq!(drafts_cleared_by_clear_input(Some("s2"), Some("s1")), vec!["s2".to_string(), "s1".to_string()]);
+        assert_eq!(drafts_cleared_by_clear_input(None, Some("s1")), vec!["s1".to_string()]);
+        assert!(drafts_cleared_by_clear_input(None, None).is_empty());
+
+        let state = clear_input_state();
+        assert!(state.close_at && state.close_hash && state.close_history && state.reset_textarea_height);
+    }
+
+    #[test]
+    fn a_key_change_saves_and_loads() {
+        // The same key changes nothing.
+        assert_eq!(draft_switch(Some("s1"), Some("s1"), None), None);
+        assert_eq!(draft_switch(None, None, None), None);
+
+        let opened = draft_switch(None, Some("s1"), Some(StoredDraft { value: "hello".into(), ..StoredDraft::default() })).unwrap();
+        assert_eq!(opened.save_previous, None);
+        assert_eq!(opened.load.as_deref(), Some("s1"));
+        assert_eq!(opened.draft.value, "hello");
+        assert!(opened.invalidate_argument_completion);
+
+        let switched = draft_switch(Some("s1"), Some("s2"), None).unwrap();
+        assert_eq!(switched.save_previous.as_deref(), Some("s1"));
+        assert_eq!(switched.load.as_deref(), Some("s2"));
+        // A key with no stored draft starts empty.
+        assert_eq!(switched.draft, StoredDraft::default());
+
+        // Closing the composer loads nothing and saves what it held.
+        let closed = draft_switch(Some("s1"), None, None).unwrap();
+        assert_eq!(closed.save_previous.as_deref(), Some("s1"));
+        assert_eq!(closed.load, None);
+    }
+
+    #[test]
+    fn edits_go_back_only_while_the_key_is_held() {
+        assert!(draft_saves_while_held(Some("s1"), Some("s1")));
+        assert!(!draft_saves_while_held(Some("s2"), Some("s1")));
+        assert!(!draft_saves_while_held(Some("s1"), None));
+        assert!(!draft_saves_while_held(None, Some("s1")));
+    }
+}

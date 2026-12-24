@@ -1512,3 +1512,113 @@ mod paste_tests {
         assert!(!builtin_focus_restore(true, true, true, true));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The file index's cache, the textarea observer and the palette's lazy loads.
+
+/// The file index is cached per cwd for this long; re-opening the @ menu
+/// refreshes it cheaply, and typing nothing refetches.
+pub const FILE_INDEX_CACHE_MS: i64 = 10_000;
+
+/// Whether the @ menu reads the index again.
+pub fn file_index_fetch_needed(meta_cwd: Option<&str>, meta_fetched_at: Option<i64>, cwd: &str, now: i64, fetching_cwd: Option<&str>) -> bool {
+    if meta_cwd == Some(cwd) {
+        if let Some(fetched_at) = meta_fetched_at {
+            if now - fetched_at < FILE_INDEX_CACHE_MS {
+                return false;
+            }
+        }
+    }
+    // A fetch for this cwd is already out.
+    fetching_cwd != Some(cwd)
+}
+
+/// A failed index read leaves any previous index in place; the next open
+/// retries, so the cache entry is forgotten.
+pub fn file_index_failure_clears_meta() -> bool {
+    true
+}
+
+/// The textarea's observer remeasures on a width change, and also when a lower
+/// cap (a shorter viewport, a phone keyboard) clipped text the last fit had
+/// shown without a scrollbar.
+pub fn textarea_remeasure_needed(width_changed: bool, has_value: bool, overflow_hidden: bool, scroll_height: f64, client_height: f64) -> bool {
+    let clipped = has_value && overflow_hidden && scroll_height > client_height;
+    width_changed || clipped
+}
+
+/// The slash palette asks for its commands once, when the token first appears;
+/// a failure lets the next keystroke ask again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LazyLoad {
+    pub request: bool,
+    /// Whether the request stays marked as asked.
+    pub keep_requested: bool,
+}
+
+pub fn slash_commands_lazy_load(has_token: bool, already_requested: bool, has_loader: bool) -> LazyLoad {
+    if !has_token {
+        return LazyLoad { request: false, keep_requested: false };
+    }
+    if already_requested || !has_loader {
+        return LazyLoad { request: false, keep_requested: already_requested };
+    }
+    LazyLoad { request: true, keep_requested: true }
+}
+
+/// Skill dormancy is read each time the palette opens, so toggles made in the
+/// skills panel show on the next open; failures degrade silently to the
+/// unannotated palette.
+pub fn skill_dormancy_loads(palette_open: bool, has_cwd: bool) -> bool {
+    palette_open && has_cwd
+}
+
+#[cfg(test)]
+mod index_cache_tests {
+    use super::*;
+
+    #[test]
+    fn the_file_index_cache() {
+        assert_eq!(FILE_INDEX_CACHE_MS, 10_000);
+        // Fresh cache: no fetch.
+        assert!(!file_index_fetch_needed(Some("/p"), Some(1_000), "/p", 5_000, None));
+        // Stale cache: fetch.
+        assert!(file_index_fetch_needed(Some("/p"), Some(1_000), "/p", 20_000, None));
+        // Another cwd's cache: fetch.
+        assert!(file_index_fetch_needed(Some("/q"), Some(1_000), "/p", 5_000, None));
+        assert!(file_index_fetch_needed(None, None, "/p", 5_000, None));
+        // A fetch already out for this cwd: no second one.
+        assert!(!file_index_fetch_needed(None, None, "/p", 5_000, Some("/p")));
+        assert!(file_index_fetch_needed(None, None, "/p", 5_000, Some("/q")));
+        assert!(file_index_failure_clears_meta());
+    }
+
+    #[test]
+    fn when_the_textarea_is_remeasured() {
+        // A width change always remeasures.
+        assert!(textarea_remeasure_needed(true, false, true, 0.0, 0.0));
+        // Same width, nothing clipped: no.
+        assert!(!textarea_remeasure_needed(false, true, false, 300.0, 100.0));
+        // Same width, but the cap clipped text the last fit showed: yes.
+        assert!(textarea_remeasure_needed(false, true, true, 300.0, 100.0));
+        // An empty draft is not clipped.
+        assert!(!textarea_remeasure_needed(false, false, true, 300.0, 100.0));
+    }
+
+    #[test]
+    fn the_lazy_loads() {
+        // The first slash token asks.
+        let first = slash_commands_lazy_load(true, false, true);
+        assert!(first.request && first.keep_requested);
+        // Not again while the token stays.
+        assert!(!slash_commands_lazy_load(true, true, true).request);
+        // No token: the flag resets.
+        assert!(!slash_commands_lazy_load(false, true, true).keep_requested);
+        // No loader: nothing to ask.
+        assert!(!slash_commands_lazy_load(true, false, false).request);
+
+        assert!(skill_dormancy_loads(true, true));
+        assert!(!skill_dormancy_loads(true, false));
+        assert!(!skill_dormancy_loads(false, true));
+    }
+}

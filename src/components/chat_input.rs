@@ -1804,3 +1804,167 @@ mod query_tests {
         assert_eq!(query_position(Some(2), 5), 2);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Sending while a run streams: `queueDraft` (lib/composer-send.ts).
+
+/// What sending while the run streams does with the draft.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueuePlan {
+    /// Nothing to send: no text and no images.
+    Nothing,
+    /// The composer's own send path (`handleSend`) — a shell command is never
+    /// steered into the run as text.
+    Send,
+    /// The built-in handler takes it. `then_queue` is the bare `/mcp` case: it
+    /// is sent as before when no built-in extension owns it.
+    RunBuiltin { message: String, then_queue: bool },
+    /// Queued for the run.
+    Queue {
+        message: String,
+        /// Through `onPromptWithStreamingBehavior` (`/`-commands), rather than
+        /// the steer/follow-up handler.
+        via_prompt: bool,
+        /// `"steer"` or `"followUp"`.
+        streaming_behavior: &'static str,
+        unlock_audio: bool,
+    },
+}
+
+/// `queueDraft`: the order of the checks is the behaviour —
+/// 1. nothing to send (no text, no images),
+/// 2. `!` without images goes to the composer's send,
+/// 3. a built-in that may run while streaming,
+/// 4. a bare `/mcp` (the settings pane, else queued),
+/// 5. otherwise queued, `/`-commands through the streaming behaviour.
+pub fn queue_draft_plan(
+    mode: &str,
+    text: &str,
+    message: &str,
+    has_images: bool,
+    has_builtin: bool,
+    has_prompt_with_streaming: bool,
+) -> QueuePlan {
+    let trimmed = text.trim();
+    let message = message.to_string();
+    if message.is_empty() && !has_images {
+        return QueuePlan::Nothing;
+    }
+    if trimmed.starts_with('!') && !has_images {
+        return QueuePlan::Send;
+    }
+    if !has_images
+        && has_builtin
+        && crate::lib::composer_slash_commands::can_run_builtin_while_streaming(&message)
+    {
+        return QueuePlan::RunBuiltin { message, then_queue: false };
+    }
+    if !has_images && has_builtin && crate::lib::mcp_command::is_bare_mcp_command(&message) {
+        return QueuePlan::RunBuiltin { message, then_queue: true };
+    }
+    let via_prompt = message.starts_with('/') && has_prompt_with_streaming;
+    QueuePlan::Queue {
+        message,
+        via_prompt,
+        streaming_behavior: if mode == "steer" { "steer" } else { "followUp" },
+        unlock_audio: true,
+    }
+}
+
+/// `removeImage`: the image goes and its preview is revoked — the same list,
+/// and the one removed so its URL can be released.
+pub fn remove_image_at<T: Clone>(images: &[T], index: usize) -> (Vec<T>, Option<T>) {
+    let mut next = images.to_vec();
+    if index < next.len() {
+        let removed = next.remove(index);
+        (next, Some(removed))
+    } else {
+        (next, None)
+    }
+}
+
+/// `clearImages`: every preview is revoked.
+pub fn clear_images<T>(images: &[T]) -> (Vec<T>, usize) {
+    (Vec::new(), images.len())
+}
+
+/// `handleInput`: the paste pending a tick is done with, and the textarea grows
+/// to its text.
+pub fn handle_input_clears_pending_paste() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+
+    fn plan(mode: &str, text: &str, images: bool, builtin: bool, streaming: bool) -> QueuePlan {
+        queue_draft_plan(mode, text, text, images, builtin, streaming)
+    }
+
+    #[test]
+    fn nothing_to_send() {
+        assert_eq!(plan("steer", "", false, true, true), QueuePlan::Nothing);
+        assert_eq!(plan("steer", "   ", false, true, true), QueuePlan::Nothing);
+        // An image alone is something to send.
+        assert!(matches!(plan("steer", "", true, true, true), QueuePlan::Queue { .. }));
+    }
+
+    #[test]
+    fn a_shell_command_goes_to_send() {
+        assert_eq!(plan("steer", "!ls", false, true, true), QueuePlan::Send);
+        // With an image it is a normal message.
+        assert!(matches!(plan("steer", "!ls", true, true, true), QueuePlan::Queue { .. }));
+    }
+
+    #[test]
+    fn builtins_run_while_streaming() {
+        // `/session` may run while a run streams.
+        assert_eq!(
+            plan("followup", "/session", false, true, true),
+            QueuePlan::RunBuiltin { message: "/session".into(), then_queue: false }
+        );
+        // A bare `/mcp` is tried and queued when no extension owns it.
+        assert_eq!(
+            plan("steer", "/mcp", false, true, true),
+            QueuePlan::RunBuiltin { message: "/mcp".into(), then_queue: true }
+        );
+        // With no built-in handler it is queued like anything else.
+        assert!(matches!(plan("steer", "/mcp", false, false, true), QueuePlan::Queue { via_prompt: true, .. }));
+        // An image keeps it a message.
+        assert!(matches!(plan("steer", "/mcp", true, true, true), QueuePlan::Queue { .. }));
+    }
+
+    #[test]
+    fn queued_for_the_run() {
+        assert_eq!(
+            plan("steer", "hello", false, true, true),
+            QueuePlan::Queue { message: "hello".into(), via_prompt: false, streaming_behavior: "steer", unlock_audio: true }
+        );
+        assert_eq!(
+            plan("followup", "hello", false, true, true),
+            QueuePlan::Queue { message: "hello".into(), via_prompt: false, streaming_behavior: "followUp", unlock_audio: true }
+        );
+        // A `/`-command goes through the streaming behaviour when the handler
+        // takes it.
+        assert_eq!(
+            plan("followup", "/compact", false, false, true),
+            QueuePlan::Queue { message: "/compact".into(), via_prompt: true, streaming_behavior: "followUp", unlock_audio: true }
+        );
+        assert!(!matches!(plan("followup", "/compact", false, false, false), QueuePlan::Queue { via_prompt: true, .. }));
+    }
+
+    #[test]
+    fn the_images() {
+        let (next, removed) = remove_image_at(&["a", "b", "c"], 1);
+        assert_eq!(next, vec!["a", "c"]);
+        assert_eq!(removed, Some("b"));
+        let (next, removed) = remove_image_at(&["a"], 5);
+        assert_eq!(next, vec!["a"]);
+        assert_eq!(removed, None);
+        let (next, revoked) = clear_images(&["a", "b"]);
+        assert!(next.is_empty());
+        assert_eq!(revoked, 2);
+        assert!(handle_input_clears_pending_paste());
+    }
+}

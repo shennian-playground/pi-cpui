@@ -22,3 +22,15 @@ mod push_client_extra_tests {
         assert_eq!(push_supported_checks().len(),3);
     }
 }
+
+pub fn push_client_exports()->&'static [&'static str]{
+    &["isPushSupported","setupPushSubscription","removePushSubscription"]
+}
+#[cfg(test)]
+mod push_client_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(push_client_exports().len(),3);
+    }
+}

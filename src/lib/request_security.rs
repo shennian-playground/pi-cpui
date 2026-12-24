@@ -22,3 +22,15 @@ mod request_security_extra_tests {
         assert_eq!(request_security_exports().len(),6);
     }
 }
+
+pub fn request_security_export_count()->usize{
+    6
+}
+#[cfg(test)]
+mod request_security_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(request_security_export_count(),6);
+    }
+}

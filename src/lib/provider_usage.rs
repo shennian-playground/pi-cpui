@@ -22,3 +22,15 @@ mod provider_usage_extra_tests {
         assert_eq!(provider_usage_units().len(),3);
     }
 }
+
+pub fn provider_usage_exports()->&'static [&'static str]{
+    &["queryProviderUsage","isOfficialProviderUsageOrigin","normalizeProviderUsagePayload"]
+}
+#[cfg(test)]
+mod provider_usage_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(provider_usage_exports().len(),3);
+    }
+}

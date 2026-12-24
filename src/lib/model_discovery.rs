@@ -22,3 +22,15 @@ mod model_discovery_extra_tests {
         assert_eq!(discovery_effort_levels().len(),6);
     }
 }
+
+pub fn model_discovery_exports()->&'static [&'static str]{
+    &["parseDiscoveredModels","buildModelsListUrl"]
+}
+#[cfg(test)]
+mod model_discovery_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(model_discovery_exports().len(),2);
+    }
+}

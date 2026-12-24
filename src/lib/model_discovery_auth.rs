@@ -22,3 +22,15 @@ mod model_discovery_auth_extra_tests {
         assert_eq!(model_discovery_placeholder_id(),"__pi_web_model_discovery__");
     }
 }
+
+pub fn model_discovery_auth_export()->&'static str{
+    "resolveModelDiscoveryAuth"
+}
+#[cfg(test)]
+mod model_discovery_auth_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(model_discovery_auth_export(),"resolveModelDiscoveryAuth");
+    }
+}

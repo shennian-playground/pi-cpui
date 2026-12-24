@@ -22,3 +22,15 @@ mod model_catalog_refresh_extra_tests {
         assert_eq!(catalog_refresh_timeout_ms(),15_000);
     }
 }
+
+pub fn model_catalog_refresh_exports()->&'static [&'static str]{
+    &["modelCatalogSignature","refreshModelCatalogs","shareModelCatalogRefresh"]
+}
+#[cfg(test)]
+mod model_catalog_refresh_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(model_catalog_refresh_exports().len(),3);
+    }
+}

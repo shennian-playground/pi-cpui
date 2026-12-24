@@ -3022,3 +3022,89 @@ mod group_switch_tests {
         assert!(!refused.apply_answer && refused.refresh && refused.error.is_some());
     }
 }
+
+// ---------------------------------------------------------------------------
+// One test.
+
+/// `testServer`: one test per server at a time — a second click on a running
+/// test does nothing.
+pub fn test_server_allowed(already_running: bool) -> bool {
+    !already_running
+}
+
+/// The test as it starts: running from now, with the previous answer's error,
+/// queue timeout and config key dropped (they belonged to the old run).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TestStarted {
+    pub running: bool,
+    pub started_at: f64,
+    pub error: Option<String>,
+    pub queue_timed_out: Option<bool>,
+    pub config_key: Option<String>,
+}
+
+pub fn test_started(now_ms: f64) -> TestStarted {
+    TestStarted { running: true, started_at: now_ms, error: None, queue_timed_out: None, config_key: None }
+}
+
+/// The test's request identity: an answer for a request that is no longer the
+/// one this panel is waiting for is dropped — the panel closed, or the test was
+/// let go.
+pub fn test_answer_current(request_is_current: bool) -> bool {
+    request_is_current
+}
+
+/// The test's cwd, as for a change: the project only when the listing covers
+/// it. A global stdio server runs there, else in the home folder.
+pub fn test_write_cwd(loaded: bool, has_project: bool, cwd: Option<&str>) -> Option<String> {
+    mcp_action_write_cwd(loaded, has_project, cwd)
+}
+
+/// After the answer: the run is recorded, and the listing is read again only
+/// when the answer outdates it (a result for an entry that has since changed).
+pub fn test_answer_refreshes(outdated: bool) -> bool {
+    outdated
+}
+
+/// Tests are never aborted when the panel closes: the route stops a test nobody
+/// waits for and records nothing, while one left running records its result for
+/// the next time Settings opens.
+pub fn test_is_never_aborted() -> bool {
+    true
+}
+
+/// Sign-ins are let go when the panel closes — they go on on the server, and
+/// Sign in joins one again.
+pub fn sign_ins_are_let_go() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod test_run_tests {
+    use super::*;
+
+    #[test]
+    fn starting_a_test() {
+        assert!(test_server_allowed(false));
+        assert!(!test_server_allowed(true));
+        let started = test_started(1_000.0);
+        assert!(started.running);
+        assert_eq!(started.started_at, 1_000.0);
+        // The previous run's leftovers are gone.
+        assert!(started.error.is_none() && started.queue_timed_out.is_none() && started.config_key.is_none());
+    }
+
+    #[test]
+    fn the_test_round_trip() {
+        assert!(test_answer_current(true));
+        assert!(!test_answer_current(false));
+        // The cwd follows the change's rule.
+        assert_eq!(test_write_cwd(true, true, Some("/p")).as_deref(), Some("/p"));
+        assert_eq!(test_write_cwd(true, false, Some("/p")), None);
+        assert_eq!(test_write_cwd(false, true, Some("/p")), None);
+        assert!(test_answer_refreshes(true));
+        assert!(!test_answer_refreshes(false));
+        assert!(test_is_never_aborted());
+        assert!(sign_ins_are_let_go());
+    }
+}

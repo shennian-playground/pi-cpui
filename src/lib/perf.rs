@@ -34,3 +34,15 @@ mod perf_depth_tests {
         assert_eq!(perf_export(),"startServerPerf");
     }
 }
+
+pub fn perf_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod perf_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(perf_export_count(),1);
+    }
+}

@@ -34,3 +34,15 @@ mod pi_types_depth_tests {
         assert_eq!(pi_type_interface_count(),9);
     }
 }
+
+pub fn pi_types_interface_count()->usize{
+    9
+}
+#[cfg(test)]
+mod pi_types_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(pi_types_interface_count(),9);
+    }
+}

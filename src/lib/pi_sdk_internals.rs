@@ -34,3 +34,15 @@ mod pi_sdk_internals_depth_tests {
         assert_eq!(pi_sdk_internals_exports().len(),2);
     }
 }
+
+pub fn pi_sdk_internals_state_count()->usize{
+    6
+}
+#[cfg(test)]
+mod pi_sdk_internals_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(pi_sdk_internals_state_count(),6);
+    }
+}

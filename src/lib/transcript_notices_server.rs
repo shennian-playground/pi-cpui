@@ -1704,3 +1704,227 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod transcript_notices_server_depth_tests {
+    use super::*;
+
+    fn usage(input: f64, cache_read: f64, cache_write: f64) -> Usage {
+        Usage {
+            input,
+            output: 0.0,
+            cache_read,
+            cache_write,
+            cost: UsageCost::default(),
+        }
+    }
+
+    fn message(usage: Usage) -> UsageMessage {
+        UsageMessage {
+            provider: "p".into(),
+            model: "m".into(),
+            timestamp: 10_000.0,
+            usage: Some(usage),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_miss_needs_a_previous_prompt_and_a_reporting_provider() {
+        let current = message(usage(100_000.0, 0.0, 0.0));
+        assert_eq!(detect_miss(None, &current, &NoModels), None);
+        let mut prev = PreviousRequest {
+            prompt_tokens: 100_000.0,
+            model_key: "p/m".into(),
+            timestamp: 0.0,
+            reported_cache: false,
+        };
+        // Zero-cache turn with no prior cache activity is not a miss.
+        assert_eq!(detect_miss(Some(&prev), &current, &NoModels), None);
+        prev.reported_cache = true;
+        let miss = detect_miss(Some(&prev), &current, &NoModels).unwrap();
+        assert_eq!(miss.missed_tokens, 100_000.0);
+        assert!(!miss.model_changed);
+        assert_eq!(miss.idle_ms, 10_000.0);
+    }
+
+    #[test]
+    fn the_miss_noise_floor_and_paid_rate_follow_the_source() {
+        let mut current = message(usage(100_000.0, 0.0, 0.0));
+        current.usage.as_mut().unwrap().cost.input = 1.0;
+        let prev = PreviousRequest {
+            prompt_tokens: 100_000.0,
+            model_key: "p/m".into(),
+            timestamp: 10_000.0,
+            reported_cache: true,
+        };
+        let miss = detect_miss(Some(&prev), &current, &NoModels).unwrap();
+        assert_eq!(miss.missed_cost, 1.0);
+        assert_eq!(miss.idle_ms, 0.0);
+        // Exactly at the floor is not a miss.
+        let at_floor = message(usage(1_024.0 + 1_024.0, 1_024.0, 0.0));
+        let prev = PreviousRequest {
+            prompt_tokens: 2_048.0,
+            model_key: "p/m".into(),
+            timestamp: 0.0,
+            reported_cache: true,
+        };
+        assert_eq!(detect_miss(Some(&prev), &at_floor, &NoModels), None);
+        let above = message(usage(2_049.0, 1_024.0, 0.0));
+        let prev = PreviousRequest {
+            prompt_tokens: 2_049.0,
+            ..prev
+        };
+        assert!(detect_miss(Some(&prev), &above, &NoModels).is_some());
+    }
+
+    #[test]
+    fn a_model_change_is_flagged() {
+        let current = message(usage(100_000.0, 0.0, 0.0));
+        let prev = PreviousRequest {
+            prompt_tokens: 100_000.0,
+            model_key: "other/model".into(),
+            timestamp: 0.0,
+            reported_cache: true,
+        };
+        assert!(detect_miss(Some(&prev), &current, &NoModels).unwrap().model_changed);
+    }
+
+    #[test]
+    fn the_cache_miss_notice_thresholds_and_idle_rounding() {
+        let miss = |tokens: f64, cost: f64, idle: f64, changed: bool| CacheMiss {
+            missed_tokens: tokens,
+            missed_cost: cost,
+            idle_ms: idle,
+            model_changed: changed,
+        };
+        assert_eq!(cache_miss_notice(&miss(19_999.0, 0.09, 0.0, false)), None);
+        assert!(cache_miss_notice(&miss(20_000.0, 0.0, 0.0, false)).is_some());
+        assert!(cache_miss_notice(&miss(0.0, 0.1, 0.0, false)).is_some());
+        // A model change wins over the idle minutes.
+        match cache_miss_notice(&miss(30_000.0, 0.0, 400_000.0, true)).unwrap() {
+            TranscriptNotice::CacheMiss { model_changed, idle_minutes, .. } => {
+                assert_eq!(model_changed, Some(true));
+                assert_eq!(idle_minutes, None);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        // 5.5 minutes rounds up like Math.round.
+        match cache_miss_notice(&miss(30_000.0, 0.0, 330_000.0, false)).unwrap() {
+            TranscriptNotice::CacheMiss { idle_minutes, .. } => {
+                assert_eq!(idle_minutes, Some(6.0))
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_dropped_reasoning_notice_needs_more_than_the_previous_one() {
+        let dropped = DroppedReasoning {
+            provider: "anthropic",
+            count: 3,
+            reasons: vec!["a".into(), "b".into()],
+        };
+        assert!(reasoning_dropped_notice(&dropped, None).is_some());
+        let same = DroppedReasoning { count: 3, ..dropped.clone() };
+        assert_eq!(reasoning_dropped_notice(&dropped, Some(&same)), None);
+        let fewer = DroppedReasoning { count: 2, ..dropped.clone() };
+        assert_eq!(reasoning_dropped_notice(&dropped, Some(&fewer)), None);
+        // Another provider always shows.
+        let other = DroppedReasoning { provider: "openai", count: 99, reasons: vec![] };
+        assert!(reasoning_dropped_notice(&dropped, Some(&other)).is_some());
+        // No reasons means no reasons field.
+        match reasoning_dropped_notice(&other, None).unwrap() {
+            TranscriptNotice::ReasoningDropped { reasons, .. } => assert_eq!(reasons, None),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_summary_cost_sums_all_buckets_and_defaults_total_to_zero() {
+        let mut usage = usage(100.0, 20.0, 5.0);
+        usage.output = 7.0;
+        usage.cost.total = None;
+        match summary_cost_notice("compaction", Some(&usage)).unwrap() {
+            TranscriptNotice::SummaryCost { source, tokens, cost } => {
+                assert_eq!(source, "compaction");
+                assert_eq!(tokens, 132.0);
+                assert_eq!(cost, 0.0);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        usage.cost.total = Some(0.25);
+        match summary_cost_notice("branch_summary", Some(&usage)).unwrap() {
+            TranscriptNotice::SummaryCost { cost, .. } => assert_eq!(cost, 0.25),
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(summary_cost_notice("compaction", None), None);
+    }
+
+    #[test]
+    fn the_old_boolean_migrates_into_all_four_notice_keys() {
+        let mut settings = vec![
+            ("showCacheMissNotices".to_string(), SettingValue::Bool(true)),
+            (
+                "notices".to_string(),
+                SettingValue::Object(vec![("cacheWarming".to_string(), SettingValue::Bool(false))]),
+            ),
+        ];
+        migrate_notice_settings(&mut settings);
+        assert!(!settings.iter().any(|(key, _)| key == "showCacheMissNotices"));
+        let notices = match settings.iter().find(|(key, _)| key == "notices").map(|(_, value)| value) {
+            Some(SettingValue::Object(entries)) => entries,
+            other => panic!("unexpected {other:?}"),
+        };
+        // Existing keys keep their value; the rest take the old switch.
+        assert_eq!(
+            notices,
+            &vec![
+                ("cacheMisses".to_string(), SettingValue::Bool(true)),
+                ("cacheWarming".to_string(), SettingValue::Bool(false)),
+                ("compactionCosts".to_string(), SettingValue::Bool(true)),
+                ("reasoningDrops".to_string(), SettingValue::Bool(true)),
+            ]
+        );
+        assert_eq!(
+            notice_settings_of(&settings),
+            vec![
+                ("cacheMisses".to_string(), true),
+                ("cacheWarming".to_string(), false),
+                ("compactionCosts".to_string(), true),
+                ("reasoningDrops".to_string(), true),
+            ]
+        );
+        // No notices object means nothing is set.
+        assert!(notice_settings_of(&[]).is_empty());
+    }
+
+    #[test]
+    fn shown_notices_use_the_per_kind_switch() {
+        let notice = |kind: &str| match kind {
+            "cache_miss" => TranscriptNotice::CacheMiss {
+                missed_tokens: 1.0,
+                missed_cost: 0.0,
+                idle_minutes: None,
+                model_changed: None,
+            },
+            "summary_cost" => TranscriptNotice::SummaryCost {
+                source: "compaction",
+                tokens: 1.0,
+                cost: 0.0,
+            },
+            _ => TranscriptNotice::CacheWarm { cost: 0.0, note: None },
+        };
+        let all_off = NoticeSettings::default();
+        assert!(shown_notices(&[notice("cache_miss")], all_off).is_empty());
+        let mut on = NoticeSettings::default();
+        on.cache_misses = true;
+        assert_eq!(shown_notices(&[notice("cache_miss"), notice("summary_cost")], on).len(), 1);
+        assert_eq!(notice_setting_of_kind("summary_cost"), "compactionCosts");
+        assert_eq!(notice_setting_of_kind("nope"), "");
+        on.set("compactionCosts", true);
+        assert!(on.any_on());
+        on.set("unknown", true);
+        assert!(!on.get("unknown"));
+    }
+}

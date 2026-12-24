@@ -893,3 +893,216 @@ mod tests {
         assert_eq!(result.extensions[1], innocent);
     }
 }
+
+#[cfg(test)]
+mod subagent_extension_depth_tests {
+    use super::*;
+
+    fn run(status: Option<SubagentStatus>) -> SubagentRun {
+        SubagentRun {
+            session_id: "s1".into(),
+            profile: "p".into(),
+            description: "d".into(),
+            status,
+            created_at: "t".into(),
+            ..Default::default()
+        }
+    }
+
+    fn profile(name: &str, enabled: bool) -> SubagentProfile {
+        SubagentProfile {
+            name: name.into(),
+            description: "desc".into(),
+            enabled,
+            tools: Vec::new(),
+            model: None,
+            thinking: None,
+        }
+    }
+
+    #[test]
+    fn the_wait_timeout_is_whole_seconds_in_range() {
+        assert_eq!(wait_timeout_ms(None), Ok(SUBAGENT_WAIT_TIMEOUT_MS));
+        assert_eq!(wait_timeout_ms(Some(1.0)), Ok(1_000));
+        assert_eq!(
+            wait_timeout_ms(Some(MAX_SUBAGENT_WAIT_SECONDS as f64)),
+            Ok(MAX_SUBAGENT_WAIT_SECONDS * 1000)
+        );
+        for bad in [0.0, -1.0, 1.5, MAX_SUBAGENT_WAIT_SECONDS as f64 + 1.0, f64::NAN] {
+            assert_eq!(
+                wait_timeout_ms(Some(bad)),
+                Err(format!(
+                    "wait_timeout must be an integer between 1 and {} seconds",
+                    MAX_SUBAGENT_WAIT_SECONDS
+                ))
+            );
+        }
+        assert_eq!(MAX_SUBAGENT_WAIT_SECONDS, 2_147_483_647 / 1000);
+    }
+
+    #[test]
+    fn candidates_come_from_the_newest_tool_results_only() {
+        let entry = |kind: &str, session: &str, description: &str| {
+            JsonValue::Object(vec![
+                ("type".to_string(), JsonValue::Text("message".to_string())),
+                (
+                    "message".to_string(),
+                    JsonValue::Object(vec![
+                        ("role".to_string(), JsonValue::Text("toolResult".to_string())),
+                        (
+                            "details".to_string(),
+                            JsonValue::Object(vec![
+                                ("kind".to_string(), JsonValue::Text(kind.to_string())),
+                                ("sessionId".to_string(), JsonValue::Text(session.to_string())),
+                                (
+                                    "description".to_string(),
+                                    JsonValue::Text(description.to_string()),
+                                ),
+                            ]),
+                        ),
+                    ]),
+                ),
+            ])
+        };
+        let entries = vec![
+            entry("pi-web-subagent", "a", "first"),
+            entry("pi-web-subagent", "b", ""),
+            entry("other", "c", "nope"),
+            entry("pi-web-subagent", "b", "again"),
+        ];
+        let text = with_subagent_candidates("Subagent not found: x", Some(&entries));
+        assert!(text.starts_with("Subagent not found: x\nThis session's latest subagents:\n"));
+        let lines: Vec<&str> = text.lines().collect();
+        // Newest first, deduped by id, max 10.
+        assert_eq!(lines[2], "- b: again");
+        assert_eq!(lines[3], "- a: first");
+        // Anything but the not-found prefix is untouched.
+        assert_eq!(
+            with_subagent_candidates("boom", Some(&entries)),
+            "boom"
+        );
+        assert_eq!(
+            with_subagent_candidates("Subagent not found: x", None),
+            "Subagent not found: x"
+        );
+    }
+
+    #[test]
+    fn final_text_reads_each_terminal_status() {
+        let mut completed = run(Some(SubagentStatus::Completed));
+        completed.result = Some("  answer  ".into());
+        assert_eq!(
+            subagent_final_text(&completed),
+            "Subagent s1 completed.\n\nanswer"
+        );
+        completed.result = Some("   ".into());
+        assert_eq!(
+            subagent_final_text(&completed),
+            "Subagent s1 completed without text output."
+        );
+        assert_eq!(
+            subagent_final_text(&run(Some(SubagentStatus::Aborted))),
+            "Subagent s1 was stopped."
+        );
+        assert_eq!(
+            subagent_final_text(&run(Some(SubagentStatus::Interrupted))),
+            "Subagent s1 was interrupted before completion."
+        );
+        let mut failed = run(Some(SubagentStatus::Failed));
+        failed.error = Some("boom".into());
+        failed.result = Some("partial".into());
+        assert_eq!(
+            subagent_final_text(&failed),
+            "Subagent s1 failed: boom\n\nOutput before the failure:\n\npartial"
+        );
+        failed.result = None;
+        assert_eq!(subagent_final_text(&failed), "Subagent s1 failed: boom");
+        assert_eq!(
+            subagent_final_text(&run(Some(SubagentStatus::Running))),
+            "Subagent s1 is running."
+        );
+        assert_eq!(subagent_final_text(&run(None)), "Subagent s1 is queued.");
+    }
+
+    #[test]
+    fn a_worktree_line_follows_the_status_and_only_with_both_names() {
+        let mut completed = run(Some(SubagentStatus::Completed));
+        completed.worktree_path = Some("/wt".into());
+        completed.worktree_branch = Some("b".into());
+        completed.worktree_exists = Some(true);
+        assert_eq!(
+            subagent_final_text(&completed),
+            "Subagent s1 completed without text output.\n\nIts worktree is still at /wt (branch b)."
+        );
+        completed.worktree_exists = Some(false);
+        assert_eq!(
+            subagent_final_text(&completed),
+            "Subagent s1 completed without text output.\n\nIts worktree was removed; branch b keeps any commits it made."
+        );
+        completed.worktree_exists = Some(true);
+        completed.worktree_cleanup_error = Some("error: worktree is dirty".into());
+        assert!(subagent_final_text(&completed).contains("because it still has uncommitted or untracked files"));
+        // Without a branch or the exists flag the line is omitted.
+        completed.worktree_branch = None;
+        assert_eq!(
+            subagent_final_text(&completed),
+            "Subagent s1 completed without text output."
+        );
+    }
+
+    #[test]
+    fn a_resumed_report_says_it_supersedes_the_earlier_one() {
+        let mut run = run(Some(SubagentStatus::Completed));
+        run.result = Some("done".into());
+        assert_eq!(
+            subagent_notification_text(&run),
+            format!("{}Subagent s1 completed.\n\ndone", SUBAGENT_NOTIFICATION_PREFIX)
+        );
+        run.resumed = true;
+        assert_eq!(
+            subagent_notification_text(&run),
+            format!(
+                "{}This report is from a resumed run of subagent s1; it supersedes any earlier report from the same subagent.\n\nSubagent s1 completed.\n\ndone",
+                SUBAGENT_NOTIFICATION_PREFIX
+            )
+        );
+    }
+
+    #[test]
+    fn a_new_profile_defaults_only_to_an_enabled_general_purpose() {
+        let profiles = vec![profile("general-purpose", true), profile("other", true)];
+        assert_eq!(
+            new_subagent_profile(None, &profiles),
+            Ok("general-purpose".to_string())
+        );
+        assert_eq!(
+            new_subagent_profile(Some("  custom  "), &profiles),
+            Ok("custom".to_string())
+        );
+        let disabled = vec![profile("General-Purpose", false), profile("other", true)];
+        assert_eq!(
+            new_subagent_profile(None, &disabled),
+            Err("subagent_type is required: general-purpose is not enabled. Available types: other.".to_string())
+        );
+        assert_eq!(available_types_text(&[]), "none");
+        assert_eq!(available_types_text(&["a".into(), "b".into()]), "a, b");
+        assert_eq!(default_subagent_type(&["GENERAL-PURPOSE".into()]), Some("GENERAL-PURPOSE".to_string()));
+    }
+
+    #[test]
+    fn the_agent_description_lists_only_enabled_profiles() {
+        let mut enabled = profile("p", true);
+        enabled.tools = vec!["read".into(), "bash".into()];
+        enabled.model = Some("m".into());
+        let disabled = profile("d", false);
+        assert_eq!(
+            agent_type_description(&[enabled, disabled]),
+            "- p: desc (Tools: read, bash; Model: m)"
+        );
+        let none = profile("d", false);
+        assert_eq!(
+            agent_type_description(&[none]),
+            "No subagent profiles are currently enabled."
+        );
+    }
+}

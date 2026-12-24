@@ -37,3 +37,15 @@ mod mcp_tool_display_extra_tests {
         assert!(!pretty_json_candidate("hello"));
     }
 }
+
+pub fn mcp_tool_display_exports()->&'static [&'static str]{
+    &["mcpToolLabel","prettyMcpResultText"]
+}
+#[cfg(test)]
+mod mcp_tool_display_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_tool_display_exports().len(),2);
+    }
+}

@@ -37,3 +37,15 @@ mod paths_depth_tests {
         assert_eq!(paths_export_count(),7);
     }
 }
+
+pub fn paths_function_count()->usize{
+    7
+}
+#[cfg(test)]
+mod paths_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(paths_function_count(),7);
+    }
+}

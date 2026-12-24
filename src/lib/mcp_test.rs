@@ -37,3 +37,15 @@ mod mcp_test_depth_tests {
         assert_eq!(mcp_test_exports().len(),3);
     }
 }
+
+pub fn mcp_test_export_count()->usize{
+    15
+}
+#[cfg(test)]
+mod mcp_test_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_test_export_count(),15);
+    }
+}

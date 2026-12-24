@@ -608,6 +608,76 @@ pub struct SessionContext {
     pub model: Option<ContextModel>,
 }
 
+/// `normalizeToolCallBlock()` (lib/normalize.ts): pi's stored tool call (`id`, `name`,
+/// `arguments`) as the display call (`toolCallId`, `toolName`, `input`). A block that is
+/// not a `toolCall` object is left for the caller to keep unchanged.
+fn normalize_session_tool_call_block(block: &JsonValue) -> Option<JsonValue> {
+    let JsonValue::Object(entries) = block else {
+        return None;
+    };
+    if json_text(block, "type") != Some("toolCall") {
+        return None;
+    }
+    let field = |key: &str| {
+        entries
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value)
+    };
+    let string_or = |first: &str, second: &str| match field(first) {
+        Some(JsonValue::Text(value)) => value.clone(),
+        _ => match field(second) {
+            Some(JsonValue::Text(value)) => value.clone(),
+            _ => String::new(),
+        },
+    };
+    let object_or = |first: &str, second: &str| match field(first) {
+        Some(JsonValue::Object(_)) => field(first).cloned().unwrap_or_else(|| JsonValue::Object(Vec::new())),
+        _ => match field(second) {
+            Some(JsonValue::Object(_)) => {
+                field(second).cloned().unwrap_or_else(|| JsonValue::Object(Vec::new()))
+            }
+            _ => JsonValue::Object(Vec::new()),
+        },
+    };
+    Some(JsonValue::Object(vec![
+        ("type".to_string(), JsonValue::Text("toolCall".to_string())),
+        (
+            "toolCallId".to_string(),
+            JsonValue::Text(string_or("toolCallId", "id")),
+        ),
+        (
+            "toolName".to_string(),
+            JsonValue::Text(string_or("toolName", "name")),
+        ),
+        ("input".to_string(), object_or("input", "arguments")),
+    ]))
+}
+
+/// `normalizeToolCalls()`: only an assistant message's content array is rewritten; every
+/// other role and a legacy string content pass through unchanged.
+fn normalize_session_tool_calls(message: &JsonValue) -> JsonValue {
+    if json_text(message, "role") != Some("assistant") {
+        return message.clone();
+    }
+    let Some(JsonValue::Array(blocks)) = json_field(message, "content") else {
+        return message.clone();
+    };
+    let normalized: Vec<JsonValue> = blocks
+        .iter()
+        .map(|block| normalize_session_tool_call_block(block).unwrap_or_else(|| block.clone()))
+        .collect();
+    let mut entries = match message {
+        JsonValue::Object(entries) => entries.clone(),
+        _ => return message.clone(),
+    };
+    match entries.iter_mut().find(|(name, _)| name == "content") {
+        Some((_, value)) => *value = JsonValue::Array(normalized),
+        None => entries.push(("content".to_string(), JsonValue::Array(normalized))),
+    }
+    JsonValue::Object(entries)
+}
+
 /// `entryToUiMessage()`: a session entry on the active branch as a UI message, or `None` for
 /// the entries that do not map to chat history (metadata, non-message types, and the
 /// transcript's own system/summary messages).
@@ -625,9 +695,9 @@ pub fn entry_to_ui_message(
             if role == "system" || role == "branchSummary" || role == "compactionSummary" {
                 return None;
             }
-            let mut message = without_repeated_tool_details(&without_message_signatures(message));
-            // TODO(untranslated): `normalizeToolCalls()` — the display tool-call shape belongs
-            // to the typed display layer (`normalize.rs`); this keeps the stored message.
+            let mut message = normalize_session_tool_calls(&without_repeated_tool_details(
+                &without_message_signatures(message),
+            ));
             if (role == "user" && options.defer_uploads)
                 || (role == "toolResult" && options.defer_tool_result_images)
             {
@@ -1992,5 +2062,118 @@ mod tests {
         assert_eq!(MIN_RAW_WINDOW_ENTRIES, 200);
         assert_eq!(parse_entry_timestamp("2026-01-01T00:00:00.000Z"), Some(1_767_225_600_000.0));
         assert_eq!(parse_entry_timestamp("not a date"), None);
+    }
+}
+
+#[cfg(test)]
+mod session_reader_depth_tests {
+    use super::*;
+
+    fn object(pairs: Vec<(&str, JsonValue)>) -> JsonValue {
+        JsonValue::Object(
+            pairs
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
+    }
+
+    fn text(value: &str) -> JsonValue {
+        JsonValue::Text(value.to_string())
+    }
+
+    #[test]
+    fn a_tool_call_gets_the_display_shape_and_prefers_the_display_names() {
+        let block = object(vec![
+            ("type", text("toolCall")),
+            ("id", text("old")),
+            ("name", text("oldName")),
+            ("arguments", object(vec![("x", JsonValue::Number(1.0))])),
+            ("toolCallId", text("new")),
+            ("toolName", text("newName")),
+            ("input", object(vec![("y", JsonValue::Number(2.0))])),
+            ("extra", text("dropped")),
+        ]);
+        let normalized = normalize_session_tool_call_block(&block).unwrap();
+        assert_eq!(
+            normalized,
+            object(vec![
+                ("type", text("toolCall")),
+                ("toolCallId", text("new")),
+                ("toolName", text("newName")),
+                ("input", object(vec![("y", JsonValue::Number(2.0))])),
+            ])
+        );
+        // The stored names fill in when the display ones are absent.
+        let block = object(vec![
+            ("type", text("toolCall")),
+            ("id", text("i")),
+            ("name", text("n")),
+            ("arguments", object(Vec::new())),
+        ]);
+        let normalized = normalize_session_tool_call_block(&block).unwrap();
+        assert_eq!(normalized, object(vec![
+            ("type", text("toolCall")),
+            ("toolCallId", text("i")),
+            ("toolName", text("n")),
+            ("input", object(Vec::new())),
+        ]));
+        // A non-object input falls back to an object input, else `{}`.
+        let block = object(vec![
+            ("type", text("toolCall")),
+            ("input", JsonValue::Array(Vec::new())),
+            ("arguments", JsonValue::Number(1.0)),
+        ]);
+        assert_eq!(
+            normalize_session_tool_call_block(&block).unwrap(),
+            object(vec![
+                ("type", text("toolCall")),
+                ("toolCallId", text("")),
+                ("toolName", text("")),
+                ("input", object(Vec::new())),
+            ])
+        );
+        assert!(normalize_session_tool_call_block(&object(vec![("type", text("text"))])).is_none());
+        assert!(normalize_session_tool_call_block(&JsonValue::Null).is_none());
+    }
+
+    #[test]
+    fn only_an_assistant_content_array_is_normalized() {
+        let user = object(vec![
+            ("role", text("user")),
+            (
+                "content",
+                JsonValue::Array(vec![object(vec![
+                    ("type", text("toolCall")),
+                    ("toolCallId", text("keep")),
+                ])]),
+            ),
+        ]);
+        assert_eq!(normalize_session_tool_calls(&user), user);
+        let assistant_string = object(vec![("role", text("assistant")), ("content", text("legacy"))]);
+        assert_eq!(normalize_session_tool_calls(&assistant_string), assistant_string);
+        let assistant = object(vec![
+            ("role", text("assistant")),
+            (
+                "content",
+                JsonValue::Array(vec![
+                    object(vec![("type", text("text")), ("text", text("hi"))]),
+                    object(vec![
+                        ("type", text("toolCall")),
+                        ("id", text("i")),
+                        ("name", text("n")),
+                        ("arguments", object(Vec::new())),
+                    ]),
+                ]),
+            ),
+        ]);
+        let normalized = normalize_session_tool_calls(&assistant);
+        let blocks = match json_field(&normalized, "content") {
+            Some(JsonValue::Array(blocks)) => blocks.clone(),
+            other => panic!("unexpected {other:?}"),
+        };
+        assert_eq!(blocks[0], object(vec![("type", text("text")), ("text", text("hi"))]));
+        assert_eq!(json_text(&blocks[1], "toolCallId"), Some("i"));
+        assert_eq!(json_text(&blocks[1], "toolName"), Some("n"));
     }
 }

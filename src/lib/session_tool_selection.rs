@@ -294,3 +294,127 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod session_tool_selection_depth_tests {
+    use super::*;
+
+    fn data(entries: Vec<(&str, EntryValue)>) -> EntryValue {
+        EntryValue::Object(
+            entries
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
+    }
+
+    fn tools(values: &[&str]) -> EntryValue {
+        EntryValue::Array(values.iter().map(|value| EntryValue::Text(value.to_string())).collect())
+    }
+
+    #[test]
+    fn the_version_must_be_the_number_one() {
+        assert!(matches!(
+            parse_tool_selection_data(Some(&data(vec![
+                ("version", EntryValue::Number(1.0)),
+                ("tools", tools(&["read"]))
+            ]))),
+            Some(ParsedToolSelection::Tools(_))
+        ));
+        for bad in [
+            EntryValue::Text("1".into()),
+            EntryValue::Number(1.5),
+            EntryValue::Number(0.0),
+            EntryValue::Bool(true),
+        ] {
+            assert_eq!(
+                parse_tool_selection_data(Some(&data(vec![
+                    ("version", bad),
+                    ("tools", tools(&["read"]))
+                ]))),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn cleared_true_wins_before_the_tools_are_read() {
+        let parsed = parse_tool_selection_data(Some(&data(vec![
+            ("version", EntryValue::Number(1.0)),
+            ("cleared", EntryValue::Bool(true)),
+            ("tools", EntryValue::Text("not an array".into())),
+        ])));
+        assert_eq!(parsed, Some(ParsedToolSelection::Cleared));
+        // `cleared: false` falls through to the tools.
+        let parsed = parse_tool_selection_data(Some(&data(vec![
+            ("version", EntryValue::Number(1.0)),
+            ("cleared", EntryValue::Bool(false)),
+            ("tools", tools(&["bash", "read", "bash"])),
+        ])));
+        assert_eq!(
+            parsed,
+            Some(ParsedToolSelection::Tools(vec!["bash".into(), "read".into()]))
+        );
+    }
+
+    #[test]
+    fn one_bad_tool_invalidates_the_whole_entry() {
+        for bad_tool in [
+            EntryValue::Text("nope".into()),
+            EntryValue::Number(1.0),
+            EntryValue::Null,
+        ] {
+            assert_eq!(
+                parse_tool_selection_data(Some(&data(vec![
+                    ("version", EntryValue::Number(1.0)),
+                    ("tools", EntryValue::Array(vec![
+                        EntryValue::Text("read".into()),
+                        bad_tool
+                    ]))
+                ]))),
+                None
+            );
+        }
+        // A non-object data is no selection at all.
+        assert_eq!(parse_tool_selection_data(None), None);
+        assert_eq!(parse_tool_selection_data(Some(&EntryValue::Array(vec![]))), None);
+    }
+
+    #[test]
+    fn validation_dedupes_in_first_seen_order_and_accepts_an_empty_list() {
+        let names = tools(&["bash", "read", "bash", "ls"]);
+        assert_eq!(
+            validate_session_tool_selection(&names).unwrap(),
+            vec!["bash".to_string(), "read".to_string(), "ls".to_string()]
+        );
+        assert!(validate_session_tool_selection(&tools(&[])).unwrap().is_empty());
+        let error = validate_session_tool_selection(&tools(&["read", "Agent"])).unwrap_err();
+        assert_eq!(error.status, 400);
+        assert_eq!(error.message, "toolNames must contain only built-in tool names");
+    }
+
+    #[test]
+    fn only_the_exact_custom_type_with_a_custom_entry_counts() {
+        let selection = |entry_type: &str, custom_type: &str, tools: &[&str]| SessionEntryRecord {
+            entry_type: entry_type.into(),
+            custom_type: Some(custom_type.into()),
+            data: Some(data(vec![
+                ("version", EntryValue::Number(1.0)),
+                ("tools", tools_value(tools)),
+            ])),
+            message: None,
+            strings: Vec::new(),
+        };
+        let entries = vec![
+            selection("message", TOOL_SELECTION_TYPE, &["read"]),
+            selection("custom", "pi-web:tool-selection-old", &["bash"]),
+        ];
+        assert_eq!(read_session_tool_selection(&entries), None);
+        let entries = vec![selection("custom", TOOL_SELECTION_TYPE, &["bash"])];
+        assert_eq!(read_session_tool_selection(&entries), Some(vec!["bash".into()]));
+    }
+
+    fn tools_value(values: &[&str]) -> EntryValue {
+        EntryValue::Array(values.iter().map(|value| EntryValue::Text(value.to_string())).collect())
+    }
+}

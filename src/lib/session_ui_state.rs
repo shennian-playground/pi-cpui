@@ -277,7 +277,14 @@ pub fn state_document_json(state: &SessionUiState, extras: &[(String, JsonValue)
             ),
         ));
     }
-    document.extend(extras.iter().cloned());
+    // `...extras` in the source object: a matching key replaces the value in
+    // place, a new one is appended — it never becomes a duplicate key.
+    for (key, value) in extras {
+        match document.iter_mut().find(|(name, _)| name == key) {
+            Some((_, existing)) => *existing = value.clone(),
+            None => document.push((key.clone(), value.clone())),
+        }
+    }
     format!("{}\n", json_pretty(&JsonValue::Object(document)))
 }
 
@@ -515,5 +522,115 @@ mod tests {
         let next = forget_sessions(&state, &[ID.to_string()]).unwrap();
         assert!(next.sessions.is_empty());
         assert_eq!(next.read_at, None);
+    }
+}
+
+#[cfg(test)]
+mod session_ui_state_depth_tests {
+    use super::*;
+    use crate::lib::session_ui_state_shared::{
+        empty_session_ui_state, SessionUiFamilyState, SessionUiProjectState,
+    };
+
+    #[test]
+    fn an_extra_replaces_a_known_key_in_place_and_is_otherwise_last() {
+        let mut state = empty_session_ui_state();
+        state.revision = 7;
+        state.sessions = vec![(
+            "s".into(),
+            SessionUiFamilyState {
+                pinned_at: Some(1.0),
+                archived_at: None,
+            },
+        )];
+        let doc = state_document_json(
+            &state,
+            &[
+                ("custom".to_string(), JsonValue::Bool(true)),
+                ("revision".to_string(), JsonValue::Number(99.0)),
+            ],
+        );
+        // A single `revision` key, with the extra's value.
+        assert_eq!(doc.matches("\"revision\"").count(), 1);
+        assert!(doc.contains("\"revision\": 99"));
+        assert!(doc.contains("\"custom\": true"));
+        // It ends with exactly one newline.
+        assert!(doc.ends_with("}\n"));
+        // Optional sections are absent while empty.
+        assert!(!doc.contains("projectOrder"));
+        assert!(!doc.contains("projectNames"));
+        assert!(!doc.contains("readAt"));
+    }
+
+    #[test]
+    fn optional_sections_appear_only_when_non_empty() {
+        let mut state = empty_session_ui_state();
+        state.project_order = Some(vec!["k".into()]);
+        state.project_names = Some(vec![("k".into(), "Name".into())]);
+        state.read_at = Some(vec![("s".into(), 3.0)]);
+        state.projects = vec![(
+            "k".into(),
+            SessionUiProjectState {
+                pinned_at: 2.0,
+                root: "/r".into(),
+            },
+        )];
+        let doc = state_document_json(&state, &[]);
+        assert!(doc.contains("\"projectOrder\": [\n    \"k\"\n  ]"));
+        assert!(doc.contains("\"projectNames\""));
+        assert!(doc.contains("\"readAt\""));
+        assert!(doc.contains("\"root\": \"/r\""));
+    }
+
+    #[test]
+    fn the_next_state_bumps_only_on_a_real_change_unless_reset() {
+        let state = SessionUiState {
+            revision: 5,
+            ..empty_session_ui_state()
+        };
+        let result = SessionUiState {
+            revision: 0,
+            ..empty_session_ui_state()
+        };
+        assert_eq!(next_state(&state, &result, false, false), None);
+        let changed = next_state(&state, &result, true, false).unwrap();
+        assert_eq!(changed.revision, 6);
+        let reset = next_state(&state, &result, false, true).unwrap();
+        assert_eq!(reset.revision, 5);
+        assert_eq!(reset.version, SESSION_UI_STATE_VERSION);
+    }
+
+    #[test]
+    fn forgetting_removes_sessions_and_read_times_and_reports_absent_ids() {
+        let mut state = empty_session_ui_state();
+        state.sessions = vec![("a".into(), SessionUiFamilyState::default())];
+        state.read_at = Some(vec![("a".into(), 1.0)]);
+        assert_eq!(forget_sessions(&state, &[]), None);
+        assert_eq!(forget_sessions(&state, &["gone".into()]), None);
+        let next = forget_sessions(&state, &["a".into()]).unwrap();
+        assert!(next.sessions.is_empty());
+        assert_eq!(next.read_at, None);
+        // A read time outside `sessions` still counts as present.
+        let mut only_read = empty_session_ui_state();
+        only_read.read_at = Some(vec![("r".into(), 2.0)]);
+        assert!(forget_sessions(&only_read, &["r".into()]).is_some());
+    }
+
+    #[test]
+    fn the_fingerprint_includes_the_inode_and_the_backup_name_is_derived() {
+        let stamp = FileStamp {
+            mtime_ms: 1.0,
+            size: 2,
+            ino: 3,
+        };
+        assert!(stamp_matches(&stamp, &stamp.clone()));
+        assert!(!stamp_matches(&stamp, &FileStamp { ino: 4, ..stamp.clone() }));
+        assert!(!stamp_matches(&stamp, &FileStamp { size: 9, ..stamp.clone() }));
+        assert!(!stamp_matches(&stamp, &FileStamp { mtime_ms: 9.0, ..stamp }));
+        assert_eq!(
+            corrupt_backup_name("/a/state.json", 1_700_000_000_000.0),
+            "/a/state.json.corrupt-1700000000000"
+        );
+        assert_eq!(empty_state_at_revision(4).revision, 4);
     }
 }

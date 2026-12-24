@@ -182,12 +182,47 @@ pub fn session_view_pick(
     }
 }
 
+/// `revalidateSessionView()`'s store gate: only a snapshot that still sits on the
+/// cache entry the revalidation started from, and whose revision differs, replaces it.
+/// `current_unchanged` is `current === base` (both may be absent).
+pub fn revalidate_should_store(
+    current_unchanged: bool,
+    current_revision: Option<&str>,
+    snapshot_revision: &str,
+) -> bool {
+    if !current_unchanged {
+        return false;
+    }
+    if let Some(current) = current_revision {
+        if current == snapshot_revision {
+            return false;
+        }
+    }
+    true
+}
+
+/// `prefetchSessionView()`'s store gate: a read that produced a snapshot is stored
+/// only when nothing was cached meanwhile (a wider window may have landed).
+pub fn prefetch_should_store(snapshot_present: bool, already_cached: bool) -> bool {
+    snapshot_present && !already_cached
+}
+
+/// `noteSessionNavigation()` / `selectWhenSessionViewReady()`'s `++navigationEpoch`.
+pub fn next_navigation_epoch(epoch: u64) -> u64 {
+    epoch + 1
+}
+
+/// The waiting pick's last check: `epoch === navigationEpoch`.
+pub fn select_epoch_applies(epoch: u64, navigation_epoch: u64) -> bool {
+    epoch == navigation_epoch
+}
+
 // TODO(untranslated): revalidateSessionView / prefetchSessionView /
 // prefetchSessionViewOnHover / cancelHoverPrefetch / noteSessionNavigation /
 // selectWhenSessionViewReady — `fetch()`, `Promise.race`/`finally`, `setTimeout`/
 // `clearTimeout` and the `flights`/`revalidations`/`hoverTimer`/`navigationEpoch`
-// module state are the page's. The read's URL and snapshot, the staleness test and
-// the pick's decision (with its epoch check, `epoch === navigationEpoch`) are above.
+// module state are the page's. The read's URL and snapshot, the staleness test, the
+// epochs and the two store gates are above.
 
 #[cfg(test)]
 mod tests {
@@ -336,5 +371,37 @@ mod tests {
         );
         assert_eq!(SELECT_WAIT_MS, 200.0);
         assert_eq!(HOVER_PREFETCH_MS, 100.0);
+    }
+}
+
+#[cfg(test)]
+mod session_view_prefetch_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_revalidation_stores_only_when_it_still_owns_the_entry() {
+        assert!(!revalidate_should_store(false, None, "new"));
+        // The same revision is already represented.
+        assert!(!revalidate_should_store(true, Some("same"), "same"));
+        assert!(revalidate_should_store(true, Some("old"), "new"));
+        assert!(revalidate_should_store(true, None, "new"));
+    }
+
+    #[test]
+    fn a_prefetch_does_not_replace_a_window_stored_meanwhile() {
+        assert!(!prefetch_should_store(false, false));
+        assert!(!prefetch_should_store(false, true));
+        assert!(!prefetch_should_store(true, true));
+        assert!(prefetch_should_store(true, false));
+    }
+
+    #[test]
+    fn a_pick_is_dropped_by_a_later_navigation() {
+        let epoch = next_navigation_epoch(4);
+        assert_eq!(epoch, 5);
+        assert!(select_epoch_applies(epoch, 5));
+        // Another pick (`++navigationEpoch`) invalidates this one.
+        let newer = next_navigation_epoch(5);
+        assert!(!select_epoch_applies(epoch, newer));
     }
 }

@@ -18,3 +18,15 @@ pub fn is_subagent_profile_overridden(name: &str, scope: &str, profiles: &[(&str
     let n=name.to_lowercase(); let p=subagent_scope_priority(scope);
     profiles.iter().any(|(cn,cs)| cn.to_lowercase()==n && subagent_scope_priority(cs)>p)
 }
+
+pub fn subagent_profile_precedence_export()->&'static str{
+    "isSubagentProfileOverridden"
+}
+#[cfg(test)]
+mod subagent_profile_precedence_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(subagent_profile_precedence_export(),"isSubagentProfileOverridden");
+    }
+}

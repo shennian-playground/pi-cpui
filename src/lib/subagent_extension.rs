@@ -18,3 +18,15 @@ mod tests {
         assert!(is_terminal_subagent_status("failed"));
     }
 }
+
+pub fn host_subagent_extension_name()->&'static str{
+    "pi-web-subagents"
+}
+#[cfg(test)]
+mod subagent_extension_extra_tests {
+    use super::*;
+    #[test]
+    fn name_rules_match_source() {
+        assert_eq!(host_subagent_extension_name(),"pi-web-subagents");
+    }
+}

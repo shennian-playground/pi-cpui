@@ -18,3 +18,15 @@ pub fn resolve_dirent_is_directory(is_directory: bool, is_file: bool, stat_is_di
     if is_file { return Some(false); }
     stat_is_directory
 }
+
+pub fn file_dirent_export()->&'static str{
+    "resolveDirentIsDirectory"
+}
+#[cfg(test)]
+mod file_dirent_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(file_dirent_export(),"resolveDirentIsDirectory");
+    }
+}

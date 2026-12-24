@@ -2660,3 +2660,147 @@ mod reads_and_worktrees_tests {
         assert!(files_pick_changes_cwd());
     }
 }
+
+// ---------------------------------------------------------------------------
+// Opening the folder in the desktop's file manager, and the new-session button.
+
+/// `FILE_MANAGER_ERROR_KEYS`: the route's two refusals have their own words.
+pub fn file_manager_error_key(code: &str) -> Option<&'static str> {
+    match code {
+        "remote" => Some("sidebar.openInExplorerRemoteOnly"),
+        "unsupported-platform" => Some("sidebar.openInExplorerUnsupported"),
+        _ => None,
+    }
+}
+
+/// `openInFileManager`'s failure: a known code's own message, an unknown one as
+/// it came, and a request that never answered as the error's message.
+pub fn open_in_file_manager_error(code: Option<&str>, status: u16, thrown: Option<&str>) -> String {
+    if let Some(thrown) = thrown {
+        return thrown.to_string();
+    }
+    let code = code.map(str::to_string).unwrap_or_else(|| format!("HTTP {}", status));
+    match file_manager_error_key(&code) {
+        Some(key) => message(key).unwrap_or(key).to_string(),
+        None => code,
+    }
+}
+
+/// `fileManagerPlatformName`: only where the server can raise a window for this
+/// browser — not from another computer, not on a platform without one.
+pub fn file_manager_platform(supported: bool, platform: Option<&str>) -> Option<String> {
+    if supported {
+        platform.map(str::to_string)
+    } else {
+        None
+    }
+}
+
+/// The button's own word: Finder, Explorer, or the plain one.
+pub fn file_manager_label_key(platform: Option<&str>) -> &'static str {
+    match platform {
+        Some("darwin") => "sidebar.openInFinder",
+        Some("win32") => "sidebar.openInExplorer",
+        _ => "sidebar.openInFileManager",
+    }
+}
+
+/// "Show in …" for a file.
+pub fn file_manager_reveal_key(platform: Option<&str>) -> &'static str {
+    match platform {
+        Some("darwin") => "sidebar.showInFinder",
+        Some("win32") => "sidebar.showInExplorer",
+        _ => "sidebar.showInFileManager",
+    }
+}
+
+/// `handleNewSession`: no cwd to start in, nothing happens and the button says
+/// so. A folder that is gone is asked for first — from the button that was
+/// pressed, else from wherever focus was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NewSessionClick {
+    Nothing,
+    AskFolder,
+    Start,
+}
+
+pub fn new_session_click(has_cwd: bool, cwd_gone: bool) -> NewSessionClick {
+    if !has_cwd {
+        NewSessionClick::Nothing
+    } else if cwd_gone {
+        NewSessionClick::AskFolder
+    } else {
+        NewSessionClick::Start
+    }
+}
+
+/// `applyUiState`: a write that failed is counted, and the list says so once per
+/// new count (a second failure of the same kind does not repeat the toast).
+pub fn ui_write_failure_shown(previous_shown: usize, failures: usize) -> bool {
+    failures != previous_shown
+}
+
+/// The toast's text.
+pub fn ui_state_failed_toast(error: &str) -> String {
+    match message("sidebar.uiStateFailed") {
+        Some(template) => crate::lib::lib_i18n_format::interpolate_message(template, &[("error", error)]),
+        None => "sidebar.uiStateFailed".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod file_manager_tests {
+    use super::*;
+
+    #[test]
+    fn the_file_manager_errors() {
+        assert_eq!(file_manager_error_key("remote"), Some("sidebar.openInExplorerRemoteOnly"));
+        assert_eq!(
+            file_manager_error_key("unsupported-platform"),
+            Some("sidebar.openInExplorerUnsupported")
+        );
+        assert_eq!(file_manager_error_key("other"), None);
+        assert_eq!(
+            open_in_file_manager_error(Some("remote"), 403, None),
+            "Only available when Pi Web runs on this computer"
+        );
+        // An unknown code is shown as it came.
+        assert_eq!(open_in_file_manager_error(Some("weird"), 500, None), "weird");
+        // No code at all: the status.
+        assert_eq!(open_in_file_manager_error(None, 500, None), "HTTP 500");
+        // A request that never answered shows its own error.
+        assert_eq!(open_in_file_manager_error(None, 0, Some("network down")), "network down");
+    }
+
+    #[test]
+    fn the_labels() {
+        assert_eq!(file_manager_label_key(Some("darwin")), "sidebar.openInFinder");
+        assert_eq!(file_manager_label_key(Some("win32")), "sidebar.openInExplorer");
+        assert_eq!(file_manager_label_key(Some("linux")), "sidebar.openInFileManager");
+        assert_eq!(file_manager_label_key(None), "sidebar.openInFileManager");
+        assert_eq!(file_manager_reveal_key(Some("darwin")), "sidebar.showInFinder");
+        assert_eq!(file_manager_reveal_key(Some("win32")), "sidebar.showInExplorer");
+        assert_eq!(file_manager_reveal_key(None), "sidebar.showInFileManager");
+        // Not supported: no platform, so the plain words.
+        assert_eq!(file_manager_platform(false, Some("darwin")), None);
+        assert_eq!(file_manager_platform(true, Some("darwin")).as_deref(), Some("darwin"));
+        assert_eq!(file_manager_platform(true, None), None);
+    }
+
+    #[test]
+    fn the_new_session_button() {
+        assert_eq!(new_session_click(false, false), NewSessionClick::Nothing);
+        assert_eq!(new_session_click(false, true), NewSessionClick::Nothing);
+        assert_eq!(new_session_click(true, true), NewSessionClick::AskFolder);
+        assert_eq!(new_session_click(true, false), NewSessionClick::Start);
+    }
+
+    #[test]
+    fn the_write_failure_toast() {
+        assert!(ui_write_failure_shown(0, 1));
+        // The same count again: no second toast.
+        assert!(!ui_write_failure_shown(1, 1));
+        assert!(ui_write_failure_shown(1, 2));
+        assert_eq!(ui_state_failed_toast("EACCES"), "Couldn’t save: EACCES");
+    }
+}

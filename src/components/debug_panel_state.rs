@@ -2081,6 +2081,9 @@ pub fn debug_verdict(
 #[derive(Clone, Debug)]
 pub struct DebugSessionInfo {
     pub id: String,
+    /// The session's own name, when it has one (`sessionRowTitle` reads it first).
+    pub name: Option<String>,
+    pub first_message: String,
     /// Last activity; an unparsable time sorts as the oldest.
     pub modified: String,
     pub cwd: String,
@@ -3253,6 +3256,8 @@ mod tests {
     fn info(id: &str, modified: &str, parent: Option<&str>) -> DebugSessionInfo {
         DebugSessionInfo {
             id: id.into(),
+            name: None,
+            first_message: String::new(),
             modified: modified.into(),
             cwd: "/work/project".into(),
             project_root: Some("/work/project".into()),

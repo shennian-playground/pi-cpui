@@ -17,12 +17,19 @@ pub struct EnabledModelsModelView {
     pub id: String,
     pub name: String,
     pub enabled: bool,
+    /// The thinking level a `:level` pattern pins, shown as a chip.
+    pub thinking_pin: Option<String>,
+    /// The model's own context window, for the override control.
+    pub context_window: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnabledModelsProviderView {
     pub id: String,
     pub name: String,
+    /// `builtin` owns its model list (models can only be hidden);
+    /// `custom` comes from models.json and is switched as a whole.
+    pub kind: String,
     pub models: Vec<EnabledModelsModelView>,
     pub enabled_count: usize,
 }
@@ -31,11 +38,17 @@ pub struct EnabledModelsProviderView {
 pub struct EnabledModelsView {
     pub editable: bool,
     pub all_enabled: bool,
+    /// The stored patterns; `None` means every model is enabled.
+    pub patterns: Option<Vec<String>>,
     pub enabled_total: usize,
     pub available_total: usize,
     pub providers: Vec<EnabledModelsProviderView>,
+    /// `global` or `project`: which settings file the value comes from.
+    pub scope: String,
     pub settings_path: String,
     pub stale_patterns: Vec<String>,
+    /// The model runtime's own error, when it had one.
+    pub model_error: Option<String>,
 }
 
 /// Rows shown for the current filter, matched on model name and id.
@@ -115,6 +128,16 @@ pub enum EnabledModelsToggleBlock {
     ProjectScope,
 }
 
+impl EnabledModelsToggleBlock {
+    /// The refusal reason the server answers with.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LastModel => "last-model",
+            Self::ProjectScope => "project-scope",
+        }
+    }
+}
+
 /// The single switch a models.json provider gets instead of per-model rows.
 ///
 /// Its two positions are "all of this provider's models" and "none of them",
@@ -179,6 +202,7 @@ mod tests {
             id: id.to_string(),
             name: name.to_string(),
             enabled,
+            ..Default::default()
         }
     }
 
@@ -190,6 +214,7 @@ mod tests {
             providers: vec![EnabledModelsProviderView {
                 id: "p".into(),
                 name: "Provider".into(),
+                kind: "builtin".into(),
                 enabled_count: models.iter().filter(|m| m.enabled).count(),
                 models,
             }],

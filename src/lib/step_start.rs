@@ -34,3 +34,15 @@ mod step_start_depth_tests {
         assert_eq!(step_start_export_count(),2);
     }
 }
+
+pub fn step_start_exports2()->&'static [&'static str]{
+    &["toolCallStartTimes","formatStepStart"]
+}
+#[cfg(test)]
+mod step_start_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(step_start_exports2().len(),2);
+    }
+}

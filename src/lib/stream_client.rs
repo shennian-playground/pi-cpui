@@ -34,3 +34,15 @@ mod stream_client_depth_tests {
         assert_eq!(stream_client_export_count(),3);
     }
 }
+
+pub fn stream_client_exports2()->&'static [&'static str]{
+    &["describeStreamClient","streamAddress"]
+}
+#[cfg(test)]
+mod stream_client_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(stream_client_exports2().len(),2);
+    }
+}

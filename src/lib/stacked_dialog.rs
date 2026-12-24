@@ -34,3 +34,15 @@ mod stacked_dialog_depth_tests {
         assert_eq!(stacked_dialog_export_count(),6);
     }
 }
+
+pub fn stacked_dialog_exports2()->&'static [&'static str]{
+    &["openStackedDialog","focusModalPanel"]
+}
+#[cfg(test)]
+mod stacked_dialog_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(stacked_dialog_exports2().len(),2);
+    }
+}

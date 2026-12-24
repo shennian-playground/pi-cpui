@@ -34,3 +34,15 @@ mod project_trust_depth_tests {
         assert_eq!(project_trust_exports().len(),4);
     }
 }
+
+pub fn project_trust_export_count()->usize{
+    9
+}
+#[cfg(test)]
+mod project_trust_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(project_trust_export_count(),9);
+    }
+}

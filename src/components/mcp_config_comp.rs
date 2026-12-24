@@ -2531,10 +2531,9 @@ pub fn mcp_state_tone_suffix(tone: McpStateTone) -> &'static str {
     }
 }
 
-/// `McpStatusStateWord`: the state's own word, before its summary, in the
-/// tone's class.
-pub fn mcp_state_word(key: &str, tone: McpStateTone) -> (String, &'static str) {
-    (key.to_string(), mcp_state_tone_suffix(tone))
+/// `McpStatusStateWord`'s class: `mcp-config-state is-<tone>`.
+pub fn mcp_state_word_class(tone: McpStateTone) -> String {
+    format!("mcp-config-state is-{}", mcp_state_tone_suffix(tone))
 }
 
 #[cfg(test)]
@@ -2574,7 +2573,8 @@ mod chips_tests {
         assert_eq!(mcp_status_lines_kind("session"), McpStatusLinesKind::Session);
         assert_eq!(mcp_status_lines_kind("test"), McpStatusLinesKind::Test);
         assert_eq!(mcp_status_lines_kind(""), McpStatusLinesKind::Test);
-        assert_eq!(mcp_state_word("mcp.state.connected", McpStateTone::On), ("mcp.state.connected".to_string(), "on"));
+        assert_eq!(mcp_state_word_class(McpStateTone::On), "mcp-config-state is-on");
+        assert_eq!(mcp_state_word_class(McpStateTone::Error), "mcp-config-state is-error");
         assert_eq!(mcp_state_tone_suffix(McpStateTone::Off), "off");
         assert_eq!(mcp_state_tone_suffix(McpStateTone::Warning), "warning");
         assert_eq!(mcp_state_tone_suffix(McpStateTone::Error), "error");

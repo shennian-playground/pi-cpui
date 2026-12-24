@@ -2439,12 +2439,7 @@ pub fn group_new(new_session_cwd_gone: bool, target_is_that_cwd: bool) -> GroupN
     }
 }
 
-/// `useEffect` after a right-click menu closes: focus goes back to where it was
-/// unless the chosen action put it somewhere (a rename field, a delete
-/// confirmation) — and only when focus fell to the page meanwhile.
-pub fn context_menu_focus_returns(previous_connected: bool, active_is_body: bool) -> bool {
-    previous_connected && active_is_body
-}
+
 
 #[cfg(test)]
 mod menu_tests {
@@ -2495,10 +2490,12 @@ mod menu_tests {
 
     #[test]
     fn focus_after_a_context_menu() {
-        assert!(context_menu_focus_returns(true, true));
+        assert!(context_menu_focus_returns(true, true, true));
         // The action put focus somewhere: leave it.
-        assert!(!context_menu_focus_returns(true, false));
+        assert!(!context_menu_focus_returns(true, true, false));
         // The opener is gone: nothing to focus.
-        assert!(!context_menu_focus_returns(false, true));
+        assert!(!context_menu_focus_returns(false, false, true));
+        // No opener was remembered at all.
+        assert!(!context_menu_focus_returns(false, true, true));
     }
 }

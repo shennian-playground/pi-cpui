@@ -1507,3 +1507,250 @@ mod discovery_tests {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// A model's advanced summary and the catalog's fill result.
+
+/// `formatCost`: a rate as `$value`, or "Not provided" when the file leaves it
+/// out.
+pub fn format_cost(value: Option<f64>) -> String {
+    match value {
+        None => message("models.notProvided").unwrap_or("models.notProvided").to_string(),
+        Some(value) => format!("${}", value),
+    }
+}
+
+/// `compatibilityOverrideCount`: the compat keys the pane does not show as
+/// switches — the DeepSeek pair counted once and dropped, the developer-role
+/// flag counted and dropped, and every other key counted.
+pub fn compatibility_override_count(keys: &[String], deepseek: bool, has_developer_role: bool) -> usize {
+    let mut remaining: Vec<&String> = keys.iter().collect();
+    let mut count = 0usize;
+    if deepseek {
+        count += 1;
+        remaining.retain(|key| key.as_str() != THINKING_FORMAT_KEY && key.as_str() != REQUIRES_REASONING_CONTENT_KEY);
+    }
+    if has_developer_role {
+        count += 1;
+        remaining.retain(|key| key.as_str() != "supportsDeveloperRole");
+    }
+    count + remaining.len()
+}
+
+/// What a model's advanced section summarises, in order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AdvancedSummaryInput {
+    pub has_base_url: bool,
+    pub api: Option<String>,
+    pub header_count: usize,
+    pub compatibility_count: usize,
+    pub thinking_level_count: usize,
+    /// `formatImageBytes(parsedImageLimit)`, when the limit parses.
+    pub image_limit: Option<String>,
+    pub sampling_count: usize,
+    pub sampling_by_level_count: usize,
+}
+
+/// `advancedSummaryParts`, then `advancedSummary`: the parts joined by " · ",
+/// or "Using provider defaults" when there are none.
+pub fn advanced_summary_parts(input: &AdvancedSummaryInput) -> Vec<String> {
+    let count = |key: &str, count: usize| -> Option<String> {
+        if count == 0 {
+            return None;
+        }
+        let template = message(key)?;
+        Some(crate::lib::lib_i18n_format::interpolate_message(template, &[("count", &count.to_string())]))
+    };
+    let size = |key: &str, size: &str| -> Option<String> {
+        let template = message(key)?;
+        Some(crate::lib::lib_i18n_format::interpolate_message(template, &[("size", size)]))
+    };
+    [
+        if input.has_base_url { message("models.baseUrlOverride").map(str::to_string) } else { None },
+        input.api.as_ref().map(|api| format!("API: {}", api)),
+        count("models.headersSummary", input.header_count),
+        count("models.compatSummary", input.compatibility_count),
+        count("models.thinkingSummary", input.thinking_level_count),
+        input.image_limit.as_deref().and_then(|limit| size("models.imageMaxBytesSummary", limit)),
+        count("models.samplingSummary", input.sampling_count),
+        count("models.samplingByLevelSummary", input.sampling_by_level_count),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+pub fn advanced_summary(input: &AdvancedSummaryInput) -> String {
+    let parts = advanced_summary_parts(input);
+    if parts.is_empty() {
+        message("models.providerDefaults").unwrap_or("models.providerDefaults").to_string()
+    } else {
+        parts.join(" · ")
+    }
+}
+
+/// Sampling params are sent only on OpenAI-compatible APIs; a value already set
+/// stays editable. The per-level overrides show only once `models.json` sets
+/// them, so the section keeps one field.
+pub fn show_sampling(api: Option<&str>, has_sampling_params: bool) -> bool {
+    sampling_params_apply(api) || has_sampling_params
+}
+
+pub fn show_sampling_by_level(has_by_level: bool) -> bool {
+    has_by_level
+}
+
+/// `samplingParamsApply`: the OpenAI-compatible APIs take them.
+pub fn sampling_params_apply(api: Option<&str>) -> bool {
+    matches!(api, Some("openai-completions") | Some("openai-responses"))
+}
+
+/// A catalog fill's result, as the line under the form says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogResultSummary {
+    pub text: String,
+    /// `var(--warning)` for an unreliable price, `var(--text-dim)` otherwise.
+    pub color: &'static str,
+}
+
+/// `catalogResultSummary`: how many fields were filled (or that none were
+/// empty), then the price's standing. An unreliable price says whether no
+/// exact match was found; otherwise the method names the provider, the base URL
+/// it matched, or how many records agreed.
+pub fn catalog_result_summary(
+    applied_count: usize,
+    price_unreliable: bool,
+    price_unreliable_reason: Option<&str>,
+    price_method: &str,
+    price_provider: Option<&str>,
+    fallback_provider: &str,
+    price_support: usize,
+    price_total: usize,
+) -> CatalogResultSummary {
+    let interpolate = |key: &str, params: &[(&str, &str)]| -> String {
+        match message(key) {
+            Some(template) => crate::lib::lib_i18n_format::interpolate_message(template, params),
+            None => key.to_string(),
+        }
+    };
+    let applied = if applied_count > 0 {
+        interpolate("models.catalogFilled", &[("count", &applied_count.to_string())])
+    } else {
+        message("models.catalogNoEmptyFields").unwrap_or("models.catalogNoEmptyFields").to_string()
+    };
+    if price_unreliable {
+        let price = if price_unreliable_reason == Some("no-exact-match") {
+            message("models.catalogNoExactMatch").unwrap_or("models.catalogNoExactMatch").to_string()
+        } else {
+            message("models.catalogPriceUnreliable").unwrap_or("models.catalogPriceUnreliable").to_string()
+        };
+        return CatalogResultSummary { text: format!("{} · {}", applied, price), color: "var(--warning)" };
+    }
+    let provider = price_provider.unwrap_or(fallback_provider);
+    let price = match price_method {
+        "provider" => interpolate("models.catalogPriceProvider", &[("provider", provider)]),
+        "base-url" => interpolate("models.catalogPriceBaseUrl", &[("provider", provider)]),
+        _ => interpolate(
+            "models.catalogPriceConsensus",
+            &[("support", &price_support.to_string()), ("total", &price_total.to_string())],
+        ),
+    };
+    CatalogResultSummary { text: format!("{} · {}", applied, price), color: "var(--text-dim)" }
+}
+
+#[cfg(test)]
+mod summary_tests {
+    use super::*;
+
+    #[test]
+    fn a_rate_is_shown_or_said_to_be_missing() {
+        assert_eq!(format_cost(Some(3.0)), "$3");
+        assert_eq!(format_cost(Some(0.14)), "$0.14");
+        assert_eq!(format_cost(None), "Not provided");
+        assert_eq!(message("models.notProvided"), Some("Not provided"));
+    }
+
+    #[test]
+    fn counting_the_compat_keys() {
+        let keys = vec![
+            "thinkingFormat".to_string(),
+            "requiresReasoningContentOnAssistantMessages".to_string(),
+            "supportsDeveloperRole".to_string(),
+            "custom".to_string(),
+        ];
+        // All four, with the DeepSeek pair counted once.
+        assert_eq!(compatibility_override_count(&keys, true, true), 3);
+        // Without DeepSeek, the pair counts as two keys.
+        assert_eq!(compatibility_override_count(&keys, false, false), 4);
+        assert_eq!(compatibility_override_count(&[], false, false), 0);
+        let only_role = vec!["supportsDeveloperRole".to_string()];
+        assert_eq!(compatibility_override_count(&only_role, false, true), 1);
+    }
+
+    #[test]
+    fn the_advanced_summary() {
+        let empty = AdvancedSummaryInput::default();
+        assert!(advanced_summary_parts(&empty).is_empty());
+        assert_eq!(advanced_summary(&empty), "Using provider defaults");
+
+        let full = AdvancedSummaryInput {
+            has_base_url: true,
+            api: Some("anthropic-messages".into()),
+            header_count: 2,
+            compatibility_count: 1,
+            thinking_level_count: 3,
+            image_limit: Some("10 MB".into()),
+            sampling_count: 2,
+            sampling_by_level_count: 1,
+        };
+        let parts = advanced_summary_parts(&full);
+        assert_eq!(parts.len(), 8);
+        assert_eq!(parts[0], "Base URL override");
+        assert_eq!(parts[1], "API: anthropic-messages");
+        assert_eq!(parts[2], "Headers: 2");
+        assert_eq!(parts[3], "Compatibility: 1");
+        assert_eq!(parts[4], "Thinking levels: 3");
+        assert_eq!(parts[5], "Images ≤ 10 MB");
+        assert_eq!(parts[6], "Sampling: 2");
+        assert_eq!(parts[7], "Sampling levels: 1");
+        assert_eq!(advanced_summary(&full), parts.join(" · "));
+    }
+
+    #[test]
+    fn where_sampling_shows() {
+        assert!(sampling_params_apply(Some("openai-completions")));
+        assert!(sampling_params_apply(Some("openai-responses")));
+        assert!(!sampling_params_apply(Some("anthropic-messages")));
+        assert!(!sampling_params_apply(None));
+        assert!(show_sampling(Some("openai-completions"), false));
+        // A value already in the file stays editable whatever the API.
+        assert!(show_sampling(Some("anthropic-messages"), true));
+        assert!(!show_sampling(None, false));
+        assert!(show_sampling_by_level(true));
+        assert!(!show_sampling_by_level(false));
+    }
+
+    #[test]
+    fn the_catalog_fill_line() {
+        // Nothing filled.
+        let none = catalog_result_summary(0, false, None, "consensus", None, "openai", 3, 4);
+        assert_eq!(none.text, "No empty fields to fill · Price agreed by 3/4 records");
+        assert_eq!(none.color, "var(--text-dim)");
+
+        // Fields filled, price by provider.
+        let filled = catalog_result_summary(4, false, None, "provider", Some("openai"), "x", 0, 0);
+        assert_eq!(filled.text, "4 fields filled · Price matched Provider openai");
+        // By base URL.
+        let base = catalog_result_summary(1, false, None, "base-url", None, "router", 0, 0);
+        assert_eq!(base.text, "1 fields filled · Price matched Base URL to router");
+        // One field reads singular-ish the same way the source does.
+        assert!(base.text.starts_with("1 fields filled"));
+
+        // An unreliable price is a warning, and says whether nothing matched.
+        let unreliable = catalog_result_summary(2, true, None, "provider", None, "x", 0, 0);
+        assert_eq!(unreliable.text, "2 fields filled · No reliable price found");
+        assert_eq!(unreliable.color, "var(--warning)");
+        let no_match = catalog_result_summary(2, true, Some("no-exact-match"), "provider", None, "x", 0, 0);
+        assert_eq!(no_match.text, "2 fields filled · No exact models.dev match");
+    }
+}

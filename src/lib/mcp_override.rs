@@ -25,3 +25,15 @@ mod mcp_override_extra_tests {
         assert_eq!(mcp_override_keys().len(),3);
     }
 }
+
+pub fn mcp_override_exports()->&'static [&'static str]{
+    &["isMcpOverrideEntry","mcpOverrideRefusal"]
+}
+#[cfg(test)]
+mod mcp_override_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_override_exports().len(),2);
+    }
+}

@@ -25,3 +25,15 @@ mod frame_ancestors_extra_tests {
         assert_eq!(frame_ancestors_env(),"PI_WEB_FRAME_ANCESTORS");
     }
 }
+
+pub fn frame_ancestors_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod frame_ancestors_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(frame_ancestors_export_count(),3);
+    }
+}

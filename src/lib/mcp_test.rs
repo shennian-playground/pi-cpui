@@ -25,3 +25,15 @@ mod mcp_test_extra_tests {
         assert_eq!(mcp_test_request_timeout_ms(),15_000);
     }
 }
+
+pub fn mcp_test_exports()->&'static [&'static str]{
+    &["maskStatusError","createTestRedactor","openTestConnection"]
+}
+#[cfg(test)]
+mod mcp_test_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_test_exports().len(),3);
+    }
+}

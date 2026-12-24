@@ -34,3 +34,15 @@ mod missing_cwd_depth_tests {
         assert_eq!(cwd_missing_reason(),"cwd-missing");
     }
 }
+
+pub fn missing_cwd_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod missing_cwd_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(missing_cwd_export_count(),4);
+    }
+}

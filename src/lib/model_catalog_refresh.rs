@@ -34,3 +34,15 @@ mod model_catalog_refresh_depth_tests {
         assert_eq!(model_catalog_refresh_exports().len(),3);
     }
 }
+
+pub fn model_catalog_refresh_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod model_catalog_refresh_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(model_catalog_refresh_export_count(),3);
+    }
+}

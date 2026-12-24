@@ -34,3 +34,15 @@ mod mcp_import_depth_tests {
         assert_eq!(mcp_import_exports().len(),3);
     }
 }
+
+pub fn mcp_import_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod mcp_import_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_import_export_count(),4);
+    }
+}

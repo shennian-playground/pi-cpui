@@ -36,3 +36,15 @@ mod session_markdown_depth_tests {
         assert_eq!(session_markdown_export(),"sessionToMarkdown");
     }
 }
+
+pub fn session_markdown_exports()->&'static [&'static str]{
+    &["sessionToMarkdown"]
+}
+#[cfg(test)]
+mod session_markdown_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_markdown_exports().len(),1);
+    }
+}

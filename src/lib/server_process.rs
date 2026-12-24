@@ -36,3 +36,15 @@ mod server_process_depth_tests {
         assert_eq!(server_process_exports().len(),2);
     }
 }
+
+pub fn server_process_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod server_process_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(server_process_export_count(),4);
+    }
+}

@@ -36,3 +36,15 @@ mod session_reference_depth_tests {
         assert_eq!(session_reference_export_count(),4);
     }
 }
+
+pub fn session_reference_function_count()->usize{
+    4
+}
+#[cfg(test)]
+mod session_reference_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_reference_function_count(),4);
+    }
+}

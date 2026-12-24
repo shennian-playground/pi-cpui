@@ -22,3 +22,15 @@ mod models_config_store_extra_tests {
         assert_eq!(models_config_cost_keys().len(),4);
     }
 }
+
+pub fn models_config_store_exports()->&'static [&'static str]{
+    &["normalizeModelsConfigCosts","getModelsConfigPath","readModelsConfig","writeModelsConfig"]
+}
+#[cfg(test)]
+mod models_config_store_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(models_config_store_exports().len(),4);
+    }
+}

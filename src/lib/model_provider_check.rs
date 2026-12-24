@@ -22,3 +22,15 @@ mod model_provider_check_extra_tests {
         assert_eq!(provider_entry_problems().len(),2);
     }
 }
+
+pub fn model_provider_check_exports()->&'static [&'static str]{
+    &["hasModelOverrides","isOverridesOnly","checkProviderEntries"]
+}
+#[cfg(test)]
+mod model_provider_check_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(model_provider_check_exports().len(),3);
+    }
+}

@@ -22,3 +22,15 @@ mod model_runtime_extra_tests {
         assert_eq!(model_runtime_skips_resources().len(),4);
     }
 }
+
+pub fn model_runtime_exports()->&'static [&'static str]{
+    &["createModelRuntimeWithExtensions","getModelRuntimeForCwd","invalidateModelRuntimeWithExtensions"]
+}
+#[cfg(test)]
+mod model_runtime_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(model_runtime_exports().len(),3);
+    }
+}

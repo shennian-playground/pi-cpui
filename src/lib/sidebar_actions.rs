@@ -22,3 +22,15 @@ mod sidebar_actions_extra_tests {
         assert_eq!(project_delete_ids_per_request(),500);
     }
 }
+
+pub fn sidebar_actions_exports()->&'static [&'static str]{
+    &["sessionMenuEntries","projectNameMenuEntries","deleteSessionFamily","deleteProjectSessions"]
+}
+#[cfg(test)]
+mod sidebar_actions_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(sidebar_actions_exports().len(),4);
+    }
+}

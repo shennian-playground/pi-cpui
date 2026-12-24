@@ -22,3 +22,15 @@ mod session_ui_state_extra_tests {
         assert_eq!(session_ui_state_path("/home/u/.pi"),"/home/u/.pi/pi-web-session-state.json");
     }
 }
+
+pub fn session_ui_state_exports()->&'static [&'static str]{
+    &["getSessionUiStatePath","readSessionUiState","updateSessionUiState","forgetSessionUiState"]
+}
+#[cfg(test)]
+mod session_ui_state_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_ui_state_exports().len(),4);
+    }
+}

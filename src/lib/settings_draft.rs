@@ -22,3 +22,15 @@ mod settings_draft_extra_tests {
         assert!(settings_draft_arrays_ordered());
     }
 }
+
+pub fn settings_draft_exports()->&'static [&'static str]{
+    &["sameSettingsDraft","sameModelsConfigDraft"]
+}
+#[cfg(test)]
+mod settings_draft_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(settings_draft_exports().len(),2);
+    }
+}

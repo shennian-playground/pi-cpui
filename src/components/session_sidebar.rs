@@ -1243,3 +1243,147 @@ mod fork_tests {
         assert!(!fork_allowed(true, true));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The first load's project and the worktree sync.
+
+/// What the first load picks: the restored session's cwd, else the first
+/// recent project's root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InitialCwdChoice {
+    /// Set the cwd to this and select the session that lives there.
+    RestoreSession { cwd: String },
+    /// The session the URL named is not in the list: tell the parent, and say
+    /// so only when the URL linked to it.
+    SessionNotFound { linked: bool },
+    /// No session to restore: the first recent project.
+    RecentProject { root: String },
+    /// Nothing to pick.
+    Nothing,
+}
+
+/// `Auto-select cwd and restore session from URL on first load`: the restore
+/// happens once, and only while the cwd is unset.
+pub fn initial_cwd_choice(
+    loading: bool,
+    skip_initial_project_selection: bool,
+    selected_cwd: Option<&str>,
+    restored: bool,
+    initial_session_id: Option<&str>,
+    found_session_cwd: Option<&str>,
+    recent_project_roots: &[String],
+    linked: bool,
+) -> InitialCwdChoice {
+    if loading || skip_initial_project_selection {
+        return InitialCwdChoice::Nothing;
+    }
+    if selected_cwd.is_none() {
+        // If restoring a session, set cwd to match that session.
+        if let Some(id) = initial_session_id {
+            if !restored && !id.is_empty() {
+                return match found_session_cwd {
+                    Some(cwd) => InitialCwdChoice::RestoreSession { cwd: cwd.to_string() },
+                    None => InitialCwdChoice::SessionNotFound { linked },
+                };
+            }
+        }
+        return match recent_project_roots.first() {
+            Some(root) => InitialCwdChoice::RecentProject { root: root.clone() },
+            None => InitialCwdChoice::Nothing,
+        };
+    }
+    InitialCwdChoice::Nothing
+}
+
+/// The worktree switcher follows the selected session's cwd: sessions of all
+/// worktrees in a project share one group, so clicking a session from another
+/// worktree moves the effective cwd there. It fires only when the prop changes,
+/// so a manual switcher change is not snapped back; a null prop forgets the
+/// last value, so a restored session in a worktree that was synced before can
+/// move the cwd again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeSync {
+    /// The cwd to set, when there is one.
+    pub set_cwd: Option<String>,
+    /// What the next change is compared with.
+    pub last: Option<String>,
+}
+
+pub fn worktree_sync(prop: Option<&str>, last: Option<&str>) -> WorktreeSync {
+    match prop {
+        None => WorktreeSync { set_cwd: None, last: None },
+        Some(cwd) => {
+            if Some(cwd) != last {
+                WorktreeSync { set_cwd: Some(cwd.to_string()), last: Some(cwd.to_string()) }
+            } else {
+                WorktreeSync { set_cwd: None, last: Some(cwd.to_string()) }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod initial_cwd_tests {
+    use super::*;
+
+    fn projects() -> Vec<String> {
+        vec!["/home/u/pi-cwd/starter".to_string(), "/home/u/other".to_string()]
+    }
+
+    #[test]
+    fn the_restored_session_wins() {
+        let choice = initial_cwd_choice(false, false, None, false, Some("s1"), Some("/home/u/wt"), &projects(), false);
+        assert_eq!(choice, InitialCwdChoice::RestoreSession { cwd: "/home/u/wt".into() });
+        // The restore happens once.
+        let again = initial_cwd_choice(false, false, None, true, Some("s1"), Some("/home/u/wt"), &projects(), false);
+        assert_eq!(again, InitialCwdChoice::RecentProject { root: "/home/u/pi-cwd/starter".into() });
+    }
+
+    #[test]
+    fn a_session_that_is_not_there() {
+        let missing = initial_cwd_choice(false, false, None, false, Some("gone"), None, &projects(), true);
+        assert_eq!(missing, InitialCwdChoice::SessionNotFound { linked: true });
+        // No projects either: nothing to pick.
+        assert_eq!(
+            initial_cwd_choice(false, false, None, false, None, None, &[], false),
+            InitialCwdChoice::Nothing
+        );
+    }
+
+    #[test]
+    fn the_first_load_only() {
+        // A cwd already chosen stays.
+        assert_eq!(
+            initial_cwd_choice(false, false, Some("/x"), false, Some("s1"), Some("/y"), &projects(), false),
+            InitialCwdChoice::Nothing
+        );
+        assert_eq!(initial_cwd_choice(true, false, None, false, None, None, &projects(), false), InitialCwdChoice::Nothing);
+        assert_eq!(initial_cwd_choice(false, true, None, false, None, None, &projects(), false), InitialCwdChoice::Nothing);
+        // An empty id is no id.
+        assert_eq!(
+            initial_cwd_choice(false, false, None, false, Some(""), Some("/y"), &projects(), false),
+            InitialCwdChoice::RecentProject { root: "/home/u/pi-cwd/starter".into() }
+        );
+    }
+
+    #[test]
+    fn the_worktree_follows_the_prop() {
+        // A new prop moves the cwd.
+        assert_eq!(
+            worktree_sync(Some("/wt/a"), None),
+            WorktreeSync { set_cwd: Some("/wt/a".into()), last: Some("/wt/a".into()) }
+        );
+        // The same prop again changes nothing.
+        assert_eq!(
+            worktree_sync(Some("/wt/a"), Some("/wt/a")),
+            WorktreeSync { set_cwd: None, last: Some("/wt/a".into()) }
+        );
+        // Null forgets the last value.
+        assert_eq!(worktree_sync(None, Some("/wt/a")), WorktreeSync { set_cwd: None, last: None });
+        // So the same value moves the cwd again after it.
+        assert_eq!(
+            worktree_sync(Some("/wt/a"), None),
+            WorktreeSync { set_cwd: Some("/wt/a".into()), last: Some("/wt/a".into()) }
+        );
+    }
+}

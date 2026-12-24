@@ -2454,3 +2454,129 @@ mod action_tests {
         assert!(!action_still_current(false));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The small rows: field chips, name chips, and the status lines' routing.
+
+/// An env or header entry the panel shows a chip for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpFieldRef {
+    /// `env`, `header` or `oauth-client-secret`.
+    pub kind: String,
+    pub name: Option<String>,
+}
+
+/// `mcpFieldLabel` (lib/mcp-server-display.ts): the client secret has no name
+/// to show, env and header entries carry theirs with hidden characters
+/// revealed. Translated here because this pane is its only caller.
+pub fn mcp_field_label(field: &McpFieldRef) -> (String, Option<String>) {
+    if field.kind == "oauth-client-secret" {
+        return ("mcp.field.oauthClientSecret".to_string(), None);
+    }
+    let key = if field.kind == "env" { "mcp.field.env" } else { "mcp.field.header" };
+    let name = crate::lib::mcp_server_display::reveal_hidden_characters(field.name.as_deref().unwrap_or(""));
+    (key.to_string(), Some(name))
+}
+
+/// The chip's text: the label's message with the name in it.
+pub fn mcp_field_chip_text(field: &McpFieldRef) -> String {
+    let (key, name) = mcp_field_label(field);
+    let template = message(&key).unwrap_or(&key);
+    match name {
+        Some(name) => crate::lib::lib_i18n_format::interpolate_message(template, &[("name", &name)]),
+        None => template.to_string(),
+    }
+}
+
+/// The chip's key: kind and name, so two entries of the same name in different
+/// kinds do not share a node.
+pub fn mcp_field_chip_key(field: &McpFieldRef) -> String {
+    format!("{}\0{}", field.kind, field.name.as_deref().unwrap_or(""))
+}
+
+/// `McpNameList`: the values stay in the file and never reach the browser, so
+/// only the names show — with hidden characters revealed, so a name that only
+/// looks like another is told apart.
+pub fn mcp_name_chips(names: &[String]) -> Vec<String> {
+    names
+        .iter()
+        .map(|name| crate::lib::mcp_server_display::reveal_hidden_characters(name))
+        .collect()
+}
+
+/// `McpStatusLines`: a status that came from a session reads as that session
+/// (connected, closed, when); a test's result reads as the test (when, how
+/// long, what the server said).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpStatusLinesKind {
+    Session,
+    Test,
+}
+
+pub fn mcp_status_lines_kind(origin: &str) -> McpStatusLinesKind {
+    if origin == "session" {
+        McpStatusLinesKind::Session
+    } else {
+        McpStatusLinesKind::Test
+    }
+}
+
+/// The CSS class suffix of a tone (`is-${tone}`).
+pub fn mcp_state_tone_suffix(tone: McpStateTone) -> &'static str {
+    match tone {
+        McpStateTone::On => "on",
+        McpStateTone::Off => "off",
+        McpStateTone::Warning => "warning",
+        McpStateTone::Error => "error",
+    }
+}
+
+/// `McpStatusStateWord`: the state's own word, before its summary, in the
+/// tone's class.
+pub fn mcp_state_word(key: &str, tone: McpStateTone) -> (String, &'static str) {
+    (key.to_string(), mcp_state_tone_suffix(tone))
+}
+
+#[cfg(test)]
+mod chips_tests {
+    use super::*;
+
+    #[test]
+    fn the_field_chips() {
+        let env = McpFieldRef { kind: "env".into(), name: Some("API_KEY".into()) };
+        assert_eq!(mcp_field_label(&env), ("mcp.field.env".to_string(), Some("API_KEY".to_string())));
+        assert_eq!(mcp_field_chip_text(&env), "env API_KEY");
+        let header = McpFieldRef { kind: "header".into(), name: Some("Authorization".into()) };
+        assert_eq!(mcp_field_chip_text(&header), "header Authorization");
+        // The client secret has no name to show.
+        let secret = McpFieldRef { kind: "oauth-client-secret".into(), name: None };
+        assert_eq!(mcp_field_label(&secret), ("mcp.field.oauthClientSecret".to_string(), None));
+        assert_eq!(mcp_field_chip_text(&secret), "oauth.clientSecret");
+        // Two entries of one name in different kinds keep their own nodes.
+        assert_ne!(
+            mcp_field_chip_key(&env),
+            mcp_field_chip_key(&McpFieldRef { kind: "header".into(), name: Some("API_KEY".into()) })
+        );
+        // A name without one keeps the empty suffix.
+        assert_eq!(mcp_field_chip_key(&McpFieldRef { kind: "env".into(), name: None }), "env\0");
+    }
+
+    #[test]
+    fn the_name_chips_reveal_hidden_characters() {
+        let chips = mcp_name_chips(&["PLAIN".to_string(), "HID\u{200b}DEN".to_string()]);
+        assert_eq!(chips[0], "PLAIN");
+        assert!(chips[1].contains("HID") && chips[1].contains("DEN"));
+        assert!(mcp_name_chips(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_status_lines() {
+        assert_eq!(mcp_status_lines_kind("session"), McpStatusLinesKind::Session);
+        assert_eq!(mcp_status_lines_kind("test"), McpStatusLinesKind::Test);
+        assert_eq!(mcp_status_lines_kind(""), McpStatusLinesKind::Test);
+        assert_eq!(mcp_state_word("mcp.state.connected", McpStateTone::On), ("mcp.state.connected".to_string(), "on"));
+        assert_eq!(mcp_state_tone_suffix(McpStateTone::Off), "off");
+        assert_eq!(mcp_state_tone_suffix(McpStateTone::Warning), "warning");
+        assert_eq!(mcp_state_tone_suffix(McpStateTone::Error), "error");
+    }
+}

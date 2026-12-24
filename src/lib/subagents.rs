@@ -1194,6 +1194,356 @@ pub fn writable_profile_directory(
     }
 }
 
+/// `SubagentExtensionLike`: a loaded extension as the selector logic reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SubagentExtensionLike {
+    pub path: String,
+    /// `sourceInfo.source`.
+    pub source: Option<String>,
+    /// `sourceInfo.origin`: `"package"` for a package resource.
+    pub origin: Option<String>,
+    /// The names of the tools the extension registered (`extension.tools.keys()`).
+    pub tool_names: Vec<String>,
+}
+
+/// `SUBAGENT_MCP_EXTENSION_PATHS`: the built-in extensions a child with `mcp: on` keeps.
+pub const SUBAGENT_MCP_EXTENSION_PATHS: [&str; 1] = ["<inline:pi-web-subagent-mcp>"];
+
+/// `extensionPathParts()`: the file's parent directory and its base name.
+pub fn extension_path_parts(path: &str) -> (String, String) {
+    let normalized = path.replace('\\', "/");
+    let segments: Vec<&str> = normalized.split('/').collect();
+    let parent_dir = if segments.len() >= 2 {
+        segments[segments.len() - 2].to_string()
+    } else {
+        path.to_string()
+    };
+    let last = segments.last().copied().unwrap_or("");
+    let base_name = match last.rfind('.') {
+        Some(index) if index > 0 => last[..index].to_string(),
+        _ => last.to_string(),
+    };
+    (parent_dir, base_name)
+}
+
+/// `extensionSourceKey()`: the source a file belongs to. Only package resources have a real
+/// identity in `sourceInfo.source`; top-level ones all carry the shared constant `"local"`
+/// (settings entry) or `"auto"` (auto-discovered), so they fall back to their own path.
+pub fn extension_source_key(extension: &SubagentExtensionLike) -> String {
+    let source = extension.source.as_deref().unwrap_or("").trim();
+    if !source.is_empty() && extension.origin.as_deref() == Some("package") {
+        source.to_string()
+    } else {
+        extension.path.clone()
+    }
+}
+
+/// `extensionCandidateNames()`: every spelling an `ext:<name>` selector could use for one
+/// extension — the file's parent directory, its basename, and, for package resources only, the
+/// npm source name and that name without its scope. `"local"` / `"auto"` are deliberately never
+/// candidates: they are shared constants, so accepting them would turn `ext:local` into "every
+/// local extension".
+pub fn extension_candidate_names(extension: &SubagentExtensionLike) -> Vec<String> {
+    let (parent_dir, base_name) = extension_path_parts(&extension.path);
+    let mut names = vec![parent_dir, base_name];
+    if extension.origin.as_deref() == Some("package") {
+        let source = extension.source.as_deref().unwrap_or("").trim().to_string();
+        let package_name = crate::lib::npm_source::parse_npm_source(&source)
+            .map(|parsed| parsed.name)
+            .unwrap_or(source);
+        let unscoped = match package_name.strip_prefix('@') {
+            Some(rest) => match rest.find('/') {
+                Some(index) => rest[index + 1..].to_string(),
+                None => package_name.clone(),
+            },
+            None => package_name.clone(),
+        };
+        names.push(package_name);
+        names.push(unscoped);
+    }
+    let mut candidates: Vec<String> = Vec::new();
+    for name in names {
+        let name = name.to_lowercase();
+        if !name.is_empty() && !candidates.contains(&name) {
+            candidates.push(name);
+        }
+    }
+    candidates
+}
+
+/// `extensionNameOwners()`: each candidate name and the sources that can offer it, in the
+/// order the names were first claimed.
+pub fn extension_name_owners(extensions: &[SubagentExtensionLike]) -> Vec<(String, Vec<String>)> {
+    let mut owners: Vec<(String, Vec<String>)> = Vec::new();
+    for extension in extensions {
+        let owner = extension_source_key(extension);
+        for name in extension_candidate_names(extension) {
+            match owners.iter_mut().find(|(claimed, _)| *claimed == name) {
+                Some((_, claimed)) => {
+                    if !claimed.contains(&owner) {
+                        claimed.push(owner.clone());
+                    }
+                }
+                None => owners.push((name, vec![owner.clone()])),
+            }
+        }
+    }
+    owners
+}
+
+/// `ExtensionSelectorMatch`: the addressable name a selector resolved to, and the tool it asked
+/// for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtensionSelectorMatch {
+    pub name: String,
+    pub tool_name: Option<String>,
+}
+
+/// `resolveExtensionSelector()`: resolve one selector against the addressable names, keeping the
+/// longest match. Resolving names per extension instead would let `ext:@scope/pkg` bind to the
+/// shorter, unrelated name `@scope` offered by a different extension. Extension names are
+/// case-insensitive; tool names are matched exactly as authored.
+pub fn resolve_extension_selector(
+    selector: &str,
+    addressable_names: &[String],
+) -> Option<ExtensionSelectorMatch> {
+    let lower = selector.to_lowercase();
+    let mut best: Option<&String> = None;
+    for name in addressable_names {
+        if lower != *name && !lower.starts_with(&format!("{}/", name)) {
+            continue;
+        }
+        if best.is_none() || name.len() > best.unwrap().len() {
+            best = Some(name);
+        }
+    }
+    let best = best?;
+    let tool_name = if lower == *best {
+        None
+    } else {
+        let rest = selector.get(best.len() + 1..).unwrap_or("");
+        if rest.is_empty() {
+            None
+        } else {
+            Some(rest.to_string())
+        }
+    };
+    Some(ExtensionSelectorMatch {
+        name: best.clone(),
+        tool_name,
+    })
+}
+
+/// `selectSubagentExtensionTools()`: the tools an `ext:` selection admits. A name claimed by
+/// more than one source is not addressable: `index.ts`, a shared `extensions/` directory and two
+/// packages collapsing to the same unscoped name are all common, and a selector for one of them
+/// would otherwise grant tools from unrelated extensions. Several files of the same source may
+/// share a name — they are one unit, not a collision.
+pub fn select_subagent_extension_tools(
+    extensions: &[SubagentExtensionLike],
+    selectors: &[String],
+    denied_selectors: &[String],
+) -> Vec<String> {
+    let normalize_all = |values: &[String]| -> Vec<String> {
+        values
+            .iter()
+            .filter(|selector| selector.to_lowercase().starts_with("ext:"))
+            .map(|selector| normalize_extension_selector(selector))
+            .filter(|selector| !selector.is_empty())
+            .collect()
+    };
+    let wanted = normalize_all(selectors);
+    let denied = normalize_all(denied_selectors);
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let owners = extension_name_owners(extensions);
+    let addressable: Vec<String> = owners
+        .iter()
+        .filter(|(_, claimed)| claimed.len() == 1)
+        .map(|(name, _)| name.clone())
+        .collect();
+    let every_extension = wanted.iter().any(|selector| selector == "*");
+    let deny_every_extension = denied.iter().any(|selector| selector == "*");
+    // Allow and deny are resolved with the same candidate names, so a deny written with one
+    // alias also covers a grant written with another.
+    let resolve_all = |values: &[String]| -> Vec<ExtensionSelectorMatch> {
+        let mut matches = Vec::new();
+        for selector in values {
+            if selector == "*" {
+                continue;
+            }
+            if let Some(resolved) = resolve_extension_selector(selector, &addressable) {
+                matches.push(resolved);
+            }
+        }
+        matches
+    };
+    let matches = resolve_all(&wanted);
+    let denials = resolve_all(&denied);
+    let covers = |matched: &ExtensionSelectorMatch, tool_name: &str| {
+        matched.tool_name.is_none() || matched.tool_name.as_deref() == Some(tool_name)
+    };
+    let mut selected: Vec<String> = Vec::new();
+    for extension in extensions {
+        let owned: Vec<String> = extension_candidate_names(extension)
+            .into_iter()
+            .filter(|name| addressable.contains(name))
+            .collect();
+        let owned_matches: Vec<&ExtensionSelectorMatch> =
+            matches.iter().filter(|matched| owned.contains(&matched.name)).collect();
+        if !every_extension && owned_matches.is_empty() {
+            continue;
+        }
+        let owned_denials: Vec<&ExtensionSelectorMatch> =
+            denials.iter().filter(|matched| owned.contains(&matched.name)).collect();
+        for tool_name in &extension.tool_names {
+            let granted =
+                every_extension || owned_matches.iter().any(|matched| covers(matched, tool_name));
+            if !granted || deny_every_extension {
+                continue;
+            }
+            if owned_denials.iter().any(|matched| covers(matched, tool_name)) {
+                continue;
+            }
+            if !selected.contains(tool_name) {
+                selected.push(tool_name.clone());
+            }
+        }
+    }
+    selected
+}
+
+/// `isWithin()`: whether `path` is inside `root`.
+pub fn is_within(root: &str, path: &str) -> bool {
+    let root = crate::lib::session_reader::resolve_path(root);
+    let path = crate::lib::session_reader::resolve_path(path);
+    let prefix = if root == "/" {
+        "/".to_string()
+    } else {
+        format!("{}/", root)
+    };
+    path.starts_with(&prefix)
+}
+
+/// `SubagentPackageRoot`: an installed package's root and the source its settings entry names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubagentPackageRoot {
+    pub source: String,
+    pub root: String,
+}
+
+/// `withPackageSource()`: the extension as pi will describe it. pi assigns package `sourceInfo`
+/// only after the `extensionsOverride` returns, so a package's files still read as top-level
+/// here. A file under a configured package's installed root takes that package's source, as pi's
+/// own path metadata gives it (the deepest root wins).
+pub fn with_package_source(
+    extension: &SubagentExtensionLike,
+    roots: &[SubagentPackageRoot],
+) -> SubagentExtensionLike {
+    if extension.origin.as_deref() == Some("package") || !extension.path.starts_with('/') {
+        return extension.clone();
+    }
+    let path = crate::lib::session_reader::resolve_path(&extension.path);
+    let mut owner: Option<&SubagentPackageRoot> = None;
+    for root in roots {
+        if is_within(&root.root, &path)
+            && owner.map(|current| root.root.len() > current.root.len()).unwrap_or(true)
+        {
+            owner = Some(root);
+        }
+    }
+    match owner {
+        Some(owner) => SubagentExtensionLike {
+            path: extension.path.clone(),
+            source: Some(owner.source.clone()),
+            origin: Some("package".to_string()),
+            tool_names: extension.tool_names.clone(),
+        },
+        None => extension.clone(),
+    }
+}
+
+/// A load result as `scopeSubagentExtensions()` reads and writes it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LoadExtensionsLike {
+    pub extensions: Vec<SubagentExtensionLike>,
+    /// The loader's errors, as `(path, message)`.
+    pub errors: Vec<(String, String)>,
+    /// The runtime's pending registrations, by extension path.
+    pub pending_registrations: Vec<String>,
+}
+
+/// `scopeSubagentExtensions()`: keep only the extensions an `extensions:` list names, after the
+/// SDK has loaded them, as pi-subagents does. A dropped extension binds no handlers, tools,
+/// commands or providers, but its factory has already run once: this scopes the child, it is not
+/// a sandbox. Names resolve like `ext:` selectors (directory, file or package name,
+/// case-insensitive), so a name two sources claim keeps neither; package names come from
+/// `package_roots`. pi-web's own inline extensions always stay, as do the built-ins a child with
+/// `mcp: on` names.
+pub fn scope_subagent_extensions(
+    names: &[String],
+    package_roots: &[SubagentPackageRoot],
+    base: &LoadExtensionsLike,
+) -> LoadExtensionsLike {
+    let wanted: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
+    let described: Vec<SubagentExtensionLike> = base
+        .extensions
+        .iter()
+        .map(|extension| with_package_source(extension, package_roots))
+        .collect();
+    let owners = extension_name_owners(&described);
+    let extensions: Vec<SubagentExtensionLike> = base
+        .extensions
+        .iter()
+        .enumerate()
+        .filter(|(index, extension)| {
+            extension.path.starts_with("<inline:")
+                || SUBAGENT_MCP_EXTENSION_PATHS.contains(&extension.path.as_str())
+                || extension_candidate_names(&described[*index]).iter().any(|name| {
+                    wanted.contains(name)
+                        && owners
+                            .iter()
+                            .any(|(claimed, sources)| claimed == name && sources.len() == 1)
+                })
+        })
+        .map(|(_, extension)| extension.clone())
+        .collect();
+    let kept: Vec<String> = extensions.iter().map(|extension| extension.path.clone()).collect();
+    let dropped: Vec<String> = base
+        .extensions
+        .iter()
+        .map(|extension| extension.path.clone())
+        .filter(|path| !kept.contains(path))
+        .collect();
+    let errors: Vec<(String, String)> = if dropped.is_empty() {
+        base.errors.clone()
+    } else {
+        base.errors
+            .iter()
+            .filter(|(path, message)| {
+                !dropped.contains(path)
+                    && !dropped
+                        .iter()
+                        .any(|dropped_path| message.ends_with(&format!(" conflicts with {}", dropped_path)))
+            })
+            .cloned()
+            .collect()
+    };
+    // Registrations queued by a dropped extension's factory would still reach the model runtime.
+    let pending_registrations: Vec<String> = base
+        .pending_registrations
+        .iter()
+        .filter(|path| kept.contains(path))
+        .cloned()
+        .collect();
+    LoadExtensionsLike {
+        extensions,
+        errors,
+        pending_registrations,
+    }
+}
+
 // TODO(untranslated): the file system and YAML — `readFileSync`/`parseFrontmatter()` in
 // `readStoredFrontmatter()`/`parseProfileFile()` (`parse_profile_data()` takes the parsed
 // frontmatter), `readdirSync()` in `readProfileDirectory()`, `writePrivateFileAtomicSync()` and
@@ -1756,6 +2106,241 @@ mod tests {
         });
         assert_eq!(none.tools, None);
         assert!(none.exclude_tools.contains(&"read".to_string()));
+    }
+
+    fn names(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    fn extension(path: &str, tools: &[&str]) -> SubagentExtensionLike {
+        SubagentExtensionLike {
+            path: path.to_string(),
+            source: None,
+            origin: None,
+            tool_names: tools.iter().map(|tool| tool.to_string()).collect(),
+        }
+    }
+
+    fn package_extension(source: &str, path: &str, tools: &[&str]) -> SubagentExtensionLike {
+        SubagentExtensionLike {
+            path: path.to_string(),
+            source: Some(source.to_string()),
+            origin: Some("package".to_string()),
+            tool_names: tools.iter().map(|tool| tool.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn an_extension_answers_to_its_directory_and_its_file() {
+        assert_eq!(
+            extension_path_parts("/x/extensions/codegraph/index.ts"),
+            ("codegraph".to_string(), "index".to_string())
+        );
+        // A file with no extension, and a path with no directory.
+        assert_eq!(
+            extension_path_parts("/x/extensions/codegraph"),
+            ("extensions".to_string(), "codegraph".to_string())
+        );
+        assert_eq!(extension_path_parts("tool.ts"), ("tool.ts".to_string(), "tool".to_string()));
+        // Windows separators read as one separator.
+        assert_eq!(
+            extension_path_parts("C:\\x\\extensions\\graph\\main.js"),
+            ("graph".to_string(), "main".to_string())
+        );
+        // A top-level extension is its own source, and answers to both spellings.
+        let plain = extension("/x/extensions/codegraph/index.ts", &[]);
+        assert_eq!(extension_source_key(&plain), "/x/extensions/codegraph/index.ts");
+        assert_eq!(
+            extension_candidate_names(&plain),
+            vec!["codegraph".to_string(), "index".to_string()]
+        );
+        // A package also answers to its npm name and that name without its scope.
+        let packaged = package_extension("npm:@scope/pkg@1.2.3", "/x/pkg/index.ts", &[]);
+        assert_eq!(extension_source_key(&packaged), "npm:@scope/pkg@1.2.3");
+        assert_eq!(
+            extension_candidate_names(&packaged),
+            vec![
+                "pkg".to_string(),
+                "index".to_string(),
+                "@scope/pkg".to_string()
+            ]
+        );
+        // A shared constant is never a candidate.
+        let local = SubagentExtensionLike {
+            path: "/x/somewhere/index.ts".to_string(),
+            source: Some("local".to_string()),
+            origin: Some("local".to_string()),
+            tool_names: Vec::new(),
+        };
+        assert!(extension_candidate_names(&local).iter().all(|name| name != "local"));
+    }
+
+    #[test]
+    fn a_selector_keeps_the_longest_name() {
+        let addressable = vec![
+            "@scope".to_string(),
+            "@scope/pkg".to_string(),
+            "codegraph".to_string(),
+        ];
+        assert_eq!(
+            resolve_extension_selector("@scope/pkg/tool", &addressable),
+            Some(ExtensionSelectorMatch {
+                name: "@scope/pkg".to_string(),
+                tool_name: Some("tool".to_string())
+            })
+        );
+        // A trailing slash asks for no particular tool.
+        assert_eq!(
+            resolve_extension_selector("codegraph/", &addressable),
+            Some(ExtensionSelectorMatch {
+                name: "codegraph".to_string(),
+                tool_name: None
+            })
+        );
+        assert_eq!(
+            resolve_extension_selector("CodeGraph", &addressable),
+            Some(ExtensionSelectorMatch {
+                name: "codegraph".to_string(),
+                tool_name: None
+            })
+        );
+        assert_eq!(resolve_extension_selector("nope", &addressable), None);
+        // A name that only prefixes another is not a match.
+        assert_eq!(resolve_extension_selector("cod", &addressable), None);
+    }
+
+    #[test]
+    fn a_selection_admits_the_tools_it_names() {
+        let extensions = vec![
+            extension("/x/extensions/codegraph/index.ts", &["graph_query", "graph_index"]),
+            extension("/x/extensions/advisor/index.ts", &["advise"]),
+            extension("/x/extensions/shared/index.ts", &["shared_tool"]),
+        ];
+        // The directory name selects the extension's tools.
+        assert_eq!(
+            select_subagent_extension_tools(&extensions, &names(&["ext:codegraph"]), &[]),
+            names(&["graph_query", "graph_index"])
+        );
+        // A tool name narrows it, and a deny removes one.
+        assert_eq!(
+            select_subagent_extension_tools(&extensions, &names(&["ext:codegraph"]), &names(&["ext:codegraph/graph_index"])),
+            names(&["graph_query"])
+        );
+        // A deny of `*` removes everything.
+        assert!(select_subagent_extension_tools(
+            &extensions,
+            &names(&["ext:codegraph", "ext:advisor"]),
+            &names(&["ext:*"])
+        )
+        .is_empty());
+        // `*` grants every loaded extension.
+        assert_eq!(
+            select_subagent_extension_tools(&extensions, &names(&["ext:*"]), &[]),
+            names(&["graph_query", "graph_index", "advise", "shared_tool"])
+        );
+        // An unknown name grants nothing, and so does a non-`ext:` selector.
+        assert!(select_subagent_extension_tools(&extensions, &names(&["ext:nope"]), &[]).is_empty());
+        assert!(select_subagent_extension_tools(&extensions, &names(&["codegraph"]), &[]).is_empty());
+        assert!(select_subagent_extension_tools(&extensions, &[], &[]).is_empty());
+        // A name two sources claim is not addressable: `index` is both files' base name.
+        assert!(select_subagent_extension_tools(&extensions, &names(&["ext:index"]), &[]).is_empty());
+        // Two files of the same source may share a name: they are one unit.
+        let same_source = vec![
+            package_extension("npm:pkg@1", "/x/pkg/a/index.ts", &["one"]),
+            package_extension("npm:pkg@1", "/x/pkg/b/index.ts", &["two"]),
+        ];
+        assert_eq!(
+            select_subagent_extension_tools(&same_source, &names(&["ext:pkg"]), &[]),
+            names(&["one", "two"])
+        );
+        assert_eq!(
+            select_subagent_extension_tools(&same_source, &names(&["ext:index"]), &[]),
+            names(&["one", "two"])
+        );
+        // Two packages collapsing to the same unscoped name claim it, so neither answers.
+        let colliding = vec![
+            package_extension("npm:@a/tool@1", "/x/a/index.ts", &["a_tool"]),
+            package_extension("npm:@b/tool@1", "/x/b/index.ts", &["b_tool"]),
+        ];
+        assert!(select_subagent_extension_tools(&colliding, &names(&["ext:tool"]), &[]).is_empty());
+        assert_eq!(
+            select_subagent_extension_tools(&colliding, &names(&["ext:@a/tool"]), &[]),
+            names(&["a_tool"])
+        );
+    }
+
+    #[test]
+    fn an_extensions_list_scopes_what_loads() {
+        let base = LoadExtensionsLike {
+            extensions: vec![
+                extension("/x/extensions/codegraph/index.ts", &["graph"]),
+                extension("/x/extensions/advisor/index.ts", &["advise"]),
+                extension("<inline:pi-web>", &["inline"]),
+                extension("<inline:pi-web-subagent-mcp>", &["mcp_tool"]),
+            ],
+            errors: vec![
+                ("/x/extensions/codegraph/index.ts".to_string(), "boom".to_string()),
+                (
+                    "/x/extensions/advisor/index.ts".to_string(),
+                    "a.ts conflicts with /x/extensions/advisor/index.ts".to_string(),
+                ),
+            ],
+            pending_registrations: vec![
+                "/x/extensions/codegraph/index.ts".to_string(),
+                "/x/extensions/advisor/index.ts".to_string(),
+            ],
+        };
+        let scoped = scope_subagent_extensions(&names(&["codegraph"]), &[], &base);
+        // The named extension stays, and so do the inline ones.
+        assert_eq!(
+            scoped
+                .extensions
+                .iter()
+                .map(|extension| extension.path.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                "/x/extensions/codegraph/index.ts".to_string(),
+                "<inline:pi-web>".to_string(),
+                "<inline:pi-web-subagent-mcp>".to_string()
+            ]
+        );
+        // A dropped extension's errors and pending registrations go with it.
+        assert_eq!(scoped.errors.len(), 1);
+        assert_eq!(scoped.errors[0].1, "boom");
+        assert_eq!(
+            scoped.pending_registrations,
+            vec!["/x/extensions/codegraph/index.ts".to_string()]
+        );
+        // Nothing named: only the inline ones stay.
+        let scoped = scope_subagent_extensions(&[], &[], &base);
+        assert_eq!(scoped.extensions.len(), 2);
+        assert!(scoped.errors.is_empty());
+        // A package root names its files, the deepest root winning.
+        let roots = vec![
+            SubagentPackageRoot {
+                source: "npm:pkg@1".to_string(),
+                root: "/agent/packages/pkg".to_string(),
+            },
+            SubagentPackageRoot {
+                source: "npm:inner@1".to_string(),
+                root: "/agent/packages/pkg/inner".to_string(),
+            },
+        ];
+        let packages = LoadExtensionsLike {
+            extensions: vec![
+                extension("/agent/packages/pkg/index.ts", &["outer"]),
+                extension("/agent/packages/pkg/inner/index.ts", &["inner"]),
+            ],
+            errors: Vec::new(),
+            pending_registrations: Vec::new(),
+        };
+        let scoped = scope_subagent_extensions(&names(&["pkg"]), &roots, &packages);
+        assert_eq!(scoped.extensions.len(), 1);
+        assert_eq!(scoped.extensions[0].tool_names, names(&["outer"]));
+        let scoped = scope_subagent_extensions(&names(&["inner"]), &roots, &packages);
+        assert_eq!(scoped.extensions[0].tool_names, names(&["inner"]));
+        assert!(is_within("/agent/packages/pkg", "/agent/packages/pkg/index.ts"));
+        assert!(!is_within("/agent/packages/pkg", "/agent/packages/other/index.ts"));
     }
 
     #[test]

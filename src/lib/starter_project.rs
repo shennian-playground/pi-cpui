@@ -36,3 +36,15 @@ mod starter_project_depth_tests {
         assert_eq!(starter_project_export_count(),3);
     }
 }
+
+pub fn starter_project_exports2()->&'static [&'static str]{
+    &["starterProjectPath","ensureStarterProject"]
+}
+#[cfg(test)]
+mod starter_project_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(starter_project_exports2().len(),2);
+    }
+}

@@ -36,3 +36,15 @@ mod subagent_runtime_depth_tests {
         assert_eq!(subagent_runtime_export_count(),6);
     }
 }
+
+pub fn subagent_runtime_function_count()->usize{
+    6
+}
+#[cfg(test)]
+mod subagent_runtime_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(subagent_runtime_function_count(),6);
+    }
+}

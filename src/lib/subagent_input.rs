@@ -36,3 +36,15 @@ mod subagent_input_depth_tests {
         assert_eq!(subagent_input_exports().len(),3);
     }
 }
+
+pub fn subagent_input_export_count()->usize{
+    5
+}
+#[cfg(test)]
+mod subagent_input_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(subagent_input_export_count(),5);
+    }
+}

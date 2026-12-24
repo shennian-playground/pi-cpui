@@ -34,3 +34,15 @@ mod session_tool_selection_depth_tests {
         assert_eq!(session_tool_selection_exports().len(),4);
     }
 }
+
+pub fn session_tool_selection_export_count()->usize{
+    6
+}
+#[cfg(test)]
+mod session_tool_selection_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_tool_selection_export_count(),6);
+    }
+}

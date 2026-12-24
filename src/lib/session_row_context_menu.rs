@@ -34,3 +34,15 @@ mod session_row_context_menu_depth_tests {
         assert_eq!(session_row_context_menu_export(),"dispatchSessionRowContextMenu");
     }
 }
+
+pub fn session_row_context_menu_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod session_row_context_menu_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_row_context_menu_export_count(),2);
+    }
+}

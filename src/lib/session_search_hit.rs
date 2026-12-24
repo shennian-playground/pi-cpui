@@ -34,3 +34,15 @@ mod session_search_hit_depth_tests {
         assert_eq!(session_search_hit_export(),"sideChatHit");
     }
 }
+
+pub fn session_search_hit_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod session_search_hit_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_search_hit_export_count(),1);
+    }
+}

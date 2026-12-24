@@ -11,3 +11,15 @@ mod tests {
         assert_eq!(MCP_TRANSPORT_KIND.len(), 2);
     }
 }
+
+pub fn api_types_skill_scopes()->&'static [&'static str]{
+    &["global","project"]
+}
+#[cfg(test)]
+mod api_types_extra_tests {
+    use super::*;
+    #[test]
+    fn scope_rules_match_source() {
+        assert_eq!(api_types_skill_scopes().len(),2);
+    }
+}

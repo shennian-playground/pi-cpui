@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(TURN_VIEWS_MODULE, "turn-views");
     }
 }
+
+pub fn turn_views_exports()->&'static [&'static str]{
+    &["getFinalAnswerViews","keepWrittenFiles"]
+}
+#[cfg(test)]
+mod turn_views_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(turn_views_exports().len(),2);
+    }
+}

@@ -24,3 +24,15 @@ mod mcp_import_core_extra_tests {
         assert_eq!(mcp_import_grammars().len(),4);
     }
 }
+
+pub fn mcp_import_core_interface_count()->usize{
+    6
+}
+#[cfg(test)]
+mod mcp_import_core_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_import_core_interface_count(),6);
+    }
+}

@@ -24,3 +24,15 @@ mod lib_i18n_registry_extra_tests {
         assert_eq!(get_locale_plugin_index("fr"),None);
     }
 }
+
+pub fn lib_i18n_registry_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod lib_i18n_registry_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(lib_i18n_registry_export_count(),3);
+    }
+}

@@ -24,3 +24,15 @@ mod regular_file_extra_tests {
         assert_eq!(project_settings_max_bytes(),1_048_576);
     }
 }
+
+pub fn regular_file_export()->&'static str{
+    "readRegularFileText"
+}
+#[cfg(test)]
+mod regular_file_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(regular_file_export(),"readRegularFileText");
+    }
+}

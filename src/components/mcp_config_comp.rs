@@ -27,10 +27,11 @@ use crate::lib::mcp_server_display::reveal_hidden_characters;
 
 use super::mcp_config_helpers::{
     mcp_codemode_state_key, mcp_codemode_tone, mcp_group_counts, mcp_row_state_label_key, mcp_row_state_tone,
-    mcp_seconds, mcp_server_groups, mcp_server_key, mcp_test_refusal_key, mcp_test_state_view, mcp_test_summary_key,
+    mcp_seconds, mcp_server_groups, mcp_server_key, mcp_session_state_view, mcp_session_summary_key,
+    mcp_test_refusal_key, mcp_test_state_view, mcp_test_summary_key,
     mcp_write_block, mcp_writes_off, pick_mcp_selection, CodemodeMode, McpActionFailure, McpAvailability, McpCodemodeInfo,
-    McpLoadFailure, McpNoticeText, McpProjectInfo, McpScope, McpServerInfo, McpServerRowState, McpStateTone, McpTestBlock,
-    McpTestState, McpWriteBlock,
+    McpLoadFailure, McpNoticeText, McpProjectInfo, McpScope, McpServerInfo, McpServerRowState, McpSessionState,
+    McpStateTone, McpTestBlock, McpTestState, McpWriteBlock,
 };
 use super::settings_ui_helpers::scope_label_key;
 
@@ -3106,5 +3107,277 @@ mod test_run_tests {
         assert!(!test_answer_refreshes(false));
         assert!(test_is_never_aborted());
         assert!(sign_ins_are_let_go());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// What a status says, line by line.
+
+/// The last test's status, as the lines under the entry show it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpTestStatusInput<'a> {
+    pub state: McpTestState,
+    /// The test timed out (the run knows; the recorded status does not).
+    pub timed_out: bool,
+    pub tested_at: f64,
+    pub tool_count: usize,
+    pub duration_ms: f64,
+    pub error: Option<&'a str>,
+    pub stderr: Option<&'a str>,
+    /// `name`, its `title` if it has one, and its `version`.
+    pub server_info: Option<(&'a str, Option<&'a str>, Option<&'a str>)>,
+    pub resources: bool,
+    /// The folder a stdio server ran in, and the entry's own `cwd` as written.
+    pub cwd: Option<&'a str>,
+    pub entry_cwd: Option<&'a str>,
+    pub queued_ms: Option<f64>,
+}
+
+/// `mcpTestStatusLines`: the state word and its sentence, then the error and
+/// the stderr, then what the server said about itself, its resources, the folder
+/// it ran in (unless the Working directory row names that very folder), and how
+/// long it waited behind another test of a shell-command server.
+pub fn mcp_test_status_lines(
+    input: &McpTestStatusInput,
+    show_state: bool,
+    format_time: impl Fn(f64) -> String,
+) -> Vec<McpStatusLine> {
+    let mut lines = Vec::new();
+    let summary_key = mcp_test_summary_key(input.state, input.timed_out, false);
+    let summary = interpolate_message(
+        message(summary_key).unwrap_or(summary_key),
+        &[
+            ("count", &input.tool_count.to_string()),
+            ("seconds", &mcp_seconds(input.duration_ms)),
+            ("time", &format_time(input.tested_at)),
+        ],
+    );
+    let text = if show_state {
+        let view = mcp_test_state_view(input.state, input.timed_out);
+        let word = mcp_state_word(view.key, view.tone);
+        format!("{} {}", word.text, summary)
+    } else {
+        summary
+    };
+    lines.push(McpStatusLine { class: "mcp-config-line", chip: None, block: None, text });
+    lines.extend(mcp_status_output(input.error, input.stderr));
+    if let Some((name, title, version)) = input.server_info {
+        let name = reveal_hidden_characters(title.filter(|title| !title.is_empty()).unwrap_or(name));
+        let version = reveal_hidden_characters(version.unwrap_or(""));
+        let key = "mcp.test.serverInfo";
+        lines.push(McpStatusLine {
+            class: "mcp-config-line is-dim",
+            chip: None,
+            block: None,
+            text: interpolate_message(
+                message(key).unwrap_or(key),
+                &[("name", &name), ("version", &version)],
+            ),
+        });
+    }
+    if input.resources {
+        let key = "mcp.test.resources";
+        lines.push(McpStatusLine {
+            class: "mcp-config-line is-dim",
+            chip: None,
+            block: None,
+            text: message(key).unwrap_or(key).to_string(),
+        });
+    }
+    // A global stdio server runs in each session's own folder, so its own line
+    // only says something when the entry's `cwd` is not that folder.
+    if let Some(cwd) = input.cwd {
+        if Some(cwd) != input.entry_cwd {
+            let key = "mcp.test.ranIn";
+            lines.push(McpStatusLine {
+                class: "mcp-config-line is-dim",
+                chip: None,
+                block: None,
+                text: interpolate_message(message(key).unwrap_or(key), &[("path", &display_mcp_path(cwd))]),
+            });
+        }
+    }
+    if let Some(queued_ms) = input.queued_ms {
+        if queued_ms >= MCP_QUEUED_NOTICE_MS {
+            let key = "mcp.test.queued";
+            lines.push(McpStatusLine {
+                class: "mcp-config-line is-dim",
+                chip: None,
+                block: None,
+                text: interpolate_message(message(key).unwrap_or(key), &[("seconds", &mcp_seconds(queued_ms))]),
+            });
+        }
+    }
+    lines
+}
+
+/// A wait this long behind another test is worth a line.
+pub const MCP_QUEUED_NOTICE_MS: f64 = 500.0;
+
+/// What a session last saw of an entry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpSessionStatusInput<'a> {
+    pub state: McpSessionState,
+    pub updated_at: f64,
+    pub closed_at: Option<f64>,
+    pub cwd: &'a str,
+    pub error: Option<&'a str>,
+    pub stderr: Option<&'a str>,
+    /// The folder of the entry that registered the name first.
+    pub conflict: Option<&'a str>,
+}
+
+/// `mcpSessionStatusLines`: the state and its sentence — the folder of the
+/// session that reported it, when, and when it closed it if it has — then the
+/// name's other owner, then the error and stderr.
+pub fn mcp_session_status_lines(
+    input: &McpSessionStatusInput,
+    show_state: bool,
+    format_time: impl Fn(f64) -> String,
+) -> Vec<McpStatusLine> {
+    let key = mcp_session_summary_key(input.state, input.closed_at);
+    let mut params: Vec<(&str, String)> = vec![
+        ("path", display_mcp_path(input.cwd)),
+        ("time", format_time(input.updated_at)),
+    ];
+    if let Some(closed_at) = input.closed_at {
+        params.push(("closedTime", format_time(closed_at)));
+    }
+    let borrowed: Vec<(&str, &str)> = params.iter().map(|(key, value)| (*key, value.as_str())).collect();
+    let summary = interpolate_message(message(key).unwrap_or(key), &borrowed);
+    let text = if show_state {
+        let view = mcp_session_state_view(input.state, input.closed_at);
+        let word = mcp_state_word(view.key, view.tone);
+        format!("{} {}", word.text, summary)
+    } else {
+        summary
+    };
+    let mut lines = vec![McpStatusLine { class: "mcp-config-line", chip: None, block: None, text }];
+    if let Some(conflict) = input.conflict {
+        let key = "mcp.session.conflictOwner";
+        lines.push(McpStatusLine {
+            class: "mcp-config-line is-error",
+            chip: Some(display_mcp_path(conflict)),
+            block: None,
+            text: message(key).unwrap_or(key).to_string(),
+        });
+    }
+    lines.extend(mcp_status_output(input.error, input.stderr));
+    lines
+}
+
+#[cfg(test)]
+mod status_lines_tests {
+    use super::*;
+
+    fn time(at: f64) -> String {
+        format!("{}:00", at as i64)
+    }
+
+    #[test]
+    fn a_connected_test() {
+        let input = McpTestStatusInput {
+            state: McpTestState::Connected,
+            timed_out: false,
+            tested_at: 1.0,
+            tool_count: 3,
+            duration_ms: 1_500.0,
+            error: None,
+            stderr: None,
+            server_info: None,
+            resources: false,
+            cwd: None,
+            entry_cwd: None,
+            queued_ms: None,
+        };
+        let lines = mcp_test_status_lines(&input, false, time);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].text, "3 tool(s) listed in 1.5 s, tested at 1:00.");
+        // With the state word, it comes first.
+        let shown = mcp_test_status_lines(&input, true, time);
+        assert!(shown[0].text.starts_with("Connected 3 tool(s)"));
+    }
+
+    #[test]
+    fn the_extra_lines() {
+        let input = McpTestStatusInput {
+            state: McpTestState::Connected,
+            timed_out: false,
+            tested_at: 1.0,
+            tool_count: 0,
+            duration_ms: 500.0,
+            error: Some("boom"),
+            stderr: Some("stack"),
+            server_info: Some(("fs", Some("Files"), Some("1.2"))),
+            resources: true,
+            cwd: Some("/work"),
+            entry_cwd: Some("/other"),
+            queued_ms: Some(1_200.0),
+        };
+        let lines = mcp_test_status_lines(&input, false, time);
+        let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+        assert!(texts.iter().any(|text| *text == "Server: Files 1.2"));
+        assert!(texts.iter().any(|text| *text == "Offers resources."));
+        assert!(texts.iter().any(|text| text.starts_with("Ran in ")));
+        assert!(texts.iter().any(|text| text.starts_with("Waited 1.2 s")));
+        // The error and the stderr come before the server's own words.
+        let error_at = texts.iter().position(|text| text.contains("boom")).unwrap();
+        let info_at = texts.iter().position(|text| *text == "Server: Files 1.2").unwrap();
+        assert!(error_at < info_at);
+        assert!(lines.iter().any(|line| line.block.as_deref() == Some("stack")));
+    }
+
+    #[test]
+    fn the_folder_line_is_left_out_for_the_entrys_own() {
+        let input = McpTestStatusInput {
+            state: McpTestState::Failed,
+            timed_out: false,
+            tested_at: 1.0,
+            tool_count: 0,
+            duration_ms: 0.0,
+            error: None,
+            stderr: None,
+            server_info: None,
+            resources: false,
+            cwd: Some("/work"),
+            entry_cwd: Some("/work"),
+            queued_ms: None,
+        };
+        assert_eq!(mcp_test_status_lines(&input, false, time).len(), 1);
+        // A wait under half a second is not worth a line.
+        let quick = McpTestStatusInput { queued_ms: Some(499.0), ..input.clone() };
+        assert_eq!(mcp_test_status_lines(&quick, false, time).len(), 1);
+        // An entry without a cwd always shows the folder it ran in.
+        let no_entry = McpTestStatusInput { entry_cwd: None, ..input };
+        assert_eq!(mcp_test_status_lines(&no_entry, false, time).len(), 2);
+    }
+
+    #[test]
+    fn a_session() {
+        let input = McpSessionStatusInput {
+            state: McpSessionState::Connected,
+            updated_at: 1.0,
+            closed_at: None,
+            cwd: "/work",
+            error: None,
+            stderr: None,
+            conflict: None,
+        };
+        let lines = mcp_session_status_lines(&input, false, time);
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].text.contains("/work"));
+        assert!(lines[0].text.contains("1:00"));
+
+        // A closed connection says when.
+        let closed = McpSessionStatusInput { closed_at: Some(2.0), ..input.clone() };
+        let text = &mcp_session_status_lines(&closed, false, time)[0].text;
+        assert!(text.contains("2:00"));
+
+        // The name's other owner is a chip on an error line.
+        let conflict = McpSessionStatusInput { state: McpSessionState::Conflict, conflict: Some("/elsewhere"), ..input };
+        let lines = mcp_session_status_lines(&conflict, true, time);
+        assert_eq!(lines[1].class, "mcp-config-line is-error");
+        assert!(lines[1].chip.is_some());
+        assert!(lines[0].text.starts_with("Name taken "));
     }
 }

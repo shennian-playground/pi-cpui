@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SIDEBAR_MENUS_MODULE, "sidebar-menus");
     }
 }
+
+pub fn archive_delete_scopes()->&'static [&'static str]{
+    &["all","old"]
+}
+#[cfg(test)]
+mod sidebar_menus_extra_tests {
+    use super::*;
+    #[test]
+    fn scope_rules_match_source() {
+        assert_eq!(archive_delete_scopes().len(),2);
+    }
+}

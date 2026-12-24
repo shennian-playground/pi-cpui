@@ -240,9 +240,9 @@ pub fn svg_preview_ready(has_url: bool, failed_url_matches: bool) -> bool {
 
 /// The image's classes: `[className, unsizedUrl === url ? "is-unsized" : ""]`
 /// filtered and joined.
-pub fn svg_image_class(class_name: &str, unsized: bool) -> String {
+pub fn svg_image_class(class_name: &str, is_unsized: bool) -> String {
     let mut parts = vec![class_name.to_string()];
-    if unsized {
+    if is_unsized {
         parts.push(SVG_UNSIZED_CLASS.to_string());
     }
     parts.retain(|part| !part.is_empty());

@@ -1,5 +1,6 @@
 //! Translated from pi-web lib/tool-fields.ts.
 use crate::lib::display_path::shorten_path;
+use crate::lib::session_revision::json_escape;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum JsonValue {
@@ -17,6 +18,40 @@ pub struct ToolField {
     pub value: String,
     pub multiline: bool,
 }
+
+/// `JSON.stringify(value)` without indentation: the module's own writer for the
+/// values the page sends and measures.
+pub fn json_stringify(value: &JsonValue) -> String {
+    match value {
+        JsonValue::Null => "null".to_string(),
+        JsonValue::Bool(value) => value.to_string(),
+        JsonValue::Number(number) => {
+            if number.fract() == 0.0 && number.is_finite() && number.abs() < 1e21 {
+                format!("{}", *number as i64)
+            } else {
+                format!("{}", number)
+            }
+        }
+        JsonValue::Text(text) => format!("\"{}\"", json_escape(text)),
+        JsonValue::Array(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(json_stringify)
+                .collect::<Vec<String>>()
+                .join(",")
+        ),
+        JsonValue::Object(entries) => format!(
+            "{{{}}}",
+            entries
+                .iter()
+                .map(|(key, value)| format!("\"{}\":{}", json_escape(key), json_stringify(value)))
+                .collect::<Vec<String>>()
+                .join(",")
+        ),
+    }
+}
+
 
 impl Default for JsonValue {
     fn default() -> Self {

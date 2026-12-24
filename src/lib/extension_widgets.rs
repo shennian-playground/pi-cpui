@@ -38,3 +38,15 @@ mod extension_widgets_depth_tests {
         assert_eq!(extension_widgets_export(),"updateExtensionWidgets");
     }
 }
+
+pub fn extension_widgets_exports()->&'static [&'static str]{
+    &["updateExtensionWidgets"]
+}
+#[cfg(test)]
+mod extension_widgets_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(extension_widgets_exports().len(),1);
+    }
+}

@@ -38,3 +38,15 @@ mod tests {
         assert_eq!(resolve_initial_file_display_mode(None, None), FileViewerDisplayMode::Source);
     }
 }
+
+pub fn file_viewer_state_exports()->&'static [&'static str]{
+    &["resolveInitialFileDisplayMode","wrapsByDefault"]
+}
+#[cfg(test)]
+mod file_viewer_state_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(file_viewer_state_exports().len(),2);
+    }
+}

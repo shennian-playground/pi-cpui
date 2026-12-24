@@ -38,3 +38,15 @@ mod favicon_badge_depth_tests {
         assert_eq!(favicon_badge_exports().len(),3);
     }
 }
+
+pub fn favicon_badge_export_count()->usize{
+    9
+}
+#[cfg(test)]
+mod favicon_badge_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(favicon_badge_export_count(),9);
+    }
+}

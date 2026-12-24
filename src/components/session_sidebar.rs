@@ -2957,3 +2957,120 @@ mod show_more_row_tests {
         assert!(show_more_window_is_decided_at_click());
     }
 }
+
+#[cfg(test)]
+mod session_sidebar_depth_tests {
+    use super::*;
+
+    #[test]
+    fn archive_view_and_restore_plan() {
+        let opened = open_archive_view(&["a".into(), "b".into()], Some("a"), 100.0);
+        assert!(opened.archive_view);
+        assert!(opened.close_menu && opened.close_search && opened.switch_to_sessions);
+        assert_eq!(opened.next_collapsed, vec!["b".to_string()]);
+        assert_eq!(opened.reveal_row_key.as_deref(), Some("archive:a"));
+        let none = open_archive_view(&[], None, 0.0);
+        assert!(none.reveal_row_key.is_none());
+        assert!(archive_folds_are_saved());
+        assert!(archive_restore_snapshots());
+        assert!(restore_families_plan(&[]).is_empty());
+        assert!(!restore_toast(1, Some("demo")).is_empty());
+        assert!(!restore_toast(2, None).is_empty());
+        assert!(restore_toast(2, None).contains('2'));
+    }
+
+    #[test]
+    fn deletion_focus_and_family_counts() {
+        assert!(perform_delete_allowed(false));
+        assert!(!perform_delete_allowed(true));
+        assert!(delete_failure_keeps_row());
+        assert_eq!(request_delete(true), DeleteRequest::Immediate);
+        assert_eq!(request_delete(false), DeleteRequest::Confirm);
+        assert!(focus_opener_after_commit(true));
+        assert!(!focus_opener_after_commit(false));
+        let counts = group_archive_counts(2, 5);
+        assert_eq!((counts.older, counts.all), (2, 5));
+        let families = families_of(&["a".into(), "x".into(), "b".into()], |id| (id != "x").then(|| id.to_uppercase()));
+        assert_eq!(families, vec!["A", "B"]);
+        assert!(archive_menu_toggle(None));
+        assert!(archive_menu_toggle(Some("other")));
+        assert!(!archive_menu_toggle(Some("archive")));
+    }
+
+    #[test]
+    fn read_rules_and_worktree_failures() {
+        assert_eq!(
+            read_ids_to_send(&["a".into(), "b".into(), "a".into()], &["b".into()]),
+            vec!["a".to_string()]
+        );
+        assert!(read_answer_clears_pending(true));
+        assert!(!read_answer_clears_pending(false));
+        assert_eq!(read_if_seen(true, false, true), ReadIfSeen::Skip);
+        assert_eq!(read_if_seen(false, true, true), ReadIfSeen::Skip);
+        assert_eq!(read_if_seen(false, false, false), ReadIfSeen::WaitForLook);
+        assert_eq!(read_if_seen(false, false, true), ReadIfSeen::CheckNeedsRead);
+        assert_eq!(
+            worktree_create_failure(Some("branch_in_use"), None, Some("feat"), Some("/w"), 500),
+            WorktreeCreateFailure::Key {
+                key: "sidebar.worktreeBranchInUse",
+                branch: "feat".into(),
+                path: "/w".into()
+            }
+        );
+        assert_eq!(
+            worktree_create_failure(Some("branch_in_use"), None, Some("feat"), None, 500),
+            WorktreeCreateFailure::Error("HTTP 500".into())
+        );
+        assert_eq!(worktree_removal_result(true, true, false, None, 500), WorktreeRemoval::Removed);
+        assert_eq!(worktree_removal_result(false, true, false, None, 500), WorktreeRemoval::Dirty);
+        assert_eq!(worktree_removal_result(false, true, true, None, 500), WorktreeRemoval::Error("HTTP 500".into()));
+        assert!(removal_moves_cwd(true));
+        assert!(!removal_moves_cwd(false));
+        assert!(files_pick_changes_cwd());
+    }
+
+    #[test]
+    fn file_manager_words_and_new_session_clicks() {
+        assert_eq!(file_manager_error_key("remote"), Some("sidebar.openInExplorerRemoteOnly"));
+        assert_eq!(file_manager_error_key("unsupported-platform"), Some("sidebar.openInExplorerUnsupported"));
+        assert_eq!(file_manager_error_key("other"), None);
+        assert_eq!(open_in_file_manager_error(None, 502, Some("thrown")), "thrown");
+        assert_eq!(open_in_file_manager_error(None, 502, None), "HTTP 502");
+        assert!(!open_in_file_manager_error(Some("remote"), 500, None).is_empty());
+        assert_eq!(file_manager_platform(true, Some("darwin")), Some("darwin".to_string()));
+        assert_eq!(file_manager_platform(false, Some("darwin")), None);
+        assert_eq!(file_manager_label_key(Some("darwin")), "sidebar.openInFinder");
+        assert_eq!(file_manager_label_key(Some("win32")), "sidebar.openInExplorer");
+        assert_eq!(file_manager_label_key(Some("linux")), "sidebar.openInFileManager");
+        assert_eq!(file_manager_reveal_key(Some("darwin")), "sidebar.showInFinder");
+        assert_eq!(file_manager_reveal_key(Some("win32")), "sidebar.showInExplorer");
+        assert_eq!(file_manager_reveal_key(None), "sidebar.showInFileManager");
+        assert_eq!(new_session_click(false, false), NewSessionClick::Nothing);
+        assert_eq!(new_session_click(true, true), NewSessionClick::AskFolder);
+        assert_eq!(new_session_click(true, false), NewSessionClick::Start);
+        assert!(ui_write_failure_shown(1, 2));
+        assert!(!ui_write_failure_shown(2, 2));
+        assert!(ui_state_failed_toast("boom").contains("boom"));
+    }
+
+    #[test]
+    fn row_menus_more_rows_and_archive_rules() {
+        let a = vec!["1".to_string()];
+        let b = vec!["2".to_string()];
+        let out = archive_project_families(&["1".into(), "3".into(), "2".into()], |id| match id {
+            "1" => Some(a.clone()),
+            "2" => Some(b.clone()),
+            _ => None,
+        });
+        assert_eq!(out, vec![a, b]);
+        assert_eq!(archive_older_rule_key(), "archiveOlder");
+        assert_eq!(archive_all_rule_key(), "archiveAll");
+        assert!(save_archive_folds());
+        assert_eq!(show_more_row_kind("group-more"), Some(MoreRowKind::GroupMore));
+        assert_eq!(show_more_row_kind("pinned-more"), Some(MoreRowKind::PinnedMore));
+        assert_eq!(show_more_row_kind("other"), None);
+        assert!(show_more_row_matches(MoreRowKind::GroupMore, "p", "p"));
+        assert!(!show_more_row_matches(MoreRowKind::GroupMore, "p", "q"));
+        assert!(show_more_row_matches(MoreRowKind::PinnedMore, "p", PINNED_MORE_ROW_KEY));
+    }
+}

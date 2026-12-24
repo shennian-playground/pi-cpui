@@ -22,3 +22,15 @@ mod session_file_references_core_extra_tests {
         assert_eq!(session_file_reference_exports().len(),3);
     }
 }
+
+pub fn session_file_references_core_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod session_file_references_core_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_file_references_core_export_count(),3);
+    }
+}

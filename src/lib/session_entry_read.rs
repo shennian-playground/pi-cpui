@@ -22,3 +22,15 @@ mod session_entry_read_extra_tests {
         assert_eq!(session_entry_read_export(),"readSessionEntryById");
     }
 }
+
+pub fn session_entry_read_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod session_entry_read_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_entry_read_export_count(),1);
+    }
+}

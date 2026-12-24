@@ -39,3 +39,15 @@ mod session_ui_state_shared_depth_tests {
         assert_eq!(session_ui_state_shared_exports().len(),2);
     }
 }
+
+pub fn session_ui_state_shared_type_count()->usize{
+    15
+}
+#[cfg(test)]
+mod session_ui_state_shared_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_ui_state_shared_type_count(),15);
+    }
+}

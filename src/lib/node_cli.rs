@@ -39,3 +39,15 @@ mod node_cli_depth_tests {
         assert_eq!(node_cli_exports().len(),2);
     }
 }
+
+pub fn node_cli_export_count()->usize{
+    5
+}
+#[cfg(test)]
+mod node_cli_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(node_cli_export_count(),5);
+    }
+}

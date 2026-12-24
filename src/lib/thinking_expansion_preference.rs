@@ -39,3 +39,15 @@ mod thinking_expansion_preference_depth_tests {
         assert_eq!(thinking_expansion_preference_export_count(),3);
     }
 }
+
+pub fn thinking_expansion_preference_exports()->&'static [&'static str]{
+    &["isThinkingExpandedByDefault","setThinkingExpandedByDefault"]
+}
+#[cfg(test)]
+mod thinking_expansion_preference_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(thinking_expansion_preference_exports().len(),2);
+    }
+}

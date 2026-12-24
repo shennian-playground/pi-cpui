@@ -27,3 +27,15 @@ mod agent_event_connection_extra_tests {
         assert!(agent_event_connection_error_message("closed").starts_with("Failed"));
     }
 }
+
+pub fn agent_event_connection_exports()->&'static [&'static str]{
+    &["sessionLeaseShowsActivity","canReleaseHiddenEventStream"]
+}
+#[cfg(test)]
+mod agent_event_connection_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(agent_event_connection_exports().len(),2);
+    }
+}

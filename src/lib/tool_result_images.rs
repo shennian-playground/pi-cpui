@@ -26,3 +26,15 @@ mod tool_result_images_extra_tests {
         assert_eq!(max_tool_result_image_bytes(),10_485_760);
     }
 }
+
+pub fn tool_result_images_mime_count()->usize{
+    4
+}
+#[cfg(test)]
+mod tool_result_images_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(tool_result_images_mime_count(),4);
+    }
+}

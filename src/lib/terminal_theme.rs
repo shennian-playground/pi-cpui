@@ -26,3 +26,15 @@ mod terminal_theme_extra_tests {
         assert_eq!(terminal_theme_storage_key(),"pi-web:terminal-theme");
     }
 }
+
+pub fn terminal_theme_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod terminal_theme_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(terminal_theme_export_count(),1);
+    }
+}

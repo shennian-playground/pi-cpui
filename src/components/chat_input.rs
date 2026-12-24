@@ -1968,3 +1968,98 @@ mod queue_tests {
         assert!(handle_input_clears_pending_paste());
     }
 }
+
+// ---------------------------------------------------------------------------
+// The composer's smaller decisions.
+
+/// `continueList`'s first check: only a real line break the composer can cancel
+/// continues a markdown list. A keypress that inserts one arrives here, while
+/// IME confirmations and sends do not.
+pub fn continue_list_handles(input_type: &str, cancelable: bool, default_prevented: bool, composing: bool) -> bool {
+    input_type == "insertLineBreak" && cancelable && !default_prevented && !composing
+}
+
+/// `thinkingDisplayLabel`: the level's own name from the provider's map, or the
+/// level as it is; `auto` stays `auto` (nothing to name).
+pub fn thinking_display_label(thinking_level: Option<&str>, thinking_level_map: Option<&[(String, String)]>) -> String {
+    let resolved = match thinking_level {
+        Some(level) if level != "auto" => Some(level),
+        _ => None,
+    };
+    let level = resolved.unwrap_or("auto");
+    if level == "auto" {
+        return level.to_string();
+    }
+    match thinking_level_map {
+        Some(map) => map
+            .iter()
+            .find(|(key, _)| key == level)
+            .map(|(_, label)| label.clone())
+            .unwrap_or_else(|| level.to_string()),
+        None => level.to_string(),
+    }
+}
+
+/// `toolPresetLabel`: the preset a value came from, "Chat only" for the chat
+/// preset and the id itself for the rest.
+pub fn tool_preset_label(value: Option<&str>) -> String {
+    let preset = value.and_then(tool_preset_of).unwrap_or("configured");
+    if preset == "chat-only" {
+        message("chat.chatOnly").unwrap_or("chat.chatOnly").to_string()
+    } else {
+        preset.to_string()
+    }
+}
+
+/// `argumentSnapshot`: the draft and caret the argument completion's results
+/// were asked for — whether what shows is still for where the caret is, and
+/// what Escape suppresses.
+pub fn argument_snapshot(draft_key: &str, value: &str, selection_start: usize, selection_end: usize) -> String {
+    format!("{}\0{}\0{}\0{}", draft_key, value, selection_start, selection_end)
+}
+
+/// `isActive`: the composer is the one on screen and not hidden behind an
+/// extension's panel.
+pub fn composer_is_active(composer_visible: bool, extension_ui_open: bool) -> bool {
+    composer_visible && !extension_ui_open
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    #[test]
+    fn continuing_a_list() {
+        assert!(continue_list_handles("insertLineBreak", true, false, false));
+        assert!(!continue_list_handles("insertText", true, false, false));
+        // Not cancelable, already handled, or composing: the browser's own edit.
+        assert!(!continue_list_handles("insertLineBreak", false, false, false));
+        assert!(!continue_list_handles("insertLineBreak", true, true, false));
+        assert!(!continue_list_handles("insertLineBreak", true, false, true));
+    }
+
+    #[test]
+    fn the_thinking_label() {
+        let map = vec![("high".to_string(), "High".to_string())];
+        assert_eq!(thinking_display_label(Some("high"), Some(&map)), "High");
+        // A level the map does not name shows as it is.
+        assert_eq!(thinking_display_label(Some("low"), Some(&map)), "low");
+        // Auto is never named.
+        assert_eq!(thinking_display_label(Some("auto"), Some(&map)), "auto");
+        assert_eq!(thinking_display_label(None, Some(&map)), "auto");
+        assert_eq!(thinking_display_label(Some("high"), None), "high");
+    }
+
+    #[test]
+    fn the_tool_preset_label() {
+        assert_eq!(tool_preset_label(Some("none")), "Chat only");
+        assert_eq!(tool_preset_label(Some("read-only")), "read-only");
+        // No override at all reads as the configured preset.
+        assert_eq!(tool_preset_label(None), "configured");
+        assert_eq!(tool_preset_label(Some("unknown")), "configured");
+        assert_eq!(argument_snapshot("d1", "hi", 0, 2), "d1\0hi\00\02");
+        assert!(composer_is_active(true, false));
+        assert!(!composer_is_active(true, true));
+        assert!(!composer_is_active(false, false));
+    }
+}

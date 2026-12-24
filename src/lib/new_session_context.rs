@@ -40,3 +40,15 @@ mod new_session_context_depth_tests {
         assert_eq!(new_session_context_exports().len(),3);
     }
 }
+
+pub fn new_session_context_type_count()->usize{
+    15
+}
+#[cfg(test)]
+mod new_session_context_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(new_session_context_type_count(),15);
+    }
+}

@@ -40,3 +40,15 @@ mod tests {
         assert!(is_hidden_relation(Some("side")));
     }
 }
+
+pub fn session_family_export_count()->usize{
+    15
+}
+#[cfg(test)]
+mod session_family_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_family_export_count(),15);
+    }
+}

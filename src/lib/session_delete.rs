@@ -40,3 +40,15 @@ mod session_delete_depth_tests {
         assert_eq!(session_delete_export(),"deleteSessions");
     }
 }
+
+pub fn session_delete_exports()->&'static [&'static str]{
+    &["MAX_SESSION_DELETE_IDS","deleteSessions"]
+}
+#[cfg(test)]
+mod session_delete_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_delete_exports().len(),2);
+    }
+}

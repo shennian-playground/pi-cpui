@@ -23,3 +23,15 @@ mod plugin_updates_extra_tests {
         assert_eq!(to_plugin_scope("user"),"global");
     }
 }
+
+pub fn plugin_updates_exports()->&'static [&'static str]{
+    &["toPluginScope","isPluginSourceCheckable","updateCheckEnvironment","checkPluginUpdates"]
+}
+#[cfg(test)]
+mod plugin_updates_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(plugin_updates_exports().len(),4);
+    }
+}

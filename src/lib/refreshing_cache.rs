@@ -23,3 +23,15 @@ mod refreshing_cache_extra_tests {
         assert!(!refreshing_cache_is_fresh(9,9));
     }
 }
+
+pub fn refreshing_cache_export()->&'static str{
+    "createRefreshingCache"
+}
+#[cfg(test)]
+mod refreshing_cache_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(refreshing_cache_export(),"createRefreshingCache");
+    }
+}

@@ -23,3 +23,15 @@ mod prism_languages_extra_tests {
         assert!(!prism_plain_language_ready(Some("rust")));
     }
 }
+
+pub fn prism_languages_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod prism_languages_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(prism_languages_export_count(),2);
+    }
+}

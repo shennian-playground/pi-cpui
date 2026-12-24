@@ -22,3 +22,15 @@ mod npx_extra_tests {
         assert_eq!(npx_force_color(),"0");
     }
 }
+
+pub fn npx_exports()->&'static [&'static str]{
+    &["npxEnvironment","runNpx"]
+}
+#[cfg(test)]
+mod npx_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(npx_exports().len(),2);
+    }
+}

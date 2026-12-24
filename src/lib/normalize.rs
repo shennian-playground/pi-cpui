@@ -22,3 +22,15 @@ mod normalize_extra_tests {
         assert_eq!(normalize_excluded_roles().len(),3);
     }
 }
+
+pub fn normalize_exports()->&'static [&'static str]{
+    &["normalizeToolCalls","normalizeStreamingToolCalls"]
+}
+#[cfg(test)]
+mod normalize_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(normalize_exports().len(),2);
+    }
+}

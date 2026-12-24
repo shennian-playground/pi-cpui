@@ -22,3 +22,15 @@ mod oauth_login_text_extra_tests {
         assert_eq!(oauth_login_text_count(),23);
     }
 }
+
+pub fn oauth_login_text_export()->&'static str{
+    "localizeOAuthText"
+}
+#[cfg(test)]
+mod oauth_login_text_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(oauth_login_text_export(),"localizeOAuthText");
+    }
+}

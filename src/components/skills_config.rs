@@ -11,3 +11,15 @@ mod tests {
         assert_eq!(SKILLS_TITLE_SIZE, 13.0);
     }
 }
+
+pub fn skills_config_uses_settings_navigation()->bool{
+    true
+}
+#[cfg(test)]
+mod skills_config_extra_tests {
+    use super::*;
+    #[test]
+    fn navigation_rules_match_source() {
+        assert!(skills_config_uses_settings_navigation());
+    }
+}

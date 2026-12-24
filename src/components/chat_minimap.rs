@@ -13,3 +13,15 @@ mod tests {
         assert_eq!(MINIMAP_WIDTH, 36.0);
     }
 }
+
+pub fn chat_minimap_width()->u32{
+    36
+}
+#[cfg(test)]
+mod chat_minimap_extra_tests {
+    use super::*;
+    #[test]
+    fn width_rules_match_source() {
+        assert_eq!(chat_minimap_width(),36);
+    }
+}

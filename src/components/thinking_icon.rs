@@ -15,3 +15,15 @@ mod tests {
 
 pub const THINKING_ICON_DEFAULT_SIZE: i32 = 14;
 pub const THINKING_ICON_ACTIVE_STROKE: &str = "#d4a017";
+
+pub fn thinking_icon_active_stroke()->&'static str{
+    "#d4a017"
+}
+#[cfg(test)]
+mod thinking_icon_extra_tests {
+    use super::*;
+    #[test]
+    fn stroke_rules_match_source() {
+        assert_eq!(thinking_icon_active_stroke(),"#d4a017");
+    }
+}

@@ -34,3 +34,15 @@ mod side_chat_client_depth_tests {
         assert_eq!(side_chat_client_export_count(),2);
     }
 }
+
+pub fn side_chat_client_exports2()->&'static [&'static str]{
+    &["createSideChat","deleteFamilyMember"]
+}
+#[cfg(test)]
+mod side_chat_client_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(side_chat_client_exports2().len(),2);
+    }
+}

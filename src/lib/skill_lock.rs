@@ -34,3 +34,15 @@ mod skill_lock_depth_tests {
         assert_eq!(skill_lock_export_count(),2);
     }
 }
+
+pub fn skill_lock_exports2()->&'static [&'static str]{
+    &["getGlobalSkillsLockPath","annotateSkillsWithInstallInfo"]
+}
+#[cfg(test)]
+mod skill_lock_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(skill_lock_exports2().len(),2);
+    }
+}

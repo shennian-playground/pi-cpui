@@ -152,7 +152,11 @@ pub fn enabled_models_provider_toggle(
 ) -> EnabledModelsProviderToggle {
     let bulk = enabled_models_bulk_actions(view, &provider.models);
     let checked = !provider.models.is_empty() && provider.enabled_count == provider.models.len();
-    let blocked = if checked { !bulk.can_disable } else { !bulk.can_enable };
+    let blocked = if checked {
+        !bulk.can_disable
+    } else {
+        !bulk.can_enable
+    };
     let reason = if !blocked {
         None
     } else if view.is_some_and(|view| view.editable) {
@@ -179,7 +183,10 @@ pub fn find_provider_view<'a>(
     view: Option<&'a EnabledModelsView>,
     provider_id: &str,
 ) -> Option<&'a EnabledModelsProviderView> {
-    view?.providers.iter().find(|provider| provider.id == provider_id)
+    view?
+        .providers
+        .iter()
+        .find(|provider| provider.id == provider_id)
 }
 
 /// `12/40` style badge for a provider row, or None while nothing is scoped.
@@ -189,7 +196,11 @@ pub fn provider_badge_label(view: Option<&EnabledModelsView>, provider_id: &str)
         return None;
     }
     let provider = find_provider_view(Some(view), provider_id)?;
-    Some(format!("{}/{}", provider.enabled_count, provider.models.len()))
+    Some(format!(
+        "{}/{}",
+        provider.enabled_count,
+        provider.models.len()
+    ))
 }
 
 #[cfg(test)]
@@ -206,7 +217,11 @@ mod tests {
         }
     }
 
-    fn view(editable: bool, enabled_total: usize, models: Vec<EnabledModelsModelView>) -> EnabledModelsView {
+    fn view(
+        editable: bool,
+        enabled_total: usize,
+        models: Vec<EnabledModelsModelView>,
+    ) -> EnabledModelsView {
         EnabledModelsView {
             editable,
             enabled_total,
@@ -229,7 +244,10 @@ mod tests {
 
     #[test]
     fn filter_matches_id_and_name() {
-        let models = vec![model("gpt-5", "GPT Five", true), model("claude", "Claude", false)];
+        let models = vec![
+            model("gpt-5", "GPT Five", true),
+            model("claude", "Claude", false),
+        ];
         assert_eq!(filter_enabled_models(&models, "GPT Five").len(), 1);
         assert_eq!(filter_enabled_models(&models, "claude")[0].id, "claude");
         // A blank needle keeps every row, as a copy.

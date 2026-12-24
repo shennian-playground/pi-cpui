@@ -90,7 +90,9 @@ impl HastNode {
     }
 
     fn set(&mut self, name: &str, value: HastValue) {
-        let Some(properties) = self.properties_mut() else { return };
+        let Some(properties) = self.properties_mut() else {
+            return;
+        };
         match properties.iter_mut().find(|(key, _)| key == name) {
             Some((_, held)) => *held = value,
             None => properties.push((name.to_string(), value)),
@@ -182,10 +184,14 @@ fn is_bare_url(value: &str) -> bool {
     let rest = if let Some(rest) = lower.strip_prefix("www.") {
         rest
     } else {
-        let Some(scheme_end) = lower.find("://") else { return false };
+        let Some(scheme_end) = lower.find("://") else {
+            return false;
+        };
         let scheme = &lower[..scheme_end];
         let mut chars = scheme.chars();
-        let Some(first) = chars.next() else { return false };
+        let Some(first) = chars.next() else {
+            return false;
+        };
         if !first.is_ascii_alphabetic() {
             return false;
         }
@@ -233,7 +239,10 @@ pub fn render_fence(
     // patch parser rejects (prose tagged as diff) stays a code block, and so does
     // one that may still grow: a half-written patch would jump between the two
     // views.
-    if (lang == "diff" || lang == "patch") && !fence_streaming && is_unified_patch(code, parses_patch) {
+    if (lang == "diff" || lang == "patch")
+        && !fence_streaming
+        && is_unified_patch(code, parses_patch)
+    {
         return FenceRender::Patch;
     }
     FenceRender::Code
@@ -253,8 +262,8 @@ pub fn code_fence(class_name: Option<&str>, children: &str) -> CodeFence {
         .map(|class_name| class_name.replace("language-", "").to_lowercase())
         .unwrap_or_default();
     let raw = children.to_string();
-    let is_block = class_name.is_some_and(|class_name| class_name.contains("language-"))
-        || raw.contains('\n');
+    let is_block =
+        class_name.is_some_and(|class_name| class_name.contains("language-")) || raw.contains('\n');
     let code = if is_block {
         raw.strip_suffix('\n').unwrap_or(&raw).to_string()
     } else {
@@ -317,7 +326,12 @@ pub fn local_file_click_opens(
     alt_key: bool,
     target: Option<&str>,
 ) -> bool {
-    if !crate::lib::file_links::should_open_local_file_in_app(default_prevented, button, shift_key, alt_key) {
+    if !crate::lib::file_links::should_open_local_file_in_app(
+        default_prevented,
+        button,
+        shift_key,
+        alt_key,
+    ) {
         return false;
     }
     match target {
@@ -364,11 +378,7 @@ pub fn image_media_path(file_path: Option<&str>, href: Option<&str>) -> String {
         return file_path.to_string();
     }
     match href {
-        Some(href) => href
-            .split(['?', '#'])
-            .next()
-            .unwrap_or("")
-            .to_string(),
+        Some(href) => href.split(['?', '#']).next().unwrap_or("").to_string(),
         None => String::new(),
     }
 }
@@ -560,16 +570,31 @@ mod tests {
 
     #[test]
     fn a_bare_url_link_is_an_anchor_around_a_url() {
-        assert!(is_bare_url_link(&element("a", vec![HastNode::text("https://example.com/x")])));
-        assert!(is_bare_url_link(&element("a", vec![HastNode::text("www.example.com")])));
+        assert!(is_bare_url_link(&element(
+            "a",
+            vec![HastNode::text("https://example.com/x")]
+        )));
+        assert!(is_bare_url_link(&element(
+            "a",
+            vec![HastNode::text("www.example.com")]
+        )));
         // Two children, another tag, or prose: no.
         assert!(!is_bare_url_link(&element(
             "a",
             vec![HastNode::text("www.example.com"), HastNode::text("!")]
         )));
-        assert!(!is_bare_url_link(&element("em", vec![HastNode::text("www.example.com")])));
-        assert!(!is_bare_url_link(&element("a", vec![HastNode::text("see www.example.com")])));
-        assert!(!is_bare_url_link(&element("a", vec![HastNode::text("1nvalid://x")])));
+        assert!(!is_bare_url_link(&element(
+            "em",
+            vec![HastNode::text("www.example.com")]
+        )));
+        assert!(!is_bare_url_link(&element(
+            "a",
+            vec![HastNode::text("see www.example.com")]
+        )));
+        assert!(!is_bare_url_link(&element(
+            "a",
+            vec![HastNode::text("1nvalid://x")]
+        )));
     }
 
     #[test]
@@ -587,9 +612,18 @@ mod tests {
         markdown_direction_plugin(&mut tree);
         let children = tree.children();
         assert_eq!(children[0].get("dir"), Some(&HastValue::Text("ltr".into())));
-        assert_eq!(children[1].get("dir"), Some(&HastValue::Text("auto".into())));
-        assert_eq!(children[2].get("dir"), Some(&HastValue::Text("auto".into())));
-        assert_eq!(children[3].get("dir"), Some(&HastValue::Text("auto".into())));
+        assert_eq!(
+            children[1].get("dir"),
+            Some(&HastValue::Text("auto".into()))
+        );
+        assert_eq!(
+            children[2].get("dir"),
+            Some(&HastValue::Text("auto".into()))
+        );
+        assert_eq!(
+            children[3].get("dir"),
+            Some(&HastValue::Text("auto".into()))
+        );
         assert_eq!(children[4].get("dir"), Some(&HastValue::Text("ltr".into())));
         // Prose keeps the browser's rule.
         assert_eq!(children[5].get("dir"), None);
@@ -603,7 +637,10 @@ mod tests {
             children: vec![link],
         };
         markdown_direction_plugin(&mut tree);
-        assert_eq!(tree.children()[0].get("dir"), Some(&HastValue::Text("rtl".into())));
+        assert_eq!(
+            tree.children()[0].get("dir"),
+            Some(&HastValue::Text("rtl".into()))
+        );
     }
 
     #[test]
@@ -612,26 +649,61 @@ mod tests {
             children: vec![element("div", vec![element("ul", vec![])])],
         };
         markdown_direction_plugin(&mut tree);
-        let HastNode::Element { children, .. } = &tree.children()[0] else { panic!() };
-        assert_eq!(children[0].get("dir"), Some(&HastValue::Text("auto".into())));
+        let HastNode::Element { children, .. } = &tree.children()[0] else {
+            panic!()
+        };
+        assert_eq!(
+            children[0].get("dir"),
+            Some(&HastValue::Text("auto".into()))
+        );
     }
 
     #[test]
     fn fences_choose_their_block() {
         let no_patch = |_: &str| false;
-        assert_eq!(render_fence("mermaid", "x", None, None, &no_patch), FenceRender::Mermaid);
-        assert_eq!(render_fence("svg", "x", None, None, &no_patch), FenceRender::Svg);
-        assert_eq!(render_fence("plantuml", "x", None, None, &no_patch), FenceRender::PlantUml);
-        assert_eq!(render_fence("puml", "x", None, None, &no_patch), FenceRender::PlantUml);
-        assert_eq!(render_fence("rust", "x", None, None, &no_patch), FenceRender::Code);
+        assert_eq!(
+            render_fence("mermaid", "x", None, None, &no_patch),
+            FenceRender::Mermaid
+        );
+        assert_eq!(
+            render_fence("svg", "x", None, None, &no_patch),
+            FenceRender::Svg
+        );
+        assert_eq!(
+            render_fence("plantuml", "x", None, None, &no_patch),
+            FenceRender::PlantUml
+        );
+        assert_eq!(
+            render_fence("puml", "x", None, None, &no_patch),
+            FenceRender::PlantUml
+        );
+        assert_eq!(
+            render_fence("rust", "x", None, None, &no_patch),
+            FenceRender::Code
+        );
         let yes_patch = |_: &str| true;
-        assert_eq!(render_fence("diff", "x", None, None, &yes_patch), FenceRender::Patch);
-        assert_eq!(render_fence("patch", "x", Some(false), None, &yes_patch), FenceRender::Patch);
+        assert_eq!(
+            render_fence("diff", "x", None, None, &yes_patch),
+            FenceRender::Patch
+        );
+        assert_eq!(
+            render_fence("patch", "x", Some(false), None, &yes_patch),
+            FenceRender::Patch
+        );
         // A growing fence stays a code block.
-        assert_eq!(render_fence("diff", "x", None, Some(true), &yes_patch), FenceRender::Code);
-        assert_eq!(render_fence("diff", "x", Some(true), None, &yes_patch), FenceRender::Code);
+        assert_eq!(
+            render_fence("diff", "x", None, Some(true), &yes_patch),
+            FenceRender::Code
+        );
+        assert_eq!(
+            render_fence("diff", "x", Some(true), None, &yes_patch),
+            FenceRender::Code
+        );
         // A fence the parser rejects stays a code block.
-        assert_eq!(render_fence("diff", "x", None, None, &no_patch), FenceRender::Code);
+        assert_eq!(
+            render_fence("diff", "x", None, None, &no_patch),
+            FenceRender::Code
+        );
     }
 
     #[test]
@@ -677,14 +749,29 @@ mod tests {
             link_render(Some("./a.rs"), false, false, &not_external, &some_file),
             LinkRender::External
         );
-        assert_eq!(link_render(None, true, true, &not_external, &some_file), LinkRender::External);
+        assert_eq!(
+            link_render(None, true, true, &not_external, &some_file),
+            LinkRender::External
+        );
     }
 
     #[test]
     fn a_local_file_click_opens_only_the_plain_left_click() {
         assert!(local_file_click_opens(false, 0, false, false, None));
-        assert!(local_file_click_opens(false, 0, false, false, Some("_self")));
-        assert!(!local_file_click_opens(false, 0, false, false, Some("_blank")));
+        assert!(local_file_click_opens(
+            false,
+            0,
+            false,
+            false,
+            Some("_self")
+        ));
+        assert!(!local_file_click_opens(
+            false,
+            0,
+            false,
+            false,
+            Some("_blank")
+        ));
         assert!(!local_file_click_opens(false, 1, false, false, None));
         assert!(!local_file_click_opens(true, 0, false, false, None));
         assert!(!local_file_click_opens(false, 0, true, false, None));
@@ -696,10 +783,22 @@ mod tests {
         let no = |_: &str| false;
         let audio = |path: &str| path.ends_with(".wav");
         let video = |path: &str| path.ends_with(".mp4");
-        assert_eq!(image_render("take.wav", false, true, &audio, &video), ImageRender::Audio);
-        assert_eq!(image_render("clip.mp4", false, true, &audio, &video), ImageRender::Video);
-        assert_eq!(image_render("a.png", false, true, &audio, &video), ImageRender::Image);
-        assert_eq!(image_render("a.png", true, true, &no, &no), ImageRender::Image);
+        assert_eq!(
+            image_render("take.wav", false, true, &audio, &video),
+            ImageRender::Audio
+        );
+        assert_eq!(
+            image_render("clip.mp4", false, true, &audio, &video),
+            ImageRender::Video
+        );
+        assert_eq!(
+            image_render("a.png", false, true, &audio, &video),
+            ImageRender::Image
+        );
+        assert_eq!(
+            image_render("a.png", true, true, &no, &no),
+            ImageRender::Image
+        );
     }
 
     #[test]
@@ -711,7 +810,10 @@ mod tests {
 
     #[test]
     fn the_media_path_is_the_file_or_the_bare_href() {
-        assert_eq!(image_media_path(Some("/w/take.wav"), Some("take.wav")), "/w/take.wav");
+        assert_eq!(
+            image_media_path(Some("/w/take.wav"), Some("take.wav")),
+            "/w/take.wav"
+        );
         assert_eq!(image_media_path(None, Some("take.wav?v=1#t=2")), "take.wav");
         assert_eq!(image_media_path(None, Some("a.png#frag")), "a.png");
         assert_eq!(image_media_path(None, None), "");
@@ -735,7 +837,11 @@ mod tests {
     fn ordered_list_items_count_the_li_children() {
         let list = element(
             "ol",
-            vec![element("li", vec![]), element("p", vec![]), element("li", vec![])],
+            vec![
+                element("li", vec![]),
+                element("p", vec![]),
+                element("li", vec![]),
+            ],
         );
         assert_eq!(ol_items(&list), 2);
         assert_eq!(ol_items(&HastNode::Root { children: vec![] }), 0);
@@ -776,7 +882,10 @@ mod tests {
             BlockRender::Fence { open, .. } => assert!(open),
             other => panic!("expected a fence, got {other:?}"),
         }
-        assert_eq!(block_render("```rust\nx\n```", false), BlockRender::Markdown);
+        assert_eq!(
+            block_render("```rust\nx\n```", false),
+            BlockRender::Markdown
+        );
         assert_eq!(block_render("plain prose", true), BlockRender::Markdown);
     }
 

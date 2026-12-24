@@ -20,7 +20,9 @@
 //! integration should move them to their owners.
 
 use crate::lib::session_stats::MAX_SESSION_STATS_IDS;
-use crate::lib::session_stats_format::{format_active_duration, format_compact_count, format_cost_short};
+use crate::lib::session_stats_format::{
+    format_active_duration, format_compact_count, format_cost_short,
+};
 
 pub const MODULE: &str = "components/AgentSessionPanel.tsx";
 
@@ -163,7 +165,10 @@ pub fn can_delete_family_member(session: &SessionInfo, running_ids: &dyn Fn(&str
 }
 
 /// `countRunningSubagents`.
-pub fn count_running_subagents(subagents: &[SessionInfo], running_ids: &dyn Fn(&str) -> bool) -> usize {
+pub fn count_running_subagents(
+    subagents: &[SessionInfo],
+    running_ids: &dyn Fn(&str) -> bool,
+) -> usize {
     subagents
         .iter()
         .filter(|session| running_ids(&session.id))
@@ -171,7 +176,10 @@ pub fn count_running_subagents(subagents: &[SessionInfo], running_ids: &dyn Fn(&
 }
 
 /// `getAgentsBadge`: how many run while any does, else how many there are.
-pub fn get_agents_badge(subagents: &[SessionInfo], running_ids: &dyn Fn(&str) -> bool) -> (usize, bool) {
+pub fn get_agents_badge(
+    subagents: &[SessionInfo],
+    running_ids: &dyn Fn(&str) -> bool,
+) -> (usize, bool) {
     let running = count_running_subagents(subagents, running_ids);
     if running > 0 {
         (running, true)
@@ -224,7 +232,9 @@ fn json_string(value: &str) -> String {
 
 /// The stats route's answer: `{ stats?: { [id]: SessionUsageSummary } }`, or
 /// `null` when the body has none.
-pub fn read_stats_body(stats: Option<Vec<(String, SessionUsageSummary)>>) -> Option<Vec<(String, SessionUsageSummary)>> {
+pub fn read_stats_body(
+    stats: Option<Vec<(String, SessionUsageSummary)>>,
+) -> Option<Vec<(String, SessionUsageSummary)>> {
     stats
 }
 
@@ -296,21 +306,41 @@ pub fn usage_tooltip(
 ) -> String {
     let tokens = &usage.tokens;
     let mut lines: Vec<String> = vec![
-        format!("{}: {}", t("session.totalActive"), format_active_duration(usage.total_active_ms)),
+        format!(
+            "{}: {}",
+            t("session.totalActive"),
+            format_active_duration(usage.total_active_ms)
+        ),
         format!("{}: {}", t("session.input"), format_number(tokens.input)),
         format!("{}: {}", t("session.output"), format_number(tokens.output)),
     ];
     if tokens.cache_read > 0 {
-        lines.push(format!("{}: {}", t("session.cacheRead"), format_number(tokens.cache_read)));
+        lines.push(format!(
+            "{}: {}",
+            t("session.cacheRead"),
+            format_number(tokens.cache_read)
+        ));
     }
     if tokens.cache_write > 0 {
-        lines.push(format!("{}: {}", t("session.cacheWrite"), format_number(tokens.cache_write)));
+        lines.push(format!(
+            "{}: {}",
+            t("session.cacheWrite"),
+            format_number(tokens.cache_write)
+        ));
     }
-    lines.push(format!("{}: {}", t("session.total"), format_number(tokens.total)));
+    lines.push(format!(
+        "{}: {}",
+        t("session.total"),
+        format_number(tokens.total)
+    ));
     if usage.cost > 0.0 {
         lines.push(format!("{}: ${:.4}", t("session.cost"), usage.cost));
     }
-    lines.push(format!("{}: {}", t("session.toolCalls"), format_number(usage.tool_calls)));
+    lines.push(format!(
+        "{}: {}",
+        t("session.toolCalls"),
+        format_number(usage.tool_calls)
+    ));
     lines.join("\n")
 }
 
@@ -360,10 +390,12 @@ pub const AGENT_KIND_ICON_STROKE: f32 = 1.8;
 pub const AGENT_KIND_MAIN_HEAD: (f32, f32, f32) = (12.0, 8.0, 4.0);
 pub const AGENT_KIND_MAIN_BODY: &str = "M4 21a8 8 0 0 1 16 0";
 /// The side chat: a speech bubble.
-pub const AGENT_KIND_SIDE_PATH: &str = "M21 12a8 8 0 0 1-8 8H5.5a2 2 0 0 1-1.4-3.4A8 8 0 1 1 21 12z";
+pub const AGENT_KIND_SIDE_PATH: &str =
+    "M21 12a8 8 0 0 1-8 8H5.5a2 2 0 0 1-1.4-3.4A8 8 0 1 1 21 12z";
 /// The subagent: a robot's head, eyes, mouth and antenna.
 pub const AGENT_KIND_SUBAGENT_HEAD: (f32, f32, f32, f32, f32) = (5.0, 7.0, 14.0, 11.0, 2.0);
-pub const AGENT_KIND_SUBAGENT_PATHS: [&str; 3] = ["M9 11h.01M15 11h.01", "M9 15h6", "M12 7V4M10 4h4"];
+pub const AGENT_KIND_SUBAGENT_PATHS: [&str; 3] =
+    ["M9 11h.01M15 11h.01", "M9 15h6", "M12 7V4M10 4h4"];
 
 /// `formatRelativeTime`: `Intl.RelativeTimeFormat(locale, { numeric: "auto" })`
 /// for seconds, minutes, hours and days. The units are the source's
@@ -413,26 +445,146 @@ struct RelativeTimeWords {
 
 fn relative_time_words(locale: &str, unit: &str) -> RelativeTimeWords {
     match (locale, unit) {
-        ("zh-CN", "second") => RelativeTimeWords { now: "此刻", one: "1 秒后", past_one: "1 秒前", future: "{n} 秒后", past: "{n} 秒前" },
-        ("zh-CN", "minute") => RelativeTimeWords { now: "此刻", one: "1 分钟后", past_one: "1 分钟前", future: "{n} 分钟后", past: "{n} 分钟前" },
-        ("zh-CN", "hour") => RelativeTimeWords { now: "此刻", one: "1 小时后", past_one: "1 小时前", future: "{n} 小时后", past: "{n} 小时前" },
-        ("zh-CN", _) => RelativeTimeWords { now: "此刻", one: "1 天后", past_one: "1 天前", future: "{n} 天后", past: "{n} 天前" },
-        ("zh-TW", "second") => RelativeTimeWords { now: "此刻", one: "1 秒後", past_one: "1 秒前", future: "{n} 秒後", past: "{n} 秒前" },
-        ("zh-TW", "minute") => RelativeTimeWords { now: "此刻", one: "1 分鐘後", past_one: "1 分鐘前", future: "{n} 分鐘後", past: "{n} 分鐘前" },
-        ("zh-TW", "hour") => RelativeTimeWords { now: "此刻", one: "1 小時後", past_one: "1 小時前", future: "{n} 小時後", past: "{n} 小時前" },
-        ("zh-TW", _) => RelativeTimeWords { now: "此刻", one: "1 天後", past_one: "1 天前", future: "{n} 天後", past: "{n} 天前" },
-        ("ko", "second") => RelativeTimeWords { now: "지금", one: "1초 후", past_one: "1초 전", future: "{n}초 후", past: "{n}초 전" },
-        ("ko", "minute") => RelativeTimeWords { now: "지금", one: "1분 후", past_one: "1분 전", future: "{n}분 후", past: "{n}분 전" },
-        ("ko", "hour") => RelativeTimeWords { now: "지금", one: "1시간 후", past_one: "1시간 전", future: "{n}시간 후", past: "{n}시간 전" },
-        ("ko", _) => RelativeTimeWords { now: "지금", one: "1일 후", past_one: "1일 전", future: "{n}일 후", past: "{n}일 전" },
-        ("ru", "second") => RelativeTimeWords { now: "сейчас", one: "через 1 секунду", past_one: "1 секунду назад", future: "через {n} секунд", past: "{n} секунд назад" },
-        ("ru", "minute") => RelativeTimeWords { now: "сейчас", one: "через 1 минуту", past_one: "1 минуту назад", future: "через {n} минут", past: "{n} минут назад" },
-        ("ru", "hour") => RelativeTimeWords { now: "сейчас", one: "через 1 час", past_one: "1 час назад", future: "через {n} часов", past: "{n} часов назад" },
-        ("ru", _) => RelativeTimeWords { now: "сейчас", one: "через 1 день", past_one: "1 день назад", future: "через {n} дней", past: "{n} дней назад" },
-        (_, "second") => RelativeTimeWords { now: "now", one: "in 1 second", past_one: "1 second ago", future: "in {n} seconds", past: "{n} seconds ago" },
-        (_, "minute") => RelativeTimeWords { now: "now", one: "in 1 minute", past_one: "1 minute ago", future: "in {n} minutes", past: "{n} minutes ago" },
-        (_, "hour") => RelativeTimeWords { now: "now", one: "in 1 hour", past_one: "1 hour ago", future: "in {n} hours", past: "{n} hours ago" },
-        (_, _) => RelativeTimeWords { now: "now", one: "in 1 day", past_one: "1 day ago", future: "in {n} days", past: "{n} days ago" },
+        ("zh-CN", "second") => RelativeTimeWords {
+            now: "此刻",
+            one: "1 秒后",
+            past_one: "1 秒前",
+            future: "{n} 秒后",
+            past: "{n} 秒前",
+        },
+        ("zh-CN", "minute") => RelativeTimeWords {
+            now: "此刻",
+            one: "1 分钟后",
+            past_one: "1 分钟前",
+            future: "{n} 分钟后",
+            past: "{n} 分钟前",
+        },
+        ("zh-CN", "hour") => RelativeTimeWords {
+            now: "此刻",
+            one: "1 小时后",
+            past_one: "1 小时前",
+            future: "{n} 小时后",
+            past: "{n} 小时前",
+        },
+        ("zh-CN", _) => RelativeTimeWords {
+            now: "此刻",
+            one: "1 天后",
+            past_one: "1 天前",
+            future: "{n} 天后",
+            past: "{n} 天前",
+        },
+        ("zh-TW", "second") => RelativeTimeWords {
+            now: "此刻",
+            one: "1 秒後",
+            past_one: "1 秒前",
+            future: "{n} 秒後",
+            past: "{n} 秒前",
+        },
+        ("zh-TW", "minute") => RelativeTimeWords {
+            now: "此刻",
+            one: "1 分鐘後",
+            past_one: "1 分鐘前",
+            future: "{n} 分鐘後",
+            past: "{n} 分鐘前",
+        },
+        ("zh-TW", "hour") => RelativeTimeWords {
+            now: "此刻",
+            one: "1 小時後",
+            past_one: "1 小時前",
+            future: "{n} 小時後",
+            past: "{n} 小時前",
+        },
+        ("zh-TW", _) => RelativeTimeWords {
+            now: "此刻",
+            one: "1 天後",
+            past_one: "1 天前",
+            future: "{n} 天後",
+            past: "{n} 天前",
+        },
+        ("ko", "second") => RelativeTimeWords {
+            now: "지금",
+            one: "1초 후",
+            past_one: "1초 전",
+            future: "{n}초 후",
+            past: "{n}초 전",
+        },
+        ("ko", "minute") => RelativeTimeWords {
+            now: "지금",
+            one: "1분 후",
+            past_one: "1분 전",
+            future: "{n}분 후",
+            past: "{n}분 전",
+        },
+        ("ko", "hour") => RelativeTimeWords {
+            now: "지금",
+            one: "1시간 후",
+            past_one: "1시간 전",
+            future: "{n}시간 후",
+            past: "{n}시간 전",
+        },
+        ("ko", _) => RelativeTimeWords {
+            now: "지금",
+            one: "1일 후",
+            past_one: "1일 전",
+            future: "{n}일 후",
+            past: "{n}일 전",
+        },
+        ("ru", "second") => RelativeTimeWords {
+            now: "сейчас",
+            one: "через 1 секунду",
+            past_one: "1 секунду назад",
+            future: "через {n} секунд",
+            past: "{n} секунд назад",
+        },
+        ("ru", "minute") => RelativeTimeWords {
+            now: "сейчас",
+            one: "через 1 минуту",
+            past_one: "1 минуту назад",
+            future: "через {n} минут",
+            past: "{n} минут назад",
+        },
+        ("ru", "hour") => RelativeTimeWords {
+            now: "сейчас",
+            one: "через 1 час",
+            past_one: "1 час назад",
+            future: "через {n} часов",
+            past: "{n} часов назад",
+        },
+        ("ru", _) => RelativeTimeWords {
+            now: "сейчас",
+            one: "через 1 день",
+            past_one: "1 день назад",
+            future: "через {n} дней",
+            past: "{n} дней назад",
+        },
+        (_, "second") => RelativeTimeWords {
+            now: "now",
+            one: "in 1 second",
+            past_one: "1 second ago",
+            future: "in {n} seconds",
+            past: "{n} seconds ago",
+        },
+        (_, "minute") => RelativeTimeWords {
+            now: "now",
+            one: "in 1 minute",
+            past_one: "1 minute ago",
+            future: "in {n} minutes",
+            past: "{n} minutes ago",
+        },
+        (_, "hour") => RelativeTimeWords {
+            now: "now",
+            one: "in 1 hour",
+            past_one: "1 hour ago",
+            future: "in {n} hours",
+            past: "{n} hours ago",
+        },
+        (_, _) => RelativeTimeWords {
+            now: "now",
+            one: "in 1 day",
+            past_one: "1 day ago",
+            future: "in {n} days",
+            past: "{n} days ago",
+        },
     }
 }
 
@@ -458,7 +610,10 @@ fn parse_iso_ms(value: &str) -> Option<i64> {
         (0, 0, 0)
     };
     let millis = if bytes.len() > 20 && bytes[19] == b'.' {
-        let digits = bytes[20..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+        let digits = bytes[20..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
         let raw = &value[20..20 + digits];
         format!("{:0<3}", raw)[..3].parse().unwrap_or(0)
     } else {
@@ -474,8 +629,14 @@ fn parse_iso_ms(value: &str) -> Option<i64> {
             Some(b'-') => -1,
             _ => 0,
         };
-        let hours: i64 = tail.get(1..3).and_then(|text| text.parse().ok()).unwrap_or(0);
-        let minutes: i64 = tail.get(4..6).and_then(|text| text.parse().ok()).unwrap_or(0);
+        let hours: i64 = tail
+            .get(1..3)
+            .and_then(|text| text.parse().ok())
+            .unwrap_or(0);
+        let minutes: i64 = tail
+            .get(4..6)
+            .and_then(|text| text.parse().ok())
+            .unwrap_or(0);
         sign * (hours * 60 + minutes)
     };
     Some(
@@ -594,20 +755,29 @@ pub fn row_secondary(
         let model = usage
             .and_then(|usage| usage.model.as_ref())
             .map(|(provider, model_id)| format!("{provider}/{model_id}"));
-        let secondary_title = [Some(profile.clone()), model, thinking_level, Some(when.clone())]
-            .into_iter()
-            .flatten()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ");
-        return (when, secondary_title);
-    }
-    let secondary_title = [Some(profile.clone()), thinking_level, Some(format_relative_time(&session.modified, locale, now_ms))]
+        let secondary_title = [
+            Some(profile.clone()),
+            model,
+            thinking_level,
+            Some(when.clone()),
+        ]
         .into_iter()
         .flatten()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
+        return (when, secondary_title);
+    }
+    let secondary_title = [
+        Some(profile.clone()),
+        thinking_level,
+        Some(format_relative_time(&session.modified, locale, now_ms)),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join(" · ");
     (profile, secondary_title)
 }
 
@@ -695,7 +865,10 @@ pub const SEARCH_FIELD_PADDING: (f32, f32) = (0.0, 10.0);
 pub const SEARCH_FIELD_RADIUS: f32 = 6.0;
 
 /// The subagents' order: running first, then the newest `modified`.
-pub fn sorted_subagents(subagents: &[SessionInfo], running_ids: &dyn Fn(&str) -> bool) -> Vec<SessionInfo> {
+pub fn sorted_subagents(
+    subagents: &[SessionInfo],
+    running_ids: &dyn Fn(&str) -> bool,
+) -> Vec<SessionInfo> {
     let mut next = subagents.to_vec();
     next.sort_by(|a, b| {
         let a_running = running_ids(&a.id);
@@ -727,8 +900,12 @@ pub fn filter_subagents(
     subagents
         .iter()
         .filter(|session| {
-            let relation_description = session.subagent_relation().map(|(_, description, _)| description.to_string());
-            let relation_profile = session.subagent_relation().map(|(profile, _, _)| profile.to_string());
+            let relation_description = session
+                .subagent_relation()
+                .map(|(_, description, _)| description.to_string());
+            let relation_profile = session
+                .subagent_relation()
+                .map(|(profile, _, _)| profile.to_string());
             let side_label = session.is_side().then(|| t("agentSwitcher.sideChat"));
             [
                 relation_description,
@@ -761,7 +938,12 @@ pub fn family_usage(
 ) -> Option<SessionUsageSummary> {
     let listed: Vec<&SessionUsageSummary> = family_ids
         .iter()
-        .filter_map(|id| usage.iter().find(|(held, _)| held == id).map(|(_, usage)| usage))
+        .filter_map(|id| {
+            usage
+                .iter()
+                .find(|(held, _)| held == id)
+                .map(|(_, usage)| usage)
+        })
         .filter(|usage| has_usage(Some(usage)))
         .collect();
     if listed.is_empty() {
@@ -989,7 +1171,10 @@ mod tests {
         assert!(!text.contains(&en("session.cacheRead")));
         assert!(text.contains(&format!("{}: 40", en("session.cacheWrite"))));
         assert!(text.contains("$0.1235"));
-        assert_eq!(lines.last().unwrap(), &format!("{}: 7", en("session.toolCalls")));
+        assert_eq!(
+            lines.last().unwrap(),
+            &format!("{}: 7", en("session.toolCalls"))
+        );
     }
 
     #[test]
@@ -1005,7 +1190,10 @@ mod tests {
 
     #[test]
     fn titles_fall_back_in_the_sources_order() {
-        assert_eq!(session_title(&session("abcdefghijklmnop")), "First message of abcdefghijklmnop");
+        assert_eq!(
+            session_title(&session("abcdefghijklmnop")),
+            "First message of abcdefghijklmnop"
+        );
         let mut named = session("abcdefghijklmnop");
         named.name = Some("Named".into());
         assert_eq!(session_title(&named), "Named");
@@ -1013,7 +1201,14 @@ mod tests {
         unnamed.first_message = String::new();
         assert_eq!(session_title(&unnamed), "abcdefghijkl");
         // A subagent takes its relation's description.
-        assert_eq!(subagent_title(&subagent("s", "look into it", SubagentSessionStatus::Running)), "look into it");
+        assert_eq!(
+            subagent_title(&subagent(
+                "s",
+                "look into it",
+                SubagentSessionStatus::Running
+            )),
+            "look into it"
+        );
         let mut named = subagent("s", "look into it", SubagentSessionStatus::Running);
         named.name = Some("Renamed".into());
         assert_eq!(subagent_title(&named), "Renamed");
@@ -1021,22 +1216,55 @@ mod tests {
 
     #[test]
     fn status_colours_match_source() {
-        assert_eq!(status_color(SubagentSessionStatus::Running), "var(--accent)");
-        assert_eq!(status_color(SubagentSessionStatus::Starting), "var(--accent)");
-        assert_eq!(status_color(SubagentSessionStatus::Completed), "var(--success)");
+        assert_eq!(
+            status_color(SubagentSessionStatus::Running),
+            "var(--accent)"
+        );
+        assert_eq!(
+            status_color(SubagentSessionStatus::Starting),
+            "var(--accent)"
+        );
+        assert_eq!(
+            status_color(SubagentSessionStatus::Completed),
+            "var(--success)"
+        );
         assert_eq!(status_color(SubagentSessionStatus::Failed), "var(--danger)");
-        assert_eq!(status_color(SubagentSessionStatus::Aborted), "var(--warning)");
-        assert_eq!(status_color(SubagentSessionStatus::Queued), "var(--text-dim)");
+        assert_eq!(
+            status_color(SubagentSessionStatus::Aborted),
+            "var(--warning)"
+        );
+        assert_eq!(
+            status_color(SubagentSessionStatus::Queued),
+            "var(--text-dim)"
+        );
     }
 
     #[test]
     fn status_icons_match_source() {
-        assert_eq!(status_icon(SubagentSessionStatus::Running), StatusIcon::Spinner);
-        assert_eq!(status_icon(SubagentSessionStatus::Starting), StatusIcon::Spinner);
-        assert_eq!(status_icon(SubagentSessionStatus::Failed), StatusIcon::Cross);
-        assert_eq!(status_icon(SubagentSessionStatus::Aborted), StatusIcon::Stop);
-        assert_eq!(status_icon(SubagentSessionStatus::Interrupted), StatusIcon::Stop);
-        assert_eq!(status_icon(SubagentSessionStatus::Completed), StatusIcon::Check);
+        assert_eq!(
+            status_icon(SubagentSessionStatus::Running),
+            StatusIcon::Spinner
+        );
+        assert_eq!(
+            status_icon(SubagentSessionStatus::Starting),
+            StatusIcon::Spinner
+        );
+        assert_eq!(
+            status_icon(SubagentSessionStatus::Failed),
+            StatusIcon::Cross
+        );
+        assert_eq!(
+            status_icon(SubagentSessionStatus::Aborted),
+            StatusIcon::Stop
+        );
+        assert_eq!(
+            status_icon(SubagentSessionStatus::Interrupted),
+            StatusIcon::Stop
+        );
+        assert_eq!(
+            status_icon(SubagentSessionStatus::Completed),
+            StatusIcon::Check
+        );
     }
 
     #[test]
@@ -1050,7 +1278,10 @@ mod tests {
             SubagentSessionStatus::Failed
         );
         // A session with no relation reads as completed.
-        assert_eq!(row_status(&session("s"), false), SubagentSessionStatus::Completed);
+        assert_eq!(
+            row_status(&session("s"), false),
+            SubagentSessionStatus::Completed
+        );
     }
 
     #[test]
@@ -1059,16 +1290,28 @@ mod tests {
         // A chat named its own way keeps that name.
         let mut named = side("c");
         named.name = Some("Deploy check".into());
-        assert_eq!(side_chat_title(&named, "Side chat", &family), "Deploy check");
+        assert_eq!(
+            side_chat_title(&named, "Side chat", &family),
+            "Deploy check"
+        );
         // A chat still named "Side chat" gets its place, which is its index in
         // the family ordered by `created`, then by id.
         let mut untitled = side("d");
         untitled.name = Some("Side chat".into());
         let family = vec![side("a"), session("root"), side("b"), untitled.clone()];
-        assert_eq!(side_chat_title(&untitled, "Side chat", &family), "Side chat 3");
-        assert_eq!(side_chat_title(&side("a"), "Side chat", &family), "Side chat 1");
+        assert_eq!(
+            side_chat_title(&untitled, "Side chat", &family),
+            "Side chat 3"
+        );
+        assert_eq!(
+            side_chat_title(&side("a"), "Side chat", &family),
+            "Side chat 1"
+        );
         // Not in the family: the untitled word alone.
-        assert_eq!(side_chat_title(&side("zzz"), "Side chat", &family), "Side chat");
+        assert_eq!(
+            side_chat_title(&side("zzz"), "Side chat", &family),
+            "Side chat"
+        );
     }
 
     #[test]
@@ -1089,7 +1332,10 @@ mod tests {
             SubagentSessionStatus::Starting,
             SubagentSessionStatus::Queued,
         ] {
-            assert!(!can_delete_family_member(&subagent("s", "d", status), &running));
+            assert!(!can_delete_family_member(
+                &subagent("s", "d", status),
+                &running
+            ));
         }
         // Nor can one whose id is running, whatever its status says.
         assert!(!can_delete_family_member(
@@ -1102,7 +1348,10 @@ mod tests {
 
     #[test]
     fn running_counts_and_the_badge() {
-        let family = vec![subagent("a", "d", SubagentSessionStatus::Running), session("b")];
+        let family = vec![
+            subagent("a", "d", SubagentSessionStatus::Running),
+            session("b"),
+        ];
         assert_eq!(count_running_subagents(&family, &|id| id == "a"), 1);
         assert_eq!(get_agents_badge(&family, &|id| id == "a"), (1, true));
         assert_eq!(get_agents_badge(&family, &|_| false), (2, false));
@@ -1126,7 +1375,10 @@ mod tests {
         assert_eq!(format_relative_time(&at(0), "en", now), "now");
         assert_eq!(format_relative_time(&at(-120), "en", now), "2 minutes ago");
         assert_eq!(format_relative_time(&at(-7200), "en", now), "2 hours ago");
-        assert_eq!(format_relative_time(&at(-2 * 86_400), "en", now), "2 days ago");
+        assert_eq!(
+            format_relative_time(&at(-2 * 86_400), "en", now),
+            "2 days ago"
+        );
         assert_eq!(format_relative_time(&at(-3600), "en", now), "1 hour ago");
         // An unparsable time is empty.
         assert_eq!(format_relative_time("not a date", "en", now), "");
@@ -1139,12 +1391,17 @@ mod tests {
         let z = days + 719_468;
         let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
         let day_of_era = z - era * 146_097;
-        let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+        let year_of_era =
+            (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
         let year = year_of_era + era * 400;
         let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
         let month_index = (5 * day_of_year + 2) / 153;
         let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-        let month = if month_index < 10 { month_index + 3 } else { month_index - 9 };
+        let month = if month_index < 10 {
+            month_index + 3
+        } else {
+            month_index - 9
+        };
         (if month <= 2 { year + 1 } else { year }, month, day)
     }
 
@@ -1157,7 +1414,10 @@ mod tests {
         let running = subagent("run", "d", SubagentSessionStatus::Running);
         let sorted = sorted_subagents(&[old, new, running.clone()], &|id| id == "run");
         assert_eq!(
-            sorted.iter().map(|session| session.id.as_str()).collect::<Vec<_>>(),
+            sorted
+                .iter()
+                .map(|session| session.id.as_str())
+                .collect::<Vec<_>>(),
             vec!["run", "new", "old"]
         );
     }
@@ -1172,9 +1432,15 @@ mod tests {
         assert_eq!(filter_subagents(&family, "AUDIT", &en).len(), 1);
         assert_eq!(filter_subagents(&family, "researcher", &en).len(), 1);
         // The side chat's word.
-        assert_eq!(filter_subagents(&family, &en("agentSwitcher.sideChat"), &en).len(), 1);
+        assert_eq!(
+            filter_subagents(&family, &en("agentSwitcher.sideChat"), &en).len(),
+            1
+        );
         // A name or a first message.
-        assert_eq!(filter_subagents(&family, "First message of c", &en).len(), 1);
+        assert_eq!(
+            filter_subagents(&family, "First message of c", &en).len(),
+            1
+        );
         // A blank query keeps every row.
         assert_eq!(filter_subagents(&family, "  ", &en).len(), 3);
         assert!(filter_subagents(&family, "nothing", &en).is_empty());
@@ -1236,7 +1502,10 @@ mod tests {
     fn count_and_tab_words_match_source() {
         assert_eq!(subagent_count_key(1), "agentSwitcher.countOne");
         assert_eq!(subagent_count_key(2), "agentSwitcher.count");
-        assert_eq!(tab_button_key(true, false, false), "agentSwitcher.openInMainChat");
+        assert_eq!(
+            tab_button_key(true, false, false),
+            "agentSwitcher.openInMainChat"
+        );
         assert_eq!(tab_button_key(false, true, true), "sideChat.closeTab");
         assert_eq!(tab_button_key(false, false, true), "sideChat.openTab");
         assert_eq!(tab_button_key(false, true, false), "subagent.closeTab");
@@ -1251,7 +1520,10 @@ mod tests {
             tab_button_key(false, true, false),
             tab_button_key(false, false, false),
         ] {
-            assert!(crate::lib::lib_i18n_messages_en::message(key).is_some(), "missing {key}");
+            assert!(
+                crate::lib::lib_i18n_messages_en::message(key).is_some(),
+                "missing {key}"
+            );
         }
     }
 
@@ -1262,7 +1534,10 @@ mod tests {
         let (secondary, title) = row_secondary(&main, true, None, "en", 0, &en);
         assert_eq!(secondary, "Main session");
         assert_eq!(title, "Main session");
-        assert_eq!(row_primary(&main, true, None, &en), en("agentSwitcher.main"));
+        assert_eq!(
+            row_primary(&main, true, None, &en),
+            en("agentSwitcher.main")
+        );
 
         // A side chat's second line is when it last ran.
         let now = parse_iso_ms("2024-01-02T03:04:05.000Z").unwrap();
@@ -1271,7 +1546,14 @@ mod tests {
         assert!(title.starts_with(&en("agentSwitcher.subagent")));
 
         // A subagent's second line is its profile.
-        let (secondary, title) = row_secondary(&subagent("s", "do it", SubagentSessionStatus::Running), false, None, "en", now, &en);
+        let (secondary, title) = row_secondary(
+            &subagent("s", "do it", SubagentSessionStatus::Running),
+            false,
+            None,
+            "en",
+            now,
+            &en,
+        );
         assert_eq!(secondary, "researcher");
         assert!(title.starts_with("researcher"));
         assert!(title.contains("now"));
@@ -1291,9 +1573,17 @@ mod tests {
     #[test]
     fn the_trailing_cell_follows_selection_and_run() {
         let main = session("root");
-        assert_eq!(row_status_cell(true, &main, true, false), RowStatus::Current);
+        assert_eq!(
+            row_status_cell(true, &main, true, false),
+            RowStatus::Current
+        );
         // A member's cell carries its status word.
-        let cell = row_status_cell(false, &subagent("s", "d", SubagentSessionStatus::Failed), false, false);
+        let cell = row_status_cell(
+            false,
+            &subagent("s", "d", SubagentSessionStatus::Failed),
+            false,
+            false,
+        );
         match cell {
             RowStatus::Status { icon, color, key } => {
                 assert_eq!(icon, StatusIcon::Cross);
@@ -1304,7 +1594,12 @@ mod tests {
             other => panic!("expected a status, got {other:?}"),
         }
         // A running member reads as running.
-        let cell = row_status_cell(false, &subagent("s", "d", SubagentSessionStatus::Completed), false, true);
+        let cell = row_status_cell(
+            false,
+            &subagent("s", "d", SubagentSessionStatus::Completed),
+            false,
+            true,
+        );
         match cell {
             RowStatus::Status { key, .. } => assert_eq!(key, "agentSwitcher.status.running"),
             other => panic!("expected a status, got {other:?}"),
@@ -1316,7 +1611,14 @@ mod tests {
         let mut named = subagent("s", "description", SubagentSessionStatus::Completed);
         named.name = Some("Named".into());
         assert_eq!(tab_label(&named), "Named");
-        assert_eq!(tab_label(&subagent("s", "description", SubagentSessionStatus::Completed)), "description");
+        assert_eq!(
+            tab_label(&subagent(
+                "s",
+                "description",
+                SubagentSessionStatus::Completed
+            )),
+            "description"
+        );
         let mut profile_only = subagent("s", "", SubagentSessionStatus::Completed);
         profile_only.relation = Some(SessionRelation::Subagent {
             parent_session_id: "root".into(),
@@ -1344,7 +1646,10 @@ mod tests {
     fn the_tokens_label_interpolates() {
         assert_eq!(
             tokens_label(12_500, &en_params),
-            en_params("agentSwitcher.tokens", &[("count", &format_compact_count(12_500.0))])
+            en_params(
+                "agentSwitcher.tokens",
+                &[("count", &format_compact_count(12_500.0))]
+            )
         );
     }
 }

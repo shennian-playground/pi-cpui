@@ -304,7 +304,11 @@ pub fn compress_chain(node: &SessionTreeNode) -> CompressedChain {
     } else {
         None
     };
-    let mut skipped = current.compressed_entry_ids.as_ref().map(Vec::len).unwrap_or(0);
+    let mut skipped = current
+        .compressed_entry_ids
+        .as_ref()
+        .map(Vec::len)
+        .unwrap_or(0);
     let mut entry_ids: Vec<String> = current
         .compressed_entry_ids
         .clone()
@@ -320,7 +324,11 @@ pub fn compress_chain(node: &SessionTreeNode) -> CompressedChain {
         if label_entry.is_none() && is_message_entry(&current.entry) {
             label_entry = Some(current.entry.clone());
         }
-        skipped += 1 + current.compressed_entry_ids.as_ref().map(Vec::len).unwrap_or(0);
+        skipped += 1 + current
+            .compressed_entry_ids
+            .as_ref()
+            .map(Vec::len)
+            .unwrap_or(0);
         entry_ids.extend(current.compressed_entry_ids.clone().unwrap_or_default());
         entry_ids.push(current.entry.id.clone());
     }
@@ -347,7 +355,10 @@ pub fn row_entry_labels(entry_ids: &[String], labels: Option<&EntryLabels>) -> V
 }
 
 /// The label list's `title`: one `chat.entryLabel` line per label.
-pub fn labels_title(labels: &[String], t_params: &dyn Fn(&str, &[(&str, &str)]) -> String) -> String {
+pub fn labels_title(
+    labels: &[String],
+    t_params: &dyn Fn(&str, &[(&str, &str)]) -> String,
+) -> String {
     labels
         .iter()
         .map(|label| t_params("chat.entryLabel", &[("label", label)]))
@@ -496,7 +507,11 @@ pub fn row_role(preview: Option<&BranchPreview>, label_entry: &SessionEntry) -> 
             if !is_message_entry(label_entry) {
                 return None;
             }
-            match label_entry.message.as_ref().map(|message| message.role.as_str()) {
+            match label_entry
+                .message
+                .as_ref()
+                .map(|message| message.role.as_str())
+            {
                 Some("user") => Some(RowRole::User),
                 Some("assistant") => Some(RowRole::Assistant),
                 _ => None,
@@ -571,7 +586,15 @@ pub fn branch_rows(
     labels: Option<&EntryLabels>,
 ) -> Vec<BranchRow> {
     let mut rows = Vec::new();
-    collect_rows(node, active_path_ids, is_last, parent_lines, selectable, labels, &mut rows);
+    collect_rows(
+        node,
+        active_path_ids,
+        is_last,
+        parent_lines,
+        selectable,
+        labels,
+        &mut rows,
+    );
     rows
 }
 
@@ -587,12 +610,27 @@ fn collect_rows(
     // The children are the compressed node's; each is rendered as its own node,
     // as the source passes the raw child.
     let chain = compress_chain(node);
-    rows.push(branch_row(node, active_path_ids, is_last, parent_lines, selectable, labels));
+    rows.push(branch_row(
+        node,
+        active_path_ids,
+        is_last,
+        parent_lines,
+        selectable,
+        labels,
+    ));
     let child_count = chain.node.children.len();
     for (index, child) in chain.node.children.iter().enumerate() {
         let mut next = parent_lines.to_vec();
         next.push(!is_last);
-        collect_rows(child, active_path_ids, index == child_count - 1, &next, selectable, labels, rows);
+        collect_rows(
+            child,
+            active_path_ids,
+            index == child_count - 1,
+            &next,
+            selectable,
+            labels,
+            rows,
+        );
     }
 }
 
@@ -826,7 +864,10 @@ mod tests {
     #[test]
     fn the_top_level_branches_follow_the_roots_or_the_first_split() {
         // Two roots: they are the branches.
-        let roots = vec![message_entry("r1", "user", "a"), message_entry("r2", "user", "b")];
+        let roots = vec![
+            message_entry("r1", "user", "a"),
+            message_entry("r2", "user", "b"),
+        ];
         assert_eq!(select_top_level_branches(&roots).len(), 2);
         // One root that splits: its children.
         let tree = branching_tree();
@@ -850,18 +891,30 @@ mod tests {
         // A split deep in the chain counts too.
         let mut a = message_entry("a", "user", "one");
         let mut b = message_entry("b", "assistant", "two");
-        b.children = vec![message_entry("c", "user", "x"), message_entry("d", "user", "y")];
+        b.children = vec![
+            message_entry("c", "user", "x"),
+            message_entry("d", "user", "y"),
+        ];
         a.children = vec![b];
         assert!(has_session_branches(&[a]));
     }
 
     #[test]
     fn labels_are_the_text_then_a_fallback() {
-        assert_eq!(get_label(&message_entry("a", "user", "hello").entry), "hello");
+        assert_eq!(
+            get_label(&message_entry("a", "user", "hello").entry),
+            "hello"
+        );
         // Blocks join with a space.
-        assert_eq!(get_label(&blocks_entry("a", "assistant", &["one", "two"]).entry), "one two");
+        assert_eq!(
+            get_label(&blocks_entry("a", "assistant", &["one", "two"]).entry),
+            "one two"
+        );
         // A blank assistant message reads as [assistant].
-        assert_eq!(get_label(&message_entry("a", "assistant", "").entry), "[assistant]");
+        assert_eq!(
+            get_label(&message_entry("a", "assistant", "").entry),
+            "[assistant]"
+        );
         // A blank user message falls through to the entry type.
         assert_eq!(get_label(&message_entry("a", "user", "").entry), "message");
         // A non-message entry reads its type.
@@ -886,10 +939,19 @@ mod tests {
             ("b".to_string(), "two".to_string()),
             ("a".to_string(), "one".to_string()),
         ];
-        assert_eq!(row_entry_labels(&["a".to_string(), "b".to_string(), "c".to_string()], Some(&labels)), vec!["one", "two"]);
+        assert_eq!(
+            row_entry_labels(
+                &["a".to_string(), "b".to_string(), "c".to_string()],
+                Some(&labels)
+            ),
+            vec!["one", "two"]
+        );
         assert!(row_entry_labels(&["a".to_string()], None).is_empty());
         assert!(row_entry_labels(&["c".to_string()], Some(&labels)).is_empty());
-        assert_eq!(labels_text(&["one".to_string(), "two".to_string()]), "one · two");
+        assert_eq!(
+            labels_text(&["one".to_string(), "two".to_string()]),
+            "one · two"
+        );
         assert_eq!(
             labels_title(&["one".to_string(), "two".to_string()], &en_params),
             format!(
@@ -935,9 +997,15 @@ mod tests {
     fn the_role_badge_prefers_the_preview() {
         let entry = message_entry("a", "user", "x").entry;
         assert_eq!(row_role(None, &entry), Some(RowRole::User));
-        assert_eq!(row_role(None, &message_entry("a", "assistant", "x").entry), Some(RowRole::Assistant));
+        assert_eq!(
+            row_role(None, &message_entry("a", "assistant", "x").entry),
+            Some(RowRole::Assistant)
+        );
         // A system or tool message has no badge.
-        assert_eq!(row_role(None, &message_entry("a", "toolResult", "x").entry), None);
+        assert_eq!(
+            row_role(None, &message_entry("a", "toolResult", "x").entry),
+            None
+        );
         assert_eq!(row_role(None, &leaf("a", "usage").entry), None);
         // The preview's role wins, and a preview without one shows nothing.
         let preview = BranchPreview {
@@ -945,7 +1013,10 @@ mod tests {
             text: "t".into(),
         };
         assert_eq!(row_role(Some(&preview), &entry), Some(RowRole::Assistant));
-        let preview = BranchPreview { role: None, text: "t".into() };
+        let preview = BranchPreview {
+            role: None,
+            text: "t".into(),
+        };
         assert_eq!(row_role(Some(&preview), &entry), None);
         // The badge's two looks.
         assert_eq!(RowRole::User.text(), "U");
@@ -970,29 +1041,55 @@ mod tests {
 
     #[test]
     fn the_no_branch_reasons_follow_the_source() {
-        assert_eq!(no_branch_reason(false, &branching_tree(), &en), Some(en("i18n.noActiveSession")));
-        assert_eq!(no_branch_reason(true, &chain_tree(), &en), Some(en("i18n.noBranches")));
+        assert_eq!(
+            no_branch_reason(false, &branching_tree(), &en),
+            Some(en("i18n.noActiveSession"))
+        );
+        assert_eq!(
+            no_branch_reason(true, &chain_tree(), &en),
+            Some(en("i18n.noBranches"))
+        );
         assert_eq!(no_branch_reason(true, &branching_tree(), &en), None);
         // The empty message falls back to the no-branches word.
         assert_eq!(empty_message(None, &en), en("i18n.noBranches"));
         assert_eq!(empty_message(Some("why".into()), &en), "why");
-        assert!(has_content(None, &select_top_level_branches(&branching_tree())));
-        assert!(!has_content(Some(&"why".to_string()), &select_top_level_branches(&branching_tree())));
-        assert!(!has_content(None, &select_top_level_branches(&chain_tree())));
+        assert!(has_content(
+            None,
+            &select_top_level_branches(&branching_tree())
+        ));
+        assert!(!has_content(
+            Some(&"why".to_string()),
+            &select_top_level_branches(&branching_tree())
+        ));
+        assert!(!has_content(
+            None,
+            &select_top_level_branches(&chain_tree())
+        ));
         assert_eq!(locked_notice(&en), en("i18n.branchesLockedWhileRunning"));
         assert_eq!(branches_label(&en), en("i18n.branches"));
         assert!(!selectable(true));
         assert!(selectable(false));
         // Every word exists.
-        for key in ["i18n.noActiveSession", "i18n.noBranches", "i18n.branches", "i18n.branchesLockedWhileRunning"] {
-            assert!(crate::lib::lib_i18n_messages_en::message(key).is_some(), "missing {key}");
+        for key in [
+            "i18n.noActiveSession",
+            "i18n.noBranches",
+            "i18n.branches",
+            "i18n.branchesLockedWhileRunning",
+        ] {
+            assert!(
+                crate::lib::lib_i18n_messages_en::message(key).is_some(),
+                "missing {key}"
+            );
         }
     }
 
     #[test]
     fn the_inline_geometry_matches_source() {
         // top = rect.bottom, left = rect.left, width = rect.width.
-        assert_eq!(dropdown_position((10.0, 20.0, 120.0, 30.0)), (50.0, 10.0, 120.0));
+        assert_eq!(
+            dropdown_position((10.0, 20.0, 120.0, 30.0)),
+            (50.0, 10.0, 120.0)
+        );
         assert_eq!(inline_button_display(true), "none");
         assert_eq!(inline_button_display(false), "flex");
         assert_eq!(inline_trigger_color(true), INLINE_BUTTON_COLOR_OPEN);

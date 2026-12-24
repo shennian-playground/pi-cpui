@@ -55,7 +55,10 @@ pub fn entry_label_title(t: &dyn Fn(&str, &[(&str, &str)]) -> String, label: &st
 
 /// `calc(11px + var(--chat-font-size-offset, 0px))`: the pill's font size.
 pub fn entry_label_font_size_css() -> String {
-    format!("calc({}px + var(--chat-font-size-offset, 0px))", ENTRY_LABEL_FONT_SIZE)
+    format!(
+        "calc({}px + var(--chat-font-size-offset, 0px))",
+        ENTRY_LABEL_FONT_SIZE
+    )
 }
 
 /// The label's inner span: clipped, one line, with an ellipsis.
@@ -112,13 +115,19 @@ mod tests {
             let message = crate::lib::lib_i18n_messages_en::message(key).unwrap_or(key);
             crate::lib::lib_i18n_format::interpolate_message(message, params)
         };
-        assert_eq!(entry_label_title(&t, "plan"), t("chat.entryLabel", &[("label", "plan")]));
+        assert_eq!(
+            entry_label_title(&t, "plan"),
+            t("chat.entryLabel", &[("label", "plan")])
+        );
         assert!(entry_label_title(&t, "plan").contains("plan"));
     }
 
     #[test]
     fn the_font_follows_the_chat_offset() {
-        assert_eq!(entry_label_font_size_css(), "calc(11px + var(--chat-font-size-offset, 0px))");
+        assert_eq!(
+            entry_label_font_size_css(),
+            "calc(11px + var(--chat-font-size-offset, 0px))"
+        );
         assert_eq!(ENTRY_LABEL_LABEL_OVERFLOW, "hidden");
         assert_eq!(ENTRY_LABEL_LABEL_TEXT_OVERFLOW, "ellipsis");
         assert_eq!(ENTRY_LABEL_LABEL_WHITE_SPACE, "nowrap");

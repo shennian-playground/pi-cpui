@@ -102,7 +102,10 @@ impl MutationBody {
                 parts.push("\"op\":\"resync\"".into());
                 parts.push(format!("\"renames\":{}", json_renames(renames)));
                 parts.push(format!("\"modelRenames\":{}", json_renames(model_renames)));
-                parts.push(format!("\"fullyEnabled\":{}", json_string_array(fully_enabled)));
+                parts.push(format!(
+                    "\"fullyEnabled\":{}",
+                    json_string_array(fully_enabled)
+                ));
             }
         }
         if let Some(cwd) = cwd {
@@ -161,7 +164,10 @@ pub fn encode_uri_component(value: &str) -> String {
     let mut out = String::new();
     for byte in value.bytes() {
         let keep = byte.is_ascii_alphanumeric()
-            || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            );
         if keep {
             out.push(byte as char);
         } else {
@@ -245,7 +251,8 @@ pub fn mutation_result(
         // `readJsonBody` answered something that is not a view: the status.
         None => Err(Failure {
             message_key: None,
-            message: read_json_body_error(status, true).or_else(|| read_json_or_throw_error(ok, status, error)),
+            message: read_json_body_error(status, true)
+                .or_else(|| read_json_or_throw_error(ok, status, error)),
         }),
     }
 }
@@ -370,7 +377,9 @@ pub fn provider_switch_block_key(
         return Some("models.enabledCustomEmpty");
     };
     let toggle = enabled_models_provider_toggle(view, provider);
-    toggle.reason.and_then(|reason| failure_key(reason.as_str()))
+    toggle
+        .reason
+        .and_then(|reason| failure_key(reason.as_str()))
 }
 
 /// What the provider switch draws.
@@ -410,7 +419,8 @@ pub fn provider_switch_view(
         return ProviderSwitchView::Hidden;
     }
     let message = failure_text(failure, t);
-    let described_by = provider_switch_block_key(view, loading, provider_id).map(|_| note_id.to_string());
+    let described_by =
+        provider_switch_block_key(view, loading, provider_id).map(|_| note_id.to_string());
     let Some(provider) = find_provider_view(view, provider_id) else {
         return ProviderSwitchView::Missing;
     };
@@ -439,7 +449,10 @@ pub fn provider_switch_label(
     provider_name: &str,
     t_params: &dyn Fn(&str, &[(&str, &str)]) -> String,
 ) -> String {
-    t_params("models.enabledProviderToggle", &[("provider", provider_name)])
+    t_params(
+        "models.enabledProviderToggle",
+        &[("provider", provider_name)],
+    )
 }
 
 // ── useCatalogRefresh ──
@@ -593,7 +606,8 @@ pub fn section_content(
     let filtered = shown.len() != provider.models.len();
     let busy = pending.is_some();
     let editable = view.is_some_and(|view| view.editable);
-    let disable_blocked_by_last_model = editable && !bulk.can_disable && !bulk.disable_refs.is_empty();
+    let disable_blocked_by_last_model =
+        editable && !bulk.can_disable && !bulk.disable_refs.is_empty();
     let show_last_model_note = disable_blocked_by_last_model
         || (editable && shown.iter().any(|model| is_last_enabled_model(view, model)));
     let empty_hint = if provider.models.is_empty() {
@@ -649,7 +663,12 @@ pub fn bulk_disabled(busy: bool, can: bool) -> bool {
 
 /// `runBulk`: a filtered action names its rows; otherwise the provider-wide
 /// action lets the server resolve models the browser has not seen yet.
-pub fn bulk_body(content: &SectionContent, provider_id: &str, enabled: bool, refs: &[String]) -> MutationBody {
+pub fn bulk_body(
+    content: &SectionContent,
+    provider_id: &str,
+    enabled: bool,
+    refs: &[String],
+) -> MutationBody {
     if content.filtered {
         MutationBody::Models {
             refs: refs.to_vec(),
@@ -685,7 +704,10 @@ pub fn filter_placeholder(
     model_count: usize,
     t_params: &dyn Fn(&str, &[(&str, &str)]) -> String,
 ) -> String {
-    t_params("models.enabledFilterPlaceholder", &[("count", &model_count.to_string())])
+    t_params(
+        "models.enabledFilterPlaceholder",
+        &[("count", &model_count.to_string())],
+    )
 }
 
 pub fn filter_label(t: &dyn Fn(&str) -> String) -> String {
@@ -779,7 +801,9 @@ impl OverrideField {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::components::enabled_models_helpers::{EnabledModelsModelView, EnabledModelsProviderView, EnabledModelsView};
+    use crate::components::enabled_models_helpers::{
+        EnabledModelsModelView, EnabledModelsProviderView, EnabledModelsView,
+    };
 
     fn en(key: &str) -> String {
         crate::lib::lib_i18n_messages_en::message(key)
@@ -802,7 +826,11 @@ mod tests {
         }
     }
 
-    fn view(editable: bool, enabled_total: usize, models: Vec<EnabledModelsModelView>) -> EnabledModelsView {
+    fn view(
+        editable: bool,
+        enabled_total: usize,
+        models: Vec<EnabledModelsModelView>,
+    ) -> EnabledModelsView {
         let enabled_count = models.iter().filter(|model| model.enabled).count();
         let models_len = models.len();
         EnabledModelsView {
@@ -827,7 +855,10 @@ mod tests {
     fn module_and_keys_match_source() {
         assert_eq!(MODULE, "components/EnabledModelsSection.tsx");
         assert_eq!(failure_key("last-model"), Some("models.enabledLastModel"));
-        assert_eq!(failure_key("project-scope"), Some("models.enabledProjectScope"));
+        assert_eq!(
+            failure_key("project-scope"),
+            Some("models.enabledProjectScope")
+        );
         assert_eq!(failure_key("other"), None);
         assert_eq!(FILTER_THRESHOLD, 8);
         assert_eq!(MUTATE_URL, "/api/models/enabled");
@@ -838,8 +869,14 @@ mod tests {
     #[test]
     fn the_read_url_carries_the_folder() {
         assert_eq!(enabled_url(None), "/api/models/enabled");
-        assert_eq!(enabled_url(Some("/home/a b")), "/api/models/enabled?cwd=%2Fhome%2Fa%20b");
-        assert_eq!(encode_uri_component("a-b_c.d!e~f*g'h(i)"), "a-b_c.d!e~f*g'h(i)");
+        assert_eq!(
+            enabled_url(Some("/home/a b")),
+            "/api/models/enabled?cwd=%2Fhome%2Fa%20b"
+        );
+        assert_eq!(
+            encode_uri_component("a-b_c.d!e~f*g'h(i)"),
+            "a-b_c.d!e~f*g'h(i)"
+        );
     }
 
     #[test]
@@ -862,7 +899,10 @@ mod tests {
             enabled: true,
         };
         assert_eq!(body.key(), "provider:p");
-        assert_eq!(body.json(None), "{\"op\":\"provider\",\"provider\":\"p\",\"enabled\":true}");
+        assert_eq!(
+            body.json(None),
+            "{\"op\":\"provider\",\"provider\":\"p\",\"enabled\":true}"
+        );
         assert_eq!(MutationBody::Clear.key(), "clear");
         assert_eq!(MutationBody::Clear.json(None), "{\"op\":\"clear\"}");
         assert_eq!(MutationBody::Prune.json(None), "{\"op\":\"prune\"}");
@@ -925,7 +965,10 @@ mod tests {
             message_key: Some("models.enabledLastModel"),
             message: None,
         };
-        assert_eq!(failure_text(Some(&failure), &en), Some(en("models.enabledLastModel")));
+        assert_eq!(
+            failure_text(Some(&failure), &en),
+            Some(en("models.enabledLastModel"))
+        );
         let failure = Failure {
             message_key: None,
             message: Some("raw".into()),
@@ -971,11 +1014,17 @@ mod tests {
         let facts = banner_facts(&scoped, 3, &en_params);
         assert_eq!(
             facts,
-            format!("· enabledModels 2/2 · {}", en_params("models.enabledStale", &[("count", "3")]))
+            format!(
+                "· enabledModels 2/2 · {}",
+                en_params("models.enabledStale", &[("count", "3")])
+            )
         );
         // The hint rides on the text only with stale patterns.
         assert_eq!(banner_text_title(0, &en), None);
-        assert_eq!(banner_text_title(1, &en), Some(en("models.enabledStaleHint")));
+        assert_eq!(
+            banner_text_title(1, &en),
+            Some(en("models.enabledStaleHint"))
+        );
         // The buttons.
         assert!(banner_shows_prune(&stale, 1));
         assert!(!banner_shows_prune(&stale, 0));
@@ -996,12 +1045,21 @@ mod tests {
     fn the_provider_switch_block_key_matches_source() {
         let v = view(true, 1, vec![model("a", "A", true)]);
         // Everything enabled but it is the last model: blocked by the guard.
-        assert_eq!(provider_switch_block_key(Some(&v), false, "p"), Some("models.enabledLastModel"));
+        assert_eq!(
+            provider_switch_block_key(Some(&v), false, "p"),
+            Some("models.enabledLastModel")
+        );
         // A provider the view does not hold: custom-empty.
-        assert_eq!(provider_switch_block_key(Some(&v), false, "x"), Some("models.enabledCustomEmpty"));
+        assert_eq!(
+            provider_switch_block_key(Some(&v), false, "x"),
+            Some("models.enabledCustomEmpty")
+        );
         // Read-only settings: the scope.
         let fixed = view(false, 0, vec![model("a", "A", false)]);
-        assert_eq!(provider_switch_block_key(Some(&fixed), false, "p"), Some("models.enabledProjectScope"));
+        assert_eq!(
+            provider_switch_block_key(Some(&fixed), false, "p"),
+            Some("models.enabledProjectScope")
+        );
         // Loading with no view: no key yet.
         assert_eq!(provider_switch_block_key(None, true, "p"), None);
         // A provider that can move: none.
@@ -1013,7 +1071,10 @@ mod tests {
             "models.enabledProjectScope",
             "models.enabledCustomEmpty",
         ] {
-            assert!(crate::lib::lib_i18n_messages_en::message(key).is_some(), "missing {key}");
+            assert!(
+                crate::lib::lib_i18n_messages_en::message(key).is_some(),
+                "missing {key}"
+            );
         }
     }
 
@@ -1046,7 +1107,8 @@ mod tests {
         }
         // Its own write shows the spinner; `describedBy` does not consult the
         // pending write, so the note stays.
-        let shown = provider_switch_view(Some(&v), false, Some("provider:p"), None, "p", "note", &en);
+        let shown =
+            provider_switch_view(Some(&v), false, Some("provider:p"), None, "p", "note", &en);
         match shown {
             ProviderSwitchView::Shown(shown) => {
                 assert!(shown.loading);
@@ -1063,7 +1125,10 @@ mod tests {
         let shown = provider_switch_view(Some(&v), false, None, Some(&failure), "p", "note", &en);
         match shown {
             ProviderSwitchView::Shown(shown) => {
-                assert_eq!(shown.error.as_deref(), Some(en("models.enabledLastModel").as_str()));
+                assert_eq!(
+                    shown.error.as_deref(),
+                    Some(en("models.enabledLastModel").as_str())
+                );
             }
             other => panic!("expected a shown switch, got {other:?}"),
         }
@@ -1121,7 +1186,10 @@ mod tests {
             "models.refreshingCatalog",
             "models.refreshCatalogHint",
         ] {
-            assert!(crate::lib::lib_i18n_messages_en::message(key).is_some(), "missing {key}");
+            assert!(
+                crate::lib::lib_i18n_messages_en::message(key).is_some(),
+                "missing {key}"
+            );
         }
         assert_eq!(refresh_button_key(true), "models.refreshingCatalog");
         assert_eq!(refresh_button_key(false), "models.refreshCatalog");
@@ -1149,18 +1217,36 @@ mod tests {
     fn the_section_bodies_match_source() {
         let v = view(true, 1, vec![model("a", "A", true)]);
         assert_eq!(section_body(true, None, None, None), SectionBody::Loading);
-        assert_eq!(section_body_key(&SectionBody::Loading), Some("agents.modelsLoading"));
+        assert_eq!(
+            section_body_key(&SectionBody::Loading),
+            Some("agents.modelsLoading")
+        );
         // No provider and a raw failure message: the message.
         let failure = load_failure("boom".into());
-        assert_eq!(section_body(false, Some(&v), None, Some(&failure)), SectionBody::Error("boom".into()));
+        assert_eq!(
+            section_body(false, Some(&v), None, Some(&failure)),
+            SectionBody::Error("boom".into())
+        );
         // No provider, no message: unavailable.
-        assert_eq!(section_body(false, Some(&v), None, None), SectionBody::Unavailable);
-        assert_eq!(section_body_key(&SectionBody::Unavailable), Some("models.enabledUnavailable"));
+        assert_eq!(
+            section_body(false, Some(&v), None, None),
+            SectionBody::Unavailable
+        );
+        assert_eq!(
+            section_body_key(&SectionBody::Unavailable),
+            Some("models.enabledUnavailable")
+        );
         // A provider: the content.
-        assert_eq!(section_body(false, Some(&v), Some(&v.providers[0]), None), SectionBody::Content);
+        assert_eq!(
+            section_body(false, Some(&v), Some(&v.providers[0]), None),
+            SectionBody::Content
+        );
         assert_eq!(section_body_key(&SectionBody::Content), None);
         for key in ["agents.modelsLoading", "models.enabledUnavailable"] {
-            assert!(crate::lib::lib_i18n_messages_en::message(key).is_some(), "missing {key}");
+            assert!(
+                crate::lib::lib_i18n_messages_en::message(key).is_some(),
+                "missing {key}"
+            );
         }
     }
 
@@ -1193,7 +1279,15 @@ mod tests {
         assert!(content.show_last_model_note);
         // Read-only settings: no bulk action at all.
         let fixed = view(false, 2, v.providers[0].models.clone());
-        let content = section_content(Some(&fixed), &fixed.providers[0], "", None, "n1", None, false);
+        let content = section_content(
+            Some(&fixed),
+            &fixed.providers[0],
+            "",
+            None,
+            "n1",
+            None,
+            false,
+        );
         assert!(!content.editable);
         assert!(!content.bulk.can_enable);
         assert!(!content.disable_blocked_by_last_model);
@@ -1201,8 +1295,22 @@ mod tests {
         let content = section_content(Some(&v), &v.providers[0], "", None, "n1", None, true);
         assert!(content.show_context_note);
         // Eight models: no filter.
-        let eight = view(true, 0, (0..8).map(|index| model(&format!("m{index}"), "M", false)).collect());
-        let content = section_content(Some(&eight), &eight.providers[0], "", None, "n1", None, false);
+        let eight = view(
+            true,
+            0,
+            (0..8)
+                .map(|index| model(&format!("m{index}"), "M", false))
+                .collect(),
+        );
+        let content = section_content(
+            Some(&eight),
+            &eight.providers[0],
+            "",
+            None,
+            "n1",
+            None,
+            false,
+        );
         assert!(!content.show_filter);
     }
 
@@ -1216,11 +1324,27 @@ mod tests {
         assert_eq!(content.empty_hint, None);
         // An empty catalog with a hint: the hint instead.
         let empty = view(true, 0, Vec::new());
-        let content = section_content(Some(&empty), &empty.providers[0], "", None, "n1", Some("add a model"), false);
+        let content = section_content(
+            Some(&empty),
+            &empty.providers[0],
+            "",
+            None,
+            "n1",
+            Some("add a model"),
+            false,
+        );
         assert_eq!(content.empty_key, None);
         assert_eq!(content.empty_hint.as_deref(), Some("add a model"));
         // An empty catalog with no hint: the word.
-        let content = section_content(Some(&empty), &empty.providers[0], "", None, "n1", None, false);
+        let content = section_content(
+            Some(&empty),
+            &empty.providers[0],
+            "",
+            None,
+            "n1",
+            None,
+            false,
+        );
         assert_eq!(content.empty_key, Some("models.enabledNoMatches"));
         assert!(crate::lib::lib_i18n_messages_en::message("models.enabledNoMatches").is_some());
     }
@@ -1265,7 +1389,10 @@ mod tests {
             "models.enabledToggle",
             "models.contextOverrideHelp",
         ] {
-            assert!(crate::lib::lib_i18n_messages_en::message(key).is_some(), "missing {key}");
+            assert!(
+                crate::lib::lib_i18n_messages_en::message(key).is_some(),
+                "missing {key}"
+            );
         }
     }
 
@@ -1286,7 +1413,14 @@ mod tests {
     #[test]
     fn a_row_switch_guards_the_last_model() {
         let v = view(true, 1, vec![model("a", "A", true), model("b", "B", false)]);
-        let switch = model_switch(Some(&v), &v.providers[0].models[0], None, true, "scope", "last");
+        let switch = model_switch(
+            Some(&v),
+            &v.providers[0].models[0],
+            None,
+            true,
+            "scope",
+            "last",
+        );
         assert!(switch.checked);
         assert!(!switch.loading);
         // The only enabled model cannot move.
@@ -1295,15 +1429,36 @@ mod tests {
         assert_eq!(switch.label_key, "models.enabledToggle");
         assert_eq!(switch.model_name, "A");
         // The other one can.
-        let switch = model_switch(Some(&v), &v.providers[0].models[1], None, true, "scope", "last");
+        let switch = model_switch(
+            Some(&v),
+            &v.providers[0].models[1],
+            None,
+            true,
+            "scope",
+            "last",
+        );
         assert!(!switch.disabled);
         assert_eq!(switch.described_by, None);
         // Its own write shows the spinner.
-        let switch = model_switch(Some(&v), &v.providers[0].models[1], Some("p/b"), true, "scope", "last");
+        let switch = model_switch(
+            Some(&v),
+            &v.providers[0].models[1],
+            Some("p/b"),
+            true,
+            "scope",
+            "last",
+        );
         assert!(switch.loading);
         assert!(switch.disabled);
         // Read-only settings point at the scope note.
-        let switch = model_switch(Some(&v), &v.providers[0].models[1], None, false, "scope", "last");
+        let switch = model_switch(
+            Some(&v),
+            &v.providers[0].models[1],
+            None,
+            false,
+            "scope",
+            "last",
+        );
         assert!(switch.disabled);
         assert_eq!(switch.described_by.as_deref(), Some("scope"));
         // The change names one ref.
@@ -1323,12 +1478,17 @@ mod tests {
         model.thinking_pin = Some("high".into());
         assert_eq!(pin_text(&model).as_deref(), Some("high"));
         // A plain object's numeric contextWindow counts.
-        let value = ContextOverrideValue::Object(vec![("contextWindow".into(), OverrideField::Number(200_000.0))]);
+        let value = ContextOverrideValue::Object(vec![(
+            "contextWindow".into(),
+            OverrideField::Number(200_000.0),
+        )]);
         assert_eq!(context_override(Some(&value)), Some(200_000));
         // A non-numeric or missing field does not.
-        let value = ContextOverrideValue::Object(vec![("contextWindow".into(), OverrideField::Other)]);
+        let value =
+            ContextOverrideValue::Object(vec![("contextWindow".into(), OverrideField::Other)]);
         assert_eq!(context_override(Some(&value)), None);
-        let value = ContextOverrideValue::Object(vec![("other".into(), OverrideField::Number(1.0))]);
+        let value =
+            ContextOverrideValue::Object(vec![("other".into(), OverrideField::Number(1.0))]);
         assert_eq!(context_override(Some(&value)), None);
         // An array or a non-object is not read at all.
         assert_eq!(context_override(Some(&ContextOverrideValue::Other)), None);

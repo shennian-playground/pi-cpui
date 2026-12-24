@@ -216,7 +216,10 @@ mod tests {
     #[test]
     fn the_frame_and_rule_are_blue_tints() {
         assert_eq!(EXPANDABLE_BORDER, "1px solid rgba(59,130,246,0.22)");
-        assert_eq!(EXPANDABLE_BODY_BORDER_TOP, "1px solid rgba(59,130,246,0.18)");
+        assert_eq!(
+            EXPANDABLE_BODY_BORDER_TOP,
+            "1px solid rgba(59,130,246,0.18)"
+        );
         assert_eq!(EXPANDABLE_ARROW_POINTS, "9 6 15 12 9 18");
     }
 }

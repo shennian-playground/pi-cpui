@@ -31,7 +31,11 @@ fn outdent_line(line: &str, unit: &str) -> String {
     if let Some(rest) = line.strip_prefix('\t') {
         return rest.to_string();
     }
-    let width = if unit == "\t" { 4 } else { unit.chars().count() };
+    let width = if unit == "\t" {
+        4
+    } else {
+        unit.chars().count()
+    };
     let run = line.chars().take_while(|ch| *ch == ' ').count();
     line.chars().skip(run.min(width)).collect()
 }
@@ -67,11 +71,12 @@ pub fn indent_edit(
         .map(|at| at + 1)
         .unwrap_or(0);
     // A selection that ends at the start of a line leaves that line out.
-    let last_included = if selection_end > selection_start && value.as_bytes()[selection_end - 1] == b'\n' {
-        selection_end - 1
-    } else {
-        selection_end
-    };
+    let last_included =
+        if selection_end > selection_start && value.as_bytes()[selection_end - 1] == b'\n' {
+            selection_end - 1
+        } else {
+            selection_end
+        };
     let block_end = match value[last_included..].find('\n') {
         Some(at) => last_included + at,
         None => value.len(),
@@ -259,12 +264,27 @@ mod tests {
 
     #[test]
     fn keys_match_source() {
-        assert_eq!(editor_key("s", false, true, false, false, false, false), EditorKey::Save);
-        assert_eq!(editor_key("S", false, false, true, false, false, false), EditorKey::Save);
+        assert_eq!(
+            editor_key("s", false, true, false, false, false, false),
+            EditorKey::Save
+        );
+        assert_eq!(
+            editor_key("S", false, false, true, false, false, false),
+            EditorKey::Save
+        );
         // Cmd+Shift+S is not a save here.
-        assert_eq!(editor_key("s", false, true, false, false, true, false), EditorKey::Pass);
-        assert_eq!(editor_key("s", false, false, false, false, false, false), EditorKey::Pass);
-        assert_eq!(editor_key("Escape", false, false, false, false, false, false), EditorKey::ReleaseTab);
+        assert_eq!(
+            editor_key("s", false, true, false, false, true, false),
+            EditorKey::Pass
+        );
+        assert_eq!(
+            editor_key("s", false, false, false, false, false, false),
+            EditorKey::Pass
+        );
+        assert_eq!(
+            editor_key("Escape", false, false, false, false, false, false),
+            EditorKey::ReleaseTab
+        );
         assert_eq!(
             editor_key("Tab", false, false, false, false, false, false),
             EditorKey::Indent { outdent: false }
@@ -274,12 +294,27 @@ mod tests {
             EditorKey::Indent { outdent: true }
         );
         // Released by Escape, or with a modifier: the textarea keeps it.
-        assert_eq!(editor_key("Tab", false, false, false, false, false, true), EditorKey::Pass);
-        assert_eq!(editor_key("Tab", false, false, true, false, false, false), EditorKey::Pass);
-        assert_eq!(editor_key("Tab", false, false, false, true, false, false), EditorKey::Pass);
+        assert_eq!(
+            editor_key("Tab", false, false, false, false, false, true),
+            EditorKey::Pass
+        );
+        assert_eq!(
+            editor_key("Tab", false, false, true, false, false, false),
+            EditorKey::Pass
+        );
+        assert_eq!(
+            editor_key("Tab", false, false, false, true, false, false),
+            EditorKey::Pass
+        );
         // A composition swallows every key.
-        assert_eq!(editor_key("s", true, true, false, false, false, false), EditorKey::Pass);
-        assert_eq!(editor_key("Escape", true, false, false, false, false, false), EditorKey::Pass);
+        assert_eq!(
+            editor_key("s", true, true, false, false, false, false),
+            EditorKey::Pass
+        );
+        assert_eq!(
+            editor_key("Escape", true, false, false, false, false, false),
+            EditorKey::Pass
+        );
     }
 
     #[test]

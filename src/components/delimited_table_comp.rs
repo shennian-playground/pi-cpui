@@ -63,14 +63,22 @@ impl Default for ParseOptions {
 /// — with `complete: false` — a last record no line break ends (or one that
 /// stops inside a quoted field) left out rather than shown cut. Blank lines are
 /// skipped.
-pub fn parse_delimited_records(text: &str, delimiter: char, options: ParseOptions) -> ParsedRecords {
+pub fn parse_delimited_records(
+    text: &str,
+    delimiter: char,
+    options: ParseOptions,
+) -> ParsedRecords {
     let complete = options.complete;
     let max_records = options.max_records.unwrap_or(usize::MAX);
     let mut records: Vec<Vec<String>> = Vec::new();
     let mut lines: Vec<usize> = Vec::new();
     let bytes: Vec<char> = text.chars().collect();
     let length = bytes.len();
-    let mut index = if bytes.first() == Some(&'\u{feff}') { 1 } else { 0 };
+    let mut index = if bytes.first() == Some(&'\u{feff}') {
+        1
+    } else {
+        0
+    };
     let mut line = 1usize;
     let mut record: Vec<String> = Vec::new();
     let mut record_line = 1usize;
@@ -78,10 +86,10 @@ pub fn parse_delimited_records(text: &str, delimiter: char, options: ParseOption
 
     // A blank line parses as one empty field.
     let end_record = |records: &mut Vec<Vec<String>>,
-                          lines: &mut Vec<usize>,
-                          record: &mut Vec<String>,
-                          record_was_quoted: &mut bool,
-                          record_line: usize| {
+                      lines: &mut Vec<usize>,
+                      record: &mut Vec<String>,
+                      record_was_quoted: &mut bool,
+                      record_line: usize| {
         if !(record.len() == 1 && record[0].is_empty() && !*record_was_quoted) {
             records.push(std::mem::take(record));
             lines.push(record_line);
@@ -146,18 +154,36 @@ pub fn parse_delimited_records(text: &str, delimiter: char, options: ParseOption
             if index == length {
                 record.push(String::new());
                 if complete {
-                    end_record(&mut records, &mut lines, &mut record, &mut record_was_quoted, record_line);
+                    end_record(
+                        &mut records,
+                        &mut lines,
+                        &mut record,
+                        &mut record_was_quoted,
+                        record_line,
+                    );
                 }
             }
         } else if stop == Some('\n') {
             index += 1;
             line += 1;
-            end_record(&mut records, &mut lines, &mut record, &mut record_was_quoted, record_line);
+            end_record(
+                &mut records,
+                &mut lines,
+                &mut record,
+                &mut record_was_quoted,
+                record_line,
+            );
             record_line = line;
         } else if complete {
             // The end of the whole file ends the last record, even one inside an
             // unterminated quote: what it holds is shown rather than lost.
-            end_record(&mut records, &mut lines, &mut record, &mut record_was_quoted, record_line);
+            end_record(
+                &mut records,
+                &mut lines,
+                &mut record,
+                &mut record_was_quoted,
+                record_line,
+            );
         }
     }
 
@@ -185,7 +211,11 @@ pub fn detect_csv_delimiter(text: &str) -> char {
                 max_records: Some(DETECT_SAMPLE_RECORDS),
             },
         );
-        let width = parsed.records.first().map(|record| record.len()).unwrap_or(0);
+        let width = parsed
+            .records
+            .first()
+            .map(|record| record.len())
+            .unwrap_or(0);
         if width < 2 {
             continue;
         }
@@ -219,8 +249,19 @@ pub struct DelimitedTableData {
 /// the header row.
 pub fn parse_delimited_table(text: &str, file_path: &str, complete: bool) -> DelimitedTableData {
     let fixed = delimiter_for_path(file_path).unwrap_or(',');
-    let delimiter = if fixed == ',' { detect_csv_delimiter(text) } else { fixed };
-    let ParsedRecords { records, lines } = parse_delimited_records(text, delimiter, ParseOptions { complete, max_records: None });
+    let delimiter = if fixed == ',' {
+        detect_csv_delimiter(text)
+    } else {
+        fixed
+    };
+    let ParsedRecords { records, lines } = parse_delimited_records(
+        text,
+        delimiter,
+        ParseOptions {
+            complete,
+            max_records: None,
+        },
+    );
     if records.is_empty() {
         return DelimitedTableData::default();
     }
@@ -353,12 +394,14 @@ pub fn table_width(total_width: f64) -> f64 {
 
 /// The rows to render, given the scroller's `scrollTop` and `clientHeight`.
 /// The header row sits above the first body row, hence `scrollTop - ROW_HEIGHT`.
-pub fn render_range(
-    row_count: usize,
-    scroll_top: f64,
-    viewport_height: f64,
-) -> (usize, usize) {
-    visible_row_range(row_count, ROW_HEIGHT, scroll_top - ROW_HEIGHT, viewport_height, OVERSCAN_ROWS)
+pub fn render_range(row_count: usize, scroll_top: f64, viewport_height: f64) -> (usize, usize) {
+    visible_row_range(
+        row_count,
+        ROW_HEIGHT,
+        scroll_top - ROW_HEIGHT,
+        viewport_height,
+        OVERSCAN_ROWS,
+    )
 }
 
 /// The total width: every column plus the gutter.
@@ -411,7 +454,12 @@ pub fn header_cells(table: &DelimitedTableData, widths: &[f64]) -> Vec<(String, 
         .columns
         .iter()
         .enumerate()
-        .map(|(index, column)| (column.clone(), widths.get(index).copied().unwrap_or(MIN_COLUMN_WIDTH)))
+        .map(|(index, column)| {
+            (
+                column.clone(),
+                widths.get(index).copied().unwrap_or(MIN_COLUMN_WIDTH),
+            )
+        })
         .collect()
 }
 
@@ -440,7 +488,8 @@ mod tests {
 
     #[test]
     fn records_follow_rfc_4180_leniently() {
-        let parsed = parse_delimited_records("a,b\n\"x,y\",\"q\"\"z\"\n", ',', ParseOptions::default());
+        let parsed =
+            parse_delimited_records("a,b\n\"x,y\",\"q\"\"z\"\n", ',', ParseOptions::default());
         assert_eq!(
             parsed.records,
             vec![
@@ -451,7 +500,10 @@ mod tests {
         assert_eq!(parsed.lines, vec![1, 2]);
         // Blank lines are skipped; a quote inside an unquoted field is literal.
         let parsed = parse_delimited_records("a\n\nb\"c\n", ',', ParseOptions::default());
-        assert_eq!(parsed.records, vec![vec!["a".to_string()], vec!["b\"c".to_string()]]);
+        assert_eq!(
+            parsed.records,
+            vec![vec!["a".to_string()], vec!["b\"c".to_string()]]
+        );
         assert_eq!(parsed.lines, vec![1, 3]);
         // CRLF ends a record like LF.
         let parsed = parse_delimited_records("a,b\r\nc,d\r\n", ',', ParseOptions::default());
@@ -469,7 +521,10 @@ mod tests {
 
     #[test]
     fn an_incomplete_read_drops_the_cut_record() {
-        let options = ParseOptions { complete: false, max_records: None };
+        let options = ParseOptions {
+            complete: false,
+            max_records: None,
+        };
         // A last record with no line break is left out.
         let parsed = parse_delimited_records("a,b\nc,d", ',', options);
         assert_eq!(parsed.records, vec![vec!["a".to_string(), "b".to_string()]]);
@@ -481,12 +536,22 @@ mod tests {
         assert_eq!(parsed.records.len(), 2);
         // A trailing delimiter opens an empty field, only when complete.
         let parsed = parse_delimited_records("a,b,\n", ',', ParseOptions::default());
-        assert_eq!(parsed.records, vec![vec!["a".to_string(), "b".to_string(), String::new()]]);
+        assert_eq!(
+            parsed.records,
+            vec![vec!["a".to_string(), "b".to_string(), String::new()]]
+        );
     }
 
     #[test]
     fn max_records_stops_the_read() {
-        let parsed = parse_delimited_records("a\nb\nc\n", ',', ParseOptions { complete: true, max_records: Some(2) });
+        let parsed = parse_delimited_records(
+            "a\nb\nc\n",
+            ',',
+            ParseOptions {
+                complete: true,
+                max_records: Some(2),
+            },
+        );
         assert_eq!(parsed.records.len(), 2);
     }
 
@@ -508,12 +573,21 @@ mod tests {
     fn the_table_reads_the_header_and_pads_it() {
         let table = parse_delimited_table("a,b\n1,2,3\n", "x.csv", true);
         // The widest record is three fields, so the header is padded.
-        assert_eq!(table.columns, vec!["a".to_string(), "b".to_string(), String::new()]);
+        assert_eq!(
+            table.columns,
+            vec!["a".to_string(), "b".to_string(), String::new()]
+        );
         assert_eq!(table.header_line, 1);
-        assert_eq!(table.rows, vec![vec!["1".to_string(), "2".to_string(), "3".to_string()]]);
+        assert_eq!(
+            table.rows,
+            vec![vec!["1".to_string(), "2".to_string(), "3".to_string()]]
+        );
         assert_eq!(table.row_lines, vec![2]);
         // An empty file has no table at all.
-        assert_eq!(parse_delimited_table("", "x.csv", true), DelimitedTableData::default());
+        assert_eq!(
+            parse_delimited_table("", "x.csv", true),
+            DelimitedTableData::default()
+        );
         // A .tsv keeps its tab, whatever commas it holds.
         let table = parse_delimited_table("a\tb\n1,2\t3\n", "x.tsv", true);
         assert_eq!(table.columns, vec!["a".to_string(), "b".to_string()]);
@@ -525,13 +599,25 @@ mod tests {
         // An empty header is 1 column: 1 * 7.4 + 22 = 29.4, raised to the minimum.
         assert_eq!(measure_column_widths(&["".to_string()], &[]), vec![64.0]);
         // "abcde" is 5 columns: 5 * 7.4 + 22 = 59, still the minimum.
-        assert_eq!(measure_column_widths(&["abcde".to_string()], &[]), vec![64.0]);
+        assert_eq!(
+            measure_column_widths(&["abcde".to_string()], &[]),
+            vec![64.0]
+        );
         // Ten characters: 10 * 7.4 + 22 = 96.
-        assert_eq!(measure_column_widths(&["0123456789".to_string()], &[]), vec![96.0]);
+        assert_eq!(
+            measure_column_widths(&["0123456789".to_string()], &[]),
+            vec![96.0]
+        );
         // Wide characters count two.
-        assert_eq!(measure_column_widths(&["中文中文中".to_string()], &[]), vec![96.0]);
+        assert_eq!(
+            measure_column_widths(&["中文中文中".to_string()], &[]),
+            vec![96.0]
+        );
         // Only the first line of a value counts.
-        assert_eq!(measure_column_widths(&["0123456789\nmore text".to_string()], &[]), vec![96.0]);
+        assert_eq!(
+            measure_column_widths(&["0123456789\nmore text".to_string()], &[]),
+            vec![96.0]
+        );
         // A long value stops at the maximum.
         let long = "x".repeat(200);
         assert_eq!(measure_column_widths(&[long], &[]), vec![420.0]);
@@ -540,7 +626,13 @@ mod tests {
         assert_eq!(measure_column_widths(&["a".to_string()], &rows), vec![96.0]);
         // Sampling takes every step-th row, the first one included.
         let rows: Vec<Vec<String>> = (0..600)
-            .map(|index| vec![if index == 1 { "0123456789".to_string() } else { "a".to_string() }])
+            .map(|index| {
+                vec![if index == 1 {
+                    "0123456789".to_string()
+                } else {
+                    "a".to_string()
+                }]
+            })
             .collect();
         // step = ceil(600 / 500) = 2, so row 1 is skipped and the column stays narrow.
         assert_eq!(measure_column_widths(&["a".to_string()], &rows), vec![64.0]);

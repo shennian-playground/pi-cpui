@@ -206,7 +206,9 @@ fn visible_char_positions(text: &str) -> Vec<(usize, char, bool)> {
                 continue;
             }
         }
-        let Some(ch) = text[i..].chars().next() else { break };
+        let Some(ch) = text[i..].chars().next() else {
+            break;
+        };
         positions.push((i, ch, background || reverse));
         i += ch.len_utf8();
     }
@@ -369,7 +371,10 @@ pub fn extension_status_bar_view(
     if !cells.is_empty() {
         classes.push("has-status");
     }
-    if cells.iter().any(|cell| matches!(cell, StatusCell::Command { .. })) {
+    if cells
+        .iter()
+        .any(|cell| matches!(cell, StatusCell::Command { .. }))
+    {
         classes.push("has-commands");
     }
     if footer_text.is_some() {
@@ -434,7 +439,10 @@ mod tests {
 
     #[test]
     fn sanitizing_normalizes_lines_and_spaces() {
-        assert_eq!(sanitize_extension_status_text(" a\t b \r\n c  d "), "a b\nc d");
+        assert_eq!(
+            sanitize_extension_status_text(" a\t b \r\n c  d "),
+            "a b\nc d"
+        );
         assert_eq!(sanitize_extension_status_text("one\r\rtwo"), "one\n\ntwo");
         assert_eq!(sanitize_extension_status_text("   "), "");
     }
@@ -454,13 +462,15 @@ mod tests {
     #[test]
     fn cells_skip_what_shows_nothing() {
         let cells = build_extension_status_cells(
-            &[
-                status("a", "\u{1b}[31m\u{1b}[0m"),
-                status("b", "Build"),
-            ],
+            &[status("a", "\u{1b}[31m\u{1b}[0m"), status("b", "Build")],
             false,
         );
-        assert_eq!(cells, vec![StatusCell::Text { text: "Build".into() }]);
+        assert_eq!(
+            cells,
+            vec![StatusCell::Text {
+                text: "Build".into()
+            }]
+        );
     }
 
     #[test]
@@ -517,7 +527,10 @@ mod tests {
             Some("a\nb")
         );
         assert_eq!(extension_header_text(None), None);
-        assert_eq!(extension_header_text(Some(&[" \u{1b}[0m".to_string()])), None);
+        assert_eq!(
+            extension_header_text(Some(&[" \u{1b}[0m".to_string()])),
+            None
+        );
         assert_eq!(
             extension_header_text(Some(&["x".to_string()])).as_deref(),
             Some("x")
@@ -558,25 +571,29 @@ mod tests {
 
     #[test]
     fn the_plain_line_strips_ansi_from_text_cells() {
-        let view = extension_status_bar_view(
-            &[status("a", "\u{1b}[32mGreen\u{1b}[0m")],
-            0,
-            None,
-        )
-        .unwrap();
+        let view =
+            extension_status_bar_view(&[status("a", "\u{1b}[32mGreen\u{1b}[0m")], 0, None).unwrap();
         // The cell keeps its escapes (it is drawn as ANSI); only the plain
         // line is stripped.
         assert_eq!(view.plain_status_line, "Green");
         assert_eq!(
             view.cells,
-            vec![StatusCell::Text { text: "\u{1b}[32mGreen\u{1b}[0m".into() }]
+            vec![StatusCell::Text {
+                text: "\u{1b}[32mGreen\u{1b}[0m".into()
+            }]
         );
     }
 
     #[test]
     fn command_buttons_match_source() {
-        assert_eq!(command_button_title("Build", "/mode toggle"), "Build · /mode toggle");
-        assert_eq!(command_button_label("Build", "/mode toggle"), "Build (/mode toggle)");
+        assert_eq!(
+            command_button_title("Build", "/mode toggle"),
+            "Build · /mode toggle"
+        );
+        assert_eq!(
+            command_button_label("Build", "/mode toggle"),
+            "Build (/mode toggle)"
+        );
         assert!(command_button_disabled(false, false));
         assert!(command_button_disabled(true, true));
         assert!(!command_button_disabled(true, false));

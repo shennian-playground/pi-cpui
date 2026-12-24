@@ -152,7 +152,10 @@ pub fn encode_uri_component(value: &str) -> String {
     let mut out = String::new();
     for byte in value.bytes() {
         let keep = byte.is_ascii_alphanumeric()
-            || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            );
         if keep {
             out.push(byte as char);
         } else {
@@ -191,7 +194,11 @@ fn json_string(value: &str) -> String {
 /// `createDirectory`'s answer: the created path, else the route's error, else
 /// `HTTP <status>`. The route's error string wins over the status
 /// (`readJsonOrThrow`).
-pub fn created_path(response: &CreateDirectoryResponse, ok: bool, status: u16) -> Result<String, String> {
+pub fn created_path(
+    response: &CreateDirectoryResponse,
+    ok: bool,
+    status: u16,
+) -> Result<String, String> {
     let error = read_json_or_throw_error(ok, status, response.error.as_deref());
     match (response.path.as_deref(), error) {
         (Some(path), None) => Ok(path.to_string()),
@@ -264,7 +271,11 @@ pub fn apply_browse(
 
 /// `navigateTo`'s failure handling: the error is set only while the listing is
 /// still the newest, and the answer is always `null`.
-pub fn browse_failure(counters: &BrowseCounters, start: &BrowseStart, message: String) -> (bool, Option<String>) {
+pub fn browse_failure(
+    counters: &BrowseCounters,
+    start: &BrowseStart,
+    message: String,
+) -> (bool, Option<String>) {
     if start.browse == counters.browse {
         (true, Some(message))
     } else {
@@ -352,7 +363,9 @@ impl PickerState {
 
     /// The error line: the listing's own error first, then the caller's.
     pub fn error_line(&self, error: Option<&str>) -> Option<String> {
-        self.load_error.clone().or_else(|| error.map(|error| error.to_string()))
+        self.load_error
+            .clone()
+            .or_else(|| error.map(|error| error.to_string()))
     }
 
     /// Whether focus returns to the path field: on either error.
@@ -386,7 +399,11 @@ impl PickerState {
     }
 
     /// The Select button's `title`.
-    pub fn select_title(&self, t: &dyn Fn(&str) -> String, t_params: &dyn Fn(&str, &[(&str, &str)]) -> String) -> String {
+    pub fn select_title(
+        &self,
+        t: &dyn Fn(&str) -> String,
+        t_params: &dyn Fn(&str, &[(&str, &str)]) -> String,
+    ) -> String {
         let typed = self.typed_path();
         if self.has_uncommitted_path() && !typed.is_empty() {
             t_params("directoryPicker.selectTypedPath", &[("path", &typed)])
@@ -448,7 +465,11 @@ pub fn backdrop_escape(is_composing: bool, key_code: u32) -> bool {
 
 /// The backdrop's click rule: only a press that began on the backdrop
 /// dismisses the picker, and never while busy.
-pub fn backdrop_click_dismisses(pressed_backdrop: bool, target_is_backdrop: bool, busy: bool) -> bool {
+pub fn backdrop_click_dismisses(
+    pressed_backdrop: bool,
+    target_is_backdrop: bool,
+    busy: bool,
+) -> bool {
     pressed_backdrop && target_is_backdrop && !busy
 }
 
@@ -512,10 +533,19 @@ mod tests {
     #[test]
     fn the_browse_url_encodes_the_path() {
         assert_eq!(browse_url(None), "/api/cwd/browse");
-        assert_eq!(browse_url(Some("/home/a b")), "/api/cwd/browse?path=%2Fhome%2Fa%20b");
-        assert_eq!(browse_url(Some("C:\\Users")), "/api/cwd/browse?path=C%3A%5CUsers");
+        assert_eq!(
+            browse_url(Some("/home/a b")),
+            "/api/cwd/browse?path=%2Fhome%2Fa%20b"
+        );
+        assert_eq!(
+            browse_url(Some("C:\\Users")),
+            "/api/cwd/browse?path=C%3A%5CUsers"
+        );
         // The unreserved set and the sub-delims `encodeURIComponent` keeps.
-        assert_eq!(encode_uri_component("a-b_c.d!e~f*g'h(i)"), "a-b_c.d!e~f*g'h(i)");
+        assert_eq!(
+            encode_uri_component("a-b_c.d!e~f*g'h(i)"),
+            "a-b_c.d!e~f*g'h(i)"
+        );
         assert_eq!(encode_uri_component("中"), "%E4%B8%AD");
     }
 
@@ -545,7 +575,10 @@ mod tests {
         };
         assert_eq!(created_path(&response, false, 409), Err("exists".into()));
         // No path and no error: the status.
-        assert_eq!(created_path(&CreateDirectoryResponse::default(), false, 500), Err("HTTP 500".into()));
+        assert_eq!(
+            created_path(&CreateDirectoryResponse::default(), false, 500),
+            Err("HTTP 500".into())
+        );
     }
 
     #[test]
@@ -564,7 +597,10 @@ mod tests {
         let data = BrowseResponse {
             path: Some("/new".into()),
             parent_path: Some("/".into()),
-            directories: Some(vec![DirectoryEntry { name: "src".into(), path: "/new/src".into() }]),
+            directories: Some(vec![DirectoryEntry {
+                name: "src".into(),
+                path: "/new/src".into(),
+            }]),
             drives: None,
             error: None,
         };
@@ -579,7 +615,8 @@ mod tests {
     fn the_path_falls_back_to_the_requested_one_then_root() {
         let mut counters = BrowseCounters::default();
         let start = begin_browse(&mut counters);
-        let applied = apply_browse(&counters, &start, BrowseResponse::default(), Some("/typed")).unwrap();
+        let applied =
+            apply_browse(&counters, &start, BrowseResponse::default(), Some("/typed")).unwrap();
         assert_eq!(applied.path, "/typed");
         let start = begin_browse(&mut counters);
         let applied = apply_browse(&counters, &start, BrowseResponse::default(), None).unwrap();
@@ -601,9 +638,15 @@ mod tests {
         let mut counters = BrowseCounters::default();
         let first = begin_browse(&mut counters);
         let _second = begin_browse(&mut counters);
-        assert_eq!(browse_failure(&counters, &first, "boom".into()), (false, None));
+        assert_eq!(
+            browse_failure(&counters, &first, "boom".into()),
+            (false, None)
+        );
         let third = begin_browse(&mut counters);
-        assert_eq!(browse_failure(&counters, &third, "boom".into()), (true, Some("boom".into())));
+        assert_eq!(
+            browse_failure(&counters, &third, "boom".into()),
+            (true, Some("boom".into()))
+        );
     }
 
     #[test]
@@ -656,24 +699,48 @@ mod tests {
     fn the_list_shows_one_of_five_bodies() {
         let mut state = PickerState::new(None);
         assert_eq!(state.list_view(), ListView::Loading);
-        assert_eq!(list_message_key(&state.list_view()), Some("directoryPicker.loadingDirectories"));
+        assert_eq!(
+            list_message_key(&state.list_view()),
+            Some("directoryPicker.loadingDirectories")
+        );
         state.loading = false;
         assert_eq!(state.list_view(), ListView::NoSubdirectories);
-        assert_eq!(list_message_key(&state.list_view()), Some("directoryPicker.noSubdirectories"));
+        assert_eq!(
+            list_message_key(&state.list_view()),
+            Some("directoryPicker.noSubdirectories")
+        );
         // An empty drive list reads as no drives.
         state.drives = Some(Vec::new());
         assert_eq!(state.list_view(), ListView::NoDrives);
-        assert_eq!(list_message_key(&state.list_view()), Some("directoryPicker.noDrives"));
+        assert_eq!(
+            list_message_key(&state.list_view()),
+            Some("directoryPicker.noDrives")
+        );
         // Drives win over folders.
-        state.drives = Some(vec![DirectoryEntry { name: "C:".into(), path: "C:\\".into() }]);
-        state.directories = vec![DirectoryEntry { name: "src".into(), path: "/src".into() }];
+        state.drives = Some(vec![DirectoryEntry {
+            name: "C:".into(),
+            path: "C:\\".into(),
+        }]);
+        state.directories = vec![DirectoryEntry {
+            name: "src".into(),
+            path: "/src".into(),
+        }];
         assert!(matches!(state.list_view(), ListView::Drives(drives) if drives.len() == 1));
         state.drives = None;
-        assert!(matches!(state.list_view(), ListView::Directories(directories) if directories.len() == 1));
+        assert!(
+            matches!(state.list_view(), ListView::Directories(directories) if directories.len() == 1)
+        );
         // Every message has a word.
-        for view in [ListView::Loading, ListView::NoDrives, ListView::NoSubdirectories] {
+        for view in [
+            ListView::Loading,
+            ListView::NoDrives,
+            ListView::NoSubdirectories,
+        ] {
             let key = list_message_key(&view).unwrap();
-            assert!(crate::lib::lib_i18n_messages_en::message(key).is_some(), "missing {key}");
+            assert!(
+                crate::lib::lib_i18n_messages_en::message(key).is_some(),
+                "missing {key}"
+            );
         }
     }
 
@@ -700,7 +767,10 @@ mod tests {
         assert_eq!(state.selected_path(None, true), Some("/home/a".into()));
         // A typed path: the browse's realpath.
         state.path_input = "/home/b".into();
-        assert_eq!(state.selected_path(Some("/home/b"), true), Some("/home/b".into()));
+        assert_eq!(
+            state.selected_path(Some("/home/b"), true),
+            Some("/home/b".into())
+        );
         // The browse failed: nothing is selected.
         assert_eq!(state.selected_path(None, true), None);
         // Unmounted while browsing: nothing is selected either.
@@ -711,11 +781,17 @@ mod tests {
     fn the_select_button_says_what_it_will_do() {
         let mut state = PickerState::new(None);
         assert_eq!(state.select_label(true, &en), en("i18n.checking"));
-        assert_eq!(state.select_label(false, &en), en("directoryPicker.selectThisFolder"));
+        assert_eq!(
+            state.select_label(false, &en),
+            en("directoryPicker.selectThisFolder")
+        );
         state.loading = false;
         state.current_path = "/home/a".into();
         state.path_input = "/home/a".into();
-        assert_eq!(state.select_title(&en, &en_params), en("directoryPicker.selectCurrentDirectory"));
+        assert_eq!(
+            state.select_title(&en, &en_params),
+            en("directoryPicker.selectCurrentDirectory")
+        );
         state.path_input = " /home/b ".into();
         assert_eq!(
             state.select_title(&en, &en_params),
@@ -723,7 +799,10 @@ mod tests {
         );
         // A blank typed path falls back to the current-directory word.
         state.path_input = "   ".into();
-        assert_eq!(state.select_title(&en, &en_params), en("directoryPicker.selectCurrentDirectory"));
+        assert_eq!(
+            state.select_title(&en, &en_params),
+            en("directoryPicker.selectCurrentDirectory")
+        );
         assert!(state.go_disabled());
     }
 

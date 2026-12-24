@@ -11,7 +11,9 @@
 //! file) has `CacheMissSummary` and the formatters but not the notice union,
 //! so it is declared here.
 
-use crate::lib::transcript_notices::{format_cache_warm_cost, format_notice_cost, format_notice_tokens};
+use crate::lib::transcript_notices::{
+    format_cache_warm_cost, format_notice_cost, format_notice_tokens,
+};
 
 pub const MODULE: &str = "components/TranscriptNotices.tsx";
 pub const TRANSCRIPT_NOTICES_FONT_SIZE: f32 = 12.0;
@@ -30,10 +32,7 @@ pub enum TranscriptNotice {
         model_changed: bool,
     },
     /// Billed prompt-cache warming outside model context.
-    CacheWarm {
-        cost: f64,
-        note: Option<String>,
-    },
+    CacheWarm { cost: f64, note: Option<String> },
     /// What a compaction or branch summary billed.
     SummaryCost {
         /// "compaction" | "branch_summary"
@@ -98,7 +97,10 @@ pub fn transcript_notice_text(t: Translate, notice: &TranscriptNotice) -> String
                     ],
                 );
             }
-            t("transcriptNotice.cacheMiss", &[("tokens", &tokens), ("cost", &cost)])
+            t(
+                "transcriptNotice.cacheMiss",
+                &[("tokens", &tokens), ("cost", &cost)],
+            )
         }
         TranscriptNotice::CacheWarm { cost, note } => {
             let note = match note {
@@ -189,7 +191,10 @@ pub struct TranscriptNoticeLine {
 
 /// `TranscriptNoticeLines`: a compaction's cost is drawn in its card, so it is
 /// left out here; nothing left draws nothing.
-pub fn transcript_notice_lines(t: Translate, notices: &[TranscriptNotice]) -> Vec<TranscriptNoticeLine> {
+pub fn transcript_notice_lines(
+    t: Translate,
+    notices: &[TranscriptNotice],
+) -> Vec<TranscriptNoticeLine> {
     notices
         .iter()
         .filter(|notice| {
@@ -295,7 +300,13 @@ mod tests {
     #[test]
     fn cache_warming_matches_source() {
         assert_eq!(
-            transcript_notice_text(t(), &TranscriptNotice::CacheWarm { cost: 0.0012, note: None }),
+            transcript_notice_text(
+                t(),
+                &TranscriptNotice::CacheWarm {
+                    cost: 0.0012,
+                    note: None
+                }
+            ),
             "Cache warmed: $0.0012"
         );
         assert_eq!(
@@ -407,7 +418,10 @@ mod tests {
         let lines = transcript_notice_lines(
             t(),
             &[
-                TranscriptNotice::CacheWarm { cost: 0.01, note: None },
+                TranscriptNotice::CacheWarm {
+                    cost: 0.01,
+                    note: None,
+                },
                 TranscriptNotice::SummaryCost {
                     source: "branch_summary",
                     tokens: 1,

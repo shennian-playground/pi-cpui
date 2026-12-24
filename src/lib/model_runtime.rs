@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(MODEL_RUNTIME_MODULE, "model-runtime");
     }
 }
+
+pub fn model_runtime_skips_resources()->&'static [&'static str]{
+    &["skills","promptTemplates","themes","contextFiles"]
+}
+#[cfg(test)]
+mod model_runtime_extra_tests {
+    use super::*;
+    #[test]
+    fn skip_rules_match_source() {
+        assert_eq!(model_runtime_skips_resources().len(),4);
+    }
+}

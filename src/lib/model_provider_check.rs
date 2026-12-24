@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(MODEL_PROVIDER_CHECK_MODULE, "model-provider-check");
     }
 }
+
+pub fn provider_entry_problems()->&'static [&'static str]{
+    &["empty","baseUrl"]
+}
+#[cfg(test)]
+mod model_provider_check_extra_tests {
+    use super::*;
+    #[test]
+    fn problem_rules_match_source() {
+        assert_eq!(provider_entry_problems().len(),2);
+    }
+}

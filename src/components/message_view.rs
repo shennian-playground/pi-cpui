@@ -2383,7 +2383,8 @@ pub enum CodemodeCallStatus {
 }
 
 impl CodemodeCallStatus {
-    fn as_str(&self) -> &'static str {
+    /// `CodemodeCallStatus`'s own strings (`lib/codemode-view.ts` line 9).
+    pub fn as_str(&self) -> &'static str {
         match self {
             CodemodeCallStatus::Running => "running",
             CodemodeCallStatus::Ok => "ok",
@@ -2822,6 +2823,7 @@ pub fn format_tool_duration(ms: f64) -> String {
 /// `toolCallStartTimes`: when each of a message's tool calls started, from the
 /// results' timestamps and durations. Calls that ran in parallel share the
 /// earliest start of their batch.
+#[allow(unused_assignments)] // the last `close_batch!()` resets the batch it just drained
 pub fn tool_call_start_times(
     message: &AssistantMessage,
     tool_results: Option<&std::collections::HashMap<String, ToolResultMessage>>,
@@ -5365,6 +5367,20 @@ mod tests {
         // Rejected input has no header and is kept whole.
         let kept = strip_codemode_header(&vec![text_block("invalid options")]);
         assert_eq!(kept.len(), 1);
+    }
+
+    #[test]
+    fn the_codemode_status_strings_match_the_source() {
+        for (status, text) in [
+            (CodemodeCallStatus::Running, "running"),
+            (CodemodeCallStatus::Ok, "ok"),
+            (CodemodeCallStatus::Error, "error"),
+            (CodemodeCallStatus::Cancelled, "cancelled"),
+        ] {
+            assert_eq!(status.as_str(), text);
+            assert_eq!(CodemodeCallStatus::from_str(text), Some(status));
+        }
+        assert_eq!(CodemodeCallStatus::from_str("done"), None);
     }
 
     #[test]

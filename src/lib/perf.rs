@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PERF_MODULE, "perf");
     }
 }
+
+pub fn perf_enabled_value()->&'static str{
+    "1"
+}
+#[cfg(test)]
+mod perf_extra_tests {
+    use super::*;
+    #[test]
+    fn enabled_rules_match_source() {
+        assert_eq!(perf_enabled_value(),"1");
+    }
+}

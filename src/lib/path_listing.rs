@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PATH_LISTING_LIMIT, 200);
     }
 }
+
+pub fn path_listing_limit()->usize{
+    200
+}
+#[cfg(test)]
+mod path_listing_extra_tests {
+    use super::*;
+    #[test]
+    fn limit_rules_match_source() {
+        assert_eq!(path_listing_limit(),200);
+    }
+}

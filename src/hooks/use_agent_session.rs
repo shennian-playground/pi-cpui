@@ -393,6 +393,268 @@ pub fn phase_is_running(phase: Option<&AgentPhase>) -> bool {
     phase.is_some()
 }
 
+/// What `setPendingHistoryEdit(sessionId, entryId)` does to the stored draft
+/// hold: a new target starts holding the draft (`holdStoredDraft`) only when
+/// that session does not already hold one; clearing releases it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PendingHistoryEditAction {
+    HoldDraft,
+    ReleaseDraft,
+    None,
+}
+
+/// One session's pending history edit pointer plus whether its draft is held.
+/// The source keeps two module-level Maps keyed by session id; this is one
+/// session's entry.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct PendingHistoryEditState {
+    pub entry_id: Option<String>,
+    pub draft_held: bool,
+}
+
+impl PendingHistoryEditState {
+    /// `if (entryId) { pendingHistoryEdits.set(...); if (!holds.has(sid)) hold... }
+    /// else { delete; holds.get(sid)?.(); delete; }`. The empty string is
+    /// falsy in JavaScript, so it clears the edit like `null`.
+    pub fn set(&mut self, entry_id: Option<&str>) -> PendingHistoryEditAction {
+        match entry_id {
+            Some(id) if !id.is_empty() => {
+                self.entry_id = Some(id.to_string());
+                if self.draft_held {
+                    PendingHistoryEditAction::None
+                } else {
+                    self.draft_held = true;
+                    PendingHistoryEditAction::HoldDraft
+                }
+            }
+            _ => {
+                self.entry_id = None;
+                if self.draft_held {
+                    self.draft_held = false;
+                    PendingHistoryEditAction::ReleaseDraft
+                } else {
+                    PendingHistoryEditAction::None
+                }
+            }
+        }
+    }
+}
+
+/// `EventStreamGraceCheck` for `checkGraceEnd`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GraceEndDecision {
+    Keep,
+    Poll,
+    Close,
+}
+
+/// The fields of `{ running?: boolean; state?: AgentStateResponse }` the grace
+/// check reads, plus whether the checked session is still current.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct GraceEndStatus {
+    pub is_current: bool,
+    pub running: bool,
+    pub has_state: bool,
+    pub is_streaming: bool,
+    pub is_prompt_running: bool,
+    pub is_compacting: bool,
+}
+
+/// `checkGraceEnd`: a non-current session keeps its stream untouched
+/// (`"keep"`); a running streaming/prompting state keeps it and is marked
+/// active; a running compaction polls; everything else closes.
+pub fn grace_end_decision(status: &GraceEndStatus) -> GraceEndDecision {
+    if !status.is_current {
+        return GraceEndDecision::Keep;
+    }
+    if status.running
+        && status.has_state
+        && (status.is_streaming || status.is_prompt_running)
+    {
+        return GraceEndDecision::Keep;
+    }
+    if status.running && status.has_state && status.is_compacting {
+        return GraceEndDecision::Poll;
+    }
+    GraceEndDecision::Close
+}
+
+/// Whether `checkGraceEnd` sets `sdkAgentActiveRef`/`rpcPromptPendingRef` and
+/// marks the agent running: exactly the streaming/prompting branch.
+pub fn grace_end_marks_agent_active(status: &GraceEndStatus) -> bool {
+    status.is_current
+        && status.running
+        && status.has_state
+        && (status.is_streaming || status.is_prompt_running)
+}
+
+/// `agent_settled`: ignored unless this stream had marked the SDK agent active
+/// and no RPC prompt is still pending. Returns whether the settle runs.
+pub fn agent_settled_should_settle(agent_was_active: bool, rpc_prompt_pending: bool) -> bool {
+    agent_was_active && !rpc_prompt_pending
+}
+
+/// Streaming `message_start`/`message_update` events are dropped once the run
+/// is over (late buffered SSE) and dropped for transcript system messages.
+pub fn message_stream_event_applies(agent_running: bool, is_system_message: bool) -> bool {
+    agent_running && !is_system_message
+}
+
+/// `message_end` in the running branch drops system messages and blank user
+/// messages (the `/context` run has its own optimistic bubble, #2222).
+pub fn message_end_applies(agent_running: bool, is_system_message: bool, is_blank_user: bool) -> bool {
+    agent_running && !is_system_message && !is_blank_user
+}
+
+/// `tool_execution_start`: a top-level call is appended to the running-tools
+/// phase unless that id is already listed; a non-running-tools phase starts a
+/// fresh list. Nested calls are filtered by the caller before this.
+pub fn phase_with_tool_started(phase: Option<AgentPhase>, id: &str, name: &str) -> Option<AgentPhase> {
+    let mut tools = match phase {
+        Some(AgentPhase::RunningTools(tools)) => tools,
+        _ => Vec::new(),
+    };
+    if !tools.iter().any(|tool| tool.id == id) {
+        tools.push(RunningTool {
+            id: id.to_string(),
+            name: name.to_string(),
+            progress: None,
+        });
+    }
+    Some(AgentPhase::RunningTools(tools))
+}
+
+/// `tool_execution_update`: the existing entry is replaced by `{ id, name:
+/// name || existing?.name || "tool", progress: progress ?? existing?.progress }`
+/// and moved to the end (`[...filter(id !== id), updated]`).
+pub fn phase_with_tool_updated(
+    phase: Option<AgentPhase>,
+    id: &str,
+    name: &str,
+    progress: Option<String>,
+) -> Option<AgentPhase> {
+    let mut tools = match phase {
+        Some(AgentPhase::RunningTools(tools)) => tools,
+        _ => Vec::new(),
+    };
+    let existing = tools.iter().find(|tool| tool.id == id).cloned();
+    let resolved_name = if !name.is_empty() {
+        name.to_string()
+    } else {
+        existing
+            .as_ref()
+            .map(|tool| tool.name.clone())
+            .unwrap_or_else(|| "tool".to_string())
+    };
+    let resolved_progress = progress.or_else(|| existing.and_then(|tool| tool.progress));
+    tools.retain(|tool| tool.id != id);
+    tools.push(RunningTool {
+        id: id.to_string(),
+        name: resolved_name,
+        progress: resolved_progress,
+    });
+    Some(AgentPhase::RunningTools(tools))
+}
+
+/// `tool_execution_end`: only a running-tools phase changes; the ended id is
+/// removed and an empty list returns to `waiting_model`.
+pub fn phase_with_tool_ended(phase: Option<AgentPhase>, id: &str) -> Option<AgentPhase> {
+    match phase {
+        Some(AgentPhase::RunningTools(tools)) => {
+            let remaining: Vec<RunningTool> =
+                tools.into_iter().filter(|tool| tool.id != id).collect();
+            if remaining.is_empty() {
+                Some(AgentPhase::WaitingModel)
+            } else {
+                Some(AgentPhase::RunningTools(remaining))
+            }
+        }
+        other => other,
+    }
+}
+
+/// What `compaction_end` writes to the three compaction/retry states.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompactionEndUpdate {
+    pub compact_error: Option<String>,
+    pub compact_result: Option<CompactResultInfo>,
+    pub reload_session: bool,
+}
+
+/// `compaction_end`: an error message sets `compactError` and clears the
+/// result; otherwise when not aborted, `readCompactResult(event.result,
+/// event.reason ?? "auto")` becomes the result and the session reloads.
+pub fn compaction_end_update(
+    error_message: Option<&str>,
+    aborted: bool,
+    result_reason: Option<&str>,
+    result: Option<CompactResultInfo>,
+) -> CompactionEndUpdate {
+    if let Some(message) = error_message {
+        if !message.is_empty() {
+            return CompactionEndUpdate {
+                compact_error: Some(message.to_string()),
+                compact_result: None,
+                reload_session: false,
+            };
+        }
+    }
+    if aborted {
+        return CompactionEndUpdate {
+            compact_error: None,
+            compact_result: None,
+            reload_session: false,
+        };
+    }
+    let mut result = result;
+    if let Some(result) = result.as_mut() {
+        if let Some(reason) = result_reason {
+            result.reason = reason.to_string();
+        } else {
+            result.reason = "auto".to_string();
+        }
+    }
+    CompactionEndUpdate {
+        compact_error: None,
+        compact_result: result,
+        reload_session: true,
+    }
+}
+
+/// `bash_output`: only while a bash run is active and the event carries a
+/// string output; the snapshot updates the pending bash only when it has no
+/// result yet and names the same command.
+pub fn bash_output_applies(
+    bash_running: bool,
+    has_string_output: bool,
+    pending_command: Option<&str>,
+    pending_has_result: bool,
+    event_command: &str,
+) -> bool {
+    bash_running
+        && has_string_output
+        && !pending_has_result
+        && pending_command == Some(event_command)
+}
+
+/// `session_ended`/`session_replaced`: the event is for this view only when
+/// the current session id exists and equals the event's session id (and a
+/// replacement also carries a non-empty new session id).
+pub fn session_event_matches(
+    current_session_id: Option<&str>,
+    event_session_id: Option<&str>,
+) -> bool {
+    matches!((current_session_id, event_session_id), (Some(sid), Some(event)) if !sid.is_empty() && sid == event)
+}
+
+/// `prompt_error`: `event.errorMessage || "Command failed"`.
+pub fn prompt_error_message(error_message: Option<&str>) -> String {
+    match error_message {
+        Some(message) if !message.is_empty() => message.to_string(),
+        _ => "Command failed".to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -659,5 +921,173 @@ mod use_agent_session_extra_tests {
         );
         assert!(phase_is_running(Some(&AgentPhase::RunningCommand)));
         assert!(!phase_is_running(None));
+    }
+}
+
+#[cfg(test)]
+mod use_agent_session_depth_tests {
+    use super::*;
+
+    #[test]
+    fn pending_history_edit_holds_and_releases_once() {
+        let mut state = PendingHistoryEditState::default();
+        assert_eq!(state.set(Some("entry-1")), PendingHistoryEditAction::HoldDraft);
+        assert_eq!(state.entry_id.as_deref(), Some("entry-1"));
+        assert!(state.draft_held);
+        // Replacing the target keeps the existing hold.
+        assert_eq!(state.set(Some("entry-2")), PendingHistoryEditAction::None);
+        assert_eq!(state.entry_id.as_deref(), Some("entry-2"));
+        assert_eq!(state.set(None), PendingHistoryEditAction::ReleaseDraft);
+        assert!(!state.draft_held);
+        assert_eq!(state.entry_id, None);
+        // Already clear: nothing to release.
+        assert_eq!(state.set(None), PendingHistoryEditAction::None);
+        // Empty string is falsy in the source condition.
+        assert_eq!(state.set(Some("entry-3")), PendingHistoryEditAction::HoldDraft);
+        assert_eq!(state.set(Some("")), PendingHistoryEditAction::ReleaseDraft);
+    }
+
+    #[test]
+    fn grace_end_follows_running_stream_compaction_and_currentness() {
+        let streaming = GraceEndStatus {
+            is_current: true,
+            running: true,
+            has_state: true,
+            is_streaming: true,
+            is_prompt_running: false,
+            is_compacting: false,
+        };
+        assert_eq!(grace_end_decision(&streaming), GraceEndDecision::Keep);
+        assert!(grace_end_marks_agent_active(&streaming));
+        let prompting = GraceEndStatus {
+            is_streaming: false,
+            is_prompt_running: true,
+            ..streaming
+        };
+        assert_eq!(grace_end_decision(&prompting), GraceEndDecision::Keep);
+        let compacting = GraceEndStatus {
+            is_streaming: false,
+            is_prompt_running: false,
+            is_compacting: true,
+            ..streaming
+        };
+        assert_eq!(grace_end_decision(&compacting), GraceEndDecision::Poll);
+        assert!(!grace_end_marks_agent_active(&compacting));
+        let idle = GraceEndStatus {
+            running: false,
+            ..streaming
+        };
+        assert_eq!(grace_end_decision(&idle), GraceEndDecision::Close);
+        // A stale session keeps the stream untouched even when idle.
+        let stale = GraceEndStatus {
+            is_current: false,
+            ..idle
+        };
+        assert_eq!(grace_end_decision(&stale), GraceEndDecision::Keep);
+        // Running without state closes (the `state &&` guard).
+        let no_state = GraceEndStatus {
+            has_state: false,
+            ..streaming
+        };
+        assert_eq!(grace_end_decision(&no_state), GraceEndDecision::Close);
+        // Running with state but neither streaming, prompting nor compacting closes.
+        let quiet = GraceEndStatus {
+            is_streaming: false,
+            is_prompt_running: false,
+            ..streaming
+        };
+        assert_eq!(grace_end_decision(&quiet), GraceEndDecision::Close);
+    }
+
+    #[test]
+    fn event_guards_match_source() {
+        assert!(session_event_matches(Some("s1"), Some("s1")));
+        assert!(!session_event_matches(Some("s1"), Some("s2")));
+        assert!(!session_event_matches(None, Some("s1")));
+        assert!(!session_event_matches(Some(""), Some("")));
+        assert!(agent_settled_should_settle(true, false));
+        assert!(!agent_settled_should_settle(false, false));
+        assert!(!agent_settled_should_settle(true, true));
+        assert!(message_stream_event_applies(true, false));
+        assert!(!message_stream_event_applies(false, false));
+        assert!(!message_stream_event_applies(true, true));
+        assert!(message_end_applies(true, false, false));
+        assert!(!message_end_applies(true, true, false));
+        assert!(!message_end_applies(true, false, true));
+        assert_eq!(prompt_error_message(None), "Command failed");
+        assert_eq!(prompt_error_message(Some("")), "Command failed");
+        assert_eq!(prompt_error_message(Some("boom")), "boom");
+    }
+
+    #[test]
+    fn tool_phase_updates_match_source() {
+        let phase = phase_with_tool_started(None, "t1", "bash");
+        assert_eq!(
+            phase,
+            Some(AgentPhase::RunningTools(vec![RunningTool {
+                id: "t1".into(),
+                name: "bash".into(),
+                progress: None
+            }]))
+        );
+        // Duplicate start does not add another entry.
+        let phase = phase_with_tool_started(phase, "t1", "bash");
+        assert_eq!(phase.as_ref().unwrap(), &AgentPhase::RunningTools(vec![RunningTool {
+            id: "t1".into(),
+            name: "bash".into(),
+            progress: None
+        }]));
+        // Update without a name keeps the existing name; progress fills in.
+        let phase = phase_with_tool_updated(phase, "t1", "", Some("50%".into()));
+        assert_eq!(phase.as_ref().unwrap(), &AgentPhase::RunningTools(vec![RunningTool {
+            id: "t1".into(),
+            name: "bash".into(),
+            progress: Some("50%".into())
+        }]));
+        // Unknown id uses "tool".
+        let phase = phase_with_tool_updated(phase, "t2", "", None);
+        assert_eq!(phase.as_ref().unwrap(), &AgentPhase::RunningTools(vec![
+            RunningTool { id: "t1".into(), name: "bash".into(), progress: Some("50%".into()) },
+            RunningTool { id: "t2".into(), name: "tool".into(), progress: None },
+        ]));
+        // Ending one leaves the other, ending the last returns waiting_model.
+        let phase = phase_with_tool_ended(phase, "t1");
+        assert_eq!(phase.as_ref().unwrap(), &AgentPhase::RunningTools(vec![RunningTool {
+            id: "t2".into(),
+            name: "tool".into(),
+            progress: None
+        }]));
+        let phase = phase_with_tool_ended(phase, "t2");
+        assert_eq!(phase, Some(AgentPhase::WaitingModel));
+        // Non-running phase is left untouched.
+        assert_eq!(phase_with_tool_ended(None, "t2"), None);
+    }
+
+    #[test]
+    fn compaction_end_and_bash_output_match_source() {
+        let ok = compaction_end_update(None, false, None, Some(CompactResultInfo {
+            reason: "manual".into(),
+            tokens_before: 10.0,
+            estimated_tokens_after: 2.0,
+        }));
+        assert_eq!(ok.compact_error, None);
+        assert_eq!(ok.compact_result.unwrap().reason, "auto");
+        assert!(ok.reload_session);
+        let failed = compaction_end_update(Some("boom"), false, None, None);
+        assert_eq!(failed.compact_error.as_deref(), Some("boom"));
+        assert!(failed.compact_result.is_none());
+        assert!(!failed.reload_session);
+        let aborted = compaction_end_update(None, true, None, Some(CompactResultInfo {
+            reason: "manual".into(),
+            tokens_before: 1.0,
+            estimated_tokens_after: 1.0,
+        }));
+        assert!(aborted.compact_result.is_none());
+        assert!(!aborted.reload_session);
+        assert!(bash_output_applies(true, true, Some("ls"), false, "ls"));
+        assert!(!bash_output_applies(false, true, Some("ls"), false, "ls"));
+        assert!(!bash_output_applies(true, false, Some("ls"), false, "ls"));
+        assert!(!bash_output_applies(true, true, Some("ls"), true, "ls"));
+        assert!(!bash_output_applies(true, true, Some("ls"), false, "pwd"));
     }
 }

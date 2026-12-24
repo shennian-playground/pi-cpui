@@ -101,6 +101,11 @@ pub fn ctrl_enter_sends(mode: EnterSendMode) -> bool {
     mode == EnterSendMode::CtrlEnter
 }
 
+/// Whether the effective shortcut requires Ctrl/Cmd+Enter (`ctrlEnter`).
+pub fn enter_send_mode_uses_ctrl(stored: EnterSendChoice, is_mobile: bool) -> bool {
+    effective_enter_send_mode(stored, is_mobile) == EnterSendMode::CtrlEnter
+}
+
 /// `setEnterSendMode(next)`: the raw string the choice store writes — the
 /// store then holds `choice_of_mode(next)`, and `parse(stored)` is that same
 /// choice.
@@ -194,5 +199,70 @@ mod use_enter_send_mode_extra_tests {
         assert!(!enter_sends(EnterSendMode::CtrlEnter));
         assert!(ctrl_enter_sends(EnterSendMode::CtrlEnter));
         assert!(!ctrl_enter_sends(EnterSendMode::Enter));
+    }
+}
+
+#[cfg(test)]
+mod use_enter_send_mode_depth_tests {
+    use super::*;
+
+    #[test]
+    fn every_stored_choice_decides_by_device() {
+        assert!(enter_send_mode_uses_ctrl(EnterSendChoice::Unset, true));
+        assert!(!enter_send_mode_uses_ctrl(EnterSendChoice::Unset, false));
+        assert!(enter_send_mode_uses_ctrl(EnterSendChoice::CtrlEnter, false));
+        assert!(!enter_send_mode_uses_ctrl(EnterSendChoice::Enter, true));
+    }
+
+    #[test]
+    fn parser_is_exact_case_and_whitespace_sensitive() {
+        assert_eq!(
+            parse_enter_send_choice(Some(" ctrlEnter ")),
+            EnterSendChoice::Unset
+        );
+        assert_eq!(
+            parse_enter_send_choice(Some("ctrlenter")),
+            EnterSendChoice::Unset
+        );
+        assert_eq!(parse_enter_send_choice(Some("enter")), EnterSendChoice::Enter);
+        assert_eq!(
+            parse_enter_send_choice(Some("ctrlEnter")),
+            EnterSendChoice::CtrlEnter
+        );
+        assert_eq!(parse_enter_send_choice(Some("unset")), EnterSendChoice::Unset);
+    }
+
+    #[test]
+    fn storage_override_wins_on_both_devices() {
+        for mobile in [true, false] {
+            assert_eq!(
+                enter_send_mode_from_storage(Some("enter"), mobile),
+                EnterSendMode::Enter
+            );
+            assert_eq!(
+                enter_send_mode_from_storage(Some("ctrlEnter"), mobile),
+                EnterSendMode::CtrlEnter
+            );
+            assert_eq!(
+                enter_send_mode_from_storage(Some("bogus"), mobile),
+                effective_enter_send_mode(EnterSendChoice::Unset, mobile)
+            );
+        }
+    }
+
+    #[test]
+    fn only_modes_are_written_and_they_round_trip() {
+        assert_eq!(
+            choice_of_mode(EnterSendMode::Enter),
+            EnterSendChoice::Enter
+        );
+        assert_eq!(
+            choice_of_mode(EnterSendMode::CtrlEnter),
+            EnterSendChoice::CtrlEnter
+        );
+        assert_eq!(
+            parse_enter_send_choice(Some(enter_send_mode_stored_raw(EnterSendMode::CtrlEnter))),
+            EnterSendChoice::CtrlEnter
+        );
     }
 }

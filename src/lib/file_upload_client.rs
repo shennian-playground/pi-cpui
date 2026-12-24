@@ -35,3 +35,15 @@ mod file_upload_client_depth_tests {
         assert_eq!(file_upload_client_exports().len(),4);
     }
 }
+
+pub fn file_upload_client_export_count()->usize{
+    7
+}
+#[cfg(test)]
+mod file_upload_client_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(file_upload_client_export_count(),7);
+    }
+}

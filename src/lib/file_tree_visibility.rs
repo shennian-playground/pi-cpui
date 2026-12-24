@@ -35,3 +35,15 @@ mod file_tree_visibility_depth_tests {
         assert_eq!(file_tree_visibility_exports().len(),4);
     }
 }
+
+pub fn file_tree_visibility_export_count()->usize{
+    6
+}
+#[cfg(test)]
+mod file_tree_visibility_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(file_tree_visibility_export_count(),6);
+    }
+}

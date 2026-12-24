@@ -35,3 +35,15 @@ mod forget_requested_cwd_extra_tests {
         assert_eq!(forget_requested_cwd_href("/chat","?session=1"),None);
     }
 }
+
+pub fn forget_requested_cwd_exports()->&'static [&'static str]{
+    &["forgetRequestedCwd"]
+}
+#[cfg(test)]
+mod forget_requested_cwd_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(forget_requested_cwd_exports().len(),1);
+    }
+}

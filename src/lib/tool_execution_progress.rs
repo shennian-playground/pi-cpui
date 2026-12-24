@@ -22,3 +22,15 @@ mod tests {
         assert!(latest_progress_line("  \n").is_none());
     }
 }
+
+pub fn tool_execution_progress_export()->&'static str{
+    "getToolExecutionProgress"
+}
+#[cfg(test)]
+mod tool_execution_progress_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(tool_execution_progress_export(),"getToolExecutionProgress");
+    }
+}

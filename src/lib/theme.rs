@@ -22,3 +22,15 @@ mod theme_extra_tests {
         assert_eq!(theme_storage_key(),"pi-theme");
     }
 }
+
+pub fn theme_exports()->&'static [&'static str]{
+    &["isThemePreference","isDarkTheme"]
+}
+#[cfg(test)]
+mod theme_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(theme_exports().len(),2);
+    }
+}

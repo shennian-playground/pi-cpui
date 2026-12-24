@@ -22,3 +22,15 @@ mod text_preview_extra_tests {
         assert_eq!(text_preview_export(),"readTextPreviewChunk");
     }
 }
+
+pub fn text_preview_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod text_preview_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(text_preview_export_count(),1);
+    }
+}

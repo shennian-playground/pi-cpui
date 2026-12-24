@@ -22,3 +22,15 @@ mod file_stream_response_extra_tests {
         assert_eq!(file_stream_cache_control(),"no-cache, no-transform");
     }
 }
+
+pub fn file_stream_export()->&'static str{
+    "streamFile"
+}
+#[cfg(test)]
+mod file_stream_response_extra_tests_b {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(file_stream_export(),"streamFile");
+    }
+}

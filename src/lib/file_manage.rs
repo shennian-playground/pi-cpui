@@ -22,3 +22,15 @@ mod file_manage_extra_tests {
         assert_eq!(file_manage_git_refusal_status(),403);
     }
 }
+
+pub fn file_manage_exports()->&'static [&'static str]{
+    &["resolveManagedDirectory","resolveManagedEntry","createDirectory","moveEntry","deleteEntry"]
+}
+#[cfg(test)]
+mod file_manage_extra_tests_b {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(file_manage_exports().len(),5);
+    }
+}

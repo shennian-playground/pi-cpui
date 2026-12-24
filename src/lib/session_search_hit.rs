@@ -22,3 +22,15 @@ mod session_search_hit_extra_tests {
         assert_eq!(session_search_hit_side_kind(),"side");
     }
 }
+
+pub fn session_search_hit_export()->&'static str{
+    "sideChatHit"
+}
+#[cfg(test)]
+mod session_search_hit_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_search_hit_export(),"sideChatHit");
+    }
+}

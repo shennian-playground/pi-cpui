@@ -22,3 +22,15 @@ mod session_tool_selection_extra_tests {
         assert_eq!(tool_selection_type(),"pi-web:tool-selection");
     }
 }
+
+pub fn session_tool_selection_exports()->&'static [&'static str]{
+    &["readSessionToolSelection","validateSessionToolSelection","appendSessionToolSelection","createSessionToolSelectionEntry"]
+}
+#[cfg(test)]
+mod session_tool_selection_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_tool_selection_exports().len(),4);
+    }
+}

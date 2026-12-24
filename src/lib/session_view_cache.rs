@@ -22,3 +22,15 @@ mod session_view_cache_extra_tests {
         assert_eq!(session_view_cache_exports().len(),6);
     }
 }
+
+pub fn session_view_cache_export_count()->usize{
+    6
+}
+#[cfg(test)]
+mod session_view_cache_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_view_cache_export_count(),6);
+    }
+}

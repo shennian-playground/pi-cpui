@@ -15,3 +15,20 @@ mod tests {
         assert_eq!(AGENT_MINI_STRIP_HEIGHT, 34.0);
     }
 }
+
+pub fn agent_mini_strip_tab_stop(focused:Option<&str>,root_id:&str,member_ids:&[&str],selected_id:&str)->String{
+    match focused {
+        Some(id) if id==root_id || id=="\0lock" || member_ids.contains(&id)=>id.to_string(),
+        _=>selected_id.to_string(),
+    }
+}
+#[cfg(test)]
+mod agent_mini_strip_extra_tests {
+    use super::*;
+    #[test]
+    fn tab_stop_rules_match_source() {
+        assert_eq!(agent_mini_strip_tab_stop(Some("child"),"root",&["child"],"root"),"child");
+        assert_eq!(agent_mini_strip_tab_stop(Some("gone"),"root",&["child"],"root"),"root");
+        assert_eq!(agent_mini_strip_tab_stop(Some("\0lock"),"root",&[],"root"),"\0lock");
+    }
+}

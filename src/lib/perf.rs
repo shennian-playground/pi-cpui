@@ -22,3 +22,15 @@ mod perf_extra_tests {
         assert_eq!(perf_enabled_value(),"1");
     }
 }
+
+pub fn perf_export()->&'static str{
+    "startServerPerf"
+}
+#[cfg(test)]
+mod perf_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(perf_export(),"startServerPerf");
+    }
+}

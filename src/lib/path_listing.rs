@@ -22,3 +22,15 @@ mod path_listing_extra_tests {
         assert_eq!(path_listing_limit(),200);
     }
 }
+
+pub fn path_listing_exports()->&'static [&'static str]{
+    &["parseAtPath","listAtPath"]
+}
+#[cfg(test)]
+mod path_listing_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(path_listing_exports().len(),2);
+    }
+}

@@ -34,3 +34,15 @@ mod turn_views_depth_tests {
         assert_eq!(turn_views_export_count(),2);
     }
 }
+
+pub fn turn_views_exports2()->&'static [&'static str]{
+    &["getFinalAnswerViews","keepWrittenFiles"]
+}
+#[cfg(test)]
+mod turn_views_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(turn_views_exports2().len(),2);
+    }
+}

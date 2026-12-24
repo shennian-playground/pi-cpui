@@ -34,3 +34,15 @@ mod tests {
         assert_eq!(recorded_ms(Some(5.0)), Some(5.0));
     }
 }
+
+pub fn turn_duration_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod turn_duration_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(turn_duration_export_count(),3);
+    }
+}

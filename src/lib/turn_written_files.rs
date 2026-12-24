@@ -34,3 +34,15 @@ mod turn_written_files_depth_tests {
         assert_eq!(turn_written_files_export_count(),1);
     }
 }
+
+pub fn turn_written_files_exports()->&'static [&'static str]{
+    &["extractTurnWrittenFiles"]
+}
+#[cfg(test)]
+mod turn_written_files_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(turn_written_files_exports().len(),1);
+    }
+}

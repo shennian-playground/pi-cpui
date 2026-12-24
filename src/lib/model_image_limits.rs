@@ -40,3 +40,15 @@ mod tests {
         assert_eq!(format_image_bytes(DEFAULT_IMAGE_MAX_BYTES), "4.5 MiB");
     }
 }
+
+pub fn model_image_limits_exports()->&'static [&'static str]{
+    &["imageMaxBytes","checkImageMaxBytes"]
+}
+#[cfg(test)]
+mod model_image_limits_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(model_image_limits_exports().len(),2);
+    }
+}

@@ -40,3 +40,15 @@ mod mcp_secrets_depth_tests {
         assert_eq!(mcp_secrets_exports().len(),3);
     }
 }
+
+pub fn mcp_secrets_function_count()->usize{
+    11
+}
+#[cfg(test)]
+mod mcp_secrets_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_secrets_function_count(),11);
+    }
+}

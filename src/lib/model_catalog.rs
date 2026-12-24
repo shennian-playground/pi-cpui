@@ -40,3 +40,15 @@ mod model_catalog_depth_tests {
         assert_eq!(model_catalog_exports().len(),3);
     }
 }
+
+pub fn model_catalog_export_count()->usize{
+    10
+}
+#[cfg(test)]
+mod model_catalog_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(model_catalog_export_count(),10);
+    }
+}

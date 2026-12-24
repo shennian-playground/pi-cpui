@@ -34,3 +34,66 @@ mod tests {
         assert_eq!(visible_row_range(100, 20.0, 0.0, 200.0, 2), (0, 12));
     }
 }
+
+pub fn parse_delimited_records(text:&str,delimiter:char)->Vec<Vec<String>>{
+    let mut records=Vec::new();
+    let mut record:Vec<String>=Vec::new();
+    let mut field=String::new();
+    let mut chars=text.chars().peekable();
+    if text.starts_with('\u{feff}') { chars.next(); }
+    let mut in_quotes=false;
+    let mut field_started=false;
+    let mut record_quoted=false;
+    while let Some(ch)=chars.next() {
+        if in_quotes {
+            if ch=='"' {
+                if chars.peek()==Some(&'"') {
+                    chars.next();
+                    field.push('"');
+                } else {
+                    in_quotes=false;
+                }
+            } else {
+                field.push(ch);
+            }
+            continue;
+        }
+        if ch=='"' && field.is_empty() && !field_started {
+            in_quotes=true;
+            field_started=true;
+            record_quoted=true;
+        } else if ch==delimiter {
+            record.push(std::mem::take(&mut field));
+            field_started=false;
+        } else if ch=='\n' {
+            if field.ends_with('\r') { field.pop(); }
+            record.push(std::mem::take(&mut field));
+            field_started=false;
+            if !(record.len()==1 && record[0].is_empty() && !record_quoted) {
+                records.push(record);
+            }
+            record=Vec::new();
+            record_quoted=false;
+        } else {
+            field.push(ch);
+            field_started=true;
+        }
+    }
+    if field_started || !field.is_empty() || !record.is_empty() {
+        if field.ends_with('\r') { field.pop(); }
+        record.push(field);
+        if !(record.len()==1 && record[0].is_empty() && !record_quoted) {
+            records.push(record);
+        }
+    }
+    records
+}
+#[cfg(test)]
+mod delimited_table_extra_tests {
+    use super::*;
+    #[test]
+    fn parse_rules_match_source() {
+        assert_eq!(parse_delimited_records("a,b\n\"x,y\",\"q\"\"z\"\n",','),vec![vec!["a".to_string(),"b".to_string()],vec!["x,y".to_string(),"q\"z".to_string()]]);
+        assert_eq!(parse_delimited_records("a\n\nb\n",','),vec![vec!["a".to_string()],vec!["b".to_string()]]);
+    }
+}

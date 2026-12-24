@@ -13,3 +13,18 @@ mod tests {
         assert_eq!(DIRECTORY_PICKER_WIDTH, 520.0);
     }
 }
+
+pub fn is_windows_drive_root(directory:&str)->bool{
+    let bytes=directory.as_bytes();
+    bytes.len()>=2 && bytes[0].is_ascii_alphabetic() && bytes[1]==b':' && (bytes.len()==2 || (bytes.len()==3 && (bytes[2]==b'\\' || bytes[2]==b'/')))
+}
+#[cfg(test)]
+mod directory_picker_extra_tests {
+    use super::*;
+    #[test]
+    fn drive_rules_match_source() {
+        assert!(is_windows_drive_root("C:"));
+        assert!(is_windows_drive_root("c:\\"));
+        assert!(!is_windows_drive_root("C:\\Users"));
+    }
+}

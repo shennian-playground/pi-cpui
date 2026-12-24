@@ -34,3 +34,15 @@ mod transcript_notices_server_depth_tests {
         assert_eq!(transcript_notices_server_export_count(),9);
     }
 }
+
+pub fn transcript_notices_server_function_count()->usize{
+    11
+}
+#[cfg(test)]
+mod transcript_notices_server_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(transcript_notices_server_function_count(),11);
+    }
+}

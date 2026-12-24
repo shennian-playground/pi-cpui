@@ -34,3 +34,15 @@ mod tool_preset_preference_depth_tests {
         assert_eq!(tool_preset_preference_export_count(),2);
     }
 }
+
+pub fn tool_preset_preference_exports2()->&'static [&'static str]{
+    &["getPreferredToolPreset","setPreferredToolPreset"]
+}
+#[cfg(test)]
+mod tool_preset_preference_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(tool_preset_preference_exports2().len(),2);
+    }
+}

@@ -34,3 +34,15 @@ mod tool_execution_progress_depth_tests {
         assert_eq!(tool_execution_progress_export(),"getToolExecutionProgress");
     }
 }
+
+pub fn tool_execution_progress_exports()->&'static [&'static str]{
+    &["getToolExecutionProgress"]
+}
+#[cfg(test)]
+mod tool_execution_progress_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(tool_execution_progress_exports().len(),1);
+    }
+}

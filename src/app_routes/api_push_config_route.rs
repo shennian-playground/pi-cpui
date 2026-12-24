@@ -1,31 +1,43 @@
-//! Translated from pi-web app/api/push/config/route.ts (route core).
+//! Translated from pi-web
+//! app/api/push/config/route.ts
+//! (route core).
+//!
+//! GET /api/push/config — the
+//! VAPID public key for
+//! client-side push
+//! subscriptions. The private
+//! key never leaves the server.
 
+/// `ROUTE` mirrors the file's source path.
 pub const ROUTE: &str = "app/api/push/config/route.ts";
+
+/// `export const dynamic = "force-dynamic"`.
+pub const PUSH_CONFIG_DYNAMIC: &str = "force-dynamic";
+
+/// The answer body's key.
+pub const PUSH_CONFIG_PUBLIC_KEY: &str = "publicKey";
+
+/// `const body: PushConfigResponse
+/// = { publicKey }`.
+pub fn push_config_body(public_key: &str) -> Vec<(String, String)> {
+    vec![(PUSH_CONFIG_PUBLIC_KEY.to_string(), public_key.to_string())]
+}
+
+// TODO(untranslated): getVapidPublicKey
+// (lib/web-push.ts) and
+// Response.json's serialization.
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
-}
-
-pub const PUSH_CONFIG_DYNAMIC: &str = "force-dynamic";
-pub fn push_config_response_keys()->[&'static str;1]{ ["publicKey"] }
-#[cfg(test)]
-mod api_push_config_extra_tests {
-    use super::*;
     #[test]
-    fn push_config_shape() { assert_eq!(push_config_response_keys(),["publicKey"]); }
-}
-
-pub fn push_config_method()->&'static str{
-    "GET"
-}
-#[cfg(test)]
-mod api_push_config_method_tests {
-    use super::*;
-    #[test]
-    fn method_rules_match_source() {
-        assert_eq!(push_config_method(),"GET");
+    fn body_shape() {
+        assert_eq!(
+            push_config_body("key"),
+            vec![(PUSH_CONFIG_PUBLIC_KEY.to_string(), "key".to_string())]
+        );
+        assert_eq!(PUSH_CONFIG_DYNAMIC, "force-dynamic");
     }
 }

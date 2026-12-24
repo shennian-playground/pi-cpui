@@ -33,3 +33,27 @@ mod tests {
         assert_eq!(build_file_line_mention_text("a.rs", 3, 5), "a.rs:3-5 ");
     }
 }
+
+pub fn extract_at_query(text_before_cursor:&str)->Option<(usize,String,bool)>{
+    let at=text_before_cursor.rfind('@')?;
+    if at>0 && !text_before_cursor[..at].chars().last().is_some_and(|c|c.is_whitespace()) {
+        return None;
+    }
+    let rest=&text_before_cursor[at+1..];
+    if let Some(query)=rest.strip_prefix('"') {
+        if query.contains('"') || query.contains('\n') {return None;}
+        return Some((at,query.to_string(),true));
+    }
+    if rest.chars().any(|c|c.is_whitespace() || c=='"') {return None;}
+    Some((at,rest.to_string(),false))
+}
+#[cfg(test)]
+mod file_fuzzy_extra_tests {
+    use super::*;
+    #[test]
+    fn at_rules_match_source() {
+        assert_eq!(extract_at_query("hi @src/ap"),Some((3,"src/ap".to_string(),false)));
+        assert_eq!(extract_at_query("foo@bar"),None);
+        assert_eq!(extract_at_query("@\"my dir/fi"),Some((0,"my dir/fi".to_string(),true)));
+    }
+}

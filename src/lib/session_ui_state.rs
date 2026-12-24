@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SESSION_UI_STATE_MODULE, "session-ui-state");
     }
 }
+
+pub fn session_ui_state_path(agent_dir:&str)->String{
+    format!("{}/pi-web-session-state.json",agent_dir.trim_end_matches('/'))
+}
+#[cfg(test)]
+mod session_ui_state_extra_tests {
+    use super::*;
+    #[test]
+    fn path_rules_match_source() {
+        assert_eq!(session_ui_state_path("/home/u/.pi"),"/home/u/.pi/pi-web-session-state.json");
+    }
+}

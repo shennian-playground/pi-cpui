@@ -2271,29 +2271,9 @@ mod discovered_tests {
 // ---------------------------------------------------------------------------
 // Asking the endpoint, testing a model, and the auth list.
 
-/// `DISCOVERY_SHOWN_LIMIT`: the discovered list shows this many rows at most.
-pub const DISCOVERY_SHOWN_LIMIT: usize = 300;
-
 /// `handleDiscoverModels`' first check: nothing to do while a discovery runs.
 pub fn discover_allowed(loading: bool) -> bool {
     !loading
-}
-
-/// The discovered list's filter: the query, trimmed and lower-cased, matches
-/// the id or the name — a name that is missing never matches.
-pub fn filter_discovered_models(ids: &[(String, Option<String>)], query: &str) -> Vec<usize> {
-    let needle = query.trim().to_lowercase();
-    if needle.is_empty() {
-        return (0..ids.len()).collect();
-    }
-    ids.iter()
-        .enumerate()
-        .filter(|(_, (id, name))| {
-            id.to_lowercase().contains(&needle)
-                || name.as_ref().map(|name| name.to_lowercase().contains(&needle)).unwrap_or(false)
-        })
-        .map(|(index, _)| index)
-        .collect()
 }
 
 /// What the discovery answered.
@@ -2459,18 +2439,11 @@ mod endpoint_tests {
 
     #[test]
     fn filtering_the_discovered_list() {
-        let models = vec![
-            ("gpt-4o".to_string(), Some("GPT-4o".to_string())),
-            ("o3-mini".to_string(), None),
-            ("claude".to_string(), Some("Claude Sonnet".to_string())),
-        ];
-        // No query: everything, in order.
-        assert_eq!(filter_discovered_models(&models, "  "), vec![0, 1, 2]);
-        // By id.
-        assert_eq!(filter_discovered_models(&models, "gpt"), vec![0]);
-        // By name, case-insensitively.
-        assert_eq!(filter_discovered_models(&models, "SONNET"), vec![2]);
-        assert!(filter_discovered_models(&models, "zzz").is_empty());
+        // The list itself is filtered by `filter_discovered_models`, which this
+        // module tests with the richer view; here only the query is normalised.
+        assert_eq!(normalized_discovery_query("  GPT-4  "), "gpt-4");
+        assert_eq!(normalized_discovery_query("   "), "");
+        assert_eq!(DISCOVERY_SHOWN_LIMIT, 300);
     }
 
     #[test]

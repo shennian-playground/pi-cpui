@@ -1590,15 +1590,11 @@ pub enum ArchiveMenuKind {
 
 pub fn ask_archive_delete_applies(kind: ArchiveMenuKind, has_scope: bool) -> bool {
     match kind {
-        ArchiveMenuKind::Archive => true,
+        // The bar's menu always takes the scope, so it asks only when it has one.
+        ArchiveMenuKind::Archive => has_scope,
         ArchiveMenuKind::ArchiveGroup => has_scope,
         ArchiveMenuKind::Other => false,
     }
-}
-
-/// `openArchiveMenu`: the bar's menu toggles.
-pub fn archive_menu_toggles(current_is_archive_menu: bool) -> bool {
-    current_is_archive_menu
 }
 
 /// `setAllArchiveGroupsExpanded`: every archive project folds or unfolds,
@@ -1691,13 +1687,11 @@ mod archive_tests {
 
     #[test]
     fn which_menu_asks_the_question() {
-        assert!(ask_archive_delete_applies(ArchiveMenuKind::Archive, false));
+        assert!(!ask_archive_delete_applies(ArchiveMenuKind::Archive, false));
+        assert!(ask_archive_delete_applies(ArchiveMenuKind::Archive, true));
         assert!(ask_archive_delete_applies(ArchiveMenuKind::ArchiveGroup, true));
         assert!(!ask_archive_delete_applies(ArchiveMenuKind::ArchiveGroup, false));
         assert!(!ask_archive_delete_applies(ArchiveMenuKind::Other, true));
-        // The bar's own menu toggles.
-        assert!(archive_menu_toggles(true));
-        assert!(!archive_menu_toggles(false));
     }
 
     #[test]
@@ -2404,43 +2398,6 @@ pub fn archive_menu_toggle(open_kind: Option<&str>) -> bool {
     open_kind != Some("archive")
 }
 
-/// `askArchiveDelete`: the bar's menu takes the scope; a project header's menu
-/// only turns into its question (it has one scope: that project).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ArchiveDeleteAsk<'a> {
-    /// The menu's own scope (`all` / `old` / a project), for the bar's menu.
-    pub scope: Option<&'a str>,
-    /// Whether the menu shows its question at all.
-    pub asks: bool,
-}
-
-pub fn ask_archive_delete<'a>(menu_kind: &str, scope: Option<&'a str>) -> Option<ArchiveDeleteAsk<'a>> {
-    match menu_kind {
-        "archive" => Some(ArchiveDeleteAsk { scope, asks: scope.is_some() }),
-        "archive-group" => Some(ArchiveDeleteAsk { scope: None, asks: scope.is_some() }),
-        _ => None,
-    }
-}
-
-/// `handleGroupNew`: a new session in this project. When the folder the last
-/// new session used is gone and the target would use it, the folder is asked
-/// for first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupNew {
-    AskFolder,
-    StartInTarget,
-}
-
-pub fn group_new(new_session_cwd_gone: bool, target_is_that_cwd: bool) -> GroupNew {
-    if new_session_cwd_gone && target_is_that_cwd {
-        GroupNew::AskFolder
-    } else {
-        GroupNew::StartInTarget
-    }
-}
-
-
-
 #[cfg(test)]
 mod menu_tests {
     use super::*;
@@ -2461,31 +2418,6 @@ mod menu_tests {
         assert!(archive_menu_toggle(None));
         assert!(!archive_menu_toggle(Some("archive")));
         assert!(archive_menu_toggle(Some("group")));
-
-        // The bar's menu keeps the scope it was asked for.
-        assert_eq!(
-            ask_archive_delete("archive", Some("old")),
-            Some(ArchiveDeleteAsk { scope: Some("old"), asks: true })
-        );
-        assert_eq!(
-            ask_archive_delete("archive", None),
-            Some(ArchiveDeleteAsk { scope: None, asks: false })
-        );
-        // A project header's menu has one scope: it only asks.
-        assert_eq!(
-            ask_archive_delete("archive-group", Some("all")),
-            Some(ArchiveDeleteAsk { scope: None, asks: true })
-        );
-        // Another menu is left alone.
-        assert_eq!(ask_archive_delete("group", Some("all")), None);
-    }
-
-    #[test]
-    fn a_new_session_in_a_group() {
-        assert_eq!(group_new(true, true), GroupNew::AskFolder);
-        assert_eq!(group_new(true, false), GroupNew::StartInTarget);
-        assert_eq!(group_new(false, true), GroupNew::StartInTarget);
-        assert_eq!(group_new(false, false), GroupNew::StartInTarget);
     }
 
     #[test]
@@ -2920,16 +2852,6 @@ mod row_menu_tests {
 // ---------------------------------------------------------------------------
 // The archive's own menus and folds.
 
-/// `deleteArchived`'s run key: the bar's menus per scope, a project's per
-/// project — one delete per scope at a time.
-pub fn archive_delete_run_key(scope: Option<&str>, project_key: Option<&str>) -> String {
-    match (scope, project_key) {
-        (Some(scope), _) => format!("archive:{}", scope),
-        (None, Some(project_key)) => format!("archive-project:{}", project_key),
-        (None, None) => "archive:all".to_string(),
-    }
-}
-
 /// `archiveProjectSessions`: the families of the roots the age rule keeps, and
 /// nothing for a project with none — the archive is not called with an empty
 /// list.
@@ -2946,33 +2868,6 @@ pub fn archive_all_rule_key() -> &'static str {
     "archiveAll"
 }
 
-/// `setAllArchiveGroupsExpanded`: the archive's folds for every project it
-/// shows — expanded drops them all, folded appends them last (the newest choice
-/// kept last), and a project not in the archive keeps its fold.
-pub fn set_all_archive_groups_expanded(collapsed: &[String], keys: &[String], expanded: bool) -> Vec<String> {
-    let others: Vec<String> = collapsed.iter().filter(|key| !keys.iter().any(|group| group == *key)).cloned().collect();
-    if expanded {
-        others
-    } else {
-        let mut next = others;
-        next.extend(keys.iter().cloned());
-        next
-    }
-}
-
-/// `handleToggleArchiveGroup`: a header's own fold, or — with Alt, and the
-/// bar's menu — every project in the archive following it.
-pub fn toggle_archive_group(collapsed: &[String], project_key: &str, all: bool, keys: &[String], folded_now: bool) -> Vec<String> {
-    if all {
-        return set_all_archive_groups_expanded(collapsed, keys, folded_now);
-    }
-    let mut others: Vec<String> = collapsed.iter().filter(|key| *key != project_key).cloned().collect();
-    if !folded_now {
-        others.push(project_key.to_string());
-    }
-    others
-}
-
 /// `saveArchiveFolds`: the folds are kept per browser, as the groups' are.
 pub fn save_archive_folds() -> bool {
     true
@@ -2983,50 +2878,14 @@ mod archive_menu_tests {
     use super::*;
 
     #[test]
-    fn the_delete_run_keys() {
-        assert_eq!(archive_delete_run_key(Some("all"), None), "archive:all");
-        assert_eq!(archive_delete_run_key(Some("old"), None), "archive:old");
-        assert_eq!(archive_delete_run_key(None, Some("p")), "archive-project:p");
-        // No scope and no project is the bar's own menu.
-        assert_eq!(archive_delete_run_key(None, None), "archive:all");
-    }
-
-    #[test]
-    fn the_archive_folds() {
-        let keys: Vec<String> = vec!["a".to_string(), "b".to_string()];
-        // Expanded: every archive project is unfolded, the others keep their
-        // folds.
-        assert_eq!(
-            set_all_archive_groups_expanded(&["a".to_string(), "z".to_string()], &keys, true),
-            vec!["z".to_string()]
-        );
-        // Folded: they are appended last.
-        assert_eq!(
-            set_all_archive_groups_expanded(&["a".to_string(), "z".to_string()], &keys, false),
-            vec!["z".to_string(), "a".to_string(), "b".to_string()]
-        );
-        // A header's own fold.
-        assert_eq!(
-            toggle_archive_group(&["a".to_string()], "b", false, &keys, false),
-            vec!["a".to_string(), "b".to_string()]
-        );
-        assert_eq!(toggle_archive_group(&["a".to_string()], "a", false, &keys, true), Vec::<String>::new());
-        // Alt: every project follows.
-        assert_eq!(toggle_archive_group(&["a".to_string()], "a", true, &keys, true), Vec::<String>::new());
-        assert_eq!(
-            toggle_archive_group(&[], "a", true, &keys, false),
-            vec!["a".to_string(), "b".to_string()]
-        );
-        assert!(save_archive_folds());
-    }
-
-    #[test]
     fn the_group_menu_rules() {
         assert_ne!(archive_older_rule_key(), archive_all_rule_key());
+        // A project's families, skipping roots whose family is gone.
         let families = archive_project_families(&["a".to_string(), "gone".to_string()], |id| {
             if id == "gone" { None } else { Some(id.to_string()) }
         });
         assert_eq!(families, vec!["a".to_string()]);
         assert!(archive_project_families::<String>(&[], |_| None).is_empty());
+        assert!(save_archive_folds());
     }
 }

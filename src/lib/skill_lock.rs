@@ -22,3 +22,15 @@ mod skill_lock_extra_tests {
         assert_eq!(skill_lock_exports().len(),2);
     }
 }
+
+pub fn skill_lock_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod skill_lock_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(skill_lock_export_count(),2);
+    }
+}

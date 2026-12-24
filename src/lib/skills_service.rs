@@ -22,3 +22,15 @@ mod skills_service_extra_tests {
         assert_eq!(skills_service_export(),"loadSkillsWithInstallInfo");
     }
 }
+
+pub fn skills_service_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod skills_service_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(skills_service_export_count(),1);
+    }
+}

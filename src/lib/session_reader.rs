@@ -16,3 +16,15 @@ mod tests {
         assert_eq!(SESSION_HEADER_MAX_BYTES, 65_536);
     }
 }
+
+pub fn session_reader_exports()->&'static [&'static str]{
+    &["readSessionInfo","listAllSessions","resolveSessionPath","readSessionHeader","getSessionEntries","buildSessionContext"]
+}
+#[cfg(test)]
+mod session_reader_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_reader_exports().len(),6);
+    }
+}

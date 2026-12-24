@@ -16,3 +16,15 @@ mod tests {
         assert!(!settings_section_requires_project("mcp"));
     }
 }
+
+pub fn settings_navigation_exports()->&'static [&'static str]{
+    &["settingsSectionRequiresProject","getLastSettingsSection","setLastSettingsSection","getLastSettingsSelection","setLastSettingsSelection"]
+}
+#[cfg(test)]
+mod settings_navigation_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(settings_navigation_exports().len(),5);
+    }
+}

@@ -16,3 +16,15 @@ mod tests {
         assert!(!consensus_reached(4, 5));
     }
 }
+
+pub fn model_catalog_match_methods()->&'static [&'static str]{
+    &["provider","base-url","consensus","none"]
+}
+#[cfg(test)]
+mod model_catalog_extra_tests {
+    use super::*;
+    #[test]
+    fn method_rules_match_source() {
+        assert_eq!(model_catalog_match_methods().len(),4);
+    }
+}

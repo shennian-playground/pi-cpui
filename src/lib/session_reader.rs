@@ -5,6 +5,10 @@
 //! the active branch back from a leaf, the settings that branch carries, and the catalogue
 //! rows the list is built from.
 //!
+//! The turn-grouping helpers `getBlankExchanges()`/`getTurnAnchors()` and their predicates
+//! live in pi-web's lib/message-display.ts, not in the reader; they are mirrored here (JSON
+//! shape, for these entries) until that module's own line translates them.
+//!
 //! Entries are kept as the JSON lines pi writes (`SessionEntry` holds the parsed object with
 //! its id and parent); a typed union can replace it once session entries have a module of
 //! their own.
@@ -516,28 +520,525 @@ pub fn defer_history_images(
     with_content(message, JsonValue::Array(blocks))
 }
 
-/// A message with its `content` replaced.
-fn with_content(message: &JsonValue, content: JsonValue) -> JsonValue {
-    let mut fields = match message {
+/// `value` with one field set (a missing field is added at the end).
+fn with_field(value: &JsonValue, key: &str, replacement: JsonValue) -> JsonValue {
+    let mut fields = match value {
         JsonValue::Object(fields) => fields.clone(),
         other => return other.clone(),
     };
-    match fields.iter_mut().find(|(key, _)| key == "content") {
-        Some((_, existing)) => *existing = content,
-        None => fields.push(("content".to_string(), content)),
+    match fields.iter_mut().find(|(name, _)| name == key) {
+        Some((_, existing)) => *existing = replacement,
+        None => fields.push((key.to_string(), replacement)),
     }
     JsonValue::Object(fields)
+}
+
+/// A message with its `content` replaced.
+fn with_content(message: &JsonValue, content: JsonValue) -> JsonValue {
+    with_field(message, "content", content)
+}
+
+/// `withoutContentSignatures()`: a provider signature belongs to the model's context, not a
+/// browser display copy.
+pub fn without_content_signatures(block: &JsonValue) -> JsonValue {
+    const SIGNATURE_FIELDS: [&str; 3] = ["thinkingSignature", "textSignature", "thoughtSignature"];
+    let JsonValue::Object(fields) = block else {
+        return block.clone();
+    };
+    if !fields.iter().any(|(key, _)| SIGNATURE_FIELDS.contains(&key.as_str())) {
+        return block.clone();
+    }
+    JsonValue::Object(
+        fields
+            .iter()
+            .filter(|(key, _)| !SIGNATURE_FIELDS.contains(&key.as_str()))
+            .cloned()
+            .collect(),
+    )
+}
+
+/// `withoutMessageSignatures()`: an assistant reply's blocks without the provider signatures.
+pub fn without_message_signatures(message: &JsonValue) -> JsonValue {
+    if json_text(message, "role") != Some("assistant") {
+        return message.clone();
+    }
+    let Some(JsonValue::Array(content)) = json_field(message, "content") else {
+        return message.clone();
+    };
+    let blocks: Vec<JsonValue> = content.iter().map(without_content_signatures).collect();
+    with_content(message, JsonValue::Array(blocks))
+}
+
+/// `withoutRepeatedToolDetails()`: a tool result's `details` without what its own text already
+/// says (browser copies only — the session file, the model and exports keep pi's object).
+pub fn without_repeated_tool_details(message: &JsonValue) -> JsonValue {
+    if json_text(message, "role") != Some("toolResult") {
+        return message.clone();
+    }
+    let tool_name = json_text(message, "toolName").unwrap_or("");
+    let content = json_field(message, "content").cloned().unwrap_or(JsonValue::Null);
+    let details = json_field(message, "details").cloned().unwrap_or(JsonValue::Null);
+    let projected = crate::lib::tool_result_display::without_repeated_details(tool_name, &content, details);
+    if json_field(message, "details") == Some(&projected) {
+        return message.clone();
+    }
+    with_field(message, "details", projected)
+}
+
+/// `BuildSessionContextOptions`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BuildSessionContextOptions {
+    pub defer_thinking: bool,
+    pub defer_tool_result_images: bool,
+    pub defer_uploads: bool,
+    /// `tail`: the visible entries one page keeps.
+    pub tail: Option<usize>,
+    pub exclude_leaf: bool,
+    /// Session id used to build lazy URLs for historical images.
+    pub session_id: Option<String>,
+}
+
+/// `SessionContext`: one page of the chat, and what the page needs to page in older history.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SessionContext {
+    pub messages: Vec<JsonValue>,
+    pub entry_ids: Vec<String>,
+    pub oldest_entry_id: Option<String>,
+    pub has_more: bool,
+    pub turns_before: usize,
+    pub thinking_level: String,
+    pub model: Option<ContextModel>,
+}
+
+/// `entryToUiMessage()`: a session entry on the active branch as a UI message, or `None` for
+/// the entries that do not map to chat history (metadata, non-message types, and the
+/// transcript's own system/summary messages).
+pub fn entry_to_ui_message(
+    entry: &SessionEntry,
+    options: &BuildSessionContextOptions,
+) -> Option<JsonValue> {
+    match entry.kind()? {
+        "message" => {
+            let message = entry.message()?;
+            let role = json_text(message, "role").unwrap_or("");
+            // Transcript system messages carry the prompt and tool loadout (Pi >= 0.86): they
+            // are provider input, not conversation, so they never render. pi stores summaries
+            // as entries of their own, so a summary message never renders either.
+            if role == "system" || role == "branchSummary" || role == "compactionSummary" {
+                return None;
+            }
+            let mut message = without_repeated_tool_details(&without_message_signatures(message));
+            // TODO(untranslated): `normalizeToolCalls()` — the display tool-call shape belongs
+            // to the typed display layer (`normalize.rs`); this keeps the stored message.
+            if (role == "user" && options.defer_uploads)
+                || (role == "toolResult" && options.defer_tool_result_images)
+            {
+                message = defer_history_images(&message, options.session_id.as_deref(), &entry.id);
+            }
+            if role == "assistant" {
+                if let Some(JsonValue::Text(text)) = json_field(&message, "content").cloned() {
+                    message = with_content(
+                        &message,
+                        JsonValue::Array(vec![JsonValue::Object(vec![
+                            ("type".to_string(), JsonValue::Text("text".to_string())),
+                            ("text".to_string(), JsonValue::Text(text)),
+                        ])]),
+                    );
+                }
+            }
+            if !options.defer_thinking || role != "assistant" {
+                return Some(message);
+            }
+            let Some(JsonValue::Array(blocks)) = json_field(&message, "content") else {
+                return Some(message);
+            };
+            let deferred: Vec<JsonValue> = blocks
+                .iter()
+                .map(|block| {
+                    if json_text(block, "type") != Some("thinking") {
+                        return block.clone();
+                    }
+                    let thinking = json_text(block, "thinking").unwrap_or("");
+                    if thinking.trim().is_empty() {
+                        return block.clone();
+                    }
+                    let preview = crate::lib::message_display::thinking_preview(thinking);
+                    with_field(
+                        &with_field(block, "thinking", JsonValue::Text(preview)),
+                        "deferred",
+                        JsonValue::Bool(true),
+                    )
+                })
+                .collect();
+            Some(with_content(&message, JsonValue::Array(deferred)))
+        }
+        "compaction" => {
+            let mut fields: Vec<(String, JsonValue)> = vec![
+                ("role".to_string(), JsonValue::Text("custom".to_string())),
+                ("customType".to_string(), JsonValue::Text("compaction".to_string())),
+                (
+                    "content".to_string(),
+                    JsonValue::Text(json_text(&entry.entry, "summary").unwrap_or("").to_string()),
+                ),
+                ("display".to_string(), JsonValue::Bool(true)),
+            ];
+            let mut details: Vec<(String, JsonValue)> = Vec::new();
+            if let Some(tokens_before) = json_field(&entry.entry, "tokensBefore") {
+                details.push(("tokensBefore".to_string(), tokens_before.clone()));
+            }
+            if let Some(first_kept) = json_field(&entry.entry, "firstKeptEntryId") {
+                details.push(("firstKeptEntryId".to_string(), first_kept.clone()));
+            }
+            fields.push(("details".to_string(), JsonValue::Object(details)));
+            push_timestamp(&mut fields, json_text(&entry.entry, "timestamp"));
+            Some(JsonValue::Object(fields))
+        }
+        "branch_summary" => {
+            let summary = json_text(&entry.entry, "summary").unwrap_or("");
+            if summary.is_empty() {
+                return None;
+            }
+            let mut fields: Vec<(String, JsonValue)> = vec![
+                ("role".to_string(), JsonValue::Text("user".to_string())),
+                (
+                    "content".to_string(),
+                    JsonValue::Text(format!(
+                        "*The conversation briefly explored another branch and returned with this summary:*\n\n{}",
+                        summary
+                    )),
+                ),
+            ];
+            push_timestamp(&mut fields, json_text(&entry.entry, "timestamp"));
+            Some(JsonValue::Object(fields))
+        }
+        "custom_message" => {
+            let mut fields: Vec<(String, JsonValue)> = vec![
+                ("role".to_string(), JsonValue::Text("custom".to_string())),
+                (
+                    "customType".to_string(),
+                    JsonValue::Text(json_text(&entry.entry, "customType").unwrap_or("").to_string()),
+                ),
+                (
+                    "content".to_string(),
+                    json_field(&entry.entry, "content").cloned().unwrap_or(JsonValue::Null),
+                ),
+                (
+                    "display".to_string(),
+                    JsonValue::Bool(matches!(json_field(&entry.entry, "display"), Some(JsonValue::Bool(true)))),
+                ),
+            ];
+            if let Some(details) = json_field(&entry.entry, "details") {
+                fields.push(("details".to_string(), details.clone()));
+            }
+            push_timestamp(&mut fields, json_text(&entry.entry, "timestamp"));
+            Some(JsonValue::Object(fields))
+        }
+        _ => None,
+    }
+}
+
+/// `timestamp: parseEntryTimestamp(entry.timestamp)` — left out when the entry has none, as
+/// `undefined` would be.
+fn push_timestamp(fields: &mut Vec<(String, JsonValue)>, timestamp: Option<&str>) {
+    if let Some(timestamp) = timestamp {
+        if let Some(parsed) = parse_entry_timestamp(timestamp) {
+            fields.push(("timestamp".to_string(), JsonValue::Number(parsed)));
+        }
+    }
+}
+
+/// `turnAnchorShape()`: the fields of `entry_to_ui_message()`'s result that turn grouping
+/// reads, without converting the entry's body.
+pub fn turn_anchor_shape(entry: &SessionEntry) -> Option<JsonValue> {
+    match entry.kind()? {
+        "message" => {
+            let message = entry.message()?;
+            if json_text(message, "role") == Some("system") {
+                return None;
+            }
+            Some(message.clone())
+        }
+        "compaction" => Some(JsonValue::Object(vec![
+            ("role".to_string(), JsonValue::Text("custom".to_string())),
+            ("customType".to_string(), JsonValue::Text("compaction".to_string())),
+            ("display".to_string(), JsonValue::Bool(true)),
+        ])),
+        "branch_summary" => match json_field(&entry.entry, "summary") {
+            Some(JsonValue::Text(summary)) if !summary.is_empty() => Some(JsonValue::Object(vec![(
+                "role".to_string(),
+                JsonValue::Text("user".to_string()),
+            )])),
+            _ => None,
+        },
+        "custom_message" => Some(JsonValue::Object(vec![
+            ("role".to_string(), JsonValue::Text("custom".to_string())),
+            (
+                "customType".to_string(),
+                JsonValue::Text(json_text(&entry.entry, "customType").unwrap_or("").to_string()),
+            ),
+            (
+                "display".to_string(),
+                JsonValue::Bool(matches!(json_field(&entry.entry, "display"), Some(JsonValue::Bool(true)))),
+            ),
+        ])),
+        _ => None,
+    }
+}
+
+/// `isHiddenCustomMessage()` for a turn anchor: pi's TUI renders a custom message only when
+/// `display` is set; `display: false` is how an extension keeps a message for the model alone.
+pub fn is_hidden_anchor(message: &JsonValue) -> bool {
+    json_text(message, "role") == Some("custom")
+        && !matches!(json_field(message, "display"), Some(JsonValue::Bool(true)))
+}
+
+/// `isBlankUserMessage()`: a user message with no text and no image, which pi's TUI draws
+/// nothing for.
+pub fn is_blank_user_anchor(message: &JsonValue) -> bool {
+    if json_text(message, "role") != Some("user") {
+        return false;
+    }
+    match json_field(message, "content") {
+        Some(JsonValue::Text(text)) => text.trim().is_empty(),
+        Some(JsonValue::Array(blocks)) => blocks.iter().all(|block| {
+            json_text(block, "type") == Some("text")
+                && json_text(block, "text").unwrap_or("").trim().is_empty()
+        }),
+        _ => false,
+    }
+}
+
+/// `isEmptyReply()`: a reply that ended normally with nothing in it.
+pub fn is_empty_reply_anchor(message: &JsonValue) -> bool {
+    json_text(message, "role") == Some("assistant")
+        && json_text(message, "stopReason") == Some("stop")
+        && matches!(json_field(message, "content"), Some(JsonValue::Array(blocks)) if blocks.is_empty())
+}
+
+/// `isHiddenMessage()`: a message the chat renders nothing for, though it may open a turn.
+pub fn is_hidden_anchor_message(message: &JsonValue) -> bool {
+    is_hidden_anchor(message) || is_blank_user_anchor(message)
+}
+
+/// `getBlankExchanges()`: which of `messages` are a blank user message and the empty reply
+/// right after it — a run that said nothing on either side. The chat leaves both out, so they
+/// take no turn, no minimap row and no turn number. A blank message the model did answer
+/// stays: it opens the answer's turn, hidden.
+pub fn get_blank_exchanges(messages: &[JsonValue]) -> Vec<bool> {
+    let mut blank = vec![false; messages.len()];
+    for index in 1..messages.len() {
+        if is_empty_reply_anchor(&messages[index]) && is_blank_user_anchor(&messages[index - 1]) {
+            blank[index - 1] = true;
+            blank[index] = true;
+        }
+    }
+    blank
+}
+
+/// `isMessageGroupAnchor()`: the turn anchors that need no context — a user message, the
+/// compaction summary, and a background subagent completion.
+pub fn is_message_group_anchor(message: &JsonValue) -> bool {
+    let role = json_text(message, "role").unwrap_or("");
+    if role == "user" {
+        return true;
+    }
+    if role != "custom" || is_hidden_anchor(message) {
+        return false;
+    }
+    matches!(
+        json_text(message, "customType"),
+        Some("compaction") | Some("pi-web:subagent-notification") | Some("subagent-notification")
+    )
+}
+
+/// A reply its run ended on: a later reply came from a new run.
+fn ends_run(message: &JsonValue) -> bool {
+    json_text(message, "role") == Some("assistant")
+        && matches!(json_text(message, "stopReason"), Some("stop") | Some("aborted"))
+}
+
+fn is_conversation_message(message: &JsonValue) -> bool {
+    matches!(
+        json_text(message, "role"),
+        Some("user") | Some("assistant") | Some("toolResult")
+    )
+}
+
+/// `getTurnAnchors()`: which of `messages` start a displayed turn — `is_message_group_anchor()`'s,
+/// plus an extension message that started a run after the previous one had ended
+/// (`sendMessage(…, { triggerTurn: true })` while idle, or a follow-up).
+///
+/// pi records no trigger flag, so the order tells it: a stretch of other messages (custom
+/// messages, `!` commands) after a reply that ended its run (stop, or Stop) and before the
+/// next reply. A reply cut at the output limit is continued in the same run, and so is one an
+/// error ended, so their stretches stay inside the turn. The stretch's last shown custom
+/// message is the anchor; without one its last custom message, which shows nothing
+/// (`display: false`), so the turn starts at its process details or answer. A `!` command after
+/// the last shown message stays above the anchor, which is then the hidden message after it.
+/// A stretch holding an anchor of its own is left as it is.
+///
+/// `open_tail`: a run is under way, so a stretch at the end opens the turn it answers.
+/// `count_turns_before()` counts turns with the same function.
+pub fn get_turn_anchors(messages: &[JsonValue], open_tail: bool) -> Vec<bool> {
+    let mut anchors: Vec<bool> = messages.iter().map(is_message_group_anchor).collect();
+    let mut start = 0usize;
+    while start < messages.len() {
+        if is_conversation_message(&messages[start]) {
+            start += 1;
+            continue;
+        }
+        let mut end = start + 1;
+        while end < messages.len() && !is_conversation_message(&messages[end]) {
+            end += 1;
+        }
+        let answered = match messages.get(end) {
+            Some(next) => json_text(next, "role") == Some("assistant"),
+            None => open_tail,
+        };
+        let previous_ended_run = start > 0 && ends_run(&messages[start - 1]);
+        if answered && previous_ended_run && !anchors[start..end].iter().any(|anchor| *anchor) {
+            let mut anchor: Option<usize> = None;
+            let mut index = end;
+            while index > start {
+                index -= 1;
+                if json_text(&messages[index], "role") != Some("custom") {
+                    // A `!` command: a hidden message below it opens the turn, so its card
+                    // stays shown.
+                    if anchor.is_some() {
+                        break;
+                    }
+                    continue;
+                }
+                anchor = Some(index);
+                if !is_hidden_anchor(&messages[index]) {
+                    break;
+                }
+            }
+            if let Some(index) = anchor {
+                anchors[index] = true;
+            }
+        }
+        start = end;
+    }
+    anchors
+}
+
+/// `hasTurnRef()`: whether the chat gives the message a scroll ref, which the minimap reads in
+/// the same order — assistant replies and the anchors that show.
+pub fn has_turn_ref(message: &JsonValue, is_anchor: bool) -> bool {
+    json_text(message, "role") == Some("assistant") || (is_anchor && !is_hidden_anchor_message(message))
+}
+
+/// `countTurnsBefore()`: turns on the branch above a page (`page[0]` is its oldest entry) — the
+/// anchors the chat would group by, from `get_turn_anchors()` over the branch down to the page's
+/// end. An anchor at the page's start that only the reply above it makes one (an extension's
+/// message that opened a run) counts too: the chat has no reply above its first message, so it
+/// shows that turn as the page's leading segment.
+pub fn count_turns_before(entries: &[SessionEntry], page: &[SessionEntry]) -> usize {
+    let find = |id: &str| entries.iter().find(|entry| entry.id == id);
+    let mut above: Vec<JsonValue> = Vec::new();
+    let mut current = page
+        .first()
+        .and_then(|entry| entry.parent_id.as_deref())
+        .and_then(find);
+    while let Some(entry) = current {
+        if let Some(shape) = turn_anchor_shape(entry) {
+            above.push(shape);
+        }
+        current = entry.parent_id.as_deref().and_then(find);
+    }
+    above.reverse();
+    let shown: Vec<JsonValue> = page.iter().filter_map(turn_anchor_shape).collect();
+    // Left out as build_session_context() leaves them out of the pages.
+    let mut all = above.clone();
+    all.extend(shown.iter().cloned());
+    let blank = get_blank_exchanges(&all);
+    let above_shown: Vec<JsonValue> = above
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !blank[*index])
+        .map(|(_, shape)| shape.clone())
+        .collect();
+    let page_shown: Vec<JsonValue> = shown
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !blank[above.len() + index])
+        .map(|(_, shape)| shape.clone())
+        .collect();
+    let mut branch: Vec<JsonValue> = above_shown.clone();
+    branch.extend(page_shown.iter().cloned());
+    let on_branch = get_turn_anchors(&branch, false);
+    let on_page = get_turn_anchors(&page_shown, false);
+    let mut turns = 0usize;
+    for index in 0..on_branch.len() {
+        if on_branch[index] && (index < above_shown.len() || !on_page[index - above_shown.len()]) {
+            turns += 1;
+        }
+    }
+    turns
+}
+
+/// `buildSessionContext()`: one page of the chat, with the ids of the entries it came from
+/// (kept beside the messages so fork and navigation targets stay aligned), and the branch's
+/// settings.
+pub fn build_session_context(
+    entries: &[SessionEntry],
+    leaf_id: Option<Option<&str>>,
+    options: &BuildSessionContextOptions,
+) -> SessionContext {
+    // History pages retain the original branch order, including compacted messages.
+    let sliced = if matches!(leaf_id, Some(None)) {
+        Vec::new()
+    } else {
+        let leaf = match leaf_id {
+            Some(Some(id)) => Some(id),
+            _ => None,
+        };
+        let tail = match options.tail {
+            Some(tail) if tail > 0 => tail,
+            _ => entries.len(),
+        };
+        slice_active_branch(entries, leaf, tail, options.exclude_leaf)
+    };
+    let has_more = options.tail.is_some_and(|tail| tail > 0)
+        && sliced.first().is_some_and(|entry| entry.parent_id.is_some());
+    let turns_before = if has_more {
+        count_turns_before(entries, &sliced)
+    } else {
+        0
+    };
+    // Messages and their ids are converted together.
+    let mut converted: Vec<(JsonValue, String)> = Vec::new();
+    for entry in &sliced {
+        if let Some(message) = entry_to_ui_message(entry, options) {
+            converted.push((message, entry.id.clone()));
+        }
+    }
+    let shapes: Vec<JsonValue> = converted.iter().map(|(message, _)| message.clone()).collect();
+    let blank = get_blank_exchanges(&shapes);
+    let shown: Vec<(JsonValue, String)> = converted
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| !blank[*index])
+        .map(|(_, pair)| pair)
+        .collect();
+    let settings = get_session_settings(entries, leaf_id);
+    SessionContext {
+        messages: shown.iter().map(|(message, _)| message.clone()).collect(),
+        entry_ids: shown.iter().map(|(_, id)| id.clone()).collect(),
+        oldest_entry_id: sliced.first().map(|entry| entry.id.clone()),
+        has_more,
+        turns_before,
+        thinking_level: settings.thinking_level,
+        model: settings.model,
+    }
 }
 
 // TODO(untranslated): the file system — `readBoundedLines()`/`readBoundedTailLines()`,
 // `openSessionManager()` and the `SM_CACHE`/path caches, `readSessionHeader()`,
 // `getSessionEntries()`, `scanSessionEntry()` (the 1 MB window), `listSessionSummaries()` /
-// `listAllSessions()`, `findSessionPathById()`, `resolveSessionPath()`/`cacheSessionPath()`.
-// Also `buildSessionContext()`'s message conversion: `entryToUiMessage()`,
-// `withoutMessageSignatures()`, `withoutRepeatedToolDetails()`, `normalizeToolCalls()`,
-// `getThinkingPreview()`, `getBlankExchanges()`, `getTurnAnchors()` and `countTurnsBefore()`
-// need the typed message model and the chat's grouping rules; the branch walk, the settings
-// and the image deferral they build on are above.
+// `listAllSessions()`, `findSessionPathById()`, `resolveSessionPath()`/`cacheSessionPath()`,
+// and `attachSessionProjectInfo()` (`resolveProject()`, which needs the git/worktree layer).
 
 #[cfg(test)]
 mod tests {
@@ -1013,6 +1514,404 @@ mod tests {
         );
         assert_eq!(resolve_path("/a//b/./c/"), "/a/b/c");
         assert_eq!(resolve_path("/"), "/");
+    }
+
+
+    fn assistant_message(stop_reason: Option<&str>, content: Vec<JsonValue>) -> JsonValue {
+        let mut fields = vec![
+            ("role", text("assistant")),
+            ("content", JsonValue::Array(content)),
+        ];
+        if let Some(stop_reason) = stop_reason {
+            fields.push(("stopReason", text(stop_reason)));
+        }
+        object(fields)
+    }
+
+    fn message_entry(id: &str, parent: Option<&str>, message: JsonValue) -> SessionEntry {
+        entry(id, parent, vec![("type", text("message")), ("message", message)])
+    }
+
+    #[test]
+    fn a_message_entry_becomes_a_chat_message() {
+        let user = message_entry(
+            "u",
+            None,
+            object(vec![("role", text("user")), ("content", text("hi"))]),
+        );
+        let message = entry_to_ui_message(&user, &BuildSessionContextOptions::default()).unwrap();
+        assert_eq!(json_text(&message, "role"), Some("user"));
+        // Transcript system messages and summaries never render.
+        for role in ["system", "branchSummary", "compactionSummary"] {
+            let skipped = message_entry("s", None, object(vec![("role", text(role))]));
+            assert_eq!(entry_to_ui_message(&skipped, &BuildSessionContextOptions::default()), None);
+        }
+        // Metadata is not a chat message.
+        let model_change = entry("m", None, vec![("type", text("model_change"))]);
+        assert_eq!(entry_to_ui_message(&model_change, &BuildSessionContextOptions::default()), None);
+    }
+
+    #[test]
+    fn provider_signatures_and_repeated_details_are_dropped() {
+        let reply = message_entry(
+            "a",
+            None,
+            object(vec![
+                ("role", text("assistant")),
+                (
+                    "content",
+                    JsonValue::Array(vec![object(vec![
+                        ("type", text("thinking")),
+                        ("thinking", text("hmm")),
+                        ("thinkingSignature", text("sig")),
+                    ])]),
+                ),
+            ]),
+        );
+        let message = entry_to_ui_message(&reply, &BuildSessionContextOptions::default()).unwrap();
+        let content = match json_field(&message, "content") {
+            Some(JsonValue::Array(blocks)) => blocks.clone(),
+            _ => panic!("expected content blocks"),
+        };
+        assert!(json_field(&content[0], "thinkingSignature").is_none());
+        assert_eq!(json_text(&content[0], "thinking"), Some("hmm"));
+
+        // A tool result's details lose the cut output its text already carries.
+        let kept = "line1\nline2";
+        let result = message_entry(
+            "t",
+            None,
+            object(vec![
+                ("role", text("toolResult")),
+                ("toolName", text("bash")),
+                (
+                    "content",
+                    JsonValue::Array(vec![object(vec![
+                        ("type", text("text")),
+                        ("text", text(kept)),
+                    ])]),
+                ),
+                (
+                    "details",
+                    object(vec![
+                        ("exitCode", JsonValue::Number(0.0)),
+                        (
+                            "truncation",
+                            object(vec![
+                                ("content", text(kept)),
+                                ("lines", JsonValue::Number(2.0)),
+                            ]),
+                        ),
+                    ]),
+                ),
+            ]),
+        );
+        let message = entry_to_ui_message(&result, &BuildSessionContextOptions::default()).unwrap();
+        let details = json_field(&message, "details").unwrap();
+        let truncation = json_field(details, "truncation").unwrap();
+        assert!(json_field(truncation, "content").is_none());
+        assert_eq!(json_field(truncation, "lines"), Some(&JsonValue::Number(2.0)));
+        assert_eq!(json_field(details, "exitCode"), Some(&JsonValue::Number(0.0)));
+    }
+
+    #[test]
+    fn thinking_is_deferred_to_its_first_line() {
+        let reply = message_entry(
+            "a",
+            None,
+            object(vec![
+                ("role", text("assistant")),
+                (
+                    "content",
+                    JsonValue::Array(vec![
+                        object(vec![
+                            ("type", text("thinking")),
+                            ("thinking", text("first line\nsecond line")),
+                        ]),
+                        object(vec![("type", text("text")), ("text", text("answer"))]),
+                    ]),
+                ),
+            ]),
+        );
+        let options = BuildSessionContextOptions {
+            defer_thinking: true,
+            ..Default::default()
+        };
+        let message = entry_to_ui_message(&reply, &options).unwrap();
+        let content = match json_field(&message, "content") {
+            Some(JsonValue::Array(blocks)) => blocks.clone(),
+            _ => panic!("expected content blocks"),
+        };
+        assert_eq!(json_text(&content[0], "thinking"), Some("first line"));
+        assert_eq!(json_field(&content[0], "deferred"), Some(&JsonValue::Bool(true)));
+        // A text block is untouched.
+        assert_eq!(json_field(&content[1], "deferred"), None);
+        // Without the option the whole thinking stays.
+        let message = entry_to_ui_message(&reply, &BuildSessionContextOptions::default()).unwrap();
+        let content = match json_field(&message, "content") {
+            Some(JsonValue::Array(blocks)) => blocks.clone(),
+            _ => panic!("expected content blocks"),
+        };
+        assert_eq!(json_text(&content[0], "thinking"), Some("first line\nsecond line"));
+    }
+
+    #[test]
+    fn a_legacy_string_reply_becomes_one_text_block() {
+        let reply = message_entry(
+            "a",
+            None,
+            object(vec![("role", text("assistant")), ("content", text("old"))]),
+        );
+        let message = entry_to_ui_message(&reply, &BuildSessionContextOptions::default()).unwrap();
+        let content = match json_field(&message, "content") {
+            Some(JsonValue::Array(blocks)) => blocks.clone(),
+            _ => panic!("expected content blocks"),
+        };
+        assert_eq!(json_text(&content[0], "type"), Some("text"));
+        assert_eq!(json_text(&content[0], "text"), Some("old"));
+    }
+
+    #[test]
+    fn the_other_entry_types_become_their_messages() {
+        let compaction = entry(
+            "c",
+            None,
+            vec![
+                ("type", text("compaction")),
+                ("summary", text("so far")),
+                ("tokensBefore", JsonValue::Number(1200.0)),
+                ("firstKeptEntryId", text("e7")),
+                ("timestamp", text("2026-01-01T00:00:00.000Z")),
+            ],
+        );
+        let message = entry_to_ui_message(&compaction, &BuildSessionContextOptions::default()).unwrap();
+        assert_eq!(json_text(&message, "role"), Some("custom"));
+        assert_eq!(json_text(&message, "customType"), Some("compaction"));
+        assert_eq!(json_text(&message, "content"), Some("so far"));
+        assert_eq!(json_field(&message, "display"), Some(&JsonValue::Bool(true)));
+        let details = json_field(&message, "details").unwrap();
+        assert_eq!(json_field(details, "tokensBefore"), Some(&JsonValue::Number(1200.0)));
+        assert_eq!(json_text(details, "firstKeptEntryId"), Some("e7"));
+        assert_eq!(
+            json_field(&message, "timestamp"),
+            Some(&JsonValue::Number(1_767_225_600_000.0))
+        );
+
+        let branch_summary = entry(
+            "b",
+            None,
+            vec![
+                ("type", text("branch_summary")),
+                ("summary", text("explored")),
+            ],
+        );
+        let message = entry_to_ui_message(&branch_summary, &BuildSessionContextOptions::default()).unwrap();
+        assert_eq!(json_text(&message, "role"), Some("user"));
+        assert_eq!(
+            json_text(&message, "content"),
+            Some("*The conversation briefly explored another branch and returned with this summary:*\n\nexplored")
+        );
+        // No summary, no message.
+        let empty = entry("b2", None, vec![("type", text("branch_summary"))]);
+        assert_eq!(entry_to_ui_message(&empty, &BuildSessionContextOptions::default()), None);
+
+        let custom = entry(
+            "x",
+            None,
+            vec![
+                ("type", text("custom_message")),
+                ("customType", text("pi-web:note")),
+                ("content", JsonValue::Array(vec![object(vec![("type", text("text")), ("text", text("note"))])])),
+                ("display", JsonValue::Bool(false)),
+                ("details", object(vec![("k", text("v"))])),
+            ],
+        );
+        let message = entry_to_ui_message(&custom, &BuildSessionContextOptions::default()).unwrap();
+        assert_eq!(json_text(&message, "role"), Some("custom"));
+        assert_eq!(json_text(&message, "customType"), Some("pi-web:note"));
+        assert_eq!(json_field(&message, "display"), Some(&JsonValue::Bool(false)));
+        assert_eq!(json_field(&message, "details"), Some(&object(vec![("k", text("v"))])));
+    }
+
+    #[test]
+    fn a_silent_exchange_leaves_the_page() {
+        let silent_user = object(vec![("role", text("user")), ("content", text("  "))]);
+        let silent_reply = assistant_message(Some("stop"), vec![]);
+        let answered_user = object(vec![("role", text("user")), ("content", text("question"))]);
+        let reply = assistant_message(Some("stop"), vec![object(vec![("type", text("text")), ("text", text("answer"))])]);
+        let messages = vec![silent_user, silent_reply, answered_user, reply];
+        assert_eq!(get_blank_exchanges(&messages), vec![true, true, false, false]);
+        // A blank message the model answered stays: it opens the answer's turn, hidden.
+        let blank_but_answered = vec![
+            object(vec![("role", text("user")), ("content", text(""))]),
+            assistant_message(Some("stop"), vec![object(vec![("type", text("text")), ("text", text("ok"))])]),
+        ];
+        assert_eq!(get_blank_exchanges(&blank_but_answered), vec![false, false]);
+        assert!(is_blank_user_anchor(&object(vec![
+            ("role", text("user")),
+            ("content", JsonValue::Array(vec![object(vec![("type", text("text")), ("text", text(" "))])]))
+        ])));
+        assert!(!is_blank_user_anchor(&object(vec![
+            ("role", text("user")),
+            ("content", JsonValue::Array(vec![object(vec![("type", text("image"))])]))
+        ])));
+    }
+
+    #[test]
+    fn an_extension_message_after_a_finished_run_opens_a_turn() {
+        let user = object(vec![("role", text("user")), ("content", text("q"))]);
+        let reply = assistant_message(Some("stop"), vec![object(vec![("type", text("text")), ("text", text("a"))])]);
+        let shown = object(vec![
+            ("role", text("custom")),
+            ("customType", text("extension")),
+            ("display", JsonValue::Bool(true)),
+        ]);
+        let hidden = object(vec![
+            ("role", text("custom")),
+            ("customType", text("extension")),
+            ("display", JsonValue::Bool(false)),
+        ]);
+        let next = assistant_message(Some("stop"), vec![object(vec![("type", text("text")), ("text", text("b"))])]);
+        // A shown custom message after a finished run is the turn's anchor.
+        let anchors = get_turn_anchors(&[user.clone(), reply.clone(), shown.clone(), next.clone()], false);
+        assert_eq!(anchors, vec![true, false, true, false]);
+        // Without a shown one, the hidden message after the `!` command anchors it.
+        let command = object(vec![
+            ("role", text("bashExecution")),
+            ("command", text("ls")),
+        ]);
+        let anchors = get_turn_anchors(&[user.clone(), reply.clone(), command, hidden.clone(), next.clone()], false);
+        assert_eq!(anchors, vec![true, false, false, true, false]);
+        // An open tail answers the last stretch.
+        let anchors = get_turn_anchors(&[user.clone(), reply.clone(), shown.clone()], true);
+        assert_eq!(anchors, vec![true, false, true]);
+        // Without it the stretch stays inside the turn.
+        let anchors = get_turn_anchors(&[user.clone(), reply.clone(), shown.clone()], false);
+        assert_eq!(anchors, vec![true, false, false]);
+        // A reply that did not end its run keeps the stretch inside the turn.
+        let cut = assistant_message(Some("length"), vec![]);
+        let anchors = get_turn_anchors(&[user, cut, shown, next], false);
+        assert_eq!(anchors, vec![true, false, false, false]);
+    }
+
+    #[test]
+    fn only_shown_anchors_and_replies_take_a_scroll_ref() {
+        let reply = assistant_message(Some("stop"), vec![]);
+        assert!(has_turn_ref(&reply, false));
+        let shown = object(vec![("role", text("custom")), ("display", JsonValue::Bool(true))]);
+        assert!(has_turn_ref(&shown, true));
+        // A hidden anchor renders nothing.
+        assert!(!has_turn_ref(&shown, false));
+        let hidden = object(vec![("role", text("custom")), ("display", JsonValue::Bool(false))]);
+        assert!(!has_turn_ref(&hidden, true));
+        assert!(is_hidden_anchor_message(&hidden));
+        // The subagent notification anchors a turn.
+        let notification = object(vec![
+            ("role", text("custom")),
+            ("customType", text("pi-web:subagent-notification")),
+            ("display", JsonValue::Bool(true)),
+        ]);
+        assert!(is_message_group_anchor(&notification));
+        assert!(!is_message_group_anchor(&object(vec![
+            ("role", text("custom")),
+            ("customType", text("pi-web:subagent-notification")),
+            ("display", JsonValue::Bool(false)),
+        ])));
+    }
+
+    #[test]
+    fn a_page_counts_the_turns_above_it() {
+        let entries = vec![
+            message_entry("u1", None, object(vec![("role", text("user")), ("content", text("q1"))])),
+            message_entry("a1", Some("u1"), assistant_message(Some("stop"), vec![])),
+            message_entry("u2", Some("a1"), object(vec![("role", text("user")), ("content", text("q2"))])),
+            message_entry("a2", Some("u2"), assistant_message(Some("stop"), vec![])),
+            message_entry("u3", Some("a2"), object(vec![("role", text("user")), ("content", text("q3"))])),
+        ];
+        // A page from u2 on: u2 opens a turn of its own on the page, so only u1's is above.
+        assert_eq!(count_turns_before(&entries, &entries[2..]), 1);
+        // A page that starts mid-turn counts the turn it cut in two as well.
+        assert_eq!(count_turns_before(&entries, &entries[3..]), 2);
+        // The first page has none above.
+        assert_eq!(count_turns_before(&entries, &entries), 0);
+        // A blank exchange above takes no turn.
+        let mut silent = entries.clone();
+        silent.insert(0, message_entry("s1", None, object(vec![("role", text("user")), ("content", text(""))])));
+        silent.insert(1, message_entry("s2", Some("s1"), assistant_message(Some("stop"), vec![])));
+        assert_eq!(count_turns_before(&silent, &silent[2..]), 0);
+    }
+
+    #[test]
+    fn a_page_carries_its_messages_ids_and_settings() {
+        let entries = vec![
+            entry(
+                "m",
+                None,
+                vec![
+                    ("type", text("model_change")),
+                    ("provider", text("anthropic")),
+                    ("modelId", text("sonnet")),
+                ],
+            ),
+            message_entry("u1", Some("m"), object(vec![("role", text("user")), ("content", text("q1"))])),
+            message_entry("a1", Some("u1"), assistant_message(Some("stop"), vec![])),
+            message_entry("u2", Some("a1"), object(vec![("role", text("user")), ("content", text("q2"))])),
+        ];
+        let context = build_session_context(&entries, None, &BuildSessionContextOptions::default());
+        assert_eq!(context.entry_ids, vec!["u1".to_string(), "a1".to_string(), "u2".to_string()]);
+        assert_eq!(context.oldest_entry_id, Some("m".to_string()));
+        assert!(!context.has_more);
+        assert_eq!(context.turns_before, 0);
+        assert_eq!(context.thinking_level, "off");
+        assert_eq!(
+            context.model,
+            Some(ContextModel {
+                provider: "anthropic".to_string(),
+                model_id: "sonnet".to_string()
+            })
+        );
+
+        // A tail keeps the newest entries and reports that older ones remain. The empty reply
+        // holds its exchange together, so its question comes with it.
+        let options = BuildSessionContextOptions {
+            tail: Some(2),
+            ..Default::default()
+        };
+        let context = build_session_context(&entries, None, &options);
+        assert_eq!(
+            context.entry_ids,
+            vec!["u1".to_string(), "a1".to_string(), "u2".to_string()]
+        );
+        assert!(context.has_more);
+        // The page's own first anchor is not a turn above it.
+        assert_eq!(context.turns_before, 0);
+        // A reply with text does not, so the tail cuts there.
+        let mut answered = entries.clone();
+        answered[2] = message_entry(
+            "a1",
+            Some("u1"),
+            assistant_message(
+                Some("stop"),
+                vec![object(vec![("type", text("text")), ("text", text("a"))])],
+            ),
+        );
+        let context = build_session_context(&answered, None, &options);
+        assert_eq!(context.entry_ids, vec!["a1".to_string(), "u2".to_string()]);
+        // Cut mid-turn: the turn above the page is counted.
+        assert_eq!(context.turns_before, 1);
+        // Pagination starts at the loaded leaf's parent.
+        let options = BuildSessionContextOptions {
+            tail: Some(2),
+            exclude_leaf: true,
+            ..Default::default()
+        };
+        let context = build_session_context(&entries, Some(Some("u2")), &options);
+        assert_eq!(context.entry_ids, vec!["u1".to_string(), "a1".to_string()]);
+        // An explicit null leaf is no page at all.
+        let context = build_session_context(&entries, Some(None), &BuildSessionContextOptions::default());
+        assert!(context.messages.is_empty());
+        assert_eq!(context.oldest_entry_id, None);
+        assert_eq!(context.thinking_level, "off");
     }
 
     #[test]

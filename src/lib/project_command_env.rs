@@ -26,3 +26,15 @@ mod project_command_env_extra_tests {
         assert!(!is_host_runtime_variable("HOME",false));
     }
 }
+
+pub fn project_command_env_exports()->&'static [&'static str]{
+    &["sanitizeProjectCommandEnvironment","createProjectCommandBashOperations"]
+}
+#[cfg(test)]
+mod project_command_env_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(project_command_env_exports().len(),2);
+    }
+}

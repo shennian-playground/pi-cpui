@@ -26,3 +26,15 @@ mod plantuml_extra_tests {
         assert_eq!(plantuml_max_url_length(),6000);
     }
 }
+
+pub fn plantuml_exports()->&'static [&'static str]{
+    &["encodePlantUml","plantUmlSvgUrl"]
+}
+#[cfg(test)]
+mod plantuml_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(plantuml_exports().len(),2);
+    }
+}

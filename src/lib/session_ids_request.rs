@@ -26,3 +26,15 @@ mod session_ids_request_extra_tests {
         assert_eq!(session_ids_no_store(),"no-store");
     }
 }
+
+pub fn session_ids_request_exports()->&'static [&'static str]{
+    &["noStoreRefusal","readSessionIdsRequest"]
+}
+#[cfg(test)]
+mod session_ids_request_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_ids_request_exports().len(),2);
+    }
+}

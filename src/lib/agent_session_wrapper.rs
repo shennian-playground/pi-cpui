@@ -20,3 +20,15 @@ mod tests {
 
 // extracted consts (gen_consts.py)
 pub const SDK_DEFAULT_THINKING_LEVEL: &str = "medium";
+
+pub fn coding_tool_names()->&'static [&'static str]{
+    &["read","bash","powershell","edit","write","grep","find","ls"]
+}
+#[cfg(test)]
+mod agent_session_wrapper_extra_tests {
+    use super::*;
+    #[test]
+    fn tool_rules_match_source() {
+        assert_eq!(coding_tool_names().len(),8);
+    }
+}

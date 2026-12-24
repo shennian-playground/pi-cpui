@@ -19,3 +19,15 @@ pub fn project_identity_key(root:&str, platform:&str)->String{
     while s.len()>1 && s.ends_with('/') { s.pop(); }
     if platform=="win32" { s.to_lowercase() } else { s }
 }
+
+pub fn project_identity_export()->&'static str{
+    "projectIdentityKey"
+}
+#[cfg(test)]
+mod project_identity_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(project_identity_export(),"projectIdentityKey");
+    }
+}

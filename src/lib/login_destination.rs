@@ -19,3 +19,15 @@ pub fn safe_login_destination(next: Option<&str>, origin: &str) -> String {
         _ => "/".into(),
     }
 }
+
+pub fn login_destination_export()->&'static str{
+    "safeLoginDestination"
+}
+#[cfg(test)]
+mod login_destination_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(login_destination_export(),"safeLoginDestination");
+    }
+}

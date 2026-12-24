@@ -1,4 +1,15 @@
-//! Mirrors pi-web components/ChatInput.tsx.
+//! Translated from pi-web components/ChatInput.tsx.
+//!
+//! The composer: the draft, the tool preset, the thinking level, the model and
+//! the run's controls, the slash and argument palettes, and the banners above
+//! it. Below are the parts that are not DOM: the presets, the stray-click
+//! guard, the stacking rule, the image-input check and the palette geometry.
+//!
+//! TODO(untranslated): ChatInput the React component (its refs, the palette
+//! state, the paste and image handling, the draft store), `QueuedMessageRow`,
+//! `ModelNoticeBanner`, `MissingCwdBanner` and the palette components, all of
+//! which need a DOM. `composer` below is this crate's own drawing, not the
+//! source's composer.
 //! Numbers from source: composer radius 14, padding desktop
 //! "10px 10px 10px 14px" / mobile "6px 6px 6px 12px", gap 8,
 //! streaming border rgba(234,179,8,0.4), controlSize mobile 44 /
@@ -102,5 +113,2283 @@ mod tests {
         assert!(stacks_composer_layout(false, true, true));
         assert!(!stacks_composer_layout(false, true, false));
         assert!(!stacks_composer_layout(false, false, true));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The translated parts of pi-web components/ChatInput.tsx.
+
+/// The tool presets the picker offers; "configured" sends no override, so the
+/// session follows settings.json's `defaultTools`.
+pub const TOOL_PRESETS: [&str; 5] = ["configured", "chat-only", "read-only", "default", "full"];
+
+/// `TOOL_PRESET_MAP`: the value each preset sends.
+pub fn tool_preset_value(preset: &str) -> Option<&'static str> {
+    Some(match preset {
+        "configured" => "configured",
+        "chat-only" => "none",
+        "read-only" => "read-only",
+        "default" => "default",
+        "full" => "full",
+        _ => return None,
+    })
+}
+
+/// The preset a stored value came from, if any.
+pub fn tool_preset_of(value: &str) -> Option<&'static str> {
+    TOOL_PRESETS.iter().copied().find(|preset| tool_preset_value(preset) == Some(value))
+}
+
+/// The thinking levels the picker offers.
+pub const THINKING_LEVELS: [&str; 8] = ["auto", "off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// `THINKING_LEVEL_DESC_KEYS`.
+pub fn thinking_level_desc_key(level: &str) -> Option<&'static str> {
+    Some(match level {
+        "auto" => "chat.thinkingUseDefault",
+        "off" => "chat.thinkingOff",
+        "minimal" => "chat.thinkingMinimal",
+        "low" => "chat.thinkingLow",
+        "medium" => "chat.thinkingMedium",
+        "high" => "chat.thinkingHigh",
+        "xhigh" => "chat.thinkingXhigh",
+        "max" => "chat.thinkingMax",
+        _ => return None,
+    })
+}
+
+/// How long after a run ends a pointer click on Stop's place is ignored.
+pub const RUN_END_CLICK_GUARD_MS: i64 = 600;
+
+/// When a run ends, Compact (and the tools button) take the place Stop held in
+/// the controls row, so the second click of a double click on Stop, or a click
+/// aimed at Stop just as the run ends, lands on them. Such a pointer click is
+/// ignored; a keyboard one (Enter/Space, `detail` 0) never is.
+pub fn is_run_end_stray_click(detail: u32, ms_since_run_end: i64) -> bool {
+    detail > 0 && ms_since_run_end < RUN_END_CLICK_GUARD_MS
+}
+
+/// Whether the selected model is known to accept image input (#584). Unknown
+/// modality info never blocks the user.
+pub fn model_supports_image_input(model: Option<(&str, &str)>, model_list: &[(&str, &str, &str, Option<&[&str]>)]) -> bool {
+    let Some((provider, model_id)) = model else {
+        return true;
+    };
+    let entry = model_list
+        .iter()
+        .find(|(entry_provider, id, _, _)| *entry_provider == provider && *id == model_id);
+    match entry {
+        Some((_, _, _, Some(input))) => input.contains(&"image"),
+        _ => true,
+    }
+}
+
+/// The scope warning's title: singular for one pattern, plural for several.
+pub fn model_scope_warning_title(count: usize) -> Option<&'static str> {
+    match count {
+        0 => None,
+        1 => Some("chat.modelScopeWarning"),
+        _ => Some("chat.modelScopeWarnings"),
+    }
+}
+
+/// A queued message's kind, as its row's pill says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueuedMessageKind {
+    Steer,
+    FollowUp,
+}
+
+impl QueuedMessageKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            QueuedMessageKind::Steer => "steer",
+            QueuedMessageKind::FollowUp => "follow-up",
+        }
+    }
+
+    /// The pill's border and color are the accent's for a steer, the border's
+    /// for a follow-up.
+    pub fn uses_accent(self) -> bool {
+        self == QueuedMessageKind::Steer
+    }
+}
+
+/// `paletteShellStyle`: the slash and argument-completion palettes' shell.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PaletteShellStyle {
+    pub left: f64,
+    pub right: f64,
+    /// `calc(100% + 8px)` above the composer.
+    pub bottom_offset: f64,
+    pub z_index: u32,
+    pub border_radius: f64,
+    pub shadow: &'static str,
+}
+
+pub fn palette_shell_style() -> PaletteShellStyle {
+    PaletteShellStyle {
+        left: 0.0,
+        right: 0.0,
+        bottom_offset: 8.0,
+        z_index: 120,
+        border_radius: 8.0,
+        shadow: "0 -6px 20px rgba(0,0,0,0.12)",
+    }
+}
+
+/// `paletteHeaderStyle`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PaletteHeaderStyle {
+    pub padding: &'static str,
+    pub gap: f64,
+    pub font_size: f64,
+}
+
+pub fn palette_header_style() -> PaletteHeaderStyle {
+    PaletteHeaderStyle { padding: "8px 10px", gap: 8.0, font_size: 11.0 }
+}
+
+/// `paletteCardStyle`: a row of the palette, in the accent when it is the one
+/// the arrows are on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PaletteCardStyle {
+    pub padding: &'static str,
+    pub border_radius: f64,
+    pub gap: f64,
+    pub border: &'static str,
+    pub background: &'static str,
+    pub shadow: &'static str,
+}
+
+pub fn palette_card_style(active: bool) -> PaletteCardStyle {
+    if active {
+        PaletteCardStyle {
+            padding: "8px 10px",
+            border_radius: 7.0,
+            gap: 4.0,
+            border: "var(--accent)",
+            background: "var(--bg-selected)",
+            shadow: "0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent)",
+        }
+    } else {
+        PaletteCardStyle {
+            padding: "8px 10px",
+            border_radius: 7.0,
+            gap: 4.0,
+            border: "var(--border)",
+            background: "var(--bg-panel)",
+            shadow: "none",
+        }
+    }
+}
+
+#[cfg(test)]
+mod translated_tests {
+    use super::*;
+    use crate::lib::lib_i18n_messages_en::message;
+
+    #[test]
+    fn presets_and_thinking_levels() {
+        assert_eq!(TOOL_PRESETS.len(), 5);
+        assert_eq!(tool_preset_value("configured"), Some("configured"));
+        assert_eq!(tool_preset_value("chat-only"), Some("none"));
+        assert_eq!(tool_preset_value("read-only"), Some("read-only"));
+        assert_eq!(tool_preset_value("nope"), None);
+        assert_eq!(tool_preset_of("none"), Some("chat-only"));
+        assert_eq!(tool_preset_of("configured"), Some("configured"));
+        assert_eq!(tool_preset_of("everything"), None);
+
+        assert_eq!(THINKING_LEVELS.len(), 8);
+        assert_eq!(THINKING_LEVELS[0], "auto");
+        assert_eq!(THINKING_LEVELS[7], "max");
+        assert_eq!(message(thinking_level_desc_key("auto").unwrap()), Some("Use pi default"));
+        assert_eq!(message(thinking_level_desc_key("off").unwrap()), Some("Reasoning off"));
+        assert_eq!(message(thinking_level_desc_key("xhigh").unwrap()), Some("Extra-high reasoning"));
+        assert_eq!(thinking_level_desc_key("nope"), None);
+    }
+
+    #[test]
+    fn the_stray_click_guard() {
+        assert_eq!(RUN_END_CLICK_GUARD_MS, 600);
+        assert!(is_run_end_stray_click(1, 0));
+        assert!(is_run_end_stray_click(1, 599));
+        assert!(!is_run_end_stray_click(1, 600));
+        // A keyboard activation never counts.
+        assert!(!is_run_end_stray_click(0, 0));
+    }
+
+    #[test]
+    fn image_input_is_only_blocked_when_known_unsupported() {
+        let list = [("anthropic", "claude", "Claude", Some(&["text", "image"][..])), ("local", "tiny", "Tiny", Some(&["text"][..]))];
+        assert!(model_supports_image_input(None, &list));
+        assert!(model_supports_image_input(Some(("anthropic", "claude")), &list));
+        assert!(!model_supports_image_input(Some(("local", "tiny")), &list));
+        // An unknown model, or one with no modality info, never blocks.
+        assert!(model_supports_image_input(Some(("other", "m")), &list));
+        let unknown = [("local", "mystery", "Mystery", None)];
+        assert!(model_supports_image_input(Some(("local", "mystery")), &unknown));
+
+        assert_eq!(model_scope_warning_title(0), None);
+        assert_eq!(model_scope_warning_title(1), Some("chat.modelScopeWarning"));
+        assert_eq!(model_scope_warning_title(3), Some("chat.modelScopeWarnings"));
+        assert_eq!(message("chat.modelScopeWarning"), Some("Model scope warning"));
+        assert_eq!(message("chat.modelError"), Some("Model error"));
+    }
+
+    #[test]
+    fn queued_rows_and_the_palette() {
+        assert_eq!(QueuedMessageKind::Steer.as_str(), "steer");
+        assert_eq!(QueuedMessageKind::FollowUp.as_str(), "follow-up");
+        assert!(QueuedMessageKind::Steer.uses_accent());
+        assert!(!QueuedMessageKind::FollowUp.uses_accent());
+
+        let shell = palette_shell_style();
+        assert_eq!(shell.z_index, 120);
+        assert_eq!(shell.bottom_offset, 8.0);
+        assert_eq!(shell.border_radius, 8.0);
+        let header = palette_header_style();
+        assert_eq!(header.padding, "8px 10px");
+        assert_eq!(header.font_size, 11.0);
+        let active = palette_card_style(true);
+        assert_eq!(active.border, "var(--accent)");
+        assert_eq!(active.background, "var(--bg-selected)");
+        let idle = palette_card_style(false);
+        assert_eq!(idle.border, "var(--border)");
+        assert_eq!(idle.shadow, "none");
+        assert_eq!(idle.border_radius, 7.0);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The composer's attachments, textarea, menus and keys.
+
+/// `MAX_ATTACHED_IMAGES` (lib/image-attachments.ts): one draft's images.
+pub const MAX_ATTACHED_IMAGES: usize = 10;
+/// `MAX_ATTACHED_IMAGE_BYTES`: 10 MB per image.
+pub const MAX_ATTACHED_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+/// `AT_RESULT_LIMIT` (lib/file-fuzzy.ts): the rows the @ menu shows.
+pub const AT_RESULT_LIMIT: usize = 20;
+/// `HASH_RESULT_LIMIT` (lib/session-fuzzy.ts).
+pub const HASH_RESULT_LIMIT: usize = 20;
+/// `COMPOSER_MAX_HEIGHT` (lib/composer-textarea.ts): the composer grows to a
+/// fifth of the viewport, and never below 200px.
+pub const COMPOSER_MAX_HEIGHT: &str = "max(200px, calc(var(--app-viewport-height, 100dvh) * 0.3))";
+
+/// A file offered to the composer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttachedFile {
+    pub mime: String,
+    pub size: u64,
+}
+
+/// `processImageFiles`' filter: a compact composer takes no attachments, and
+/// only images within the size cap, up to the slots still free (counting the
+/// reads in flight), are read.
+pub fn acceptable_image_files(files: &[AttachedFile], attached: usize, pending: usize, compact: bool) -> Vec<usize> {
+    if compact {
+        return Vec::new();
+    }
+    let remaining = MAX_ATTACHED_IMAGES.saturating_sub(attached).saturating_sub(pending);
+    files
+        .iter()
+        .enumerate()
+        .filter(|(_, file)| file.mime.starts_with("image/") && file.size <= MAX_ATTACHED_IMAGE_BYTES)
+        .map(|(index, _)| index)
+        .take(remaining)
+        .collect()
+}
+
+/// `setAttachedImages`' acceptance step: reads that finished while the slots
+/// filled up are dropped (and their previews revoked).
+pub fn accepted_new_images(current: usize, new_images: usize) -> usize {
+    new_images.min(MAX_ATTACHED_IMAGES.saturating_sub(current))
+}
+
+/// `resizeTextarea`: an empty draft resets the height so the placeholder fits;
+/// a draft is fitted to the cap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextareaResize {
+    /// `height: auto; overflow-y: hidden`.
+    Reset,
+    /// `autoGrowTextarea`, which keeps the scrollbar once the text is clipped.
+    Fit,
+}
+
+pub fn textarea_resize(has_value: bool) -> TextareaResize {
+    if has_value {
+        TextareaResize::Fit
+    } else {
+        TextareaResize::Reset
+    }
+}
+
+/// A row's rectangle, for the slash menu's arrow-key geometry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RowRect {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// `getNextSlashIndex`: left/right step by one; up/down pick the nearest row
+/// above (below) the active one, scoring the vertical gap a thousand times
+/// over the horizontal one so a row in the next column never wins. A row less
+/// than 4px away in the chosen direction is not a candidate. With no geometry
+/// the index simply steps.
+pub fn next_slash_index(direction: &str, rects: &[RowRect], active: usize) -> usize {
+    let last = rects.len().saturating_sub(1);
+    if rects.is_empty() {
+        return 0;
+    }
+    match direction {
+        "left" => return active.saturating_sub(1),
+        "right" => return (active + 1).min(last),
+        _ => {}
+    }
+    let down = direction == "down";
+    let step = |active: usize| if down { (active + 1).min(last) } else { active.saturating_sub(1) };
+    let Some(current) = rects.get(active) else {
+        return step(active);
+    };
+    let current_x = current.left + current.width / 2.0;
+    let current_y = current.top + current.height / 2.0;
+    let mut best: Option<(usize, f64)> = None;
+    for (index, rect) in rects.iter().enumerate() {
+        if index == active {
+            continue;
+        }
+        let candidate_y = rect.top + rect.height / 2.0;
+        let vertical = candidate_y - current_y;
+        if if down { vertical <= 4.0 } else { vertical >= -4.0 } {
+            continue;
+        }
+        let candidate_x = rect.left + rect.width / 2.0;
+        let score = vertical.abs() * 1000.0 + (candidate_x - current_x).abs();
+        if best.map(|(_, best_score)| score < best_score).unwrap_or(true) {
+            best = Some((index, score));
+        }
+    }
+    best.map(|(index, _)| index).unwrap_or_else(|| step(active))
+}
+
+/// `atTokenKey`/`hashTokenKey`: a token's identity, so the menu reopens when
+/// the token moves, gains quotes or changes text, and not on every keystroke.
+pub fn at_token_key(start: usize, quoted: bool, query: &str) -> String {
+    format!("{}:{}:{}", start, if quoted { 1 } else { 0 }, query)
+}
+
+pub fn hash_token_key(start: usize, query: &str) -> String {
+    format!("{}:{}", start, query)
+}
+
+/// `showCompletionMenu` (lib/composer-menus.ts): a bare `/` or `#` may show an
+/// empty catalogue; once a query is typed, a settled miss is ordinary draft
+/// text and the menu closes.
+pub fn completion_menu_shown(query: Option<&str>, count: usize, loading: bool) -> bool {
+    match query {
+        None => false,
+        Some("") => true,
+        Some(_) => loading || count > 0,
+    }
+}
+
+/// `needsServerSearch`: only a truncated client index needs the server to rank
+/// a query, and never for a path query (the index holds this cwd only).
+pub fn needs_server_search(at_path_query: Option<&str>, at_query_text: Option<&str>, index_truncated: bool, index_is_cwd: bool) -> bool {
+    at_path_query.is_none()
+        && at_query_text.map(|text| !text.is_empty()).unwrap_or(false)
+        && index_truncated
+        && index_is_cwd
+}
+
+/// `atMatchCountCapped`: a listing's own answer counts every match; only the
+/// server's cap makes the count a lower bound.
+pub fn at_match_count_capped(at_path_query: Option<&str>, listing_truncated: bool) -> bool {
+    at_path_query.is_some() && listing_truncated
+}
+
+/// `composerKeyAction`'s actions, as `handleKeyDown` dispatches them. `Native`
+/// keeps the browser's own behaviour (and still lets Tab nest a list item).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComposerAction {
+    Native,
+    Prevent,
+    DismissArgumentCompletion,
+    SelectArgumentCompletion(usize),
+    ApplyArgumentCompletion(usize),
+    SelectHistory(usize),
+    CloseHistory,
+    ApplyHistory(usize),
+    OpenHistory,
+    MoveSlash(&'static str),
+    CloseSlash,
+    ApplySlash,
+    SendSlash,
+    SelectAt(usize),
+    CloseAt,
+    ApplyAt(usize),
+    SelectHash(usize),
+    CloseHash,
+    ApplyHash(usize),
+    Abort,
+    Queue(QueuedMessageKind),
+    Send,
+}
+
+impl ComposerAction {
+    /// Every action but `native` calls `preventDefault`.
+    pub fn prevents_default(&self) -> bool {
+        *self != ComposerAction::Native
+    }
+}
+
+/// The actions a key can produce, for the dispatch table's completeness.
+pub fn composer_actions() -> Vec<ComposerAction> {
+    vec![
+        ComposerAction::Native,
+        ComposerAction::Prevent,
+        ComposerAction::DismissArgumentCompletion,
+        ComposerAction::SelectArgumentCompletion(0),
+        ComposerAction::ApplyArgumentCompletion(0),
+        ComposerAction::SelectHistory(0),
+        ComposerAction::CloseHistory,
+        ComposerAction::ApplyHistory(0),
+        ComposerAction::OpenHistory,
+        ComposerAction::MoveSlash("down"),
+        ComposerAction::CloseSlash,
+        ComposerAction::ApplySlash,
+        ComposerAction::SendSlash,
+        ComposerAction::SelectAt(0),
+        ComposerAction::CloseAt,
+        ComposerAction::ApplyAt(0),
+        ComposerAction::SelectHash(0),
+        ComposerAction::CloseHash,
+        ComposerAction::ApplyHash(0),
+        ComposerAction::Abort,
+        ComposerAction::Queue(QueuedMessageKind::Steer),
+        ComposerAction::Queue(QueuedMessageKind::FollowUp),
+        ComposerAction::Send,
+    ]
+}
+
+#[cfg(test)]
+mod composer_tests {
+    use super::*;
+
+    #[test]
+    fn image_attachments_follow_the_caps() {
+        assert_eq!(MAX_ATTACHED_IMAGES, 10);
+        assert_eq!(MAX_ATTACHED_IMAGE_BYTES, 10_485_760);
+        let files = vec![
+            AttachedFile { mime: "image/png".into(), size: 1_000 },
+            AttachedFile { mime: "text/plain".into(), size: 10 },
+            AttachedFile { mime: "image/jpeg".into(), size: MAX_ATTACHED_IMAGE_BYTES + 1 },
+            AttachedFile { mime: "image/webp".into(), size: 2_000 },
+        ];
+        // Only the images within the cap, in order.
+        assert_eq!(acceptable_image_files(&files, 0, 0, false), vec![0, 3]);
+        // A compact composer takes none.
+        assert!(acceptable_image_files(&files, 0, 0, true).is_empty());
+        // Slots already used, and reads in flight, are not offered again.
+        assert_eq!(acceptable_image_files(&files, 9, 0, false), vec![0]);
+        assert!(acceptable_image_files(&files, 10, 0, false).is_empty());
+        assert_eq!(acceptable_image_files(&files, 0, 1, false), vec![0, 3]);
+        // Finished reads that no longer fit are dropped.
+        assert_eq!(accepted_new_images(0, 3), 3);
+        assert_eq!(accepted_new_images(9, 3), 1);
+        assert_eq!(accepted_new_images(10, 3), 0);
+    }
+
+    #[test]
+    fn the_textarea_resets_when_empty() {
+        assert_eq!(textarea_resize(false), TextareaResize::Reset);
+        assert_eq!(textarea_resize(true), TextareaResize::Fit);
+        assert_eq!(COMPOSER_MAX_HEIGHT, "max(200px, calc(var(--app-viewport-height, 100dvh) * 0.3))");
+    }
+
+    #[test]
+    fn slash_arrows_step_without_geometry() {
+        assert_eq!(next_slash_index("down", &[], 0), 0);
+        assert_eq!(next_slash_index("left", &[], 3), 0);
+        // Left and right step by one and clamp.
+        assert_eq!(next_slash_index("left", &[], 3), 0);
+    }
+
+    #[test]
+    fn slash_arrows_pick_the_nearest_row() {
+        // Three rows stacked; the middle one is active.
+        let rects = [
+            RowRect { left: 0.0, top: 0.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 24.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 48.0, width: 100.0, height: 20.0 },
+        ];
+        assert_eq!(next_slash_index("down", &rects, 1), 2);
+        assert_eq!(next_slash_index("up", &rects, 1), 0);
+        assert_eq!(next_slash_index("left", &rects, 2), 1);
+        assert_eq!(next_slash_index("right", &rects, 0), 1);
+        // The last row's down steps nowhere, and the first row's up likewise.
+        assert_eq!(next_slash_index("down", &rects, 2), 2);
+        assert_eq!(next_slash_index("up", &rects, 0), 0);
+        // A row less than 4px below the active one is not a candidate: the
+        // fallback step wins.
+        let tight = [
+            RowRect { left: 0.0, top: 0.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 22.0, width: 100.0, height: 20.0 },
+        ];
+        assert_eq!(next_slash_index("down", &tight, 0), 1);
+        // A wider vertical gap beats a nearer column.
+        let columns = [
+            RowRect { left: 0.0, top: 0.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 100.0, width: 100.0, height: 20.0 },
+            RowRect { left: 0.0, top: 4.0, width: 100.0, height: 20.0 },
+        ];
+        assert_eq!(next_slash_index("down", &columns, 0), 1);
+    }
+
+    #[test]
+    fn token_keys_and_menu_visibility() {
+        assert_eq!(at_token_key(3, false, "src"), "3:0:src");
+        assert_eq!(at_token_key(0, true, "a b"), "0:1:a b");
+        assert_eq!(hash_token_key(7, "fix"), "7:fix");
+        // A bare token shows the catalogue; a settled miss closes the menu.
+        assert!(!completion_menu_shown(None, 5, false));
+        assert!(completion_menu_shown(Some(""), 0, false));
+        assert!(completion_menu_shown(Some("src"), 0, true));
+        assert!(completion_menu_shown(Some("src"), 2, false));
+        assert!(!completion_menu_shown(Some("src"), 0, false));
+    }
+
+    #[test]
+    fn the_index_search_rules() {
+        assert!(needs_server_search(None, Some("src"), true, true));
+        assert!(!needs_server_search(None, Some("src"), false, true));
+        // A path query never reads the truncated index.
+        assert!(!needs_server_search(Some("../x"), Some("../x"), true, true));
+        // Another cwd's index is not this composer's.
+        assert!(!needs_server_search(None, Some("src"), true, false));
+        assert!(!needs_server_search(None, Some(""), true, true));
+        assert!(!needs_server_search(None, None, true, true));
+
+        assert!(at_match_count_capped(Some("../"), true));
+        assert!(!at_match_count_capped(Some("../"), false));
+        assert!(!at_match_count_capped(None, true));
+        assert_eq!(AT_RESULT_LIMIT, 20);
+        assert_eq!(HASH_RESULT_LIMIT, 20);
+    }
+
+    #[test]
+    fn every_key_action_dispatches() {
+        let actions = composer_actions();
+        assert_eq!(actions.len(), 23);
+        assert_eq!(actions.iter().filter(|action| !action.prevents_default()).count(), 1);
+        assert!(!ComposerAction::Native.prevents_default());
+        assert!(ComposerAction::Send.prevents_default());
+        assert!(ComposerAction::Queue(QueuedMessageKind::FollowUp).prevents_default());
+        // The two queue actions differ.
+        assert_ne!(actions[20], actions[21]);
+        assert_eq!(actions[20], ComposerAction::Queue(QueuedMessageKind::Steer));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The slash palette's query and the send gate.
+
+/// `slashQuery`: the draft starts with a slash and has no space yet, so the
+/// slash palette filters on what follows it. `/Users/` from the @ menu keeps
+/// its slash while that menu goes on inside the token. A compact composer has
+/// no palette.
+pub fn slash_query(value: &str, compact: bool, at_folder_active: bool) -> Option<String> {
+    if compact || at_folder_active {
+        return None;
+    }
+    let rest = value.strip_prefix('/')?;
+    if rest.contains(|character: char| character.is_whitespace()) {
+        return None;
+    }
+    Some(rest.to_lowercase())
+}
+
+/// `slashCommandCountLabel`: one command reads "1 command", several
+/// "{count} commands", and a query switches to matches.
+pub fn slash_command_count(count: usize, has_query: bool) -> Option<(String, Option<usize>)> {
+    match (count, has_query) {
+        (1, false) => Some(("chat.command".to_string(), None)),
+        (1, true) => Some(("chat.match".to_string(), None)),
+        (_, false) => Some(("chat.commands".to_string(), Some(count))),
+        (_, true) => Some(("chat.matches".to_string(), Some(count))),
+    }
+}
+
+/// `slashCommandCountLabel`'s text.
+pub fn slash_command_count_label(count: usize, has_query: bool) -> Option<String> {
+    let (key, params) = slash_command_count(count, has_query)?;
+    let template = message(&key)?;
+    Some(match params {
+        Some(count) => crate::lib::lib_i18n_format::interpolate_message(template, &[("count", &count.to_string())]),
+        None => template.to_string(),
+    })
+}
+
+/// `canQueueStreamingMessage`: a message can be queued while a run is going
+/// when it carries text, an image or a session reference.
+pub fn can_queue_streaming_message(has_text: bool, images: usize, references: usize) -> bool {
+    has_text || images > 0 || references > 0
+}
+
+/// `showImageUnsupportedWarning`: warn when images are attached but the
+/// selected model is known not to accept image input, including a resolved
+/// default. Unknown models stay silent, and a dismissed warning stays away
+/// until the images are gone.
+pub fn show_image_unsupported_warning(images: usize, model_supports_images: bool, dismissed: bool) -> bool {
+    images > 0 && !model_supports_images && !dismissed
+}
+
+#[cfg(test)]
+mod slash_tests {
+    use super::*;
+
+    #[test]
+    fn the_slash_query() {
+        assert_eq!(slash_query("/mod", false, false), Some("mod".to_string()));
+        assert_eq!(slash_query("/MOD", false, false), Some("mod".to_string()));
+        assert_eq!(slash_query("/", false, false), Some(String::new()));
+        // A space ends the command name.
+        assert_eq!(slash_query("/model gpt", false, false), None);
+        // Ordinary draft text.
+        assert_eq!(slash_query("hello", false, false), None);
+        assert_eq!(slash_query("", false, false), None);
+        // `/Users/` is an @ folder token: no palette, and no palette in a
+        // compact composer.
+        assert_eq!(slash_query("/Users/", false, true), None);
+        assert_eq!(slash_query("/mod", true, false), None);
+    }
+
+    #[test]
+    fn the_slash_count_label() {
+        assert_eq!(slash_command_count(1, false), Some(("chat.command".to_string(), None)));
+        assert_eq!(slash_command_count(1, true), Some(("chat.match".to_string(), None)));
+        assert_eq!(slash_command_count(4, false), Some(("chat.commands".to_string(), Some(4))));
+        assert_eq!(slash_command_count(0, true), Some(("chat.matches".to_string(), Some(0))));
+        assert_eq!(slash_command_count_label(1, false).as_deref(), Some("1 command"));
+        assert_eq!(slash_command_count_label(1, true).as_deref(), Some("1 match"));
+        assert_eq!(slash_command_count_label(3, false).as_deref(), Some("3 commands"));
+        assert_eq!(slash_command_count_label(3, true).as_deref(), Some("3 matches"));
+    }
+
+    #[test]
+    fn the_queue_and_image_gate() {
+        assert!(!can_queue_streaming_message(false, 0, 0));
+        assert!(can_queue_streaming_message(true, 0, 0));
+        assert!(can_queue_streaming_message(false, 1, 0));
+        assert!(can_queue_streaming_message(false, 0, 1));
+
+        assert!(!show_image_unsupported_warning(0, false, false));
+        assert!(show_image_unsupported_warning(1, false, false));
+        assert!(!show_image_unsupported_warning(1, true, false));
+        assert!(!show_image_unsupported_warning(1, false, true));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The argument completion's requests.
+
+/// The delay before asking for argument completions.
+pub const ARGUMENT_COMPLETION_DELAY_MS: u64 = 100;
+
+/// Whether a keystroke should ask for argument completions: a handler, a
+/// draft, no extension UI, no composition, a selection at rest, and a caret
+/// inside a slash command an extension completes. A suppressed snapshot asks
+/// again only once the text moves on.
+pub fn argument_completion_should_request(input: &ArgumentCompletionInput) -> bool {
+    if !input.has_handler || !input.has_draft_key || input.extension_ui_open || input.composing || !input.has_textarea {
+        return false;
+    }
+    if input.snapshot_suppressed || !input.selection_collapsed {
+        return false;
+    }
+    input.target_command_completable
+}
+
+/// What a keystroke knows when it decides to ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ArgumentCompletionInput {
+    pub has_handler: bool,
+    pub has_draft_key: bool,
+    pub extension_ui_open: bool,
+    pub composing: bool,
+    pub has_textarea: bool,
+    pub snapshot_suppressed: bool,
+    pub selection_collapsed: bool,
+    pub target_command_completable: bool,
+}
+
+/// `ownsArgumentCompletionRequest`: the answer belongs to the request still in
+/// flight, so a later request's answer never shows under an older snapshot.
+pub fn owns_argument_completion_request(request_id: u64, current_request_id: u64, controller_is_current: bool) -> bool {
+    request_id == current_request_id && controller_is_current
+}
+
+/// Whether an answer may be shown: it is its request's, nothing was aborted,
+/// no composition started, and the text and caret are still the ones asked
+/// about.
+pub fn argument_completion_accepts(is_current_request: bool, aborted: bool, composing: bool, result_snapshot_is_current: bool) -> bool {
+    is_current_request && !aborted && !composing && result_snapshot_is_current
+}
+
+/// `applyArgumentCompletion`: only a completion whose snapshot still matches
+/// the caret's own text, with the caret at rest, is applied.
+pub fn argument_completion_applicable(stored_snapshot: Option<&str>, snapshot: &str, collapsed: bool, has_target: bool) -> bool {
+    stored_snapshot == Some(snapshot) && collapsed && has_target
+}
+
+#[cfg(test)]
+mod argument_tests {
+    use super::*;
+
+    #[test]
+    fn when_to_ask_for_arguments() {
+        let ready = ArgumentCompletionInput {
+            has_handler: true,
+            has_draft_key: true,
+            extension_ui_open: false,
+            composing: false,
+            has_textarea: true,
+            snapshot_suppressed: false,
+            selection_collapsed: true,
+            target_command_completable: true,
+        };
+        assert!(argument_completion_should_request(&ready));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { has_handler: false, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { has_draft_key: false, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { extension_ui_open: true, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { composing: true, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { has_textarea: false, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { snapshot_suppressed: true, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { selection_collapsed: false, ..ready }));
+        assert!(!argument_completion_should_request(&ArgumentCompletionInput { target_command_completable: false, ..ready }));
+    }
+
+    #[test]
+    fn whose_answer_shows() {
+        assert!(owns_argument_completion_request(3, 3, true));
+        assert!(!owns_argument_completion_request(2, 3, true));
+        assert!(!owns_argument_completion_request(3, 3, false));
+
+        assert!(argument_completion_accepts(true, false, false, true));
+        assert!(!argument_completion_accepts(false, false, false, true));
+        assert!(!argument_completion_accepts(true, true, false, true));
+        assert!(!argument_completion_accepts(true, false, true, true));
+        assert!(!argument_completion_accepts(true, false, false, false));
+
+        assert!(argument_completion_applicable(Some("s"), "s", true, true));
+        assert!(!argument_completion_applicable(None, "s", true, true));
+        assert!(!argument_completion_applicable(Some("s"), "t", true, true));
+        assert!(!argument_completion_applicable(Some("s"), "s", false, true));
+        assert!(!argument_completion_applicable(Some("s"), "s", true, false));
+        assert_eq!(ARGUMENT_COMPLETION_DELAY_MS, 100);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The composer's token menus (`useTokenMenu`).
+
+/// A menu that follows a token in the draft (`/command`, `@file`,
+/// `#session`): it opens whenever the token appears or changes, Esc closes it
+/// until the token changes again, and a new token selects its first row. The
+/// menu is derived from the token in the same render, so it never shows a
+/// frame behind the draft; the selection stays within the rows there are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenMenuState {
+    /// The token this state is for; any other token starts afresh.
+    pub key: Option<String>,
+    pub open: bool,
+    pub index: usize,
+}
+
+impl TokenMenuState {
+    /// `freshState`: a token opens the menu on its first row; no token leaves
+    /// it closed.
+    pub fn fresh(key: Option<&str>) -> Self {
+        TokenMenuState { key: key.map(str::to_string), open: key.is_some(), index: 0 }
+    }
+
+    /// The state after a render with this token and this many rows: a changed
+    /// token starts afresh, and fewer rows than the selection move it to the
+    /// last one. The move is kept, so rows that come back later leave the
+    /// selection where it is.
+    pub fn with_token(&self, token_key: Option<&str>, item_count: usize) -> Self {
+        let mut state = if self.key.as_deref() == token_key { self.clone() } else { TokenMenuState::fresh(token_key) };
+        let last = item_count.saturating_sub(1);
+        if state.index > last {
+            state.index = last;
+        }
+        state
+    }
+
+    pub fn select(&mut self, index: usize) {
+        self.index = index;
+    }
+
+    /// Closes the menu until the token changes.
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+}
+
+#[cfg(test)]
+mod token_menu_tests {
+    use super::*;
+
+    #[test]
+    fn a_token_opens_and_closes() {
+        let closed = TokenMenuState::fresh(None);
+        assert!(!closed.open);
+        let open = TokenMenuState::fresh(Some("0:0:src"));
+        assert!(open.open);
+        assert_eq!(open.index, 0);
+    }
+
+    #[test]
+    fn a_changed_token_starts_afresh() {
+        let mut state = TokenMenuState::fresh(Some("a"));
+        state.select(2);
+        state.close();
+        assert!(!state.open);
+        // The same token keeps the closed menu and the selection.
+        let same = state.with_token(Some("a"), 5);
+        assert!(!same.open);
+        assert_eq!(same.index, 2);
+        // Another token reopens on its first row.
+        let other = state.with_token(Some("b"), 5);
+        assert!(other.open);
+        assert_eq!(other.index, 0);
+        // No token: closed.
+        let none = state.with_token(None, 5);
+        assert!(!none.open);
+    }
+
+    #[test]
+    fn the_selection_stays_within_the_rows() {
+        let mut state = TokenMenuState::fresh(Some("a"));
+        state.select(4);
+        // Fewer rows than the selection: the last one.
+        let fewer = state.with_token(Some("a"), 2);
+        assert_eq!(fewer.index, 1);
+        // No rows at all: 0.
+        let none = state.with_token(Some("a"), 0);
+        assert_eq!(none.index, 0);
+        // The move is kept, so rows coming back leave it alone.
+        let back = fewer.with_token(Some("a"), 9);
+        assert_eq!(back.index, 1);
+        // Selecting past the rows is clamped on the next render.
+        let mut beyond = TokenMenuState::fresh(Some("a"));
+        beyond.select(7);
+        assert_eq!(beyond.with_token(Some("a"), 3).index, 2);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// What the send button and the send key do (lib/composer-send.ts, whose rules
+// the composer only passes the draft to).
+
+/// `offersBuiltinSlashCommandWhileStreaming`: a built-in command that still
+/// applies while a run is going.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SendDecision {
+    /// Nothing to send: no text, no image, no reference.
+    Nothing,
+    /// A built-in command, which may hold the draft.
+    Builtin,
+    /// A `!` command with no image runs beside the run.
+    BesideRun,
+    /// Anything else while a run is going waits in the queue.
+    Queue,
+    /// A message is sent.
+    Send,
+}
+
+/// `sendDraft`'s decision, once the built-in command has declined.
+pub fn send_decision(message: &str, images: usize, references: usize, is_streaming: bool) -> SendDecision {
+    let text = message.trim();
+    if text.is_empty() && images == 0 && references == 0 {
+        return SendDecision::Nothing;
+    }
+    if !is_streaming {
+        return SendDecision::Send;
+    }
+    if text.starts_with('!') && images == 0 {
+        SendDecision::BesideRun
+    } else {
+        SendDecision::Queue
+    }
+}
+
+/// `sendDraft` clears the draft only when something leaves it: not for
+/// nothing, and not for a message that only queued (the queue keeps its own
+/// copy).
+pub fn send_clears_draft(decision: SendDecision) -> bool {
+    matches!(decision, SendDecision::Send | SendDecision::BesideRun)
+}
+
+#[cfg(test)]
+mod send_tests {
+    use super::*;
+
+    #[test]
+    fn what_the_send_button_does() {
+        assert_eq!(send_decision("", 0, 0, false), SendDecision::Nothing);
+        assert_eq!(send_decision("   ", 0, 0, false), SendDecision::Nothing);
+        assert_eq!(send_decision("", 1, 0, false), SendDecision::Send);
+        assert_eq!(send_decision("", 0, 1, false), SendDecision::Send);
+        assert_eq!(send_decision("hi", 0, 0, false), SendDecision::Send);
+    }
+
+    #[test]
+    fn the_streaming_rules() {
+        // While a run is going, a bare `!` command runs beside it.
+        assert_eq!(send_decision("!ls", 0, 0, true), SendDecision::BesideRun);
+        // With an image, even a `!` message queues.
+        assert_eq!(send_decision("!ls", 1, 0, true), SendDecision::Queue);
+        // Anything else queues too.
+        assert_eq!(send_decision("hi", 0, 0, true), SendDecision::Queue);
+        // Nothing is still nothing.
+        assert_eq!(send_decision("", 0, 0, true), SendDecision::Nothing);
+
+        assert!(send_clears_draft(SendDecision::Send));
+        assert!(send_clears_draft(SendDecision::BesideRun));
+        assert!(!send_clears_draft(SendDecision::Queue));
+        assert!(!send_clears_draft(SendDecision::Nothing));
+        assert!(!send_clears_draft(SendDecision::Builtin));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Applying a menu's row to the draft.
+
+/// `applyHashCompletion`: the `#query` leaves the draft and the chip takes its
+/// place. The text goes by state rather than by typing, because a native edit
+/// there raced the controlled value (the text came back on the next render).
+pub fn hash_completion_text(value: &str, start: usize, caret: usize) -> (String, usize) {
+    let start = start.min(value.len());
+    let caret = caret.max(start).min(value.len());
+    let next = format!("{}{}", &value[..start], &value[caret..]);
+    (next, start)
+}
+
+/// A session reference's title: its name, else its first message, else its id.
+pub fn session_reference_title(name: &str, first_message: &str, id: &str) -> String {
+    if !name.is_empty() {
+        name.to_string()
+    } else if !first_message.is_empty() {
+        first_message.to_string()
+    } else {
+        id.to_string()
+    }
+}
+
+/// `applySlashCommand`: the draft becomes the command and a space, with the
+/// caret after it.
+pub fn slash_command_text(name: &str) -> String {
+    format!("/{} ", name)
+}
+
+/// `applyHistoryInput`: an earlier input replaces the draft and every menu
+/// closes; the caret goes to the end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HistoryApply {
+    pub close_history: bool,
+    pub close_at: bool,
+    pub close_hash: bool,
+    /// The history's selection starts again at the first row.
+    pub reset_history_index: bool,
+    /// The caret after applying.
+    pub caret: usize,
+}
+
+pub fn history_apply(text: &str) -> HistoryApply {
+    HistoryApply {
+        close_history: true,
+        close_at: true,
+        close_hash: true,
+        reset_history_index: true,
+        caret: text.chars().count(),
+    }
+}
+
+/// `sendToSideChat`: the draft goes to the side chat only with text, no
+/// images and a side chat to send it to.
+pub fn side_chat_send_allowed(has_text: bool, images: usize, has_side_chat: bool) -> bool {
+    has_text && images == 0 && has_side_chat
+}
+
+/// `applyAtCompletion`: completing inside a quoted token replaces the closing
+/// quote too, since the insertion brings its own.
+pub fn at_completion_replace_end(caret: usize, quoted: bool, value_at_caret: Option<char>) -> usize {
+    if quoted && value_at_caret == Some('"') {
+        caret + 1
+    } else {
+        caret
+    }
+}
+
+#[cfg(test)]
+mod apply_tests {
+    use super::*;
+
+    #[test]
+    fn a_session_chip_replaces_its_query() {
+        let value = "look at #fix and this";
+        let (next, caret) = hash_completion_text(value, 8, 12);
+        assert_eq!(next, "look at  and this");
+        assert_eq!(caret, 8);
+        // A caret past the end is clamped, and so is a start past it.
+        assert_eq!(hash_completion_text("ab #x", 100, 100).0, "ab #x");
+        assert_eq!(hash_completion_text("#x", 0, 2), (String::new(), 0));
+
+        assert_eq!(session_reference_title("Name", "first", "id"), "Name");
+        assert_eq!(session_reference_title("", "first", "id"), "first");
+        assert_eq!(session_reference_title("", "", "id"), "id");
+    }
+
+    #[test]
+    fn a_command_and_an_earlier_input() {
+        assert_eq!(slash_command_text("model"), "/model ");
+        assert_eq!(slash_command_text(""), "/ ");
+
+        let apply = history_apply("hello");
+        assert!(apply.close_history && apply.close_at && apply.close_hash);
+        assert!(apply.reset_history_index);
+        assert_eq!(apply.caret, 5);
+
+        assert!(!side_chat_send_allowed(false, 0, true));
+        assert!(!side_chat_send_allowed(true, 1, true));
+        assert!(!side_chat_send_allowed(true, 0, false));
+        assert!(side_chat_send_allowed(true, 0, true));
+    }
+
+    #[test]
+    fn a_quoted_at_token_takes_its_quote() {
+        assert_eq!(at_completion_replace_end(4, true, Some('"')), 5);
+        assert_eq!(at_completion_replace_end(4, true, Some('x')), 4);
+        assert_eq!(at_completion_replace_end(4, false, Some('"')), 4);
+        assert_eq!(at_completion_replace_end(4, true, None), 4);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The draft store (lib/composer-draft.ts, as this component keeps it).
+
+/// The drafts `clearInput` drops: the current one, and the one the composer
+/// still held before a key change, so a cleared draft never comes back when
+/// the key returns.
+pub fn drafts_cleared_by_clear_input(draft_key: Option<&str>, held_key: Option<&str>) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    if let Some(key) = draft_key {
+        keys.push(key.to_string());
+    }
+    if let Some(held) = held_key {
+        if Some(held) != draft_key {
+            keys.push(held.to_string());
+        }
+    }
+    keys
+}
+
+/// The draft a composer key shows when it is opened.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StoredDraft {
+    pub value: String,
+    pub images: Vec<String>,
+    pub references: Vec<String>,
+}
+
+/// `clearInput`'s other work: the argument completion is invalidated (a new
+/// request number, nothing in flight), both menus close, and the textarea's
+/// height resets so the placeholder fits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClearInputState {
+    pub close_at: bool,
+    pub close_hash: bool,
+    pub close_history: bool,
+    pub reset_textarea_height: bool,
+}
+
+pub fn clear_input_state() -> ClearInputState {
+    ClearInputState { close_at: true, close_hash: true, close_history: true, reset_textarea_height: true }
+}
+
+/// A key change: the draft held under the old key is saved, and the new key's
+/// draft is loaded (empty when there is none). The old value comes from the
+/// ref, since the effect that saves on every edit has not run for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftSwitch {
+    /// The key whose draft is saved first.
+    pub save_previous: Option<String>,
+    /// The key whose draft is loaded.
+    pub load: Option<String>,
+    pub draft: StoredDraft,
+    /// The argument completion is invalidated on every key change.
+    pub invalidate_argument_completion: bool,
+    pub close_at: bool,
+    pub close_hash: bool,
+    pub close_history: bool,
+}
+
+pub fn draft_switch(previous_key: Option<&str>, draft_key: Option<&str>, loaded: Option<StoredDraft>) -> Option<DraftSwitch> {
+    if previous_key == draft_key {
+        return None;
+    }
+    Some(DraftSwitch {
+        save_previous: previous_key.map(str::to_string),
+        load: draft_key.map(str::to_string),
+        draft: loaded.unwrap_or_default(),
+        invalidate_argument_completion: true,
+        close_at: true,
+        close_hash: true,
+        close_history: true,
+    })
+}
+
+/// Whether an edit is written back to the store: only while the composer still
+/// holds the key it reads, so a stale effect never overwrites the draft now
+/// showing.
+pub fn draft_saves_while_held(draft_key: Option<&str>, held_key: Option<&str>) -> bool {
+    match (draft_key, held_key) {
+        (Some(key), Some(held)) => key == held,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod draft_tests {
+    use super::*;
+
+    #[test]
+    fn clearing_drops_both_drafts() {
+        assert_eq!(drafts_cleared_by_clear_input(Some("s1"), Some("s1")), vec!["s1".to_string()]);
+        assert_eq!(drafts_cleared_by_clear_input(Some("s2"), Some("s1")), vec!["s2".to_string(), "s1".to_string()]);
+        assert_eq!(drafts_cleared_by_clear_input(None, Some("s1")), vec!["s1".to_string()]);
+        assert!(drafts_cleared_by_clear_input(None, None).is_empty());
+
+        let state = clear_input_state();
+        assert!(state.close_at && state.close_hash && state.close_history && state.reset_textarea_height);
+    }
+
+    #[test]
+    fn a_key_change_saves_and_loads() {
+        // The same key changes nothing.
+        assert_eq!(draft_switch(Some("s1"), Some("s1"), None), None);
+        assert_eq!(draft_switch(None, None, None), None);
+
+        let opened = draft_switch(None, Some("s1"), Some(StoredDraft { value: "hello".into(), ..StoredDraft::default() })).unwrap();
+        assert_eq!(opened.save_previous, None);
+        assert_eq!(opened.load.as_deref(), Some("s1"));
+        assert_eq!(opened.draft.value, "hello");
+        assert!(opened.invalidate_argument_completion);
+
+        let switched = draft_switch(Some("s1"), Some("s2"), None).unwrap();
+        assert_eq!(switched.save_previous.as_deref(), Some("s1"));
+        assert_eq!(switched.load.as_deref(), Some("s2"));
+        // A key with no stored draft starts empty.
+        assert_eq!(switched.draft, StoredDraft::default());
+
+        // Closing the composer loads nothing and saves what it held.
+        let closed = draft_switch(Some("s1"), None, None).unwrap();
+        assert_eq!(closed.save_previous.as_deref(), Some("s1"));
+        assert_eq!(closed.load, None);
+    }
+
+    #[test]
+    fn edits_go_back_only_while_the_key_is_held() {
+        assert!(draft_saves_while_held(Some("s1"), Some("s1")));
+        assert!(!draft_saves_while_held(Some("s2"), Some("s1")));
+        assert!(!draft_saves_while_held(Some("s1"), None));
+        assert!(!draft_saves_while_held(None, Some("s1")));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pasting, picking files and the built-in command's lock
+// (lib/composer-paste.ts, lib/composer-images.ts, lib/composer-send.ts).
+
+/// `pasteIntoComposer`'s first decision: a clipboard with images attaches them
+/// (a compact composer does not), anything else falls through to text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasteRoute {
+    /// `preventDefault`, read the image files, attach them.
+    AttachImages,
+    /// No image to take: the browser's own insertion, with the text fallback
+    /// behind it.
+    Text,
+}
+
+pub fn paste_route(compact: bool, has_image_items: bool) -> PasteRoute {
+    if !compact && has_image_items {
+        PasteRoute::AttachImages
+    } else {
+        PasteRoute::Text
+    }
+}
+
+/// The text fallback after a paste: a dictation tool that pastes and then
+/// restores the clipboard can write it during this event, and Chrome then
+/// drops its own insertion. When no input followed the paste, the text the
+/// event delivered is inserted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PastedTextFallback {
+    /// Where the insertion replaces.
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+}
+
+pub fn pasted_text_fallback(has_text: bool, start: usize, end: usize, text: &str) -> Option<PastedTextFallback> {
+    if !has_text {
+        return None;
+    }
+    Some(PastedTextFallback { start, end, text: text.to_string() })
+}
+
+/// The fallback fires only while it is still the pending paste, and only when
+/// nothing prevented the default (which would mean the browser did insert).
+pub fn pasted_text_fallback_runs(is_pending: bool, default_prevented: bool, textarea_connected: bool) -> bool {
+    is_pending && !default_prevented && textarea_connected
+}
+
+/// The HTML half: rich text's links become Markdown. `occurrence` counts how
+/// many times the label appears before the link, so each link is replaced in
+/// its own place.
+pub fn pasted_link_occurrence(label: &str, text_before_link: &str) -> usize {
+    if label.is_empty() {
+        0
+    } else {
+        text_before_link.matches(label).count()
+    }
+}
+
+/// Whether the HTML half runs at all: it needs both the HTML and the text.
+pub fn paste_has_links(has_html: bool, has_text: bool) -> bool {
+    has_html && has_text
+}
+
+/// `attachPickedFiles`: an `onAttachFiles` handler takes the whole file list
+/// (any kind of file); otherwise only images are read. The input is cleared
+/// either way, so the same file can be picked again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickedFilesRoute {
+    /// `onAttachFiles(files)`.
+    Attach,
+    /// `processImageFiles(files)`.
+    Images,
+}
+
+pub fn picked_files_route(has_attach_handler: bool) -> PickedFilesRoute {
+    if has_attach_handler {
+        PickedFilesRoute::Attach
+    } else {
+        PickedFilesRoute::Images
+    }
+}
+
+/// `runLockedBuiltinCommand`'s first check: a built-in command runs only
+/// without images, with a leading slash and a handler.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuiltinCommandDecision {
+    /// Not a built-in command: the draft is sent as a message.
+    NotBuiltin,
+    /// Another one still runs, so this one is reported as handled.
+    AlreadyRunning,
+    /// Run it, the composer locked until it settles.
+    Run,
+}
+
+pub fn builtin_command_decision(images: usize, message: &str, has_handler: bool, pending: bool) -> BuiltinCommandDecision {
+    if images > 0 || !message.starts_with('/') || !has_handler {
+        return BuiltinCommandDecision::NotBuiltin;
+    }
+    if pending {
+        BuiltinCommandDecision::AlreadyRunning
+    } else {
+        BuiltinCommandDecision::Run
+    }
+}
+
+/// `canClearBuiltinCommandInput`: the draft is cleared after a command that
+/// worked, only while it still holds what was submitted.
+pub fn can_clear_builtin_command_input(image_count: usize, message: &str, submitted_message: &str) -> bool {
+    image_count == 0 && message.trim() == submitted_message
+}
+
+/// The command stays in the composer while it runs, but it was already issued:
+/// a reload meanwhile must not bring it back to be run again, so the stored
+/// draft is held (and written back only after).
+pub fn builtin_command_holds_draft(has_draft_key: bool) -> bool {
+    has_draft_key
+}
+
+/// `builtinCommandFocusEffect` while the lock holds: a pointer press
+/// elsewhere cancels the focus return, so the composer does not steal focus
+/// back from where the user went.
+pub fn builtin_focus_restore_cancelled(pressed_target_is_textarea: bool) -> bool {
+    !pressed_target_is_textarea
+}
+
+/// Once the lock lifts: the textarea that had focus gets it back — but only
+/// if it is still on the page, focus fell to the page itself, and no modal is
+/// open (a dialog took the focus on purpose).
+pub fn builtin_focus_restore(has_textarea: bool, textarea_connected: bool, active_is_body: bool, has_modal: bool) -> bool {
+    has_textarea && textarea_connected && active_is_body && !has_modal
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use super::*;
+
+    #[test]
+    fn pasting_images_attaches_them() {
+        assert_eq!(paste_route(false, true), PasteRoute::AttachImages);
+        // A compact composer takes no attachments.
+        assert_eq!(paste_route(true, true), PasteRoute::Text);
+        assert_eq!(paste_route(false, false), PasteRoute::Text);
+        assert_eq!(picked_files_route(true), PickedFilesRoute::Attach);
+        assert_eq!(picked_files_route(false), PickedFilesRoute::Images);
+    }
+
+    #[test]
+    fn the_pasted_text_fallback() {
+        assert_eq!(pasted_text_fallback(false, 0, 0, "x"), None);
+        let fallback = pasted_text_fallback(true, 3, 5, "hi").unwrap();
+        assert_eq!((fallback.start, fallback.end), (3, 5));
+        assert_eq!(fallback.text, "hi");
+        // It runs only while pending, unprevented and connected.
+        assert!(pasted_text_fallback_runs(true, false, true));
+        assert!(!pasted_text_fallback_runs(false, false, true));
+        assert!(!pasted_text_fallback_runs(true, true, true));
+        assert!(!pasted_text_fallback_runs(true, false, false));
+    }
+
+    #[test]
+    fn pasted_links_and_markdown() {
+        // The second "here" is replaced, not the first.
+        assert_eq!(pasted_link_occurrence("here", "here and here and "), 2);
+        assert_eq!(pasted_link_occurrence("", "anything"), 0);
+        assert_eq!(pasted_link_occurrence("x", "no label"), 0);
+        assert!(paste_has_links(true, true));
+        assert!(!paste_has_links(true, false));
+        assert!(!paste_has_links(false, true));
+    }
+
+    #[test]
+    fn the_builtin_command_lock() {
+        assert_eq!(builtin_command_decision(0, "/model", true, false), BuiltinCommandDecision::Run);
+        // Images, no slash or no handler: an ordinary message.
+        assert_eq!(builtin_command_decision(1, "/model", true, false), BuiltinCommandDecision::NotBuiltin);
+        assert_eq!(builtin_command_decision(0, "model", true, false), BuiltinCommandDecision::NotBuiltin);
+        assert_eq!(builtin_command_decision(0, "/model", false, false), BuiltinCommandDecision::NotBuiltin);
+        // One at a time.
+        assert_eq!(builtin_command_decision(0, "/model", true, true), BuiltinCommandDecision::AlreadyRunning);
+
+        assert!(can_clear_builtin_command_input(0, " /model ", "/model"));
+        assert!(!can_clear_builtin_command_input(0, "/model now", "/model"));
+        assert!(!can_clear_builtin_command_input(1, "/model", "/model"));
+        assert!(builtin_command_holds_draft(true));
+        assert!(!builtin_command_holds_draft(false));
+    }
+
+    #[test]
+    fn where_focus_goes_back() {
+        // A pointer press elsewhere cancels the return.
+        assert!(builtin_focus_restore_cancelled(false));
+        assert!(!builtin_focus_restore_cancelled(true));
+        // Only a textarea still on the page, focus on the page itself, and no
+        // modal open.
+        assert!(builtin_focus_restore(true, true, true, false));
+        assert!(!builtin_focus_restore(false, true, true, false));
+        assert!(!builtin_focus_restore(true, false, true, false));
+        assert!(!builtin_focus_restore(true, true, false, false));
+        assert!(!builtin_focus_restore(true, true, true, true));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The file index's cache, the textarea observer and the palette's lazy loads.
+
+/// The file index is cached per cwd for this long; re-opening the @ menu
+/// refreshes it cheaply, and typing nothing refetches.
+pub const FILE_INDEX_CACHE_MS: i64 = 10_000;
+
+/// Whether the @ menu reads the index again.
+pub fn file_index_fetch_needed(meta_cwd: Option<&str>, meta_fetched_at: Option<i64>, cwd: &str, now: i64, fetching_cwd: Option<&str>) -> bool {
+    if meta_cwd == Some(cwd) {
+        if let Some(fetched_at) = meta_fetched_at {
+            if now - fetched_at < FILE_INDEX_CACHE_MS {
+                return false;
+            }
+        }
+    }
+    // A fetch for this cwd is already out.
+    fetching_cwd != Some(cwd)
+}
+
+/// A failed index read leaves any previous index in place; the next open
+/// retries, so the cache entry is forgotten.
+pub fn file_index_failure_clears_meta() -> bool {
+    true
+}
+
+/// The textarea's observer remeasures on a width change, and also when a lower
+/// cap (a shorter viewport, a phone keyboard) clipped text the last fit had
+/// shown without a scrollbar.
+pub fn textarea_remeasure_needed(width_changed: bool, has_value: bool, overflow_hidden: bool, scroll_height: f64, client_height: f64) -> bool {
+    let clipped = has_value && overflow_hidden && scroll_height > client_height;
+    width_changed || clipped
+}
+
+/// The slash palette asks for its commands once, when the token first appears;
+/// a failure lets the next keystroke ask again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LazyLoad {
+    pub request: bool,
+    /// Whether the request stays marked as asked.
+    pub keep_requested: bool,
+}
+
+pub fn slash_commands_lazy_load(has_token: bool, already_requested: bool, has_loader: bool) -> LazyLoad {
+    if !has_token {
+        return LazyLoad { request: false, keep_requested: false };
+    }
+    if already_requested || !has_loader {
+        return LazyLoad { request: false, keep_requested: already_requested };
+    }
+    LazyLoad { request: true, keep_requested: true }
+}
+
+/// Skill dormancy is read each time the palette opens, so toggles made in the
+/// skills panel show on the next open; failures degrade silently to the
+/// unannotated palette.
+pub fn skill_dormancy_loads(palette_open: bool, has_cwd: bool) -> bool {
+    palette_open && has_cwd
+}
+
+#[cfg(test)]
+mod index_cache_tests {
+    use super::*;
+
+    #[test]
+    fn the_file_index_cache() {
+        assert_eq!(FILE_INDEX_CACHE_MS, 10_000);
+        // Fresh cache: no fetch.
+        assert!(!file_index_fetch_needed(Some("/p"), Some(1_000), "/p", 5_000, None));
+        // Stale cache: fetch.
+        assert!(file_index_fetch_needed(Some("/p"), Some(1_000), "/p", 20_000, None));
+        // Another cwd's cache: fetch.
+        assert!(file_index_fetch_needed(Some("/q"), Some(1_000), "/p", 5_000, None));
+        assert!(file_index_fetch_needed(None, None, "/p", 5_000, None));
+        // A fetch already out for this cwd: no second one.
+        assert!(!file_index_fetch_needed(None, None, "/p", 5_000, Some("/p")));
+        assert!(file_index_fetch_needed(None, None, "/p", 5_000, Some("/q")));
+        assert!(file_index_failure_clears_meta());
+    }
+
+    #[test]
+    fn when_the_textarea_is_remeasured() {
+        // A width change always remeasures.
+        assert!(textarea_remeasure_needed(true, false, true, 0.0, 0.0));
+        // Same width, nothing clipped: no.
+        assert!(!textarea_remeasure_needed(false, true, false, 300.0, 100.0));
+        // Same width, but the cap clipped text the last fit showed: yes.
+        assert!(textarea_remeasure_needed(false, true, true, 300.0, 100.0));
+        // An empty draft is not clipped.
+        assert!(!textarea_remeasure_needed(false, false, true, 300.0, 100.0));
+    }
+
+    #[test]
+    fn the_lazy_loads() {
+        // The first slash token asks.
+        let first = slash_commands_lazy_load(true, false, true);
+        assert!(first.request && first.keep_requested);
+        // Not again while the token stays.
+        assert!(!slash_commands_lazy_load(true, true, true).request);
+        // No token: the flag resets.
+        assert!(!slash_commands_lazy_load(false, true, true).keep_requested);
+        // No loader: nothing to ask.
+        assert!(!slash_commands_lazy_load(true, false, false).request);
+
+        assert!(skill_dormancy_loads(true, true));
+        assert!(!skill_dormancy_loads(true, false));
+        assert!(!skill_dormancy_loads(false, true));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The composer's session references.
+
+/// `MAX_SESSION_REFERENCES`: the chips one draft carries.
+pub const MAX_SESSION_REFERENCES: usize = 8;
+
+/// `canAddSessionReference`: a session joins the draft's chips while there is
+/// room and it is not already there.
+pub fn can_add_session_reference(current: &[String], id: &str) -> bool {
+    current.len() < MAX_SESSION_REFERENCES && !current.iter().any(|reference| reference == id)
+}
+
+/// The chip added, or nothing when the session is already a chip or the draft
+/// is full.
+pub fn add_session_reference(current: &[String], id: &str) -> Option<Vec<String>> {
+    if !can_add_session_reference(current, id) {
+        return None;
+    }
+    Some(current.iter().cloned().chain(std::iter::once(id.to_string())).collect())
+}
+
+/// `removeSessionReference`: the chip goes; the rest keep their order.
+pub fn remove_session_reference(current: &[String], id: &str) -> Vec<String> {
+    current.iter().filter(|reference| *reference != id).cloned().collect()
+}
+
+/// `referenceTooltip`: the project folder and when the session last changed —
+/// the two facts a title alone does not tell — or the title when neither is
+/// known.
+pub fn reference_tooltip(project: &str, updated: &str, title: &str) -> String {
+    let joined = [project, updated]
+        .iter()
+        .filter(|part| !part.is_empty())
+        .cloned()
+        .collect::<Vec<&str>>()
+        .join(" · ");
+    if joined.is_empty() {
+        title.to_string()
+    } else {
+        joined
+    }
+}
+
+/// The project part of a reference's tooltip: the last segment of its cwd.
+pub fn reference_project(cwd: Option<&str>) -> String {
+    match cwd {
+        None => String::new(),
+        Some(cwd) => crate::components::session_sidebar::project_name_of(cwd),
+    }
+}
+
+#[cfg(test)]
+mod reference_tests {
+    use super::*;
+
+    #[test]
+    fn adding_and_removing_chips() {
+        assert_eq!(MAX_SESSION_REFERENCES, 8);
+        assert!(can_add_session_reference(&[], "a"));
+        assert!(!can_add_session_reference(&["a".to_string()], "a"));
+        let full: Vec<String> = (0..MAX_SESSION_REFERENCES).map(|index| format!("s{}", index)).collect();
+        assert!(!can_add_session_reference(&full, "new"));
+
+        assert_eq!(add_session_reference(&[], "a"), Some(vec!["a".to_string()]));
+        assert_eq!(add_session_reference(&["a".to_string()], "a"), None);
+        assert_eq!(add_session_reference(&full, "new"), None);
+
+        assert_eq!(
+            remove_session_reference(&["a".to_string(), "b".to_string(), "a".to_string()], "a"),
+            vec!["b".to_string()]
+        );
+        assert!(remove_session_reference(&[], "a").is_empty());
+    }
+
+    #[test]
+    fn a_chips_tooltip() {
+        assert_eq!(reference_tooltip("pi-web", "5m", "My session"), "pi-web · 5m");
+        assert_eq!(reference_tooltip("pi-web", "", "My session"), "pi-web");
+        assert_eq!(reference_tooltip("", "5m", "My session"), "5m");
+        // Neither fact: the title alone.
+        assert_eq!(reference_tooltip("", "", "My session"), "My session");
+    }
+
+    #[test]
+    fn the_project_part_of_a_reference() {
+        assert_eq!(reference_project(Some("/home/u/pi-web")), "pi-web");
+        assert_eq!(reference_project(Some("/home/u/pi-web/")), "pi-web");
+        assert_eq!(reference_project(None), "");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The `@` and `#` queries as the textarea changes.
+
+/// `atPathQuery`: a token naming a directory as the filesystem has it (`../`,
+/// `./`, `~/`, absolute) lists that directory on demand instead of filtering
+/// the project index.
+pub fn at_path_query(at_query_text: Option<&str>) -> Option<&str> {
+    at_query_text.filter(|text| crate::lib::at_path::is_outside_cwd_path_query(text))
+}
+
+/// The file a pick inserted, kept so the query it left behind is not reopened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickedFile {
+    /// The text before the inserted name.
+    pub before: String,
+    /// The inserted name, with the trailing space the pick added.
+    pub inserted: String,
+}
+
+/// `updateAtQuery`'s decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AtQueryUpdate {
+    /// No cwd: no index to list.
+    Clear,
+    /// The text is still exactly what the pick inserted, so the query stays
+    /// closed.
+    KeepClosed,
+    /// Compute the query from the text before the cursor, seeded with the
+    /// folder just picked when there was one.
+    Next { seed: Option<PickedFile> },
+}
+
+pub fn at_query_update(cwd_present: bool, picked: Option<&PickedFile>, text_before_cursor: &str) -> AtQueryUpdate {
+    if !cwd_present {
+        return AtQueryUpdate::Clear;
+    }
+    if let Some(picked) = picked {
+        let expected = format!("{}{} ", picked.before, picked.inserted);
+        if text_before_cursor == expected {
+            return AtQueryUpdate::KeepClosed;
+        }
+    }
+    AtQueryUpdate::Next { seed: picked.cloned() }
+}
+
+/// `updateHashQuery`: the `#` query of the text before the cursor.
+pub fn update_hash_query(text_before_cursor: &str) -> Option<String> {
+    crate::lib::session_fuzzy::extract_hash_query(text_before_cursor).map(|found| found.query)
+}
+
+/// Where the cursor is taken to be when the textarea has none: the end of the
+/// text.
+pub fn query_position(cursor: Option<usize>, text_len: usize) -> usize {
+    cursor.unwrap_or(text_len)
+}
+
+#[cfg(test)]
+mod query_tests {
+    use super::*;
+
+    #[test]
+    fn a_pick_keeps_its_query_closed() {
+        let picked = PickedFile { before: "see @src/".into(), inserted: "main.rs".into() };
+        // Still exactly what the pick inserted: nothing to reopen.
+        assert_eq!(at_query_update(true, Some(&picked), "see @src/main.rs "), AtQueryUpdate::KeepClosed);
+        // Typed further: the query is computed again, seeded with the folder.
+        assert_eq!(
+            at_query_update(true, Some(&picked), "see @src/main.rs and @"),
+            AtQueryUpdate::Next { seed: Some(picked.clone()) }
+        );
+        // No pick: computed from the text.
+        assert_eq!(at_query_update(true, None, "see @src/ma"), AtQueryUpdate::Next { seed: None });
+        // No cwd: no index at all.
+        assert_eq!(at_query_update(false, Some(&picked), "see @src/"), AtQueryUpdate::Clear);
+        assert_eq!(at_query_update(false, None, ""), AtQueryUpdate::Clear);
+    }
+
+    #[test]
+    fn the_hash_query_and_the_path_query() {
+        assert_eq!(update_hash_query("see #agent").as_deref(), Some("agent"));
+        assert_eq!(update_hash_query("# heading"), None);
+        assert_eq!(at_path_query(Some("../x")), Some("../x"));
+        assert_eq!(at_path_query(Some("~/x")), Some("~/x"));
+        assert_eq!(at_path_query(Some("./src")), Some("./src"));
+        assert_eq!(at_path_query(Some("src")), None);
+        assert_eq!(at_path_query(None), None);
+        assert_eq!(query_position(None, 5), 5);
+        assert_eq!(query_position(Some(2), 5), 2);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sending while a run streams: `queueDraft` (lib/composer-send.ts).
+
+/// What sending while the run streams does with the draft.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueuePlan {
+    /// Nothing to send: no text and no images.
+    Nothing,
+    /// The composer's own send path (`handleSend`) — a shell command is never
+    /// steered into the run as text.
+    Send,
+    /// The built-in handler takes it. `then_queue` is the bare `/mcp` case: it
+    /// is sent as before when no built-in extension owns it.
+    RunBuiltin { message: String, then_queue: bool },
+    /// Queued for the run.
+    Queue {
+        message: String,
+        /// Through `onPromptWithStreamingBehavior` (`/`-commands), rather than
+        /// the steer/follow-up handler.
+        via_prompt: bool,
+        /// `"steer"` or `"followUp"`.
+        streaming_behavior: &'static str,
+        unlock_audio: bool,
+    },
+}
+
+/// `queueDraft`: the order of the checks is the behaviour —
+/// 1. nothing to send (no text, no images),
+/// 2. `!` without images goes to the composer's send,
+/// 3. a built-in that may run while streaming,
+/// 4. a bare `/mcp` (the settings pane, else queued),
+/// 5. otherwise queued, `/`-commands through the streaming behaviour.
+pub fn queue_draft_plan(
+    mode: &str,
+    text: &str,
+    message: &str,
+    has_images: bool,
+    has_builtin: bool,
+    has_prompt_with_streaming: bool,
+) -> QueuePlan {
+    let trimmed = text.trim();
+    let message = message.to_string();
+    if message.is_empty() && !has_images {
+        return QueuePlan::Nothing;
+    }
+    if trimmed.starts_with('!') && !has_images {
+        return QueuePlan::Send;
+    }
+    if !has_images
+        && has_builtin
+        && crate::lib::composer_slash_commands::can_run_builtin_while_streaming(&message)
+    {
+        return QueuePlan::RunBuiltin { message, then_queue: false };
+    }
+    if !has_images && has_builtin && crate::lib::mcp_command::is_bare_mcp_command(&message) {
+        return QueuePlan::RunBuiltin { message, then_queue: true };
+    }
+    let via_prompt = message.starts_with('/') && has_prompt_with_streaming;
+    QueuePlan::Queue {
+        message,
+        via_prompt,
+        streaming_behavior: if mode == "steer" { "steer" } else { "followUp" },
+        unlock_audio: true,
+    }
+}
+
+/// `removeImage`: the image goes and its preview is revoked — the same list,
+/// and the one removed so its URL can be released.
+pub fn remove_image_at<T: Clone>(images: &[T], index: usize) -> (Vec<T>, Option<T>) {
+    let mut next = images.to_vec();
+    if index < next.len() {
+        let removed = next.remove(index);
+        (next, Some(removed))
+    } else {
+        (next, None)
+    }
+}
+
+/// `clearImages`: every preview is revoked.
+pub fn clear_images<T>(images: &[T]) -> (Vec<T>, usize) {
+    (Vec::new(), images.len())
+}
+
+/// `handleInput`: the paste pending a tick is done with, and the textarea grows
+/// to its text.
+pub fn handle_input_clears_pending_paste() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+
+    fn plan(mode: &str, text: &str, images: bool, builtin: bool, streaming: bool) -> QueuePlan {
+        queue_draft_plan(mode, text, text, images, builtin, streaming)
+    }
+
+    #[test]
+    fn nothing_to_send() {
+        assert_eq!(plan("steer", "", false, true, true), QueuePlan::Nothing);
+        assert_eq!(plan("steer", "   ", false, true, true), QueuePlan::Nothing);
+        // An image alone is something to send.
+        assert!(matches!(plan("steer", "", true, true, true), QueuePlan::Queue { .. }));
+    }
+
+    #[test]
+    fn a_shell_command_goes_to_send() {
+        assert_eq!(plan("steer", "!ls", false, true, true), QueuePlan::Send);
+        // With an image it is a normal message.
+        assert!(matches!(plan("steer", "!ls", true, true, true), QueuePlan::Queue { .. }));
+    }
+
+    #[test]
+    fn builtins_run_while_streaming() {
+        // `/session` may run while a run streams.
+        assert_eq!(
+            plan("followup", "/session", false, true, true),
+            QueuePlan::RunBuiltin { message: "/session".into(), then_queue: false }
+        );
+        // A bare `/mcp` is tried and queued when no extension owns it.
+        assert_eq!(
+            plan("steer", "/mcp", false, true, true),
+            QueuePlan::RunBuiltin { message: "/mcp".into(), then_queue: true }
+        );
+        // With no built-in handler it is queued like anything else.
+        assert!(matches!(plan("steer", "/mcp", false, false, true), QueuePlan::Queue { via_prompt: true, .. }));
+        // An image keeps it a message.
+        assert!(matches!(plan("steer", "/mcp", true, true, true), QueuePlan::Queue { .. }));
+    }
+
+    #[test]
+    fn queued_for_the_run() {
+        assert_eq!(
+            plan("steer", "hello", false, true, true),
+            QueuePlan::Queue { message: "hello".into(), via_prompt: false, streaming_behavior: "steer", unlock_audio: true }
+        );
+        assert_eq!(
+            plan("followup", "hello", false, true, true),
+            QueuePlan::Queue { message: "hello".into(), via_prompt: false, streaming_behavior: "followUp", unlock_audio: true }
+        );
+        // A `/`-command goes through the streaming behaviour when the handler
+        // takes it.
+        assert_eq!(
+            plan("followup", "/compact", false, false, true),
+            QueuePlan::Queue { message: "/compact".into(), via_prompt: true, streaming_behavior: "followUp", unlock_audio: true }
+        );
+        assert!(!matches!(plan("followup", "/compact", false, false, false), QueuePlan::Queue { via_prompt: true, .. }));
+    }
+
+    #[test]
+    fn the_images() {
+        let (next, removed) = remove_image_at(&["a", "b", "c"], 1);
+        assert_eq!(next, vec!["a", "c"]);
+        assert_eq!(removed, Some("b"));
+        let (next, removed) = remove_image_at(&["a"], 5);
+        assert_eq!(next, vec!["a"]);
+        assert_eq!(removed, None);
+        let (next, revoked) = clear_images(&["a", "b"]);
+        assert!(next.is_empty());
+        assert_eq!(revoked, 2);
+        assert!(handle_input_clears_pending_paste());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The composer's smaller decisions.
+
+/// `continueList`'s first check: only a real line break the composer can cancel
+/// continues a markdown list. A keypress that inserts one arrives here, while
+/// IME confirmations and sends do not.
+pub fn continue_list_handles(input_type: &str, cancelable: bool, default_prevented: bool, composing: bool) -> bool {
+    input_type == "insertLineBreak" && cancelable && !default_prevented && !composing
+}
+
+/// `thinkingDisplayLabel`: the level's own name from the provider's map, or the
+/// level as it is; `auto` stays `auto` (nothing to name).
+pub fn thinking_display_label(thinking_level: Option<&str>, thinking_level_map: Option<&[(String, String)]>) -> String {
+    let resolved = match thinking_level {
+        Some(level) if level != "auto" => Some(level),
+        _ => None,
+    };
+    let level = resolved.unwrap_or("auto");
+    if level == "auto" {
+        return level.to_string();
+    }
+    match thinking_level_map {
+        Some(map) => map
+            .iter()
+            .find(|(key, _)| key == level)
+            .map(|(_, label)| label.clone())
+            .unwrap_or_else(|| level.to_string()),
+        None => level.to_string(),
+    }
+}
+
+/// `toolPresetLabel`: the preset a value came from, "Chat only" for the chat
+/// preset and the id itself for the rest.
+pub fn tool_preset_label(value: Option<&str>) -> String {
+    let preset = value.and_then(tool_preset_of).unwrap_or("configured");
+    if preset == "chat-only" {
+        message("chat.chatOnly").unwrap_or("chat.chatOnly").to_string()
+    } else {
+        preset.to_string()
+    }
+}
+
+/// `argumentSnapshot`: the draft and caret the argument completion's results
+/// were asked for — whether what shows is still for where the caret is, and
+/// what Escape suppresses.
+pub fn argument_snapshot(draft_key: &str, value: &str, selection_start: usize, selection_end: usize) -> String {
+    format!("{}\0{}\0{}\0{}", draft_key, value, selection_start, selection_end)
+}
+
+/// `isActive`: the composer is the one on screen and not hidden behind an
+/// extension's panel.
+pub fn composer_is_active(composer_visible: bool, extension_ui_open: bool) -> bool {
+    composer_visible && !extension_ui_open
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    #[test]
+    fn continuing_a_list() {
+        assert!(continue_list_handles("insertLineBreak", true, false, false));
+        assert!(!continue_list_handles("insertText", true, false, false));
+        // Not cancelable, already handled, or composing: the browser's own edit.
+        assert!(!continue_list_handles("insertLineBreak", false, false, false));
+        assert!(!continue_list_handles("insertLineBreak", true, true, false));
+        assert!(!continue_list_handles("insertLineBreak", true, false, true));
+    }
+
+    #[test]
+    fn the_thinking_label() {
+        let map = vec![("high".to_string(), "High".to_string())];
+        assert_eq!(thinking_display_label(Some("high"), Some(&map)), "High");
+        // A level the map does not name shows as it is.
+        assert_eq!(thinking_display_label(Some("low"), Some(&map)), "low");
+        // Auto is never named.
+        assert_eq!(thinking_display_label(Some("auto"), Some(&map)), "auto");
+        assert_eq!(thinking_display_label(None, Some(&map)), "auto");
+        assert_eq!(thinking_display_label(Some("high"), None), "high");
+    }
+
+    #[test]
+    fn the_tool_preset_label() {
+        assert_eq!(tool_preset_label(Some("none")), "Chat only");
+        assert_eq!(tool_preset_label(Some("read-only")), "read-only");
+        // No override at all reads as the configured preset.
+        assert_eq!(tool_preset_label(None), "configured");
+        assert_eq!(tool_preset_label(Some("unknown")), "configured");
+        assert_eq!(argument_snapshot("d1", "hi", 0, 2), "d1\0hi\00\02");
+        assert!(composer_is_active(true, false));
+        assert!(!composer_is_active(true, true));
+        assert!(!composer_is_active(false, false));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The composer's notices and clearing.
+
+/// `ModelErrorBanner`: no error, no banner.
+pub fn model_error_banner_shown(error: Option<&str>) -> bool {
+    error.map(|error| !error.is_empty()).unwrap_or(false)
+}
+
+/// `ModelScopeWarningBanner`: the title counts them (one warning, several
+/// warnings) and the bodies are one line each.
+pub fn model_scope_warning_body(warnings: &[String]) -> Option<String> {
+    if warnings.is_empty() {
+        return None;
+    }
+    Some(warnings.join("\n"))
+}
+
+/// `chat.imageNotSupportedBody`: the model's own name from the list, else the
+/// id it was selected by.
+pub fn image_not_supported_body(model_name: Option<&str>, model_id: Option<&str>) -> String {
+    let name = model_name
+        .filter(|name| !name.is_empty())
+        .or_else(|| model_id.filter(|id| !id.is_empty()))
+        .unwrap_or("");
+    match message("chat.imageNotSupportedBody") {
+        Some(template) => crate::lib::lib_i18n_format::interpolate_message(template, &[("model", name)]),
+        None => "chat.imageNotSupportedBody".to_string(),
+    }
+}
+
+/// `clearInput`: everything the draft held goes — the text, the images (their
+/// previews revoked), the references, the menus, and the argument completion
+/// still in flight, whose answer would otherwise land in the next draft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClearInputPlan {
+    pub clear_text: bool,
+    pub revoke_images: bool,
+    pub clear_references: bool,
+    pub close_menus: bool,
+    /// The argument completion's request counter moves on and its request is
+    /// aborted, so a late answer is not applied.
+    pub cancel_argument_completion: bool,
+}
+
+pub fn clear_input_plan() -> ClearInputPlan {
+    ClearInputPlan {
+        clear_text: true,
+        revoke_images: true,
+        clear_references: true,
+        close_menus: true,
+        cancel_argument_completion: true,
+    }
+}
+
+/// `offersBuiltinSlashCommandWhileStreaming` (lib/composer-slash-commands.ts):
+/// a built-in that may run then, or a bare `/mcp`, which opens Settings › MCP
+/// when pi's built-in MCP extension owns it and is otherwise sent as before.
+/// Translated here because this composer is its only caller.
+pub fn offers_builtin_while_streaming(message: &str) -> bool {
+    crate::lib::composer_slash_commands::can_run_builtin_while_streaming(message)
+        || crate::lib::mcp_command::is_bare_mcp_command(message)
+}
+
+/// `sendDraft` (lib/composer-send.ts), as the steps the button and the send key
+/// take:
+/// 1. nothing to send (no text, no images, no references) → return,
+/// 2. the audio is unlocked,
+/// 3. the built-in handler is offered the message — a run only while streaming
+///    when the built-in may run then; if it handles it, nothing is sent,
+/// 4. while a run streams, anything but a `!` command (with no image) is
+///    steered or queued elsewhere, so nothing is sent here,
+/// 5. otherwise the composer is cleared and the message sent, the reference
+///    chips as `[title](#session:id)` tokens at its end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendDraftPlan {
+    pub nothing: bool,
+    pub unlock_audio: bool,
+    /// The message the built-in handler is offered, if at all.
+    pub builtin: Option<String>,
+    /// The built-in was offered, but the send stops here: a run streams and
+    /// this is not a shell command.
+    pub stop: bool,
+    /// Clear the composer and send this.
+    pub send: Option<String>,
+}
+
+pub fn send_draft_plan(
+    value: &str,
+    message: &str,
+    images: usize,
+    references: usize,
+    streaming: bool,
+) -> SendDraftPlan {
+    let msg = value.trim();
+    if msg.is_empty() && images == 0 && references == 0 {
+        return SendDraftPlan { nothing: true, unlock_audio: false, builtin: None, stop: false, send: None };
+    }
+    let builtin_allowed = !streaming || offers_builtin_while_streaming(msg);
+    let stop = streaming && !(msg.starts_with('!') && images == 0);
+    SendDraftPlan {
+        nothing: false,
+        unlock_audio: true,
+        builtin: if builtin_allowed { Some(msg.to_string()) } else { None },
+        stop,
+        send: if stop { None } else { Some(message.to_string()) },
+    }
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+
+    #[test]
+    fn the_notice_banners() {
+        assert!(!model_error_banner_shown(None));
+        assert!(!model_error_banner_shown(Some("")));
+        assert!(model_error_banner_shown(Some("401")));
+        assert_eq!(model_scope_warning_title(1), Some("chat.modelScopeWarning"));
+        assert_eq!(model_scope_warning_title(2), Some("chat.modelScopeWarnings"));
+        assert_eq!(
+            model_scope_warning_body(&["first".to_string(), "second".to_string()]).as_deref(),
+            Some("first\nsecond")
+        );
+        assert_eq!(model_scope_warning_body(&[]), None);
+        assert_eq!(
+            image_not_supported_body(Some("Tiny Local"), Some("tiny")),
+            "The selected model (Tiny Local) does not support image input. The attached images will likely be ignored."
+        );
+        // An empty name falls back to the id, and neither leaves the slot empty.
+        assert!(image_not_supported_body(Some(""), Some("tiny")).contains("(tiny)"));
+        assert!(image_not_supported_body(None, None).contains("()"));
+    }
+
+    #[test]
+    fn clearing_the_input() {
+        let plan = clear_input_plan();
+        assert!(plan.clear_text && plan.revoke_images && plan.clear_references && plan.close_menus);
+        assert!(plan.cancel_argument_completion);
+    }
+
+    #[test]
+    fn sending_a_draft() {
+        // Nothing at all: no send, and the audio is not touched.
+        let nothing = send_draft_plan("", "", 0, 0, false);
+        assert!(nothing.nothing && !nothing.unlock_audio && nothing.builtin.is_none() && nothing.send.is_none());
+        // A reference alone is something to send.
+        let refs = send_draft_plan("", "", 0, 1, false);
+        assert!(!refs.nothing && refs.unlock_audio);
+        assert_eq!(refs.send.as_deref(), Some(""));
+
+        // A built-in is offered first, whether or not a run streams.
+        let session = send_draft_plan("/session", "/session", 0, 0, false);
+        assert_eq!(session.builtin.as_deref(), Some("/session"));
+        assert_eq!(session.send.as_deref(), Some("/session"));
+        assert!(!session.stop);
+
+        // While streaming only a built-in that may run then is offered; the
+        // message would be queued elsewhere, so nothing is sent here.
+        let streaming_builtin = send_draft_plan("/session", "/session", 0, 0, true);
+        assert_eq!(streaming_builtin.builtin.as_deref(), Some("/session"));
+        assert!(streaming_builtin.stop && streaming_builtin.send.is_none());
+        let streaming_plain = send_draft_plan("/compact", "/compact", 0, 0, true);
+        assert!(streaming_plain.builtin.is_none());
+        assert!(streaming_plain.stop);
+
+        // A `!` command runs beside the run: it is sent.
+        let shell = send_draft_plan("!ls", "!ls", 0, 0, true);
+        assert!(!shell.stop);
+        assert_eq!(shell.send.as_deref(), Some("!ls"));
+        // With an image it is a message again, and queues.
+        assert!(send_draft_plan("!ls", "!ls", 1, 0, true).stop);
+
+        // A plain message carries the chips in its text (the caller's job) and
+        // is sent.
+        let plain = send_draft_plan("hi", "hi [a](#session:1)", 0, 1, false);
+        assert_eq!(plain.send.as_deref(), Some("hi [a](#session:1)"));
+        assert!(offers_builtin_while_streaming("/session"));
+        assert!(offers_builtin_while_streaming("/mcp"));
+        assert!(!offers_builtin_while_streaming("hi"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The two dropdowns' rows.
+
+/// One row of the reasoning picker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThinkingLevelRow {
+    pub level: String,
+    /// The row is the one in effect: `auto` when the session follows settings,
+    /// else the resolved level.
+    pub active: bool,
+    pub desc_key: &'static str,
+    /// The provider's own name for the level, or the level itself.
+    pub display_label: String,
+    /// The level is named differently, so the row shows the level as well.
+    pub show_original: bool,
+}
+
+/// The reasoning picker's rows: `auto` is in effect only while the session
+/// follows settings; a level is in effect when it is the resolved one. A level
+/// the provider names differently shows that name, and the level beside it.
+pub fn thinking_level_rows(
+    levels: &[&str],
+    auto_selected: bool,
+    resolved_level: Option<&str>,
+    map: Option<&[(String, String)]>,
+) -> Vec<ThinkingLevelRow> {
+    levels
+        .iter()
+        .map(|level| {
+            let active = if *level == "auto" {
+                auto_selected
+            } else {
+                !auto_selected && resolved_level == Some(*level)
+            };
+            let mapped = if *level != "auto" {
+                map.and_then(|map| map.iter().find(|(key, _)| key == level).map(|(_, value)| value.clone()))
+            } else {
+                None
+            };
+            let renamed = mapped.as_deref().map(|value| value != *level).unwrap_or(false);
+            ThinkingLevelRow {
+                level: (*level).to_string(),
+                active,
+                desc_key: thinking_level_desc_key(level).unwrap_or("chat.thinkingUseDefault"),
+                display_label: if renamed { mapped.unwrap_or_else(|| (*level).to_string()) } else { (*level).to_string() },
+                show_original: renamed,
+            }
+        })
+        .collect()
+}
+
+/// One row of the tools picker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolPresetRow {
+    pub preset: &'static str,
+    /// The value it sends.
+    pub value: Option<&'static str>,
+    pub active: bool,
+    pub desc_key: &'static str,
+    /// The count the description names, where it names one.
+    pub desc_count: Option<usize>,
+}
+
+/// `TOOL_PRESET_ROWS`: the picker's five presets, in order, with the sentence
+/// under each. Two presets send four built-in tools; the rest are named as they
+/// are.
+pub fn tool_preset_rows(current_value: Option<&str>) -> Vec<ToolPresetRow> {
+    let current = current_value.unwrap_or("configured");
+    TOOL_PRESETS
+        .iter()
+        .map(|preset| {
+            let value = tool_preset_value(preset);
+            let (desc_key, desc_count) = match *preset {
+                "configured" => ("chat.configuredTools", None),
+                "chat-only" => ("chat.chatOnly", None),
+                "read-only" => ("chat.readOnlyTools", Some(4)),
+                "default" => ("chat.builtInTools", Some(4)),
+                _ => ("chat.allBuiltInTools", None),
+            };
+            ToolPresetRow {
+                preset,
+                value,
+                active: value == Some(current),
+                desc_key,
+                desc_count,
+            }
+        })
+        .collect()
+}
+
+/// A row's click changes nothing when it is already the one in effect.
+pub fn preset_click_changes(active: bool) -> bool {
+    !active
+}
+
+#[cfg(test)]
+mod dropdown_rows_tests {
+    use super::*;
+
+    #[test]
+    fn the_reasoning_rows() {
+        let map = vec![("high".to_string(), "High effort".to_string())];
+        let levels = ["auto", "low", "high"];
+        // Following settings: auto is the one in effect.
+        let rows = thinking_level_rows(&levels, true, Some("high"), Some(&map));
+        assert!(rows[0].active);
+        assert!(!rows[1].active && !rows[2].active);
+        assert_eq!(rows[0].desc_key, "chat.thinkingUseDefault");
+        assert_eq!(rows[2].desc_key, "chat.thinkingHigh");
+        // A renamed level shows the provider's word and the level beside it.
+        assert_eq!(rows[2].display_label, "High effort");
+        assert!(rows[2].show_original);
+        assert_eq!(rows[1].display_label, "low");
+        assert!(!rows[1].show_original);
+
+        // A resolved level: that row is in effect, auto is not.
+        let rows = thinking_level_rows(&levels, false, Some("high"), None);
+        assert!(!rows[0].active);
+        assert!(rows[2].active);
+        // Without a map nothing is renamed.
+        assert_eq!(rows[2].display_label, "high");
+        assert!(!rows[2].show_original);
+    }
+
+    #[test]
+    fn the_tool_rows() {
+        let rows = tool_preset_rows(None);
+        assert_eq!(rows.len(), TOOL_PRESETS.len());
+        // No override reads as the configured preset.
+        assert!(rows[0].active);
+        assert_eq!(rows[0].preset, "configured");
+        assert_eq!(rows[0].desc_key, "chat.configuredTools");
+        assert_eq!(rows[1].desc_key, "chat.chatOnly");
+        assert_eq!(rows[2].desc_key, "chat.readOnlyTools");
+        assert_eq!(rows[2].desc_count, Some(4));
+        assert_eq!(rows[3].desc_count, Some(4));
+        assert_eq!(rows[4].desc_key, "chat.allBuiltInTools");
+        assert_eq!(rows[4].desc_count, None);
+
+        // A stored value selects its own row.
+        let chosen = tool_preset_rows(Some("read-only"));
+        assert!(chosen[2].active);
+        assert!(!chosen[0].active);
+        assert!(!preset_click_changes(true));
+        assert!(preset_click_changes(false));
     }
 }

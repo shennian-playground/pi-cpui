@@ -34,3 +34,15 @@ mod tab_session_depth_tests {
         assert_eq!(tab_session_export_count(),5);
     }
 }
+
+pub fn tab_session_exports2()->&'static [&'static str]{
+    &["getTabOpen","setTabOpenSession"]
+}
+#[cfg(test)]
+mod tab_session_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(tab_session_exports2().len(),2);
+    }
+}

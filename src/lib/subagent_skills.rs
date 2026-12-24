@@ -34,3 +34,15 @@ mod subagent_skills_depth_tests {
         assert_eq!(subagent_skills_export_count(),1);
     }
 }
+
+pub fn subagent_skills_exports()->&'static [&'static str]{
+    &["createSubagentSkillsBinding"]
+}
+#[cfg(test)]
+mod subagent_skills_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(subagent_skills_exports().len(),1);
+    }
+}

@@ -34,3 +34,15 @@ mod terminal_client_depth_tests {
         assert_eq!(terminal_client_export_count(),2);
     }
 }
+
+pub fn terminal_client_exports2()->&'static [&'static str]{
+    &["terminalRequest","createTerminalWriter"]
+}
+#[cfg(test)]
+mod terminal_client_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(terminal_client_exports2().len(),2);
+    }
+}

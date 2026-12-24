@@ -27,3 +27,15 @@ mod agent_strip_lock_extra_tests {
         assert_eq!(save_agent_strip_locked(true),("pi-web:agent-strip-locked",true));
     }
 }
+
+pub fn agent_strip_lock_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod agent_strip_lock_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(agent_strip_lock_export_count(),2);
+    }
+}

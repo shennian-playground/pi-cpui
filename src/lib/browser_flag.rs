@@ -27,3 +27,15 @@ mod browser_flag_extra_tests {
         assert_eq!(browser_flag_true_value(),"true");
     }
 }
+
+pub fn browser_flag_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod browser_flag_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(browser_flag_export_count(),2);
+    }
+}

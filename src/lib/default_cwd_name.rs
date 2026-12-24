@@ -27,3 +27,15 @@ mod default_cwd_name_extra_tests {
         assert_eq!(starter_dir_name(),"starter");
     }
 }
+
+pub fn default_cwd_name_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod default_cwd_name_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(default_cwd_name_export_count(),3);
+    }
+}

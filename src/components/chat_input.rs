@@ -1713,3 +1713,94 @@ mod reference_tests {
         assert_eq!(reference_project(None), "");
     }
 }
+
+// ---------------------------------------------------------------------------
+// The `@` and `#` queries as the textarea changes.
+
+/// `atPathQuery`: a token naming a directory as the filesystem has it (`../`,
+/// `./`, `~/`, absolute) lists that directory on demand instead of filtering
+/// the project index.
+pub fn at_path_query(at_query_text: Option<&str>) -> Option<&str> {
+    at_query_text.filter(|text| crate::lib::at_path::is_outside_cwd_path_query(text))
+}
+
+/// The file a pick inserted, kept so the query it left behind is not reopened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickedFile {
+    /// The text before the inserted name.
+    pub before: String,
+    /// The inserted name, with the trailing space the pick added.
+    pub inserted: String,
+}
+
+/// `updateAtQuery`'s decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AtQueryUpdate {
+    /// No cwd: no index to list.
+    Clear,
+    /// The text is still exactly what the pick inserted, so the query stays
+    /// closed.
+    KeepClosed,
+    /// Compute the query from the text before the cursor, seeded with the
+    /// folder just picked when there was one.
+    Next { seed: Option<PickedFile> },
+}
+
+pub fn at_query_update(cwd_present: bool, picked: Option<&PickedFile>, text_before_cursor: &str) -> AtQueryUpdate {
+    if !cwd_present {
+        return AtQueryUpdate::Clear;
+    }
+    if let Some(picked) = picked {
+        let expected = format!("{}{} ", picked.before, picked.inserted);
+        if text_before_cursor == expected {
+            return AtQueryUpdate::KeepClosed;
+        }
+    }
+    AtQueryUpdate::Next { seed: picked.cloned() }
+}
+
+/// `updateHashQuery`: the `#` query of the text before the cursor.
+pub fn update_hash_query(text_before_cursor: &str) -> Option<String> {
+    crate::lib::session_fuzzy::extract_hash_query(text_before_cursor).map(|found| found.query)
+}
+
+/// Where the cursor is taken to be when the textarea has none: the end of the
+/// text.
+pub fn query_position(cursor: Option<usize>, text_len: usize) -> usize {
+    cursor.unwrap_or(text_len)
+}
+
+#[cfg(test)]
+mod query_tests {
+    use super::*;
+
+    #[test]
+    fn a_pick_keeps_its_query_closed() {
+        let picked = PickedFile { before: "see @src/".into(), inserted: "main.rs".into() };
+        // Still exactly what the pick inserted: nothing to reopen.
+        assert_eq!(at_query_update(true, Some(&picked), "see @src/main.rs "), AtQueryUpdate::KeepClosed);
+        // Typed further: the query is computed again, seeded with the folder.
+        assert_eq!(
+            at_query_update(true, Some(&picked), "see @src/main.rs and @"),
+            AtQueryUpdate::Next { seed: Some(picked.clone()) }
+        );
+        // No pick: computed from the text.
+        assert_eq!(at_query_update(true, None, "see @src/ma"), AtQueryUpdate::Next { seed: None });
+        // No cwd: no index at all.
+        assert_eq!(at_query_update(false, Some(&picked), "see @src/"), AtQueryUpdate::Clear);
+        assert_eq!(at_query_update(false, None, ""), AtQueryUpdate::Clear);
+    }
+
+    #[test]
+    fn the_hash_query_and_the_path_query() {
+        assert_eq!(update_hash_query("see #agent").as_deref(), Some("agent"));
+        assert_eq!(update_hash_query("# heading"), None);
+        assert_eq!(at_path_query(Some("../x")), Some("../x"));
+        assert_eq!(at_path_query(Some("~/x")), Some("~/x"));
+        assert_eq!(at_path_query(Some("./src")), Some("./src"));
+        assert_eq!(at_path_query(Some("src")), None);
+        assert_eq!(at_path_query(None), None);
+        assert_eq!(query_position(None, 5), 5);
+        assert_eq!(query_position(Some(2), 5), 2);
+    }
+}

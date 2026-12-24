@@ -1,46 +1,79 @@
-//! Translated from pi-web lib/file-watch-registry.ts (watch core).
+//! Translated from pi-web lib/file-watch-registry.ts.
+//!
+//! Open `GET /api/files/…?type=watch` streams, counted for the debug panel.
+//! The source shares one Set across route bundles through `Symbol.for` on
+//! `globalThis`; Rust's process-wide static plays that role.
 
-pub const FILE_WATCH_REGISTRY_MODULE: &str = "file-watch-registry";
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+pub const FILE_WATCH_REGISTRY_SYMBOL: &str = "pi-web:file-watch-streams";
+
+fn watches() -> &'static Mutex<HashSet<u64>> {
+    static WATCHES: OnceLock<Mutex<HashSet<u64>>> = OnceLock::new();
+    WATCHES.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+/// The release handle `registerFileWatch()` returns. Running it more than once
+/// only counts the first removal.
+#[derive(Clone, Debug)]
+pub struct FileWatchRelease {
+    id: u64,
+    released: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl FileWatchRelease {
+    pub fn release(&self) {
+        if self.released.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        if let Ok(mut watches) = watches().lock() {
+            watches.remove(&self.id);
+        }
+    }
+}
+
+/// `registerFileWatch`: count one open watch stream until release.
+pub fn register_file_watch() -> FileWatchRelease {
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    watches().lock().expect("file watch registry poisoned").insert(id);
+    FileWatchRelease { id, released: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)) }
+}
+
+/// `countFileWatches`.
+pub fn count_file_watches() -> usize {
+    watches().lock().map(|watches| watches.len()).unwrap_or(0)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn file_watch_registry_matches_source() {
-        assert_eq!(FILE_WATCH_REGISTRY_MODULE, "file-watch-registry");
-    }
-}
 
-pub const FILE_WATCH_REGISTRY_KEY: &str = "pi-web:file-watch-streams";
-#[derive(Debug,Default,Clone,PartialEq,Eq)]
-pub struct FileWatchRegistry {
-    watches: Vec<u64>,
-    next_id: u64,
-}
-impl FileWatchRegistry {
-    pub fn register_file_watch(&mut self)->u64{
-        self.next_id+=1;
-        self.watches.push(self.next_id);
-        self.next_id
-    }
-    pub fn release_file_watch(&mut self,id:u64){
-        self.watches.retain(|watch|*watch!=id);
-    }
-    pub fn count_file_watches(&self)->usize{ self.watches.len() }
-}
-pub fn register_file_watch(registry:&mut FileWatchRegistry)->u64{ registry.register_file_watch() }
-pub fn count_file_watches(registry:&FileWatchRegistry)->usize{ registry.count_file_watches() }
-#[cfg(test)]
-mod file_watch_registry_extra_tests {
-    use super::*;
     #[test]
-    fn register_and_release_count_once() {
-        let mut registry=FileWatchRegistry::default();
-        let first=registry.register_file_watch();
-        let _second=registry.register_file_watch();
-        assert_eq!(registry.count_file_watches(),2);
-        registry.release_file_watch(first);
-        registry.release_file_watch(first);
-        assert_eq!(registry.count_file_watches(),1);
+    fn registers_and_releases() {
+        let before = count_file_watches();
+        let first = register_file_watch();
+        let second = register_file_watch();
+        assert_eq!(count_file_watches(), before + 2);
+        first.release();
+        assert_eq!(count_file_watches(), before + 1);
+        // A second release does not double-remove.
+        first.release();
+        assert_eq!(count_file_watches(), before + 1);
+        second.release();
+        assert_eq!(count_file_watches(), before);
+    }
+
+    #[test]
+    fn cloned_release_counts_once() {
+        let before = count_file_watches();
+        let release = register_file_watch();
+        let clone = release.clone();
+        release.release();
+        clone.release();
+        assert_eq!(count_file_watches(), before);
     }
 }

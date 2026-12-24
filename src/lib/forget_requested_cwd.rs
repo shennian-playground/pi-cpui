@@ -1,49 +1,67 @@
-//! Translated from pi-web lib/forget-requested-cwd.ts (forget core).
+//! Translated from pi-web lib/forget-requested-cwd.ts.
+//!
+//! Forget a folder this tab was asked to open, so a reload does not ask again:
+//! this tab's remembered composer for it and the address's own `cwd`.
+//!
+//! TODO(untranslated): forgetRequestedCwd's `router.replace` and
+//! `clearTabOpenNewSession` are host calls; `forget_requested_cwd_url` and
+//! `ForgetRequestedCwd` carry the same decisions to the caller.
 
-pub const FORGET_REQUESTED_CWD_MODULE: &str = "forget-requested-cwd";
+use crate::lib::initial_navigation::without_cwd_parameter;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForgetRequestedCwd {
+    /// The `clearTabOpenNewSession(cwd)` call.
+    pub clear_tab_cwd: String,
+    /// The URL to replace, or None when the search did not change.
+    pub next_href: Option<String>,
+    /// `router.replace(..., { scroll: false })`.
+    pub scroll: bool,
+}
+
+/// `forgetRequestedCwd(cwd, router, location)`'s pure part.
+pub fn forget_requested_cwd_url(cwd: &str, pathname: &str, search: &str) -> ForgetRequestedCwd {
+    let search = search.strip_prefix('?').unwrap_or(search);
+    let next = without_cwd_parameter(search);
+    let next_href = if next != search {
+        Some(format!("{pathname}{}", if next.is_empty() { String::new() } else { format!("?{next}") }))
+    } else {
+        None
+    };
+    ForgetRequestedCwd {
+        clear_tab_cwd: cwd.to_string(),
+        next_href,
+        scroll: false,
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn forget_requested_cwd_matches_source() {
-        assert_eq!(FORGET_REQUESTED_CWD_MODULE, "forget-requested-cwd");
-    }
-}
 
-pub const FORGET_REQUESTED_CWD_SCROLL: bool = false;
-pub fn without_cwd_parameter(search:&str)->String{
-    search.split('&').filter(|part|{
-        let key=part.split('=').next().unwrap_or("");
-        key!="cwd"
-    }).collect::<Vec<_>>().join("&")
-}
-pub fn forget_requested_cwd_href(pathname:&str,search:&str)->Option<String>{
-    let search=search.strip_prefix('?').unwrap_or(search);
-    let next=without_cwd_parameter(search);
-    if next==search { return None; }
-    if next.is_empty() { Some(pathname.to_string()) }
-    else { Some(format!("{}?{}",pathname,next)) }
-}
-#[cfg(test)]
-mod forget_requested_cwd_extra_tests {
-    use super::*;
     #[test]
-    fn forget_cwd_href_matches_source() {
-        assert_eq!(forget_requested_cwd_href("/chat","?cwd=/tmp&session=1"),Some("/chat?session=1".to_string()));
-        assert_eq!(forget_requested_cwd_href("/chat","?cwd=/tmp"),Some("/chat".to_string()));
-        assert_eq!(forget_requested_cwd_href("/chat","?session=1"),None);
+    fn removes_only_the_cwd_parameter() {
+        let result = forget_requested_cwd_url("/repo", "/", "?cwd=%2Frepo&tab=1");
+        assert_eq!(result.next_href.as_deref(), Some("/?tab=1"));
+        assert_eq!(result.clear_tab_cwd, "/repo");
+        assert!(!result.scroll);
     }
-}
 
-pub fn forget_requested_cwd_exports()->&'static [&'static str]{
-    &["forgetRequestedCwd"]
-}
-#[cfg(test)]
-mod forget_requested_cwd_depth2_tests {
-    use super::*;
     #[test]
-    fn export_rules_match_source() {
-        assert_eq!(forget_requested_cwd_exports().len(),1);
+    fn leaves_the_url_alone_without_cwd() {
+        let result = forget_requested_cwd_url("/repo", "/chat", "?tab=1");
+        assert_eq!(result.next_href, None);
+    }
+
+    #[test]
+    fn an_empty_search_drops_the_question_mark() {
+        assert_eq!(
+            forget_requested_cwd_url("/repo", "/", "?cwd=/repo").next_href.as_deref(),
+            Some("/")
+        );
+        assert_eq!(
+            forget_requested_cwd_url("/repo", "/", "cwd=/repo").next_href.as_deref(),
+            Some("/")
+        );
     }
 }

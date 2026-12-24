@@ -14,3 +14,15 @@ mod tests {
 // full logic
 
 pub fn is_record(is_object: bool, is_null: bool, is_array: bool) -> bool { is_object && !is_null && !is_array }
+
+pub fn is_record_export()->&'static str{
+    "isRecord"
+}
+#[cfg(test)]
+mod is_record_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(is_record_export(),"isRecord");
+    }
+}

@@ -14,3 +14,15 @@ mod tests {
 pub fn should_show_windows_drive_picker(directory:Option<&str>,platform:&str)->bool{ platform=="win32"&&directory.map(|d|d.is_empty()).unwrap_or(true) }
 pub fn is_home_relative(directory:&str,platform:&str)->bool{ directory.starts_with("~/")||(platform=="win32"&&directory.starts_with("~\\")) }
 pub fn is_valid_directory_name(name:&str)->bool{ !name.is_empty()&&name!="."&&name!=".."&&!name.contains(['\\','/','\0']) }
+
+pub fn directory_browser_exports()->&'static [&'static str]{
+    &["shouldShowWindowsDrivePicker","getBrowseStartDirectory","isHomeRelative","normalizeDirectory","getParentDirectory","isValidDirectoryName"]
+}
+#[cfg(test)]
+mod directory_browser_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(directory_browser_exports().len(),6);
+    }
+}

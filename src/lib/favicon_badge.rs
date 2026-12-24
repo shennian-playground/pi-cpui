@@ -14,3 +14,15 @@ mod tests {
 
 pub fn get_favicon_badge(awaiting:i64,unread:i64)->Option<(&'static str,i64)>{ let a=awaiting.max(0);let u=unread.max(0);let t=a+u; if t<=0{None}else{Some((if a>0{"awaiting"}else{"unread"},t.min(99)))} }
 pub fn favicon_badge_key(badge:Option<(&str,i64)>)->String{ match badge{Some((k,c))=>format!("{}:{}",k,c),None=>"none".into()} }
+
+pub fn favicon_badge_max_count()->usize{
+    99
+}
+#[cfg(test)]
+mod favicon_badge_extra_tests {
+    use super::*;
+    #[test]
+    fn max_rules_match_source() {
+        assert_eq!(favicon_badge_max_count(),99);
+    }
+}

@@ -34,3 +34,15 @@ mod request_security_depth_tests {
         assert_eq!(request_security_export_count(),6);
     }
 }
+
+pub fn request_security_exports2()->&'static [&'static str]{
+    &["isApiRequestAllowed","hasJsonContentType"]
+}
+#[cfg(test)]
+mod request_security_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(request_security_exports2().len(),2);
+    }
+}

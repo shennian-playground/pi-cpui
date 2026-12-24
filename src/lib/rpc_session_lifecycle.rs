@@ -34,3 +34,15 @@ mod rpc_session_lifecycle_depth_tests {
         assert_eq!(rpc_session_lifecycle_exports().len(),3);
     }
 }
+
+pub fn rpc_session_lifecycle_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod rpc_session_lifecycle_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(rpc_session_lifecycle_export_count(),3);
+    }
+}

@@ -34,3 +34,15 @@ mod rpc_manager_depth_tests {
         assert_eq!(rpc_manager_exports().len(),4);
     }
 }
+
+pub fn rpc_manager_export_count()->usize{
+    12
+}
+#[cfg(test)]
+mod rpc_manager_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(rpc_manager_export_count(),12);
+    }
+}

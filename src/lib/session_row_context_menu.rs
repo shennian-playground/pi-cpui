@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SESSION_ROW_CONTEXT_MENU_EVENT, "pi-web:session-row-contextmenu");
     }
 }
+
+pub fn session_row_context_menu_event()->&'static str{
+    "pi-web:session-row-contextmenu"
+}
+#[cfg(test)]
+mod session_row_context_menu_extra_tests {
+    use super::*;
+    #[test]
+    fn event_rules_match_source() {
+        assert_eq!(session_row_context_menu_event(),"pi-web:session-row-contextmenu");
+    }
+}

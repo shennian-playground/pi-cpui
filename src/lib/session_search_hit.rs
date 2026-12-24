@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SESSION_SEARCH_HIT_MODULE, "session-search-hit");
     }
 }
+
+pub fn session_search_hit_side_kind()->&'static str{
+    "side"
+}
+#[cfg(test)]
+mod session_search_hit_extra_tests {
+    use super::*;
+    #[test]
+    fn kind_rules_match_source() {
+        assert_eq!(session_search_hit_side_kind(),"side");
+    }
+}

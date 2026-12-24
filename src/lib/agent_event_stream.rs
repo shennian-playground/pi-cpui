@@ -86,8 +86,20 @@ pub fn resolve_backlog_limit_bytes(raw: Option<&str>) -> usize {
     let Some(raw) = raw else {
         return DEFAULT_BACKLOG_LIMIT_BYTES;
     };
-    match raw.trim().parse::<f64>() {
-        Ok(value) if value.is_finite() && value >= MIN_BACKLOG_LIMIT_BYTES as f64 => value as usize,
+    let text = raw.trim();
+    // `Number("…")` also accepts 0x/0o/0b literals.
+    let literal = |prefix: &str, radix: u32| {
+        text.strip_prefix(prefix)
+            .or_else(|| text.strip_prefix(&prefix.to_ascii_uppercase()))
+            .and_then(|digits| u128::from_str_radix(digits, radix).ok())
+            .map(|value| value as f64)
+    };
+    let parsed = literal("0x", 16)
+        .or_else(|| literal("0o", 8))
+        .or_else(|| literal("0b", 2))
+        .or_else(|| text.parse::<f64>().ok());
+    match parsed {
+        Some(value) if value.is_finite() && value >= MIN_BACKLOG_LIMIT_BYTES as f64 => value as usize,
         _ => DEFAULT_BACKLOG_LIMIT_BYTES,
     }
 }
@@ -520,5 +532,201 @@ mod tests {
         assert_eq!(HEADER_FLUSH_FRAME, ":\n\n");
         assert_eq!(AGENT_EVENT_HEARTBEAT_MS, 30_000);
         assert_eq!(TOOL_UPDATE_COALESCE_MS, 150);
+    }
+}
+
+#[cfg(test)]
+mod agent_event_stream_depth_tests {
+    use super::*;
+
+    fn object(pairs: Vec<(&str, JsonValue)>) -> JsonValue {
+        JsonValue::Object(
+            pairs
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
+    }
+
+    fn text(value: &str) -> JsonValue {
+        JsonValue::Text(value.to_string())
+    }
+
+    fn state(desired_size: Option<f64>, droppable: bool, limit: usize) -> EnqueueState {
+        EnqueueState {
+            closed: false,
+            desired_size,
+            droppable,
+            backlog_limit_bytes: limit,
+        }
+    }
+
+    #[test]
+    fn only_a_message_update_delta_is_droppable() {
+        let delta = object(vec![
+            ("type", text("message_update")),
+            (
+                "assistantMessageEvent",
+                object(vec![("type", text("text_delta"))]),
+            ),
+        ]);
+        assert!(is_droppable_event(&delta));
+        for not_delta in [
+            object(vec![
+                ("type", text("message_update")),
+                (
+                    "assistantMessageEvent",
+                    object(vec![("type", text("text_end"))]),
+                ),
+            ]),
+            object(vec![
+                ("type", text("message_update")),
+                ("assistantMessageEvent", JsonValue::Null),
+            ]),
+            object(vec![
+                ("type", text("message_update")),
+                ("assistantMessageEvent", text("text_delta")),
+            ]),
+            object(vec![("type", text("message_start"))]),
+            object(vec![
+                ("type", text("tool_execution_start")),
+                ("toolCallId", text("t")),
+            ]),
+        ] {
+            assert!(!is_droppable_event(&not_delta));
+        }
+        assert!(is_droppable_event(&object(vec![("type", text("bash_output"))])));
+        assert!(is_droppable_event(&object(vec![(
+            "type",
+            text("tool_execution_update")
+        )])));
+    }
+
+    #[test]
+    fn the_backpressure_boundaries_are_strict() {
+        let high = STREAM_HIGH_WATER_MARK_BYTES as f64;
+        // Exactly at the mark: not dropped, written.
+        assert_eq!(
+            enqueue_decision(state(Some(0.0), true, DEFAULT_BACKLOG_LIMIT_BYTES)),
+            EnqueueDecision::Write {
+                queued_bytes: STREAM_HIGH_WATER_MARK_BYTES
+            }
+        );
+        // One byte past it: a droppable event goes.
+        assert_eq!(
+            enqueue_decision(state(Some(-1.0), true, DEFAULT_BACKLOG_LIMIT_BYTES)),
+            EnqueueDecision::Drop {
+                queued_bytes: STREAM_HIGH_WATER_MARK_BYTES + 1
+            }
+        );
+        // A non-droppable event is only terminated past the backlog limit.
+        let limit = MIN_BACKLOG_LIMIT_BYTES;
+        assert_eq!(
+            enqueue_decision(state(Some(high - limit as f64), false, limit)),
+            EnqueueDecision::Write { queued_bytes: limit }
+        );
+        assert_eq!(
+            enqueue_decision(state(Some(high - limit as f64 - 1.0), false, limit)),
+            EnqueueDecision::Terminate {
+                queued_bytes: limit + 1,
+                limit_bytes: limit
+            }
+        );
+        assert_eq!(
+            enqueue_decision(EnqueueState {
+                closed: true,
+                ..state(Some(100.0), false, limit)
+            }),
+            EnqueueDecision::Closed
+        );
+        assert_eq!(
+            enqueue_decision(state(None, false, limit)),
+            EnqueueDecision::Closed
+        );
+    }
+
+    #[test]
+    fn the_backlog_environment_parses_like_number() {
+        assert_eq!(
+            resolve_backlog_limit_bytes(Some("65536")),
+            MIN_BACKLOG_LIMIT_BYTES
+        );
+        assert_eq!(
+            resolve_backlog_limit_bytes(Some("  65536  ")),
+            MIN_BACKLOG_LIMIT_BYTES
+        );
+        // `Number("0x10000") === 65536`.
+        assert_eq!(
+            resolve_backlog_limit_bytes(Some("0x10000")),
+            MIN_BACKLOG_LIMIT_BYTES
+        );
+        assert_eq!(
+            resolve_backlog_limit_bytes(Some("0o200000")),
+            MIN_BACKLOG_LIMIT_BYTES
+        );
+        assert_eq!(
+            resolve_backlog_limit_bytes(Some("0b10000000000000000")),
+            MIN_BACKLOG_LIMIT_BYTES
+        );
+        for bad in ["", " ", "65535", "-1", "NaN", "Infinity", "abc", "0x"] {
+            assert_eq!(
+                resolve_backlog_limit_bytes(Some(bad)),
+                DEFAULT_BACKLOG_LIMIT_BYTES,
+                "input {bad:?}"
+            );
+        }
+        assert_eq!(resolve_backlog_limit_bytes(None), DEFAULT_BACKLOG_LIMIT_BYTES);
+        assert_eq!(DEFAULT_BACKLOG_LIMIT_BYTES, 16 * 1024 * 1024);
+        assert_eq!(MIN_BACKLOG_LIMIT_BYTES, 64 * 1024);
+    }
+
+    #[test]
+    fn pending_updates_keep_one_per_call_in_first_update_order() {
+        let update = |id: &str, n: i32| {
+            object(vec![
+                ("type", text("tool_execution_update")),
+                ("toolCallId", text(id)),
+                ("n", JsonValue::Number(n as f64)),
+            ])
+        };
+        let mut pending = PendingToolUpdates::default();
+        assert!(pending.set(update("a", 1)));
+        assert!(!pending.set(update("b", 1)));
+        assert!(!pending.set(update("a", 2)));
+        assert_eq!(pending.len(), 2);
+        pending.delete("b");
+        let flushed = pending.take();
+        assert_eq!(flushed.len(), 1);
+        assert_eq!(json_field(&flushed[0], "n"), Some(&JsonValue::Number(2.0)));
+        assert!(pending.is_empty());
+        // An update without a call id starts nothing and is not queued.
+        assert!(pending.set(object(vec![("type", text("tool_execution_update"))])));
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn event_actions_follow_the_snapshot_and_shutdown_types() {
+        let ended = object(vec![("type", text("session_ended"))]);
+        let shutdown = object(vec![("type", text("session_shutdown"))]);
+        let message = object(vec![("type", text("message_end"))]);
+        assert_eq!(event_action(&ended, false), EventAction::RelayAndClose);
+        assert_eq!(event_action(&shutdown, false), EventAction::Close);
+        assert_eq!(event_action(&message, false), EventAction::Buffer);
+        assert_eq!(event_action(&message, true), EventAction::Forward);
+        assert_eq!(event_action(&object(vec![]), true), EventAction::Forward);
+    }
+
+    #[test]
+    fn pending_extension_ids_keep_only_requests_with_a_string_id() {
+        let events = vec![
+            object(vec![("type", text("extension_ui_request")), ("id", text("a"))]),
+            object(vec![("type", text("extension_ui_request"))]),
+            object(vec![("type", text("extension_ui_request")), ("id", JsonValue::Null)]),
+            object(vec![("type", text("message_end")), ("id", text("b"))]),
+            object(vec![("type", text("extension_ui_request")), ("id", text("c"))]),
+        ];
+        assert_eq!(pending_extension_ui_ids(&events), vec!["a", "c"]);
+        assert_eq!(backlog_exceeded_text(64 * 1024), "pi-web agent event stream closed: client backlog exceeded 64 KB");
+        assert_eq!(startup_error_text("no model"), "Failed to start agent: no model");
     }
 }

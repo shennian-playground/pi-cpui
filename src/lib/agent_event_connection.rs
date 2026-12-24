@@ -613,3 +613,124 @@ mod tests {
         assert_eq!(EVENT_SOURCE_OPEN, 1);
     }
 }
+
+#[cfg(test)]
+mod agent_event_connection_depth_tests {
+    use super::*;
+
+    fn object(pairs: Vec<(&str, JsonValue)>) -> JsonValue {
+        JsonValue::Object(
+            pairs
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
+    }
+
+    fn text(value: &str) -> JsonValue {
+        JsonValue::Text(value.to_string())
+    }
+
+    fn live(session_id: &str) -> LiveConnection {
+        LiveConnection {
+            session_id: session_id.into(),
+            ready: false,
+            ready_state: 0,
+            watchdog_armed: false,
+            opened_at: 1_000,
+            connected_at: None,
+            last_seen_at: None,
+            last_heartbeat_at: None,
+            events: 0,
+        }
+    }
+
+    #[test]
+    fn a_closed_status_with_a_stale_reason_keeps_no_message_and_retries() {
+        let error = AgentEventConnectionError::new(AgentEventConnectionStatus::Closed, None);
+        let outcome = fail_outcome(FailReason::Stale, &error);
+        assert_eq!(outcome.reason, FailReason::Stale);
+        assert_eq!(outcome.message, None);
+        assert!(!outcome.stop_retrying);
+        assert_eq!(fail_reason_of(AgentEventConnectionStatus::Closed), FailReason::Error);
+        assert_eq!(
+            fail_reason_of(AgentEventConnectionStatus::ReadyTimeout),
+            FailReason::ReadyTimeout
+        );
+    }
+
+    #[test]
+    fn a_close_at_the_same_millisecond_already_ended_the_outage() {
+        assert!(!close_is_stamped(Some(100), Some(100), false, false));
+        assert!(close_is_stamped(Some(100), Some(99), false, false));
+        assert!(close_is_stamped(Some(100), Some(101), false, false));
+        // A retry still makes the close worth stamping, even after an outage.
+        assert!(close_is_stamped(Some(100), Some(100), false, true));
+    }
+
+    #[test]
+    fn only_a_real_lease_reply_can_show_activity() {
+        assert!(!session_lease_shows_activity(None));
+        assert!(!session_lease_shows_activity(Some(LeaseAnswer::Failed)));
+        assert!(!session_lease_shows_activity(Some(LeaseAnswer::Unanswered)));
+        // `Boolean(reply.running || ...)`: any one flag is enough.
+        assert!(session_lease_shows_activity(Some(LeaseAnswer::Reply(SessionLeaseReply {
+            subagents_active: true,
+            ..Default::default()
+        }))));
+    }
+
+    #[test]
+    fn a_startup_error_counts_itself_but_a_heartbeat_does_not() {
+        let mut connection = live("s");
+        let startup = object(vec![("type", text("startup_error"))]);
+        assert_eq!(
+            connection_event(&startup, "s", 5, None, &mut connection),
+            ConnectionEvent::StartupError { message: None }
+        );
+        assert_eq!(connection.events, 0);
+        let heartbeat = object(vec![("type", text("heartbeat"))]);
+        assert_eq!(
+            connection_event(&heartbeat, "s", 6, None, &mut connection),
+            ConnectionEvent::Heartbeat
+        );
+        assert_eq!(connection.events, 0);
+        assert_eq!(connection.last_seen_at, Some(6));
+        assert_eq!(connection.last_heartbeat_at, Some(6));
+    }
+
+    #[test]
+    fn a_session_end_is_only_for_the_same_session_and_does_not_count() {
+        let mut connection = live("s");
+        let ended = object(vec![
+            ("type", text("session_ended")),
+            ("sessionId", text("s")),
+        ]);
+        assert_eq!(
+            connection_event(&ended, "s", 5, None, &mut connection),
+            ConnectionEvent::EndSession
+        );
+        assert_eq!(connection.events, 0);
+        assert_eq!(connection.last_seen_at, Some(5));
+        let other = object(vec![
+            ("type", text("session_ended")),
+            ("sessionId", text("t")),
+        ]);
+        assert!(matches!(
+            connection_event(&other, "s", 6, None, &mut connection),
+            ConnectionEvent::Deliver(_)
+        ));
+        assert_eq!(connection.events, 1);
+    }
+
+    #[test]
+    fn the_watchdog_boundary_is_strictly_greater_than_the_window() {
+        assert!(!is_stale(1_000, Some(0), 0, 1_000));
+        assert!(is_stale(1_001, Some(0), 0, 1_000));
+        // A clock that moved backwards is not stale.
+        assert!(!is_stale(500, Some(1_000), 0, 1_000));
+        assert_eq!(watchdog_interval_ms(0), 1_000);
+        assert_eq!(watchdog_interval_ms(3_000), 1_000);
+        assert_eq!(watchdog_interval_ms(3_004), 1_001);
+    }
+}

@@ -339,3 +339,95 @@ mod tests {
         assert_eq!(action, PickedFilesAction::ProcessImages(vec!["b".into()]));
     }
 }
+
+#[cfg(test)]
+mod composer_images_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_upload_route_matches_the_source_character_classes() {
+        // `[\w.-]+` covers underscore and dot; `\d+` is ASCII digits only.
+        assert!(is_upload_url("/api/sessions/a_b.c-d/entries/0_user-image?blockIndex=10"));
+        assert!(!is_upload_url("/api/sessions/a b/entries/e/user-image?blockIndex=1"));
+        assert!(!is_upload_url("/api/sessions/abc/entries/def/user-image?blockIndex=١"));
+        assert!(!is_upload_url("/api/sessions/abc/entries/def/user-image?blockIndex=-1"));
+        assert!(!is_upload_url("/api/sessions/abc/entries/def/user-image?blockIndex=1 "));
+        assert!(!is_upload_url(""));
+    }
+
+    #[test]
+    fn the_content_type_stops_at_the_first_semicolon() {
+        assert!(restored_image_content_type_ok(
+            true,
+            Some("image/png;charset=utf-8;foo=bar"),
+            "image/png"
+        ));
+        assert!(!restored_image_content_type_ok(true, Some("image/png "), "image/png"));
+        assert!(!restored_image_content_type_ok(true, Some(";image/png"), "image/png"));
+        assert!(!restored_image_content_type_ok(true, Some("image/PNG"), "image/png"));
+    }
+
+    #[test]
+    fn draft_order_is_kept_and_the_source_cap_applies_last() {
+        let draft = |data: &str| DraftImage {
+            data: data.into(),
+            mime_type: "image/png".into(),
+        };
+        let images = vec![
+            draft("b25l"),
+            DraftImage { data: "YmFk".into(), mime_type: "text/plain".into() },
+            draft("dHdv"),
+        ];
+        let attached = draft_images_to_attached_images(Some(&images));
+        assert_eq!(attached.len(), 2);
+        assert_eq!(attached[0].preview_url, "data:image/png;base64,b25l");
+        assert_eq!(attached[1].preview_url, "data:image/png;base64,dHdv");
+
+        let many: Vec<DraftImage> = (0..MAX_ATTACHED_IMAGES + 3).map(|_| draft("eA==")).collect();
+        assert_eq!(
+            draft_images_to_attached_images(Some(&many)).len(),
+            MAX_ATTACHED_IMAGES
+        );
+    }
+
+    #[test]
+    fn restoring_a_reference_rejects_a_url_that_is_not_the_route() {
+        let image = MessageImage {
+            content: ImageContent::SourceUrl { url: "https://example/x".into() },
+            upload_bytes: Some(1),
+        };
+        assert_eq!(
+            restore_upload_reference(&image, Some("image/png")),
+            Err("Invalid image reference".into())
+        );
+        let empty = MessageImage {
+            content: ImageContent::SourceUrl { url: String::new() },
+            upload_bytes: Some(1),
+        };
+        assert!(restore_upload_reference(&empty, Some("image/png")).is_err());
+    }
+
+    #[test]
+    fn only_a_blob_preview_is_revoked() {
+        let images = [
+            AttachedImage { preview_url: "blob:".into(), ..attached("") },
+            AttachedImage { preview_url: "blob:https://x/y".into(), ..attached("") },
+            AttachedImage { preview_url: "data:image/png;base64,x".into(), ..attached("") },
+            AttachedImage { preview_url: "/api/x".into(), ..attached("") },
+        ];
+        assert_eq!(revoke_image_preview(&images[0]), Some("blob:"));
+        assert_eq!(revoke_image_preview(&images[1]), Some("blob:https://x/y"));
+        assert_eq!(revoke_image_preview(&images[2]), None);
+        assert_eq!(revoke_image_preview(&images[3]), None);
+    }
+
+    #[test]
+    fn attached_previews_are_data_urls_and_never_blob_urls() {
+        let attached = draft_image_to_attached_image(&DraftImage {
+            data: "eA==".into(),
+            mime_type: "image/jpeg".into(),
+        });
+        assert_eq!(attached.preview_url, "data:image/jpeg;base64,eA==");
+        assert_eq!(revoke_image_preview(&attached), None);
+    }
+}

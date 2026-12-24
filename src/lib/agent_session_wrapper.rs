@@ -153,10 +153,24 @@ pub fn chat_only_extension_model_error(provider: &str, model_id: &str) -> (Strin
 /// `resolveSessionIdleTimeoutMs()`: an unset/blank value is the 10-minute default, `0` disables
 /// idle shutdown, and positive values up to Node's timer limit are used as-is. Invalid or
 /// out-of-range values fall back to the default, with the warning returned alongside.
+fn parse_js_number(raw: &str) -> Option<f64> {
+    let text = raw.trim();
+    let literal = |prefix: &str, radix: u32| {
+        text.strip_prefix(prefix)
+            .or_else(|| text.strip_prefix(&prefix.to_ascii_uppercase()))
+            .and_then(|digits| u128::from_str_radix(digits, radix).ok())
+            .map(|value| value as f64)
+    };
+    literal("0x", 16)
+        .or_else(|| literal("0o", 8))
+        .or_else(|| literal("0b", 2))
+        .or_else(|| text.parse::<f64>().ok())
+}
+
 pub fn resolve_session_idle_timeout_ms(raw_value: Option<&str>) -> (u64, Option<String>) {
     if let Some(raw_value) = raw_value {
         if !raw_value.trim().is_empty() {
-            if let Ok(parsed) = raw_value.trim().parse::<f64>() {
+            if let Some(parsed) = parse_js_number(raw_value) {
                 if parsed.is_finite() && (0.0..=MAX_TIMER_MS as f64).contains(&parsed) {
                     return (parsed as u64, None);
                 }
@@ -179,7 +193,7 @@ pub fn resolve_session_idle_timeout_ms(raw_value: Option<&str>) -> (u64, Option<
 pub fn resolve_session_shutdown_deadline_ms(raw_value: Option<&str>) -> (u64, Option<String>) {
     if let Some(raw_value) = raw_value {
         if !raw_value.trim().is_empty() {
-            if let Ok(parsed) = raw_value.trim().parse::<f64>() {
+            if let Some(parsed) = parse_js_number(raw_value) {
                 if parsed.is_finite() && parsed > 0.0 && parsed <= MAX_TIMER_MS as f64 {
                     return (parsed as u64, None);
                 }
@@ -489,5 +503,121 @@ mod tests {
         assert_eq!(active, strings(&["read", "powershell"]));
         // Chat only.
         assert!(resolve_active_tool_names(&[], &strings(&["read"]), &registered, &identity).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod agent_session_wrapper_depth_tests {
+    use super::*;
+
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn the_timeout_variables_parse_like_number() {
+        // `Number("0x7530") === 30000`.
+        assert_eq!(resolve_session_idle_timeout_ms(Some("0x7530")), (30_000, None));
+        assert_eq!(
+            resolve_session_shutdown_deadline_ms(Some("0x9c4")),
+            (2_500, None)
+        );
+        assert_eq!(
+            resolve_session_idle_timeout_ms(Some("1e3")),
+            (1_000, None)
+        );
+        // The boundaries are inclusive and exactly at Node's timer limit.
+        assert_eq!(
+            resolve_session_idle_timeout_ms(Some("2147483647")),
+            (MAX_TIMER_MS, None)
+        );
+        assert_eq!(
+            resolve_session_idle_timeout_ms(Some("-0.5")).0,
+            DEFAULT_SESSION_IDLE_TIMEOUT_MS
+        );
+        assert_eq!(
+            resolve_session_shutdown_deadline_ms(Some("2147483647")),
+            (MAX_TIMER_MS, None)
+        );
+        assert_eq!(
+            resolve_session_shutdown_deadline_ms(Some("2147483648")).0,
+            DEFAULT_SESSION_SHUTDOWN_DEADLINE_MS
+        );
+    }
+
+    #[test]
+    fn every_listed_command_maps_to_its_rule() {
+        assert_eq!(COMMAND_RULES.len(), 17);
+        let mut seen: Vec<&str> = Vec::new();
+        for (name, rule) in COMMAND_RULES {
+            assert!(!seen.contains(&name), "duplicate {name}");
+            seen.push(name);
+            assert_eq!(command_rule(name), rule);
+            assert!(rule.read_only || rule.waits_for_extensions || rule.carries_images || rule.copies_session);
+        }
+        // Only the two session copies are neither reads nor extension waits.
+        for name in ["fork", "clone"] {
+            assert!(command_rule(name).copies_session);
+            assert!(!command_rule(name).read_only);
+            assert!(!command_rule(name).waits_for_extensions);
+        }
+    }
+
+    #[test]
+    fn the_selection_dedupes_while_keeping_carry_order() {
+        let registered: Vec<RegisteredTool> = vec![
+            ("read".into(), None),
+            ("bash".into(), None),
+            ("ext:t".into(), None),
+        ];
+        let identity = |names: &[String]| names.to_vec();
+        let active = resolve_active_tool_names(
+            &strings(&["read", "read", "bash"]),
+            &strings(&["bash", "ext:t", "read", "bash", "ext:t"]),
+            &registered,
+            &identity,
+        );
+        assert_eq!(active, strings(&["bash", "ext:t", "read"]));
+    }
+
+    #[test]
+    fn a_hidden_tool_is_not_carried_and_a_gone_tool_is_not_added() {
+        let registered: Vec<RegisteredTool> = vec![
+            ("read".into(), None),
+            ("hidden".into(), Some("hidden".into())),
+            ("visible".into(), Some("always".into())),
+        ];
+        let identity = |names: &[String]| names.to_vec();
+        let active = resolve_active_tool_names(
+            &strings(&["read"]),
+            &strings(&["hidden", "visible", "missing"]),
+            &registered,
+            &identity,
+        );
+        assert_eq!(active, strings(&["visible"]));
+        // A newly selected coding tool that carry did not mention goes last.
+        let active = resolve_active_tool_names(
+            &strings(&["read", "edit"]),
+            &strings(&["visible"]),
+            &registered,
+            &identity,
+        );
+        assert_eq!(active, strings(&["visible", "read", "edit"]));
+    }
+
+    #[test]
+    fn a_bash_tail_cut_through_a_surrogate_pair_keeps_whole_characters() {
+        // 16 KiB of "a", then an astral character at the boundary: the byte cut
+        // would need half a surrogate pair, which the source drops.
+        let limit = BASH_OUTPUT_TAIL_CHARS;
+        let tail = format!("😀{}", "a".repeat(limit - 1));
+        let result = bash_output_tail("", &tail);
+        // The cut lands between the surrogate halves; the source's
+        // `slice(-N)` then `slice(1)` drops the low half and keeps N-1 units.
+        assert_eq!(result, "a".repeat(limit - 1));
+        assert!(!result.contains('😀'));
+        // A cut that lands exactly on a character boundary keeps it whole.
+        let tail = format!("😀{}", "a".repeat(limit - 2));
+        assert_eq!(bash_output_tail("", &tail), tail);
     }
 }

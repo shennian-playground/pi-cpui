@@ -85,13 +85,16 @@ pub enum QueueOutcome {
 pub fn queue_decision(
     value: &str,
     image_count: usize,
+    reference_count: usize,
     mode: QueueMode,
     has_on_builtin: bool,
     has_streaming_behavior: bool,
 ) -> QueueOutcome {
     let text = value.trim();
+    // `msg` in the source is `withSessionReferences(text, references)`; the
+    // appended tokens only matter for the empty check and the command tests.
     let msg = text;
-    if msg.is_empty() && image_count == 0 {
+    if msg.is_empty() && image_count == 0 && reference_count == 0 {
         return QueueOutcome::Nothing;
     }
     if text.starts_with('!') && image_count == 0 {
@@ -168,16 +171,95 @@ mod tests {
 
     #[test]
     fn queue_routing_prefers_shell_then_builtins() {
-        assert_eq!(queue_decision("", 0, QueueMode::Steer, false, false), QueueOutcome::Nothing);
-        assert_eq!(queue_decision("hi", 1, QueueMode::Steer, false, false), QueueOutcome::Queue(QueueMode::Steer));
-        assert_eq!(queue_decision("!ls", 0, QueueMode::FollowUp, true, false), QueueOutcome::SendShell);
-        assert_eq!(queue_decision("/session", 0, QueueMode::Steer, true, false), QueueOutcome::RunBuiltin);
-        assert_eq!(queue_decision("/session", 1, QueueMode::Steer, true, false), QueueOutcome::Queue(QueueMode::Steer));
+        assert_eq!(queue_decision("", 0, 0, QueueMode::Steer, false, false), QueueOutcome::Nothing);
+        assert_eq!(queue_decision("hi", 1, 0, QueueMode::Steer, false, false), QueueOutcome::Queue(QueueMode::Steer));
+        assert_eq!(queue_decision("!ls", 0, 0, QueueMode::FollowUp, true, false), QueueOutcome::SendShell);
+        assert_eq!(queue_decision("/session", 0, 0, QueueMode::Steer, true, false), QueueOutcome::RunBuiltin);
+        assert_eq!(queue_decision("/session", 1, 0, QueueMode::Steer, true, false), QueueOutcome::Queue(QueueMode::Steer));
         assert_eq!(
-            queue_decision("/mcp", 0, QueueMode::FollowUp, true, false),
+            queue_decision("/mcp", 0, 0, QueueMode::FollowUp, true, false),
             QueueOutcome::RunBuiltinThenQueue(QueueMode::FollowUp)
         );
-        assert_eq!(queue_decision("/compact", 0, QueueMode::Steer, true, false), QueueOutcome::Queue(QueueMode::Steer));
-        assert_eq!(queue_decision("/compact", 0, QueueMode::Steer, false, false), QueueOutcome::Queue(QueueMode::Steer));
+        assert_eq!(queue_decision("/compact", 0, 0, QueueMode::Steer, true, false), QueueOutcome::Queue(QueueMode::Steer));
+        assert_eq!(queue_decision("/compact", 0, 0, QueueMode::Steer, false, false), QueueOutcome::Queue(QueueMode::Steer));
+    }
+}
+
+#[cfg(test)]
+mod composer_send_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_reference_only_draft_is_not_empty() {
+        // `if (!msg && !images.length) return;` sees `withSessionReferences()`,
+        // which appends a token even for an emptied draft.
+        assert_eq!(
+            queue_decision("", 0, 1, QueueMode::Steer, false, false),
+            QueueOutcome::Queue(QueueMode::Steer)
+        );
+        assert_eq!(
+            queue_decision("   ", 0, 2, QueueMode::FollowUp, false, false),
+            QueueOutcome::Queue(QueueMode::FollowUp)
+        );
+        assert_eq!(
+            queue_decision("", 0, 0, QueueMode::FollowUp, false, false),
+            QueueOutcome::Nothing
+        );
+    }
+
+    #[test]
+    fn send_treats_a_shell_command_with_images_as_an_ordinary_message() {
+        // `!(msg.startsWith("!") && !attachedImages.length)`.
+        assert_eq!(
+            send_decision("!ls", 1, 0, true, true, false),
+            SendDecision::StopWhileStreaming
+        );
+        assert_eq!(
+            send_decision("!ls", 0, 0, true, true, false),
+            SendDecision::Send
+        );
+        // A built-in wins even while streaming.
+        assert_eq!(
+            send_decision("/session", 0, 0, true, true, true),
+            SendDecision::BuiltinCommand
+        );
+        // Only reference chips count as content.
+        assert_eq!(
+            send_decision("", 0, 1, false, false, false),
+            SendDecision::Send
+        );
+    }
+
+    #[test]
+    fn queue_runs_builtins_before_shells_are_considered() {
+        // The source tests `!` first, then the built-in, then `/mcp`.
+        assert_eq!(
+            queue_decision("!ls", 0, 0, QueueMode::Steer, true, true),
+            QueueOutcome::SendShell
+        );
+        assert_eq!(
+            queue_decision("/mcp", 0, 0, QueueMode::Steer, false, true),
+            QueueOutcome::Queue(QueueMode::Steer)
+        );
+        assert_eq!(
+            queue_decision("/mcp", 0, 0, QueueMode::Steer, true, true),
+            QueueOutcome::RunBuiltinThenQueue(QueueMode::Steer)
+        );
+        assert_eq!(
+            queue_decision("/session", 0, 0, QueueMode::FollowUp, true, true),
+            QueueOutcome::RunBuiltin
+        );
+    }
+
+    #[test]
+    fn images_block_every_builtin_branch() {
+        for value in ["/session", "/mcp", "/help"] {
+            assert_eq!(
+                queue_decision(value, 1, 0, QueueMode::Steer, true, false),
+                QueueOutcome::Queue(QueueMode::Steer)
+            );
+        }
+        assert!(!is_locked_builtin_command(1, "/compact", true));
+        assert!(!can_clear_builtin_command_input("/x", 1, "/x"));
     }
 }

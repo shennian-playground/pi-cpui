@@ -100,7 +100,9 @@ pub fn get_argument_completion_target(value: &str, caret: usize) -> Option<Argum
         return None;
     }
     let separator = leading_trimmed.chars().position(|character| character == ' ')?;
-    if separator <= 1 {
+    // `if (separator <= 0) return null`: a leading space right after the slash
+    // gives an empty command name, which the source still returns.
+    if separator == 0 {
         return None;
     }
     let command_chars: Vec<char> = leading_trimmed.chars().collect();
@@ -228,7 +230,13 @@ mod tests {
         assert_eq!(get_argument_completion_target("/cmd", 4), None);
         assert_eq!(get_argument_completion_target("cmd arg", 7), None);
         assert_eq!(get_argument_completion_target(" /x y", 5).unwrap().command_name, "x");
-        assert_eq!(get_argument_completion_target("/ x", 3), None);
+        // `separator <= 0` only rejects the bare "/": "/ x" has separator 1.
+        assert_eq!(get_argument_completion_target("/ x", 3), Some(ArgumentCompletionTarget {
+            command_name: String::new(),
+            prefix: "x".into(),
+            start: 2,
+            end: 3,
+        }));
     }
 
     #[test]
@@ -245,5 +253,58 @@ mod tests {
         assert_eq!(replaced.value, "/cmd argument");
         assert_eq!(replaced.caret, 13);
         assert_eq!(replaced.snapshot, "[\"/cmd argument\",13,13,\"draft\"]");
+    }
+}
+
+#[cfg(test)]
+mod composer_argument_completion_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_slash_alone_has_no_separator() {
+        assert_eq!(get_argument_completion_target("/", 1), None);
+        assert_eq!(get_argument_completion_target("/cmd", 4), None);
+        assert_eq!(get_argument_completion_target("/ x", 3).unwrap().command_name, "");
+    }
+
+    #[test]
+    fn leading_whitespace_shifts_the_start_but_not_the_prefix() {
+        let target = get_argument_completion_target("\t  /cmd  ar", 11).unwrap();
+        assert_eq!(target.command_name, "cmd");
+        // `trimStart()` removes two tabs and two spaces, then "/cmd  ar"; the
+        // separator is the first of the two spaces.
+        assert_eq!(target.prefix, " ar");
+        assert_eq!(target.start, 3 + 4 + 1);
+        assert_eq!(target.end, 11);
+    }
+
+    #[test]
+    fn a_caret_before_the_space_has_no_argument() {
+        assert_eq!(get_argument_completion_target("/cmd arg", 3), None);
+        assert_eq!(get_argument_completion_target("/cmd arg", 0), None);
+        // A caret past the value clamps like `slice(0, caret)`.
+        assert_eq!(get_argument_completion_target("/cmd ar", 999).unwrap().prefix, "ar");
+    }
+
+    #[test]
+    fn replacement_keeps_the_text_before_and_after_the_range() {
+        let target = ArgumentCompletionTarget {
+            command_name: "cmd".into(),
+            prefix: "ar".into(),
+            start: 5,
+            end: 7,
+        };
+        let replaced = replace_argument_completion("/cmd ar tail", 7, 7, &target, "answer", None);
+        assert_eq!(replaced.value, "/cmd answer tail");
+        assert_eq!(replaced.caret, 12);
+        assert_eq!(replaced.snapshot, "[\"/cmd answer tail\",12,12,null]");
+    }
+
+    #[test]
+    fn snapshot_escaping_covers_control_characters() {
+        assert_eq!(
+            argument_completion_snapshot_key("a\tb\nc", 0, 1, Some("d\\\"e")),
+            "[\"a\\tb\\nc\",0,1,\"d\\\\\\\"e\"]"
+        );
     }
 }

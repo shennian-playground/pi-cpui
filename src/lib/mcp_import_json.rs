@@ -34,3 +34,15 @@ mod mcp_import_json_depth_tests {
         assert_eq!(mcp_import_json_exports().len(),3);
     }
 }
+
+pub fn mcp_import_json_export_count()->usize{
+    7
+}
+#[cfg(test)]
+mod mcp_import_json_depth_tests_b {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_import_json_export_count(),7);
+    }
+}

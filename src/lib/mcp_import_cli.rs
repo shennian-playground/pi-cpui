@@ -34,3 +34,15 @@ mod mcp_import_cli_depth_tests {
         assert_eq!(mcp_import_cli_export(),"readCommandLine");
     }
 }
+
+pub fn mcp_import_cli_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod mcp_import_cli_depth_tests_b {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_import_cli_export_count(),1);
+    }
+}

@@ -106,6 +106,9 @@ pub struct MessageRecord {
 pub struct SessionEntryRecord {
     pub entry_type: String,
     pub custom_type: Option<String>,
+    /// A `custom` entry's `data` (what a tool selection or a codemode store value
+    /// carries).
+    pub data: Option<EntryValue>,
     pub message: Option<MessageRecord>,
     /// Every string the entry object carries outside `message`.
     pub strings: Vec<String>,
@@ -358,6 +361,7 @@ mod tests {
         SessionEntryRecord {
             entry_type: "message".into(),
             custom_type: None,
+            data: None,
             message: Some(MessageRecord {
                 role: Some(role.into()),
                 tool_name: tool_name.map(str::to_string),
@@ -416,6 +420,7 @@ mod tests {
         let store = SessionEntryRecord {
             entry_type: "custom".into(),
             custom_type: Some(CODEMODE_STORE_ENTRY_TYPE.into()),
+            data: None,
             message: None,
             strings: vec!["/a/b.rs".into()],
         };
@@ -424,6 +429,7 @@ mod tests {
         let context_edit = SessionEntryRecord {
             entry_type: "context_edit".into(),
             custom_type: None,
+            data: None,
             message: None,
             strings: vec!["/a/b.rs".into()],
         };
@@ -432,6 +438,7 @@ mod tests {
         let custom = SessionEntryRecord {
             entry_type: "custom".into(),
             custom_type: Some("other".into()),
+            data: None,
             message: None,
             strings: vec!["/a/b.rs".into()],
         };

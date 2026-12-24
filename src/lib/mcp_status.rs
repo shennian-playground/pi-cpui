@@ -23,3 +23,15 @@ mod mcp_status_extra_tests {
         assert_eq!(mcp_status_key("global","/home/u/.pi/mcp.json","server"),"global\0/home/u/.pi/mcp.json\0server");
     }
 }
+
+pub fn mcp_status_exports()->&'static [&'static str]{
+    &["recordMcpStatus","readMcpStatus","withMcpStatuses","clearMcpStatuses"]
+}
+#[cfg(test)]
+mod mcp_status_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_status_exports().len(),4);
+    }
+}

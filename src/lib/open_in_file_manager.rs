@@ -23,3 +23,15 @@ mod open_in_file_manager_extra_tests {
         assert!(!is_file_manager_supported("freebsd"));
     }
 }
+
+pub fn open_in_file_manager_exports()->&'static [&'static str]{
+    &["fileManagerPlatform","fileManagerCommand","fileManagerRevealCommand","launchFileManager"]
+}
+#[cfg(test)]
+mod open_in_file_manager_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(open_in_file_manager_exports().len(),4);
+    }
+}

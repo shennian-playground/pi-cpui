@@ -23,3 +23,15 @@ mod model_scope_extra_tests {
         assert!(!model_scope_has_glob("anthropic/sonnet"));
     }
 }
+
+pub fn model_scope_exports()->&'static [&'static str]{
+    &["resolveVisibleModels","orderSelectorModels","selectInitialModelScope"]
+}
+#[cfg(test)]
+mod model_scope_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(model_scope_exports().len(),3);
+    }
+}

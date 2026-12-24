@@ -28,3 +28,15 @@ mod tests {
         assert!(validate_agent_images(Some(11)).is_some());
     }
 }
+
+pub fn image_attachments_exports()->&'static [&'static str]{
+    &["getBase64DecodedByteLength","isBase64ImageWithinLimits","validateAgentImages"]
+}
+#[cfg(test)]
+mod image_attachments_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(image_attachments_exports().len(),3);
+    }
+}

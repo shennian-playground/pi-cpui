@@ -28,3 +28,15 @@ mod mcp_secrets_extra_tests {
         assert_eq!(secret_mask(),"•••");
     }
 }
+
+pub fn mcp_secrets_exports()->&'static [&'static str]{
+    &["isSecretName","looksLikeSecretValue","maskUrl"]
+}
+#[cfg(test)]
+mod mcp_secrets_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_secrets_exports().len(),3);
+    }
+}

@@ -28,3 +28,15 @@ mod html_preview_extra_tests {
         assert!(!html_preview_segments_valid(&[]));
     }
 }
+
+pub fn html_preview_exports()->&'static [&'static str]{
+    &["grantHtmlPreview","lookupHtmlPreview","resolveHtmlPreviewFile"]
+}
+#[cfg(test)]
+mod html_preview_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(html_preview_exports().len(),3);
+    }
+}

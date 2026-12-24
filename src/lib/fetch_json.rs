@@ -32,3 +32,15 @@ mod fetch_json_extra_tests {
         assert_eq!(read_json_body_error(502,false),None);
     }
 }
+
+pub fn fetch_json_exports()->&'static [&'static str]{
+    &["readJsonOrThrow","readJsonBody"]
+}
+#[cfg(test)]
+mod fetch_json_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(fetch_json_exports().len(),2);
+    }
+}

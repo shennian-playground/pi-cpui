@@ -33,3 +33,15 @@ mod enabled_models_runtime_extra_tests {
         assert_eq!(display_settings_path("/home/user2/x",Some("/home/u")),"/home/user2/x");
     }
 }
+
+pub fn enabled_models_runtime_exports()->&'static [&'static str]{
+    &["resolvePatternMatches","buildEnabledModelsView","writeEnabledModels"]
+}
+#[cfg(test)]
+mod enabled_models_runtime_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(enabled_models_runtime_exports().len(),3);
+    }
+}

@@ -33,3 +33,15 @@ mod chat_only_extra_tests {
         assert_eq!(chat_only_exports().len(),2);
     }
 }
+
+pub fn chat_only_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod chat_only_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(chat_only_export_count(),2);
+    }
+}

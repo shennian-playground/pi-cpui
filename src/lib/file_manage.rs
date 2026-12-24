@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(FILE_MANAGE_MODULE, "file-manage");
     }
 }
+
+pub fn file_manage_git_refusal_status()->u16{
+    403
+}
+#[cfg(test)]
+mod file_manage_extra_tests {
+    use super::*;
+    #[test]
+    fn refusal_rules_match_source() {
+        assert_eq!(file_manage_git_refusal_status(),403);
+    }
+}

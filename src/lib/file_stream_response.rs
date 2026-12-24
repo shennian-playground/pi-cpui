@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(FILE_STREAM_RESPONSE_MODULE, "file-stream-response");
     }
 }
+
+pub fn file_stream_cache_control()->&'static str{
+    "no-cache, no-transform"
+}
+#[cfg(test)]
+mod file_stream_response_extra_tests {
+    use super::*;
+    #[test]
+    fn cache_rules_match_source() {
+        assert_eq!(file_stream_cache_control(),"no-cache, no-transform");
+    }
+}

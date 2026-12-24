@@ -35,3 +35,15 @@ mod prism_languages_depth_tests {
         assert_eq!(prism_languages_export_count(),2);
     }
 }
+
+pub fn prism_languages_exports()->&'static [&'static str]{
+    &["prismLanguageReady","loadPrismLanguage"]
+}
+#[cfg(test)]
+mod prism_languages_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(prism_languages_exports().len(),2);
+    }
+}

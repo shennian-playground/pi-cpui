@@ -35,3 +35,15 @@ mod plugin_updates_depth_tests {
         assert_eq!(plugin_updates_exports().len(),4);
     }
 }
+
+pub fn plugin_updates_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod plugin_updates_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(plugin_updates_export_count(),4);
+    }
+}

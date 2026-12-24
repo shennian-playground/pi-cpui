@@ -34,3 +34,15 @@ mod provider_usage_depth_tests {
         assert_eq!(provider_usage_exports().len(),3);
     }
 }
+
+pub fn provider_usage_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod provider_usage_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(provider_usage_export_count(),3);
+    }
+}

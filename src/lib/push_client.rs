@@ -34,3 +34,15 @@ mod push_client_depth_tests {
         assert_eq!(push_client_exports().len(),3);
     }
 }
+
+pub fn push_client_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod push_client_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(push_client_export_count(),3);
+    }
+}

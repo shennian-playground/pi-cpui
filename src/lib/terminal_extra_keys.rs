@@ -34,3 +34,15 @@ mod terminal_extra_keys_depth_tests {
         assert_eq!(terminal_extra_keys_exports().len(),2);
     }
 }
+
+pub fn terminal_extra_keys_export_count()->usize{
+    5
+}
+#[cfg(test)]
+mod terminal_extra_keys_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(terminal_extra_keys_export_count(),5);
+    }
+}

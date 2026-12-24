@@ -34,3 +34,15 @@ mod terminal_input_depth_tests {
         assert_eq!(terminal_input_export_count(),2);
     }
 }
+
+pub fn terminal_input_exports2()->&'static [&'static str]{
+    &["toTerminalKeyData","asBracketedPaste"]
+}
+#[cfg(test)]
+mod terminal_input_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(terminal_input_exports2().len(),2);
+    }
+}

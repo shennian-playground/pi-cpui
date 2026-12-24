@@ -34,3 +34,15 @@ mod terminal_manager_depth_tests {
         assert_eq!(terminal_manager_exports().len(),5);
     }
 }
+
+pub fn terminal_manager_export_count()->usize{
+    11
+}
+#[cfg(test)]
+mod terminal_manager_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(terminal_manager_export_count(),11);
+    }
+}

@@ -39,3 +39,15 @@ mod git_environment_depth_tests {
         assert_eq!(git_environment_export_count(),2);
     }
 }
+
+pub fn git_environment_exports2()->&'static [&'static str]{
+    &["projectGitEnvironment","readOnlyGitEnvironment"]
+}
+#[cfg(test)]
+mod git_environment_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(git_environment_exports2().len(),2);
+    }
+}

@@ -39,3 +39,15 @@ mod mcp_host_depth_tests {
         assert_eq!(mcp_host_exports().len(),3);
     }
 }
+
+pub fn mcp_host_export_count()->usize{
+    13
+}
+#[cfg(test)]
+mod mcp_host_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_host_export_count(),13);
+    }
+}

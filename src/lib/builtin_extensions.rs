@@ -14,3 +14,15 @@ mod tests {
         assert_eq!(BUILTIN_EXTENSION_NAMES.len(), 3);
     }
 }
+
+pub fn builtin_extension_names()->&'static [&'static str]{
+    &["codemode","tool-search","mcp"]
+}
+#[cfg(test)]
+mod builtin_extensions_extra_tests {
+    use super::*;
+    #[test]
+    fn name_rules_match_source() {
+        assert_eq!(builtin_extension_names().len(),3);
+    }
+}

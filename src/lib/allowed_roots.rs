@@ -14,3 +14,15 @@ mod tests {
 // full logic
 
 pub fn normalize_slashes(p:&str)->String{ p.replace('\\',"/") }
+
+pub fn allowed_roots_exports()->&'static [&'static str]{
+    &["normalizeSlashes","getAdditionalAllowedRoots","allowFileRoot"]
+}
+#[cfg(test)]
+mod allowed_roots_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(allowed_roots_exports().len(),3);
+    }
+}

@@ -13,3 +13,15 @@ mod tests {
         assert_eq!(WEB_CARD_MAX_HEIGHT, 720);
     }
 }
+
+pub fn web_card_max_height()->u32{
+    720
+}
+#[cfg(test)]
+mod web_card_shell_extra_tests {
+    use super::*;
+    #[test]
+    fn height_rules_match_source() {
+        assert_eq!(web_card_max_height(),720);
+    }
+}

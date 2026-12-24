@@ -531,10 +531,10 @@ mod tests {
 
     #[test]
     fn a_language_resolves_through_its_alias() {
-        // A direct module name is itself (as a specifier).
-        assert_eq!(language_module("abap"), Some("refractor/abap"));
-        // An alias resolves to its module's specifier when the table has it.
-        assert_eq!(language_module("adoc"), Some("refractor/asciidoc"));
+        // A direct module name is itself.
+        assert_eq!(language_module("abap"), Some("abap"));
+        // An alias resolves to the module it registers.
+        assert_eq!(language_module("adoc"), Some("asciidoc"));
         assert_eq!(language_module("nope"), None);
         // Prototype-looking names are not entries.
         assert_eq!(language_module("constructor"), None);

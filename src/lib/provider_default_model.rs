@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PROVIDER_DEFAULT_MODEL_MODULE, "provider-default-model");
     }
 }
+
+pub fn provider_default_anthropic()->&'static str{
+    "claude-opus-5-5"
+}
+#[cfg(test)]
+mod provider_default_model_extra_tests {
+    use super::*;
+    #[test]
+    fn default_rules_match_source() {
+        assert_eq!(provider_default_anthropic(),"claude-opus-5-5");
+    }
+}

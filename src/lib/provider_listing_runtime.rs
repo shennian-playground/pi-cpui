@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PROVIDER_LISTING_RUNTIME_MODULE, "provider-listing-runtime");
     }
 }
+
+pub fn provider_credential_types()->&'static [&'static str]{
+    &["api_key","oauth"]
+}
+#[cfg(test)]
+mod provider_listing_runtime_extra_tests {
+    use super::*;
+    #[test]
+    fn credential_rules_match_source() {
+        assert_eq!(provider_credential_types().len(),2);
+    }
+}

@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(LLAMA_CPP_PROVIDER_ID, "llama.cpp");
     }
 }
+
+pub fn llama_cpp_provider_id()->&'static str{
+    "llama.cpp"
+}
+#[cfg(test)]
+mod provider_listing_extra_tests {
+    use super::*;
+    #[test]
+    fn llama_rules_match_source() {
+        assert_eq!(llama_cpp_provider_id(),"llama.cpp");
+    }
+}

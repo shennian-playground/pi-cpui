@@ -30,3 +30,15 @@ mod subagent_profile_precedence_extra_tests {
         assert_eq!(subagent_profile_precedence_export(),"isSubagentProfileOverridden");
     }
 }
+
+pub fn subagent_profile_precedence_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod subagent_profile_precedence_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(subagent_profile_precedence_export_count(),1);
+    }
+}

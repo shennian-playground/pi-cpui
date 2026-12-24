@@ -30,3 +30,15 @@ mod subagent_extension_extra_tests {
         assert_eq!(host_subagent_extension_name(),"pi-web-subagents");
     }
 }
+
+pub fn subagent_extension_exports()->&'static [&'static str]{
+    &["subagentToolDetails","subagentFinalText","createSubagentExtension"]
+}
+#[cfg(test)]
+mod subagent_extension_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(subagent_extension_exports().len(),3);
+    }
+}

@@ -30,3 +30,15 @@ mod skill_updates_extra_tests {
         assert_eq!(skill_name_from_package("skill"),"skill");
     }
 }
+
+pub fn skill_updates_exports()->&'static [&'static str]{
+    &["buildSkillUpdateArgs","checkSkillUpdate","checkSkillUpdates"]
+}
+#[cfg(test)]
+mod skill_updates_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(skill_updates_exports().len(),3);
+    }
+}

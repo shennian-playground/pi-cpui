@@ -74,6 +74,7 @@ impl SubagentStatus {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SubagentRun {
     pub session_id: String,
+    pub parent_session_id: String,
     pub profile: String,
     pub description: String,
     pub run_in_background: bool,

@@ -49,7 +49,8 @@ impl<T> ParentQueue<T> {
 /// `Math.max(1, Math.floor(limit) || 1)`: a limit of 0, NaN or a fraction still
 /// allows one run at a time.
 pub fn normalize_limit(limit: f64) -> usize {
-    if !limit.is_finite() {
+    // `Math.floor(limit) || 1`: NaN and 0 become 1; +Infinity stays a huge cap.
+    if limit.is_nan() {
         return 1;
     }
     let floored = limit.floor();
@@ -174,7 +175,10 @@ impl<T> SubagentQueue<T> {
     /// The `cancel` closure's guard: only a queued, uncancelled item can be
     /// cancelled. On `Some(run)` the host resolves (or rejects) with the item's
     /// `onCancel()` result and then pumps.
-    pub fn cancel(&mut self, parent_id: &str, handle: u64) -> Option<T> {
+    pub fn cancel(&mut self, parent_id: &str, handle: u64) -> Option<T>
+    where
+        T: Clone,
+    {
         let index = self.parent_index(parent_id)?;
         let items = &mut self.parents[index].1.items;
         let position = items.iter().position(|item| item.handle == handle)?;
@@ -182,8 +186,9 @@ impl<T> SubagentQueue<T> {
             return None;
         }
         items[position].cancelled = true;
-        let cancelled = items.remove(position)?;
-        Some(cancelled.run)
+        // The source leaves the cancelled item in the list; the next pump shifts
+        // it and skips it, so `waiting` still counts it until then.
+        Some(items[position].run.clone())
     }
 
     /// The end of `item.run().finally(…)`: the parent loses one active slot, and is
@@ -292,7 +297,10 @@ mod tests {
         // The waiting one can, once.
         assert_eq!(queue.cancel("root", second), Some("b".to_string()));
         assert_eq!(queue.cancel("root", second), None);
-        assert_eq!(queue.waiting_of("root"), 0);
+        // The cancelled item stays in the list until a pump shifts it.
+        assert_eq!(queue.waiting_of("root"), 1);
+        let outcome = queue.complete("root", first).unwrap();
+        assert!(outcome.started.is_empty());
     }
 
     #[test]
@@ -319,5 +327,81 @@ mod tests {
         assert!(outcome.started.is_empty());
         assert!(!queue.has_parent("root"));
         assert!(queue.complete("root", handle).is_none());
+    }
+}
+
+#[cfg(test)]
+mod subagent_queue_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_limit_normalizes_like_the_source_expression() {
+        assert_eq!(normalize_limit(0.0), 1);
+        assert_eq!(normalize_limit(f64::NAN), 1);
+        assert_eq!(normalize_limit(-0.0), 1);
+        assert_eq!(normalize_limit(-2.9), 1);
+        assert_eq!(normalize_limit(2.9), 2);
+        assert_eq!(normalize_limit(1.0), 1);
+        // `Math.floor(Infinity) || 1` stays Infinity.
+        assert_eq!(normalize_limit(f64::INFINITY), i64::MAX as usize);
+    }
+
+    #[test]
+    fn a_new_enqueue_updates_an_existing_parents_limit() {
+        let mut queue = SubagentQueue::new();
+        let first = queue.enqueue("p", 1.0, "a".to_string());
+        assert_eq!(queue.pump("p").started.len(), 1);
+        // Limit 2 lets another run start at once.
+        let second = queue.enqueue("p", 2.0, "b".to_string());
+        assert_eq!(queue.limit_of("p"), Some(2));
+        assert_eq!(queue.pump("p").started, vec![(second, "b".to_string())]);
+        assert_eq!(queue.active_of("p"), 2);
+        queue.complete("p", first);
+    }
+
+    #[test]
+    fn cancel_is_refused_for_unknown_parents_handles_and_running_items() {
+        let mut queue = SubagentQueue::new();
+        assert_eq!(queue.cancel("missing", 0), None);
+        let handle = queue.enqueue("p", 1.0, "a".to_string());
+        assert_eq!(queue.cancel("p", handle + 99), None);
+        queue.pump("p");
+        assert_eq!(queue.cancel("p", handle), None);
+    }
+
+    #[test]
+    fn an_announcement_failure_does_not_take_a_slot_and_the_next_runs() {
+        let mut queue = SubagentQueue::new();
+        let first = queue.enqueue("p", 1.0, "a".to_string());
+        let second = queue.enqueue("p", 1.0, "b".to_string());
+        let outcome = queue.pump_with("p", |handle, _| handle != first);
+        assert_eq!(outcome.rejected, vec![first]);
+        assert_eq!(outcome.started, vec![(second, "b".to_string())]);
+        assert_eq!(queue.active_of("p"), 1);
+        // The rejected item is gone from the queue entirely.
+        assert_eq!(queue.state_of("p", first), None);
+        assert_eq!(queue.state_of("p", second), Some(SubagentQueueState::Running));
+    }
+
+    #[test]
+    fn completing_an_unknown_handle_changes_nothing() {
+        let mut queue = SubagentQueue::new();
+        let handle = queue.enqueue("p", 1.0, "a".to_string());
+        queue.pump("p");
+        assert_eq!(queue.complete("p", handle + 1), None);
+        assert_eq!(queue.active_of("p"), 1);
+        assert!(queue.has_parent("p"));
+    }
+
+    #[test]
+    fn a_running_item_reports_running_and_a_waiting_one_queued() {
+        let mut queue = SubagentQueue::new();
+        let first = queue.enqueue("p", 1.0, "a".to_string());
+        let second = queue.enqueue("p", 1.0, "b".to_string());
+        assert_eq!(queue.state_of("p", first), Some(SubagentQueueState::Queued));
+        queue.pump("p");
+        assert_eq!(queue.state_of("p", first), Some(SubagentQueueState::Running));
+        assert_eq!(queue.state_of("p", second), Some(SubagentQueueState::Queued));
+        assert_eq!(queue.state_of("nope", first), None);
     }
 }

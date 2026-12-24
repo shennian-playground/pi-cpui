@@ -3004,3 +3004,143 @@ mod tree_model_tests {
         assert_eq!(next_project_keys_to_record(&[], &[], 3), Vec::<String>::new());
     }
 }
+
+#[cfg(test)]
+mod session_tree_depth_tests {
+    use super::*;
+    use crate::lib::session_family::SessionFamily;
+    use crate::lib::new_session_context::project_name_of;
+    use crate::lib::session_ui_state_shared::{
+        empty_session_ui_state, SessionUiFamilyState, SessionUiState,
+    };
+
+    fn family(id: &str, modified: &str, details_pending: bool) -> SessionFamily {
+        SessionFamily {
+            root: SessionInfo {
+                id: id.into(),
+                modified: modified.into(),
+                details_pending,
+                ..Default::default()
+            },
+            subagents: Vec::new(),
+            latest_modified: modified.into(),
+        }
+    }
+
+    #[test]
+    fn the_local_day_is_midnight_in_the_given_zone() {
+        // 2024-01-02T03:04:05Z with +60 min is 04:04:05 local; midnight is
+        // 2024-01-01T23:00:00Z.
+        let time = 1_704_164_645_000.0;
+        // +60: local Jan 2 04:04, midnight is Jan 1 23:00Z.
+        assert_eq!(start_of_local_day(time, 60), 1_704_150_000_000.0);
+        // -60: local Jan 2 02:04, midnight is Jan 2 01:00Z.
+        assert_eq!(start_of_local_day(time, -60), 1_704_157_200_000.0);
+        // Exactly at local midnight stays put.
+        assert_eq!(start_of_local_day(1_704_150_000_000.0, 60), 1_704_150_000_000.0);
+    }
+
+    #[test]
+    fn a_running_family_is_today_and_an_idle_one_follows_the_days() {
+        // Midnight of 2024-01-02Z.
+        let today = 1_704_153_600_000.0;
+        let day = 86_400_000.0;
+        let running = family("r", "2020-01-01T00:00:00.000Z", false);
+        assert_eq!(
+            recent_section_of(&running, &["r".to_string()], today),
+            RecentSection::Today
+        );
+        assert_eq!(
+            recent_section_of(&family("a", "2024-01-02T00:00:00.000Z", false), &[], today),
+            RecentSection::Today
+        );
+        assert_eq!(
+            recent_section_of(&family("b", "2024-01-01T00:00:00.000Z", false), &[], today),
+            RecentSection::Yesterday
+        );
+        assert_eq!(
+            recent_section_of(&family("c", "2023-12-31T00:00:00.000Z", false), &[], today),
+            RecentSection::Week
+        );
+        assert_eq!(
+            recent_section_of(&family("d", "2023-12-01T00:00:00.000Z", false), &[], today),
+            RecentSection::Earlier
+        );
+        // `today` itself is today; one millisecond before is yesterday.
+        let start = 1_704_153_600_000.0;
+        assert_eq!(
+            recent_section_of(&family("e", "2024-01-02T00:00:00.000Z", false), &[], start),
+            RecentSection::Today
+        );
+        assert_eq!(
+            recent_section_of(&family("f", "2024-01-01T23:59:59.999Z", false), &[], start),
+            RecentSection::Yesterday
+        );
+        assert_eq!(day, 86_400_000.0);
+    }
+
+    #[test]
+    fn archived_needs_a_time_and_no_running_member() {
+        let mut state = empty_session_ui_state();
+        state.sessions = vec![(
+            "a".into(),
+            SessionUiFamilyState {
+                pinned_at: Some(1.0),
+                archived_at: Some(1_000.0),
+            },
+        )];
+        let idle = family("a", "2024-01-01T00:00:00.000Z", false);
+        assert!(is_family_archived(&idle, &state, &[]));
+        assert!(!is_family_archived(&idle, &state, &["a".to_string()]));
+        assert!(is_family_pinned(&idle, &state, &[]));
+        // A running family is neither archived nor pinned.
+        assert!(!is_family_pinned(&idle, &state, &["a".to_string()]));
+        // A summary row's time is not trusted to un-archive.
+        let summary = family("a", "2030-01-01T00:00:00.000Z", true);
+        assert!(is_family_archived(&summary, &state, &[]));
+        // An unparsable modified keeps it archived.
+        let broken = family("a", "not a date", false);
+        assert!(is_family_archived(&broken, &state, &[]));
+        // No archivedAt at all.
+        let unset = family("b", "2024-01-01T00:00:00.000Z", false);
+        assert!(!is_family_archived(&unset, &state, &[]));
+    }
+
+    #[test]
+    fn kept_open_groups_are_overlaid_before_explicit_choices() {
+        let kept: Vec<String> = vec!["a".into(), "b".into()];
+        let explicit = vec![("b".to_string(), false)];
+        let effective = effective_group_expansion(&explicit, &kept);
+        assert_eq!(
+            effective,
+            vec![("a".to_string(), true), ("b".to_string(), false)]
+        );
+        // A group an explicit choice covers is forgotten from `keptOpen`.
+        assert_eq!(
+            forget_kept_open_groups(&kept, Some(&["b".to_string()])),
+            vec!["a".to_string()]
+        );
+        assert!(forget_kept_open_groups(&kept, None).is_empty());
+        assert_eq!(
+            forget_kept_open_groups(&kept, Some(&["z".to_string()])),
+            kept
+        );
+        // No explicit choices: the kept set is returned unchanged (empty case too).
+        assert_eq!(
+            effective_group_expansion(&[], &kept),
+            vec![("a".to_string(), true), ("b".to_string(), true)]
+        );
+        assert!(effective_group_expansion(&[], &[]).is_empty());
+    }
+
+    #[test]
+    fn a_project_name_is_its_last_path_segment_with_both_separators() {
+        assert_eq!(project_name_of("/repo"), "repo");
+        assert_eq!(project_name_of("/repo/"), "repo");
+        assert_eq!(project_name_of("C:\\work\\repo\\"), "repo");
+        assert_eq!(project_name_of("/"), "/");
+        assert_eq!(project_name_of("//"), "/");
+        assert_eq!(project_name_of("C:\\"), "C:");
+        assert_eq!(project_name_of("plain"), "plain");
+    }
+}

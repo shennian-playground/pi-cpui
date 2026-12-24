@@ -1040,3 +1040,280 @@ mod api_key_tests {
         assert_eq!(message("models.catalogOffline"), Some("PI_OFFLINE is set, so pi-web does not fetch catalogs."));
     }
 }
+
+// ---------------------------------------------------------------------------
+// An OAuth provider's sign-in (an EventSource stream of events).
+
+/// `OAuthLoginState`'s phases.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OAuthLoginPhase {
+    Idle,
+    /// The stream is being opened.
+    Connecting,
+    /// The sign-in page was opened; a pasted redirect may be asked for.
+    Auth { message: Option<String>, placeholder: Option<String>, token: String },
+    DeviceCode { user_code: String, verification_uri: String },
+    Prompt { message: String, placeholder: Option<String>, token: String },
+    Select { message: String, token: String },
+    Progress { message: String },
+    Success,
+    Error { message: String },
+}
+
+/// What the pane does besides changing its state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OAuthEffect {
+    /// `window.open(url, "_blank", "noopener,noreferrer")`.
+    OpenWindow,
+    /// Close the stream: it ended.
+    CloseStream,
+    /// Read the providers again.
+    Refresh,
+    /// Focus the paste box shortly after it appears.
+    FocusPaste,
+    /// Add a note above the buttons.
+    AppendNote,
+}
+
+/// `isWorking`: the phases that mean a sign-in is under way.
+pub fn oauth_login_working(phase: &OAuthLoginPhase) -> bool {
+    matches!(
+        phase,
+        OAuthLoginPhase::Connecting
+            | OAuthLoginPhase::Progress
+            | OAuthLoginPhase::Auth { .. }
+            | OAuthLoginPhase::DeviceCode { .. }
+            | OAuthLoginPhase::Prompt { .. }
+            | OAuthLoginPhase::Select { .. }
+    )
+}
+
+/// `pasting`: a sign-in link alone has no box; only some sign-ins take a pasted
+/// redirect, and they ask for it with a prompt, which gives the link's box its
+/// words.
+pub fn oauth_login_pasting(phase: &OAuthLoginPhase) -> bool {
+    match phase {
+        OAuthLoginPhase::Prompt { .. } => true,
+        OAuthLoginPhase::Auth { message, .. } => message.is_some(),
+        _ => false,
+    }
+}
+
+/// The stream's `message` events.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OAuthEvent {
+    pub kind: String,
+    pub url: Option<String>,
+    pub token: Option<String>,
+    pub message: Option<String>,
+    pub placeholder: Option<String>,
+    pub user_code: Option<String>,
+    pub verification_uri: Option<String>,
+    pub instructions: Option<String>,
+}
+
+/// One stream event: the state it leaves and what else happens.
+pub fn oauth_login_transition(previous: &OAuthLoginPhase, event: &OAuthEvent) -> (OAuthLoginPhase, Vec<OAuthEffect>) {
+    match event.kind.as_str() {
+        "auth" => (
+            OAuthLoginPhase::Auth {
+                message: None,
+                placeholder: None,
+                token: event.token.clone().unwrap_or_default(),
+            },
+            vec![OAuthEffect::OpenWindow],
+        ),
+        "device_code" => (
+            OAuthLoginPhase::DeviceCode {
+                user_code: event.user_code.clone().unwrap_or_default(),
+                verification_uri: event.verification_uri.clone().unwrap_or_default(),
+            },
+            vec![OAuthEffect::OpenWindow],
+        ),
+        "prompt_request" => {
+            let message = event.message.clone().unwrap_or_default();
+            let placeholder = event.placeholder.clone();
+            let token = event.token.clone().unwrap_or_default();
+            // The paste box the sign-in link opened keeps the link and takes
+            // the provider's words.
+            match previous {
+                OAuthLoginPhase::Auth { token: open_token, .. } if *open_token == token => (
+                    OAuthLoginPhase::Auth { message: Some(message), placeholder, token },
+                    vec![OAuthEffect::FocusPaste],
+                ),
+                _ => (OAuthLoginPhase::Prompt { message, placeholder, token }, vec![OAuthEffect::FocusPaste]),
+            }
+        }
+        "select_request" => (
+            OAuthLoginPhase::Select {
+                message: event.message.clone().unwrap_or_default(),
+                token: event.token.clone().unwrap_or_default(),
+            },
+            Vec::new(),
+        ),
+        "info" => (previous.clone(), vec![OAuthEffect::AppendNote]),
+        "progress" => (
+            OAuthLoginPhase::Progress { message: event.message.clone().unwrap_or_default() },
+            Vec::new(),
+        ),
+        "success" => (OAuthLoginPhase::Success, vec![OAuthEffect::CloseStream, OAuthEffect::Refresh]),
+        "error" => (
+            OAuthLoginPhase::Error { message: event.message.clone().unwrap_or_default() },
+            vec![OAuthEffect::CloseStream],
+        ),
+        "cancelled" => (OAuthLoginPhase::Idle, vec![OAuthEffect::CloseStream]),
+        _ => (previous.clone(), Vec::new()),
+    }
+}
+
+/// The stream's own failure: a sign-in that already succeeded keeps its state,
+/// everything else shows "Connection lost".
+pub fn oauth_stream_error(previous: &OAuthLoginPhase) -> (OAuthLoginPhase, Vec<OAuthEffect>) {
+    if *previous == OAuthLoginPhase::Success {
+        (previous.clone(), Vec::new())
+    } else {
+        (OAuthLoginPhase::Error { message: "models.connectionLost".to_string() }, vec![OAuthEffect::CloseStream])
+    }
+}
+
+/// `submitCode`: a pasted code is submitted only when it is not blank; while it
+/// is on its way the pane says it is verifying.
+pub fn oauth_submit_start(code: &str) -> Option<OAuthLoginPhase> {
+    if code.trim().is_empty() {
+        return None;
+    }
+    Some(OAuthLoginPhase::Progress { message: "models.verifying".to_string() })
+}
+
+/// A failed submit's message: the server's own error, else "Server error {status}".
+pub fn oauth_submit_failure(server_error: Option<&str>, status: u16) -> OAuthLoginPhase {
+    let message = match server_error {
+        Some(error) => error.to_string(),
+        None => {
+            let template = message("models.serverError").unwrap_or("models.serverError");
+            crate::lib::lib_i18n_format::interpolate_message(template, &[("status", &status.to_string())])
+        }
+    };
+    OAuthLoginPhase::Error { message }
+}
+
+/// The pane's header: the subscription title and the connection state.
+pub fn oauth_detail_labels(logged_in: bool) -> (&'static str, &'static str) {
+    ("i18n.subscription", if logged_in { "i18n.connected" } else { "i18n.notConnected" })
+}
+
+/// The two buttons: Cancel while a sign-in runs, else Re-login or Login; and
+/// Disconnect when a provider is connected.
+pub fn oauth_detail_actions(logged_in: bool, working: bool) -> (&'static str, Option<&'static str>) {
+    let main = if working {
+        "i18n.cancel"
+    } else if logged_in {
+        "i18n.relogin"
+    } else {
+        "i18n.login"
+    };
+    (main, if logged_in { Some("i18n.disconnect") } else { None })
+}
+
+#[cfg(test)]
+mod oauth_tests {
+    use super::*;
+
+    fn event(kind: &str) -> OAuthEvent {
+        OAuthEvent { kind: kind.to_string(), ..OAuthEvent::default() }
+    }
+
+    #[test]
+    fn the_stream_events() {
+        let idle = OAuthLoginPhase::Idle;
+        // The sign-in page opens.
+        let auth = OAuthEvent { url: Some("https://x".into()), token: Some("t1".into()), ..event("auth") };
+        let (state, effects) = oauth_login_transition(&idle, &auth);
+        assert_eq!(state, OAuthLoginPhase::Auth { message: None, placeholder: None, token: "t1".into() });
+        assert_eq!(effects, vec![OAuthEffect::OpenWindow]);
+        assert!(oauth_login_working(&state));
+        assert!(!oauth_login_pasting(&state));
+
+        // A device code opens the verification page too.
+        let device = OAuthEvent { user_code: Some("ABCD-EFGH".into()), verification_uri: Some("https://v".into()), ..event("device_code") };
+        let (state, effects) = oauth_login_transition(&idle, &device);
+        assert!(matches!(state, OAuthLoginPhase::DeviceCode { .. }));
+        assert_eq!(effects, vec![OAuthEffect::OpenWindow]);
+
+        // A prompt for the same token keeps the link and takes its words.
+        let prompt = OAuthEvent { message: Some("Paste the code".into()), placeholder: Some("code".into()), token: Some("t1".into()), ..event("prompt_request") };
+        let (merged, effects) = oauth_login_transition(&auth_state(), &prompt);
+        assert_eq!(
+            merged,
+            OAuthLoginPhase::Auth { message: Some("Paste the code".into()), placeholder: Some("code".into()), token: "t1".into() }
+        );
+        assert!(oauth_login_pasting(&merged));
+        assert_eq!(effects, vec![OAuthEffect::FocusPaste]);
+        // Another token: a prompt of its own.
+        let other = OAuthEvent { token: Some("t2".into()), ..prompt.clone() };
+        assert!(matches!(oauth_login_transition(&auth_state(), &other).0, OAuthLoginPhase::Prompt { .. }));
+
+        // Notes, progress, the end.
+        let (state, effects) = oauth_login_transition(&auth_state(), &event("info"));
+        assert_eq!(state, auth_state());
+        assert_eq!(effects, vec![OAuthEffect::AppendNote]);
+        let progress = OAuthEvent { message: Some("Waiting".into()), ..event("progress") };
+        assert_eq!(oauth_login_transition(&auth_state(), &progress).0, OAuthLoginPhase::Progress { message: "Waiting".into() });
+        let (state, effects) = oauth_login_transition(&OAuthLoginPhase::Progress { message: "x".into() }, &event("success"));
+        assert_eq!(state, OAuthLoginPhase::Success);
+        assert_eq!(effects, vec![OAuthEffect::CloseStream, OAuthEffect::Refresh]);
+        let error = OAuthEvent { message: Some("nope".into()), ..event("error") };
+        assert_eq!(
+            oauth_login_transition(&idle, &error),
+            (OAuthLoginPhase::Error { message: "nope".into() }, vec![OAuthEffect::CloseStream])
+        );
+        assert_eq!(oauth_login_transition(&idle, &event("cancelled")), (OAuthLoginPhase::Idle, vec![OAuthEffect::CloseStream]));
+        // An unknown kind changes nothing.
+        assert_eq!(oauth_login_transition(&idle, &event("weird")), (OAuthLoginPhase::Idle, Vec::new()));
+    }
+
+    fn auth_state() -> OAuthLoginPhase {
+        OAuthLoginPhase::Auth { message: None, placeholder: None, token: "t1".into() }
+    }
+
+    #[test]
+    fn a_lost_stream() {
+        // A sign-in that already succeeded keeps its state.
+        assert_eq!(oauth_stream_error(&OAuthLoginPhase::Success), (OAuthLoginPhase::Success, Vec::new()));
+        // Anything else says the connection was lost.
+        assert_eq!(
+            oauth_stream_error(&auth_state()),
+            (OAuthLoginPhase::Error { message: "models.connectionLost".into() }, vec![OAuthEffect::CloseStream])
+        );
+        assert_eq!(message("models.connectionLost"), Some("Connection lost"));
+    }
+
+    #[test]
+    fn submitting_a_code() {
+        assert_eq!(oauth_submit_start("   "), None);
+        assert_eq!(
+            oauth_submit_start("abc"),
+            Some(OAuthLoginPhase::Progress { message: "models.verifying".to_string() })
+        );
+        assert_eq!(message("models.verifying"), Some("Verifying…"));
+        assert_eq!(
+            oauth_submit_failure(None, 500),
+            OAuthLoginPhase::Error { message: "Server error 500".into() }
+        );
+        assert_eq!(
+            oauth_submit_failure(Some("bad code"), 400),
+            OAuthLoginPhase::Error { message: "bad code".into() }
+        );
+    }
+
+    #[test]
+    fn the_panes_labels() {
+        assert_eq!(oauth_detail_labels(true), ("i18n.subscription", "i18n.connected"));
+        assert_eq!(oauth_detail_labels(false), ("i18n.subscription", "i18n.notConnected"));
+        assert_eq!(oauth_detail_actions(true, true), ("i18n.cancel", Some("i18n.disconnect")));
+        assert_eq!(oauth_detail_actions(true, false), ("i18n.relogin", Some("i18n.disconnect")));
+        assert_eq!(oauth_detail_actions(false, false), ("i18n.login", None));
+        assert_eq!(message("i18n.subscription"), Some("Subscription"));
+        assert_eq!(message("i18n.relogin"), Some("Re-login"));
+    }
+}

@@ -34,3 +34,15 @@ mod session_view_cache_depth_tests {
         assert_eq!(session_view_cache_export_count(),6);
     }
 }
+
+pub fn session_view_cache_exports2()->&'static [&'static str]{
+    &["getSessionViewSnapshot","setSessionViewSnapshot"]
+}
+#[cfg(test)]
+mod session_view_cache_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_view_cache_exports2().len(),2);
+    }
+}

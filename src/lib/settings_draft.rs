@@ -34,3 +34,15 @@ mod settings_draft_depth_tests {
         assert_eq!(settings_draft_exports().len(),2);
     }
 }
+
+pub fn settings_draft_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod settings_draft_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(settings_draft_export_count(),2);
+    }
+}

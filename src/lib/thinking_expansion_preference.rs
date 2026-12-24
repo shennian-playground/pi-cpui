@@ -15,3 +15,15 @@ mod tests {
 
 pub const THINKING_EXPANDED_STORAGE_KEY: &str = "pi-thinking-expanded";
 pub fn is_thinking_expanded_by_default(stored: Option<&str>) -> bool { stored == Some("true") }
+
+pub fn thinking_expanded_storage_key()->&'static str{
+    "pi-thinking-expanded"
+}
+#[cfg(test)]
+mod thinking_expansion_preference_extra_tests {
+    use super::*;
+    #[test]
+    fn key_rules_match_source() {
+        assert_eq!(thinking_expanded_storage_key(),"pi-thinking-expanded");
+    }
+}

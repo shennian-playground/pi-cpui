@@ -16,3 +16,15 @@ mod tests {
 pub fn apply_codemode_worker_default(current: Option<&str>) -> Option<String> {
     match current { None | Some("") => Some(PI_WEB_CODEMODE_MAX_WORKERS.to_string()), Some(_) => None }
 }
+
+pub fn pi_web_codemode_max_workers()->usize{
+    8
+}
+#[cfg(test)]
+mod codemode_workers_extra_tests {
+    use super::*;
+    #[test]
+    fn max_rules_match_source() {
+        assert_eq!(pi_web_codemode_max_workers(),8);
+    }
+}

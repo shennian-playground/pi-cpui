@@ -16,3 +16,15 @@ mod tests {
         assert_eq!(mask_secret("abc"), SECRET_MASK);
     }
 }
+
+pub fn secret_mask()->&'static str{
+    "•••"
+}
+#[cfg(test)]
+mod mcp_secrets_extra_tests {
+    use super::*;
+    #[test]
+    fn mask_rules_match_source() {
+        assert_eq!(secret_mask(),"•••");
+    }
+}

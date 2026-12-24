@@ -932,7 +932,7 @@ mod markdown_list_continuation_depth_tests {
         let edit = get_markdown_list_indent_edit(
             "- a\n\t- b",
             0,
-            11,
+            8,
             ListIndentDirection::Indent,
         )
         .unwrap();

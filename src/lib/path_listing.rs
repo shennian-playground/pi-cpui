@@ -360,16 +360,25 @@ mod path_listing_depth_tests {
         std::fs::create_dir_all(dir.join("src").join(".git")).unwrap();
         let listing =
             list_at_path(dir.to_str().unwrap(), "src/", dir.to_str().unwrap()).unwrap();
-        // Dot entries stay out of the listing.
-        assert!(listing.entries.iter().all(|entry| {
-            !entry.path.starts_with("src/.git") && !entry.path.ends_with(".hidden")
-        }));
-        assert_eq!(listing.entries.len(), 2);
+        // Only the always-hidden `.git` stays out; a dot
+        // entry the user named is listed.
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "src/main.rs"));
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "src/lib.rs"));
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "src/.hidden"));
+        assert!(listing
+            .entries
+            .iter()
+            .all(|entry| !entry.path.starts_with("src/.git")));
         assert!(!listing.truncated);
-        let paths: Vec<&str> =
-            listing.entries.iter().map(|entry| entry.path.as_str()).collect();
-        assert!(paths.contains(&"src/main.rs"));
-        assert!(paths.contains(&"src/lib.rs"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

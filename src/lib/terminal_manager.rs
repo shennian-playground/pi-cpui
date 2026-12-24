@@ -757,12 +757,12 @@ mod terminal_manager_depth_tests {
         // `/proc/<pid>/stat`: after the last `)`,
         // state(0) ppid(1) pgrp(2) session(3)
         // tty_nr(4) tpgid(5).
-        let stat = "1234 (sh) S 1 1234 1234 34816 34816 4194560 12345 0 0 0 0 0 0 0 0 0 0";
+        let stat = "1234 (sh) S 1 1234 1234 34816 12345 0 0 0 0 0 0 0 0 0 0";
         assert_eq!(tpgid_from_proc_stat(stat), Some(12345));
         // A command name holding spaces and
         // parentheses still finds the last `)`.
         assert_eq!(
-            tpgid_from_proc_stat("1234 (a (b) c) S 1 1234 1234 34816 34816 4194560 99 0 0"),
+            tpgid_from_proc_stat("1234 (a (b) c) S 1 1234 1234 34816 99 0 0"),
             Some(99)
         );
         assert_eq!(tpgid_from_proc_stat(""), None);

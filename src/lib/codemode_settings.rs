@@ -791,7 +791,10 @@ mod codemode_settings_depth_tests {
     fn the_budget_write_keeps_the_mode() {
         let dir = temp_dir("budget");
         let path = dir.join("settings.json");
-        write_settings(&path, "{\"codemode\": {\"mode\": \"only\"}}");
+        write_settings(
+            &path,
+            "{\"codemode\": {\"mode\": \"only\", \"inlineBudget\": 1}}",
+        );
         let path_text = path.to_string_lossy().into_owned();
         let stored = write_codemode_inline_budget(Some(500), &path_text).unwrap();
         assert_eq!(stored.value, Some(500));

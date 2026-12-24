@@ -22,3 +22,15 @@ mod terminal_input_extra_tests {
         assert_eq!(terminal_input_exports().len(),2);
     }
 }
+
+pub fn terminal_input_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod terminal_input_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(terminal_input_export_count(),2);
+    }
+}

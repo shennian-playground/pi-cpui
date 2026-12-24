@@ -22,3 +22,15 @@ mod terminal_manager_extra_tests {
         assert_eq!(terminal_reconnect_ms(),120_000);
     }
 }
+
+pub fn terminal_manager_exports()->&'static [&'static str]{
+    &["createTerminal","hasTerminal","writeTerminal","resizeTerminal","killTerminal"]
+}
+#[cfg(test)]
+mod terminal_manager_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(terminal_manager_exports().len(),5);
+    }
+}

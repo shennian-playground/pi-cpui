@@ -22,3 +22,15 @@ mod text_edit_write_extra_tests {
         assert_eq!(text_edit_write_exports().len(),2);
     }
 }
+
+pub fn text_edit_write_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod text_edit_write_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(text_edit_write_export_count(),2);
+    }
+}

@@ -165,3 +165,86 @@ mod tests {
         assert!(preference_writes(&DefaultPreferencesEdit { model: None, thinking_level: None }).is_empty());
     }
 }
+
+#[cfg(test)]
+mod default_preferences_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_write_order_is_model_then_thinking() {
+        let edit = DefaultPreferencesEdit {
+            model: Some(DefaultModel {
+                provider: "anthropic".into(),
+                model_id: "claude".into(),
+            }),
+            thinking_level: Some("high".into()),
+        };
+        assert_eq!(
+            preference_writes(&edit),
+            vec![
+                PreferenceWrite::Model {
+                    provider: "anthropic".into(),
+                    model_id: "claude".into()
+                },
+                PreferenceWrite::ThinkingLevel { level: "high".into() }
+            ]
+        );
+    }
+
+    #[test]
+    fn an_empty_edit_writes_nothing() {
+        assert!(preference_writes(&DefaultPreferencesEdit {
+            model: None,
+            thinking_level: None
+        })
+        .is_empty());
+    }
+
+    #[test]
+    fn the_global_load_error_wins_over_the_write() {
+        // `writeDefaultPreferences` throws the global
+        // load error before it sets anything.
+        let errors = vec![
+            SettingsLoadError {
+                scope: "project".into(),
+                error: "p".into(),
+            },
+            SettingsLoadError {
+                scope: "global".into(),
+                error: "g".into(),
+            },
+        ];
+        assert_eq!(global_load_error(&errors).unwrap().scope, "global");
+        // Only the global scope is checked.
+        assert!(global_load_error(&[SettingsLoadError {
+            scope: "project".into(),
+            error: "p".into()
+        }])
+        .is_none());
+    }
+
+    #[test]
+    fn the_first_drained_error_is_thrown() {
+        let errors = vec![
+            SettingsLoadError {
+                scope: "global".into(),
+                error: "first".into(),
+            },
+            SettingsLoadError {
+                scope: "global".into(),
+                error: "second".into(),
+            },
+        ];
+        assert_eq!(first_drained_error(&errors).unwrap().error, "first");
+    }
+
+    #[test]
+    fn the_project_path_is_the_display_shortcut() {
+        // `displaySettingsPath(join(cwd, ".pi", "settings.json"))`.
+        assert_eq!(
+            project_settings_path("/home/me/work"),
+            "~/work/.pi/settings.json"
+        );
+        assert_eq!(project_settings_path("/repo"), "/repo/.pi/settings.json");
+    }
+}

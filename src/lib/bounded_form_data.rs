@@ -54,16 +54,11 @@ pub fn read_body_within_limit(
     }
     let mut body = Vec::new();
     for chunk in chunks {
-        if chunk.is_empty() {
-            continue;
-        }
         let size = body.len() as u64;
-        let too_large = if declared.is_none() {
-            size + chunk.len() as u64 >= max_bytes
-        } else {
-            size + chunk.len() as u64 > max_bytes
-        };
-        if too_large {
+        // `size + value.byteLength > maxBytes`, the reader
+        // loop's own check, whether or not a length was
+        // declared.
+        if size + chunk.len() as u64 > max_bytes {
             return Err(RequestBodyTooLargeError);
         }
         body.extend_from_slice(&chunk);
@@ -119,8 +114,12 @@ mod tests {
     fn chunks_are_bounded_and_concatenated() {
         let body = read_body_within_limit(None, vec![b"hi".to_vec(), b"!".to_vec()], 5).unwrap();
         assert_eq!(body, b"hi!");
+        // The reader loop's own check is `>`, so a body of
+        // exactly the limit is allowed.
+        let body = read_body_within_limit(None, vec![b"hi".to_vec(), b"!!!".to_vec()], 5).unwrap();
+        assert_eq!(body, b"hi!!!");
         assert_eq!(
-            read_body_within_limit(None, vec![b"hi".to_vec(), b"!!!".to_vec()], 5),
+            read_body_within_limit(None, vec![b"hi".to_vec(), b"!!!!".to_vec()], 5),
             Err(RequestBodyTooLargeError)
         );
     }
@@ -143,5 +142,55 @@ mod tests {
     #[test]
     fn error_message_matches_source() {
         assert_eq!(RequestBodyTooLargeError.to_string(), "Request body exceeds the allowed size");
+    }
+}
+
+#[cfg(test)]
+mod bounded_form_data_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_declared_length_bounds_before_any_read() {
+        // A declared length above the limit fails at once.
+        assert_eq!(
+            read_body_within_limit(Some(11), Vec::<Vec<u8>>::new(), 10),
+            Err(RequestBodyTooLargeError)
+        );
+        // Exactly the limit passes.
+        assert!(read_body_within_limit(Some(10), vec![b"0123456789".to_vec()], 10).is_ok());
+        // A declared length is not re-checked per chunk.
+        assert!(read_body_within_limit(
+            Some(10),
+            vec![b"0123456789".to_vec(), b"".to_vec()],
+            10
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn the_reader_loop_check_is_strictly_greater() {
+        // `size + value.byteLength > maxBytes`, for a
+        // chunked body as for a declared one.
+        assert!(read_body_within_limit(None, vec![b"12345".to_vec()], 5).is_ok());
+        assert_eq!(
+            read_body_within_limit(None, vec![b"123456".to_vec()], 5),
+            Err(RequestBodyTooLargeError)
+        );
+        assert!(read_body_within_limit(Some(5), vec![b"12345".to_vec()], 5).is_ok());
+    }
+
+    #[test]
+    fn a_body_of_no_chunks_is_empty() {
+        assert_eq!(read_body_within_limit(None, Vec::<Vec<u8>>::new(), 0).unwrap(), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn the_content_type_header_reaches_the_form_data_response() {
+        // `headers = contentType ? { "content-type": contentType } : undefined`.
+        assert_eq!(form_data_content_type(None), None);
+        assert_eq!(
+            form_data_content_type(Some("multipart/form-data; boundary=--x")),
+            Some(("content-type", "multipart/form-data; boundary=--x"))
+        );
     }
 }

@@ -65,3 +65,44 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod forget_requested_cwd_depth_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_cwd_parameter_is_dropped() {
+        // `withoutCwdParameter` on the search, the
+        // pathname kept, `scroll: false`.
+        let result = forget_requested_cwd_url("/repo", "/chat", "?cwd=%2Frepo&tab=1");
+        assert_eq!(result.clear_tab_cwd, "/repo");
+        assert_eq!(result.next_href.as_deref(), Some("/chat?tab=1"));
+        assert!(!result.scroll);
+    }
+
+    #[test]
+    fn an_empty_search_after_the_drop_keeps_no_question_mark() {
+        assert_eq!(
+            forget_requested_cwd_url("/repo", "/", "?cwd=/repo").next_href.as_deref(),
+            Some("/")
+        );
+        // A search that never had the parameter is
+        // not replaced.
+        assert_eq!(
+            forget_requested_cwd_url("/repo", "/chat", "?tab=1").next_href,
+            None
+        );
+        assert_eq!(
+            forget_requested_cwd_url("/repo", "/chat", "").next_href,
+            None
+        );
+    }
+
+    #[test]
+    fn the_url_is_replaced_not_rewritten() {
+        // The href is `pathname + ?next`, never the
+        // full old address.
+        let result = forget_requested_cwd_url("/repo", "/deep/chat", "?cwd=/repo&cwd=/other");
+        assert_eq!(result.next_href.as_deref(), Some("/deep/chat"));
+    }
+}

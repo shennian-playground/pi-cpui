@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(MODEL_DISCOVERY_AUTH_MODULE, "model-discovery-auth");
     }
 }
+
+pub fn model_discovery_placeholder_id()->&'static str{
+    "__pi_web_model_discovery__"
+}
+#[cfg(test)]
+mod model_discovery_auth_extra_tests {
+    use super::*;
+    #[test]
+    fn placeholder_rules_match_source() {
+        assert_eq!(model_discovery_placeholder_id(),"__pi_web_model_discovery__");
+    }
+}

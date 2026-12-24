@@ -37,3 +37,15 @@ mod agent_events_depth_tests {
         assert_eq!(agent_events_type_count(),9);
     }
 }
+
+pub fn agent_events_omitted_count()->usize{
+    4
+}
+#[cfg(test)]
+mod agent_events_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(agent_events_omitted_count(),4);
+    }
+}

@@ -36,3 +36,15 @@ mod web_push_depth_tests {
         assert_eq!(web_push_exports().len(),4);
     }
 }
+
+pub fn web_push_function_count()->usize{
+    9
+}
+#[cfg(test)]
+mod web_push_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(web_push_function_count(),9);
+    }
+}

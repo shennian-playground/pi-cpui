@@ -2267,3 +2267,246 @@ mod discovered_tests {
         assert!(update_model_keeps_row_key());
     }
 }
+
+// ---------------------------------------------------------------------------
+// Asking the endpoint, testing a model, and the auth list.
+
+/// `DISCOVERY_SHOWN_LIMIT`: the discovered list shows this many rows at most.
+pub const DISCOVERY_SHOWN_LIMIT: usize = 300;
+
+/// `handleDiscoverModels`' first check: nothing to do while a discovery runs.
+pub fn discover_allowed(loading: bool) -> bool {
+    !loading
+}
+
+/// The discovered list's filter: the query, trimmed and lower-cased, matches
+/// the id or the name — a name that is missing never matches.
+pub fn filter_discovered_models(ids: &[(String, Option<String>)], query: &str) -> Vec<usize> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return (0..ids.len()).collect();
+    }
+    ids.iter()
+        .enumerate()
+        .filter(|(_, (id, name))| {
+            id.to_lowercase().contains(&needle)
+                || name.as_ref().map(|name| name.to_lowercase().contains(&needle)).unwrap_or(false)
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// What the discovery answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DiscoveryAnswer {
+    /// Another discovery started meanwhile.
+    Stale,
+    /// The route had no models to report.
+    Failed(String),
+    Success {
+        models: usize,
+        /// The endpoint the answer names, else the provider's own base URL.
+        endpoint: String,
+    },
+}
+
+pub fn discovery_answer(request_id: u64, current_id: u64, models: Option<usize>, endpoint: Option<&str>, base_url: Option<&str>, status: u16) -> DiscoveryAnswer {
+    if request_id != current_id {
+        return DiscoveryAnswer::Stale;
+    }
+    match models {
+        None => DiscoveryAnswer::Failed(format!("HTTP {}", status)),
+        Some(models) => DiscoveryAnswer::Success {
+            models,
+            endpoint: endpoint
+                .map(str::to_string)
+                .or_else(|| base_url.map(str::to_string))
+                .unwrap_or_default(),
+        },
+    }
+}
+
+/// A failed discovery reports the error's message.
+pub fn discovery_error_message(error: Option<&str>) -> String {
+    error.map(str::to_string).unwrap_or_else(|| {
+        message("i18n.networkError").unwrap_or("i18n.networkError").to_string()
+    })
+}
+
+/// `handleTest`'s first check: a model with no id cannot be tested, and one
+/// test at a time.
+pub fn test_allowed(model_id: &str, testing: bool) -> bool {
+    !model_id.trim().is_empty() && !testing
+}
+
+/// A test's answer: a failed test still answers its own fields (latency, the
+/// provider's status), so the error carries them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestAnswer {
+    pub ok: bool,
+    pub error: Option<String>,
+    pub latency_ms: Option<u64>,
+    pub status: Option<u16>,
+    pub response_text: Option<String>,
+}
+
+pub fn test_answer(ok: bool, error: Option<&str>, latency_ms: Option<u64>, status: Option<u16>, response_text: Option<&str>, http_status: u16) -> TestAnswer {
+    if ok {
+        return TestAnswer {
+            ok: true,
+            error: None,
+            latency_ms,
+            status,
+            response_text: response_text.map(str::to_string),
+        };
+    }
+    TestAnswer {
+        ok: false,
+        error: Some(error.map(str::to_string).unwrap_or_else(|| format!("HTTP {}", http_status))),
+        latency_ms,
+        status,
+        response_text: None,
+    }
+}
+
+/// `submitCode` / `submitSelection`: an empty code is not sent; the pane says
+/// what it is doing meanwhile.
+pub fn login_submit_allowed(code: &str) -> bool {
+    !code.trim().is_empty()
+}
+
+/// `models.serverError`: the route's own message, else the status.
+pub fn server_error_message(error: Option<&str>, status: u16) -> String {
+    if let Some(error) = error {
+        return error.to_string();
+    }
+    match message("models.serverError") {
+        Some(template) => crate::lib::lib_i18n_format::interpolate_message(template, &[("status", &status.to_string())]),
+        None => "models.serverError".to_string(),
+    }
+}
+
+/// `handleLogout`: the pane's login state and its notes are dropped, and the
+/// auth list is read again.
+pub fn logout_clears_login() -> (bool, bool, bool) {
+    (true, true, true)
+}
+
+/// `handleRemove`: the stored key is deleted; a failure shows in the pane, and
+/// the button is enabled again either way.
+pub fn remove_key_allowed(removing: bool) -> bool {
+    !removing
+}
+
+/// `refreshAuthProviders`: a list the route did not answer is left as it was;
+/// the names always replace, and the pane knows the list has been read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthListRefresh {
+    pub set_oauth: bool,
+    pub set_api_key: bool,
+    pub set_names: bool,
+    pub listed: bool,
+    pub ok: bool,
+}
+
+pub fn auth_list_refresh(has_oauth: bool, has_api_key: bool, ok: bool) -> AuthListRefresh {
+    AuthListRefresh { set_oauth: has_oauth, set_api_key: has_api_key, set_names: true, listed: true, ok }
+}
+
+/// The key pane's status word: configured, a stored key that did not resolve,
+/// or nothing yet.
+pub fn key_status_key(configured: bool, unresolved: bool) -> &'static str {
+    if configured {
+        "i18n.configured"
+    } else if unresolved {
+        "models.storedKeyUnresolved"
+    } else {
+        "i18n.notConfigured"
+    }
+}
+
+#[cfg(test)]
+mod endpoint_tests {
+    use super::*;
+
+    #[test]
+    fn discovering_models() {
+        assert!(discover_allowed(false));
+        assert!(!discover_allowed(true));
+        assert_eq!(DISCOVERY_SHOWN_LIMIT, 300);
+        // A stale answer is dropped, whatever it said.
+        assert_eq!(discovery_answer(1, 2, Some(3), None, None, 200), DiscoveryAnswer::Stale);
+        assert_eq!(
+            discovery_answer(2, 2, None, None, None, 502),
+            DiscoveryAnswer::Failed("HTTP 502".into())
+        );
+        // The answer's endpoint wins, else the provider's base URL, else empty.
+        assert_eq!(
+            discovery_answer(2, 2, Some(4), Some("https://x.test/v1"), Some("https://y.test"), 200),
+            DiscoveryAnswer::Success { models: 4, endpoint: "https://x.test/v1".into() }
+        );
+        assert_eq!(
+            discovery_answer(2, 2, Some(4), None, Some("https://y.test"), 200),
+            DiscoveryAnswer::Success { models: 4, endpoint: "https://y.test".into() }
+        );
+        assert_eq!(
+            discovery_answer(2, 2, Some(4), None, None, 200),
+            DiscoveryAnswer::Success { models: 4, endpoint: String::new() }
+        );
+        assert_eq!(discovery_error_message(Some("boom")), "boom");
+        assert_eq!(discovery_error_message(None), "Network error");
+    }
+
+    #[test]
+    fn filtering_the_discovered_list() {
+        let models = vec![
+            ("gpt-4o".to_string(), Some("GPT-4o".to_string())),
+            ("o3-mini".to_string(), None),
+            ("claude".to_string(), Some("Claude Sonnet".to_string())),
+        ];
+        // No query: everything, in order.
+        assert_eq!(filter_discovered_models(&models, "  "), vec![0, 1, 2]);
+        // By id.
+        assert_eq!(filter_discovered_models(&models, "gpt"), vec![0]);
+        // By name, case-insensitively.
+        assert_eq!(filter_discovered_models(&models, "SONNET"), vec![2]);
+        assert!(filter_discovered_models(&models, "zzz").is_empty());
+    }
+
+    #[test]
+    fn testing_a_model() {
+        assert!(test_allowed("gpt-4o", false));
+        assert!(!test_allowed("  ", false));
+        assert!(!test_allowed("gpt-4o", true));
+        // A failure keeps the fields the route answered.
+        let failed = test_answer(false, Some("401"), Some(120), Some(401), Some("no"), 500);
+        assert_eq!(
+            failed,
+            TestAnswer { ok: false, error: Some("401".into()), latency_ms: Some(120), status: Some(401), response_text: None }
+        );
+        // Without a message the status is the text.
+        assert_eq!(test_answer(false, None, None, None, None, 500).error.as_deref(), Some("HTTP 500"));
+        // A success has no error and keeps its text.
+        let ok = test_answer(true, None, Some(80), Some(200), Some("hi"), 200);
+        assert!(ok.ok && ok.error.is_none() && ok.response_text.as_deref() == Some("hi"));
+    }
+
+    #[test]
+    fn logging_in_and_out() {
+        assert!(login_submit_allowed("abc"));
+        assert!(!login_submit_allowed("   "));
+        assert_eq!(server_error_message(Some("nope"), 500), "nope");
+        assert_eq!(server_error_message(None, 502), "Server error 502");
+        assert_eq!(logout_clears_login(), (true, true, true));
+        assert!(remove_key_allowed(false));
+        assert!(!remove_key_allowed(true));
+        let refreshed = auth_list_refresh(true, false, true);
+        assert!(refreshed.set_oauth && !refreshed.set_api_key && refreshed.set_names && refreshed.listed);
+        // A failed read still marks the list as read, and leaves both lists.
+        let failed = auth_list_refresh(false, false, false);
+        assert!(!failed.ok && failed.listed && !failed.set_oauth);
+        assert_eq!(key_status_key(true, false), "i18n.configured");
+        assert_eq!(key_status_key(false, true), "models.storedKeyUnresolved");
+        assert_eq!(key_status_key(false, false), "i18n.notConfigured");
+    }
+}

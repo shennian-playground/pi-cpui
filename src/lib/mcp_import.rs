@@ -22,3 +22,15 @@ mod mcp_import_extra_tests {
         assert_eq!(mcp_import_escapes_literal_dollar(),"$$");
     }
 }
+
+pub fn mcp_import_exports()->&'static [&'static str]{
+    &["parseMcpImport","fillMcpImportFields","findLiteralSecretPaths"]
+}
+#[cfg(test)]
+mod mcp_import_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_import_exports().len(),3);
+    }
+}

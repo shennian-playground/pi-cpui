@@ -22,3 +22,15 @@ mod mcp_import_links_extra_tests {
         assert_eq!(mcp_install_link_clients().len(),5);
     }
 }
+
+pub fn mcp_import_links_exports()->&'static [&'static str]{
+    &["decodeBase64Utf8","readLink"]
+}
+#[cfg(test)]
+mod mcp_import_links_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_import_links_exports().len(),2);
+    }
+}

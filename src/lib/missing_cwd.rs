@@ -22,3 +22,15 @@ mod missing_cwd_extra_tests {
         assert_eq!(cwd_missing_message("/gone"),"Directory does not exist: /gone");
     }
 }
+
+pub fn cwd_missing_reason()->&'static str{
+    "cwd-missing"
+}
+#[cfg(test)]
+mod missing_cwd_depth_tests {
+    use super::*;
+    #[test]
+    fn reason_rules_match_source() {
+        assert_eq!(cwd_missing_reason(),"cwd-missing");
+    }
+}

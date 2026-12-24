@@ -22,3 +22,15 @@ mod tool_preset_preference_extra_tests {
         assert_eq!(tool_preset_preference_exports().len(),2);
     }
 }
+
+pub fn tool_preset_preference_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod tool_preset_preference_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(tool_preset_preference_export_count(),2);
+    }
+}

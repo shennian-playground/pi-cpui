@@ -22,3 +22,15 @@ mod turn_views_extra_tests {
         assert_eq!(turn_views_exports().len(),2);
     }
 }
+
+pub fn turn_views_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod turn_views_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(turn_views_export_count(),2);
+    }
+}

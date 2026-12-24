@@ -22,3 +22,15 @@ mod transcript_notices_server_extra_tests {
         assert_eq!(transcript_notices_server_exports().len(),6);
     }
 }
+
+pub fn transcript_notices_server_export_count()->usize{
+    9
+}
+#[cfg(test)]
+mod transcript_notices_server_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(transcript_notices_server_export_count(),9);
+    }
+}

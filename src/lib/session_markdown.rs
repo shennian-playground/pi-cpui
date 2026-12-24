@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(TRANSCRIPT_MAX_CHARS, 40_000);
     }
 }
+
+pub fn transcript_max_messages()->usize{
+    300
+}
+#[cfg(test)]
+mod session_markdown_extra_tests {
+    use super::*;
+    #[test]
+    fn limit_rules_match_source() {
+        assert_eq!(transcript_max_messages(),300);
+    }
+}

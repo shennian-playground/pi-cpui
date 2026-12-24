@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(HOVER_PREFETCH_MS, 100);
     }
 }
+
+pub fn hover_prefetch_ms()->u64{
+    100
+}
+#[cfg(test)]
+mod session_view_prefetch_extra_tests {
+    use super::*;
+    #[test]
+    fn timing_rules_match_source() {
+        assert_eq!(hover_prefetch_ms(),100);
+    }
+}

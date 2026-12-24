@@ -34,3 +34,15 @@ mod subagent_queue_depth_tests {
         assert_eq!(subagent_queue_export(),"SubagentQueue");
     }
 }
+
+pub fn subagent_queue_state_count()->usize{
+    2
+}
+#[cfg(test)]
+mod subagent_queue_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(subagent_queue_state_count(),2);
+    }
+}

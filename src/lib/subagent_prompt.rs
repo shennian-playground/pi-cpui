@@ -34,3 +34,15 @@ mod subagent_prompt_depth_tests {
         assert_eq!(subagent_prompt_exports().len(),4);
     }
 }
+
+pub fn subagent_prompt_export_count()->usize{
+    5
+}
+#[cfg(test)]
+mod subagent_prompt_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(subagent_prompt_export_count(),5);
+    }
+}

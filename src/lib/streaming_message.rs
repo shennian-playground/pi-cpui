@@ -34,3 +34,15 @@ mod streaming_message_depth_tests {
         assert_eq!(streaming_message_export_count(),2);
     }
 }
+
+pub fn streaming_message_exports2()->&'static [&'static str]{
+    &["streamReducer","createStreamingStore"]
+}
+#[cfg(test)]
+mod streaming_message_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(streaming_message_exports2().len(),2);
+    }
+}

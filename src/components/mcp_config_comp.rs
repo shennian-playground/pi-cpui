@@ -2683,3 +2683,113 @@ mod overview_tests {
         assert!(!trust_offer_focus_returns(true, true));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The tools a test listed.
+
+/// One tool a test reported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpTestTool {
+    pub name: String,
+    pub description: Option<String>,
+    pub read_only: bool,
+    pub exposure: McpExposure,
+}
+
+/// What the tools list shows, per tool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpTestToolRow {
+    /// The row's key: the position and the name, so two tools of one name (an
+    /// upstream bug) still have their own row.
+    pub key: String,
+    /// The name with hidden characters revealed.
+    pub name: String,
+    /// `mcp.test.readOnly` when the tool says so.
+    pub read_only_tag: bool,
+    /// The exposure's short key, only when it differs from the server's — the
+    /// server's own exposure is what the detail row already says.
+    pub exposure_key: Option<&'static str>,
+    /// The description, revealed, shown dim.
+    pub description: Option<String>,
+}
+
+pub fn mcp_test_tool_rows(tools: &[McpTestTool], server_exposure: Option<McpExposure>) -> Vec<McpTestToolRow> {
+    let server_exposure = server_exposure.unwrap_or(McpExposure::Codemode);
+    tools
+        .iter()
+        .enumerate()
+        .map(|(index, tool)| McpTestToolRow {
+            key: format!("{}\0{}", index, tool.name),
+            name: crate::lib::mcp_server_display::reveal_hidden_characters(&tool.name),
+            read_only_tag: tool.read_only,
+            exposure_key: if tool.exposure != server_exposure {
+                Some(mcp_exposure_short_key(tool.exposure))
+            } else {
+                None
+            },
+            description: tool
+                .description
+                .as_ref()
+                .map(|description| crate::lib::mcp_server_display::reveal_hidden_characters(description)),
+        })
+        .collect()
+}
+
+/// `notShown`: the tools the answer counted but did not list.
+pub fn mcp_test_tools_not_shown(tool_count: usize, listed: usize) -> usize {
+    tool_count.saturating_sub(listed)
+}
+
+/// "and N more tools" when some were left out.
+pub fn mcp_test_more_tools_text(not_shown: usize) -> Option<String> {
+    if not_shown == 0 {
+        return None;
+    }
+    match message("mcp.test.moreTools") {
+        Some(template) => Some(crate::lib::lib_i18n_format::interpolate_message(
+            template,
+            &[("count", &not_shown.to_string())],
+        )),
+        None => None,
+    }
+}
+
+#[cfg(test)]
+mod test_tools_tests {
+    use super::*;
+
+    #[test]
+    fn the_tool_rows() {
+        let tools = vec![
+            McpTestTool { name: "read_file".into(), description: Some("Read a file".into()), read_only: true, exposure: McpExposure::Direct },
+            McpTestTool { name: "write".into(), description: None, read_only: false, exposure: McpExposure::Codemode },
+        ];
+        let rows = mcp_test_tool_rows(&tools, Some(McpExposure::Codemode));
+        // The direct tool's exposure differs from the server's, so it is tagged;
+        // the codemode one is not.
+        assert_eq!(rows[0].exposure_key, Some(mcp_exposure_short_key(McpExposure::Direct)));
+        assert_eq!(rows[1].exposure_key, None);
+        assert!(rows[0].read_only_tag);
+        assert!(!rows[1].read_only_tag);
+        assert_eq!(rows[0].description.as_deref(), Some("Read a file"));
+        assert_eq!(rows[1].description, None);
+        assert_eq!(rows[0].key, "0\0read_file");
+        assert_eq!(rows[1].key, "1\0write");
+
+        // No exposure on the server reads as codemode.
+        let defaulted = mcp_test_tool_rows(&tools[1..], None);
+        assert_eq!(defaulted[0].exposure_key, None);
+        let direct = mcp_test_tool_rows(&tools[..1], None);
+        assert!(direct[0].exposure_key.is_some());
+    }
+
+    #[test]
+    fn the_tools_left_out() {
+        assert_eq!(mcp_test_tools_not_shown(12, 5), 7);
+        assert_eq!(mcp_test_tools_not_shown(5, 5), 0);
+        // A count below the list is not a negative.
+        assert_eq!(mcp_test_tools_not_shown(2, 5), 0);
+        assert_eq!(mcp_test_more_tools_text(0), None);
+        assert_eq!(mcp_test_more_tools_text(3).as_deref(), Some("3 more not shown."));
+    }
+}

@@ -235,23 +235,21 @@ fn list_item_fence(line: &str) -> Option<(usize, char, usize)> {
             '-' | '*' | '+' => 1,
             '0'..='9' => {
                 let start = cursor;
-                while cursor < chars.len()
-                    && chars[cursor].is_ascii_digit()
-                    && cursor - start < 9
+                let mut end = cursor;
+                while end < chars.len()
+                    && chars[end].is_ascii_digit()
+                    && end - start < 9
                 {
-                    cursor += 1;
+                    end += 1;
                 }
-                match chars.get(cursor) {
-                    Some('.' | ')') => {
-                        cursor += 1;
-                        cursor - start
-                    }
+                match chars.get(end) {
+                    Some('.' | ')') => end - start + 1,
                     _ => return None,
                 }
             }
             _ => return None,
         };
-        let _ = marker_len;
+        cursor += marker_len;
         // ` {1,4}` after the marker.
         let blanks = chars[cursor..]
             .iter()
@@ -1129,7 +1127,14 @@ pub fn normalize_display_math(markdown: &str) -> String {
             .map(|(indent, _, _)| *indent)
             .or_else(|| fence.as_ref().map(|open| open.indent))
             .unwrap_or(0);
-        let fence_line = &line[fence_indent..];
+        // A shorter line than the open fence's
+        // indent slices to nothing, as
+        // `line.slice(indent)` does.
+        let fence_line = if fence_indent <= line.len() {
+            &line[fence_indent..]
+        } else {
+            ""
+        };
         let fence_match = code_fence(fence_line);
         if let Some((marker, size, matched)) = fence_match {
             match &fence {

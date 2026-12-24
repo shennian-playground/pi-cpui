@@ -1585,6 +1585,40 @@ fn status_from_str(status: &str) -> Option<SubagentStatus> {
     }
 }
 
+/// `subagentExtensionLoaderOptions()`: what a child's extension loader is given. A child that
+/// loads extensions and names an `extensions:` list gets the override that scopes them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubagentExtensionLoaderOptions {
+    pub no_extensions: bool,
+    pub additional_extension_paths: Vec<String>,
+    /// The names `scope_subagent_extensions()` keeps.
+    pub scoped_extensions: Option<Vec<String>>,
+}
+
+/// `subagentExtensionLoaderOptions()`.
+pub fn subagent_extension_loader_options(
+    load_extensions: bool,
+    extensions: Option<&[String]>,
+    mcp: bool,
+) -> SubagentExtensionLoaderOptions {
+    SubagentExtensionLoaderOptions {
+        no_extensions: !load_extensions,
+        additional_extension_paths: if mcp {
+            SUBAGENT_MCP_EXTENSION_PATHS
+                .iter()
+                .map(|path| path.to_string())
+                .collect()
+        } else {
+            Vec::new()
+        },
+        scoped_extensions: if load_extensions {
+            extensions.map(|extensions| extensions.to_vec())
+        } else {
+            None
+        },
+    }
+}
+
 /// `readSubagentRun()`: the run a subagent session records — its metadata entry, and the newest
 /// lifecycle entry that says how far it got. Without a status it is `interrupted`: the session
 /// stopped before its end was recorded.
@@ -2620,6 +2654,29 @@ mod tests {
         // Every source lists what it has, shadows included.
         let sources = list_subagent_profile_sources(&built_in_profiles(&[]), &[shadow]);
         assert_eq!(sources.len(), 4);
+    }
+
+    #[test]
+    fn a_childs_loader_is_given_its_scope() {
+        let none = subagent_extension_loader_options(false, None, false);
+        assert!(none.no_extensions);
+        assert!(none.additional_extension_paths.is_empty());
+        assert_eq!(none.scoped_extensions, None);
+        // MCP adds the built-in paths, whatever the extension switch says.
+        let with_mcp = subagent_extension_loader_options(false, None, true);
+        assert_eq!(
+            with_mcp.additional_extension_paths,
+            vec!["<inline:pi-web-subagent-mcp>".to_string()]
+        );
+        // An `extensions:` list scopes the loader; a child without one loads them all.
+        let scoped = subagent_extension_loader_options(true, Some(&["a".to_string()]), false);
+        assert!(!scoped.no_extensions);
+        assert_eq!(scoped.scoped_extensions, Some(vec!["a".to_string()]));
+        let unscoped = subagent_extension_loader_options(true, None, false);
+        assert_eq!(unscoped.scoped_extensions, None);
+        // Extensions switched off: no override even with a list.
+        let off = subagent_extension_loader_options(false, Some(&["a".to_string()]), false);
+        assert_eq!(off.scoped_extensions, None);
     }
 
     #[test]

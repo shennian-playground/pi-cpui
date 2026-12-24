@@ -1,12 +1,546 @@
 # TODO 分类
 
-## 要（核心接线）
-- session 管理 listAllSessions/getRpcSession
-- fs 读写 models/settings
-- fetch catalog/model discovery
-- AbortSignal 取消
+## 要 275
+- src/components/agents_config.rs:1432:// TODO(untranslated): AgentsConfig <div className="agents-feature-setting"> and
+- src/components/agents_config.rs:1436:// TODO(untranslated): Toggle — a <label><input type="checkbox"> wrapper, whose
+- src/components/agents_config.rs:1438:// TODO(untranslated): ModelSelector — the popover's positioning and keyboard
+- src/components/debug_panel_state.rs:1054:/// TODO(untranslated): `createDebugPoller` `fetch`/`AbortController`/timer
+- src/components/get_started.rs:84:    /// TODO(untranslated): `ModelsSettingsTarget` is a union in
+- src/components/entry_label.rs:5://! TODO(untranslated): the `<svg>` and `<span>` bodies (a renderer's job).
+- src/components/oauth_paste_panel.rs:46:/// TODO(untranslated): `new URL(url)` and `parsed.href` — there is no URL
+- src/components/sidebar_menu.rs:14://! TODO(untranslated): SidebarMenu/SidebarMenuSurface/MenuItemButton/
+- src/components/session_sidebar.rs:114:// TODO(untranslated): the `sidebar` function above draws a placeholder column;
+- src/components/file_icons.rs:5://! TODO(untranslated): the `<span className="catppuccin-file-icon">` element
+- src/components/mcp_sign_in_comp.rs:10://! TODO(untranslated): McpSignInRow/McpSignInAuthorize/McpSignInOutcome the
+- src/components/chat_minimap.rs:8://! TODO(untranslated): ChatMinimap/ChatMinimapTurnsList/AssistantOutline the
+- src/components/long_lived_ui_tab.rs:16://! TODO(untranslated): `normalizeCustomPanelLines`/`terminalWidth` live in
+- src/components/long_lived_ui_tab.rs:107:/// TODO(untranslated): grapheme segmentation and the East Asian width tables —
+- src/components/long_lived_ui_tab.rs:200:    // TODO(untranslated): `applyTerminalModifiers(data, modifiers)` — pi-web
+- src/components/file_explorer.rs:1421:// TODO(untranslated): FileExplorer's `return (...)` — the upload pickers
+- src/components/file_explorer.rs:1424:// TODO(untranslated): InlineNameInput — the input's selection range (the name
+- src/components/file_explorer.rs:1428:// TODO(untranslated): collectDroppedItems()/readDroppedFolder() — the File and
+- src/components/mcp_config_helpers.rs:7://! TODO(untranslated): the `fetch` round trips themselves (`requestMcpJson`,
+- src/components/mcp_config_helpers.rs:1393:/// TODO(untranslated): the `fetch(..., { cache: "no-store" })` call and reading
+- src/components/mcp_config_helpers.rs:2502:/// TODO(untranslated): `new Date(time)`'s local year, month and day — the
+- src/components/file_viewer.rs:1365:// TODO(untranslated): highlightedSourceView / SourceCodeRenderer /
+- src/components/file_viewer.rs:1372:// TODO(untranslated): useDiffLayout — a ResizeObserver on the viewer's box;
+- src/components/file_viewer.rs:1374:// TODO(untranslated): the <img>/<audio>/<video>/<iframe> elements, the
+- src/components/file_viewer.rs:1382:// TODO(untranslated): the pick protocol's postMessage plumbing and the
+- src/components/file_viewer.rs:1385:// TODO(untranslated): useFileDraft / saveTextFile / rebaseFileDraft — the draft
+- src/components/mcp_add_server.rs:10://! TODO(untranslated): McpAddServer/McpImportNotes/McpAddNames/
+- src/components/mcp_sign_in_helpers.rs:8://! TODO(untranslated): the requests themselves (`requestSignIn`, the
+- src/components/mcp_sign_in_helpers.rs:159:/// TODO(untranslated): `new URL(url).href` — there is no URL parser in std, so
+- src/components/models_config.rs:14://! TODO(untranslated): ModelsConfig and its detail panes (ProviderDetail,
+- src/components/ansi_text.rs:5://! TODO(untranslated): `AnsiText`'s `ansi_up` render (`new AnsiUp()`,
+- src/components/plant_uml_block.rs:7://! TODO(untranslated): PlantUmlBlock/PlantUmlPreviewBody/PlantUmlImage the
+- src/components/mcp_config_comp.rs:11://! TODO(untranslated): McpConfig/McpConfigView and the row components
+- src/components/app_shell.rs:1152:/// TODO(untranslated): the top panel dropdowns themselves (Agents switcher,
+- src/components/dismiss_button.rs:5://! TODO(untranslated): the `<button>`/`<svg>` body itself (a renderer's job).
+- src/components/message_view.rs:4437:// TODO(untranslated): loadThinkingContent's fetch — the cache, the key, the URL
+- src/components/message_view.rs:4439:// TODO(untranslated): UserMessageView's withUploads — restoreHistoryUploads is
+- src/components/message_view.rs:4441:// TODO(untranslated): BashExecutionView's loadFullOutput — the URL, the error
+- src/components/message_view.rs:4443:// TODO(untranslated): MessageCopyButton's copyText — a clipboard call; the
+- src/components/message_view.rs:4445:// TODO(untranslated): SafeMarkdownBody's useI18n copy and the oversized
+- src/components/message_view.rs:4448:// TODO(untranslated): useWebCardForCall and PluginToolCard — another file's
+- src/components/minimap.rs:3://! TODO(untranslated): this file has no pi-web counterpart — the source's
+- src/components/mermaid_block.rs:8://! TODO(untranslated): MermaidBlock/CodeBlock/PreviewFrame/DiagramZoomDialog
+- src/components/turn_written_files.rs:4://! TODO(untranslated): the `<div>`/`<button>` bodies and `getFileIcon(name, 12)`
+- src/components/mcp_add_helpers.rs:7://! TODO(untranslated): the importer itself — `parseMcpImport`,
+- src/components/mcp_add_helpers.rs:16://! TODO(untranslated): `btoa`/`encodeURIComponent` in the example install
+- src/components/mcp_add_helpers.rs:645:/// TODO(untranslated): `fillMcpImportFields` (pi-web lib/mcp-import-values.ts)
+- src/components/mcp_add_helpers.rs:680:/// TODO(untranslated): `resolvedConfigValues`, `isCommandConfigValue`,
+- src/hooks/use_chat_appearance.rs:16://! TODO(untranslated): `useSyncExternalStore`, the `listeners` `Set` and
+- src/hooks/use_custom_project_path.rs:23://! TODO(untranslated): `fetch`, `AbortController`-less awaited responses and
+- src/hooks/use_web_cards.rs:16://! TODO(untranslated): `fetch`, `AbortController`, `URLSearchParams`, `Set`
+- src/hooks/use_notification_preferences.rs:13://! TODO(untranslated): `createStoredChoice`/`useSyncExternalStore` and
+- src/hooks/use_extension_ui.rs:28://! TODO(untranslated): `sendAgentCommand` and the `console.error` strings —
+- src/hooks/use_group_drag.rs:37://! TODO(untranslated): `PointerEvent`, `TouchEvent`, `setPointerCapture`,
+- src/hooks/use_session_models.rs:32://! TODO(untranslated): `fetch`, `AbortController`, `setTimeout`,
+- src/hooks/use_session_ui_state.rs:27://! TODO(untranslated): `fetch`, `BroadcastChannel`, `JSON` and the promise
+- src/hooks/use_scrollbar_visibility.rs:14://! TODO(untranslated): `classList`, `addEventListener`/`removeEventListener`,
+- src/hooks/use_notice_queue.rs:19://! TODO(untranslated): `useReducer`'s `noticeReducer`, the `setTimeout`s and
+- src/hooks/use_audio.rs:21://! TODO(untranslated): the Web Audio graph itself (`new AudioContext()`,
+- src/hooks/use_turn_navigation.rs:34://! TODO(untranslated): `getBoundingClientRect`, `scrollTo`, `querySelectorAll`,
+- src/hooks/use_terminal_columns.rs:19://! TODO(untranslated): `canvas.getContext("2d")`, `measureText`,
+- src/hooks/use_transcript_scroll.rs:31://! TODO(untranslated): `scrollTo`, `getBoundingClientRect`, `scrollHeight`/
+- src/hooks/use_debounced_query.rs:15://! TODO(untranslated): `fetch`, `AbortController`/`AbortSignal` and the
+- src/hooks/use_session_catalog.rs:22://! TODO(untranslated): `fetch`, `AbortController`, `setTimeout`/`setInterval`,
+- src/hooks/use_enter_send_mode.rs:12://! TODO(untranslated): `createStoredChoice`/`useSyncExternalStore` and the
+- src/hooks/use_agent_session.rs:25://! TODO(untranslated): `handleAgentEvent` (about 390 lines of stream-event
+- src/hooks/use_agent_session.rs:32://! TODO(untranslated): `handleSend`, `executeBash`, `handleAbort`, `loadSession`,
+- src/hooks/use_files_placement.rs:10://! TODO(untranslated): `createStoredChoice`/`useSyncExternalStore` and
+- src/hooks/use_horizontal_strip.rs:16://! TODO(untranslated): `WheelEvent`, `getBoundingClientRect`, `querySelector`,
+- src/hooks/use_theme.rs:31://! TODO(untranslated): `useSyncExternalStore`/`useCallback` and the module
+- src/hooks/use_file_watch.rs:21://! TODO(untranslated): `EventSource`, `fetch`, `setTimeout`, `requestIdle*`
+- src/hooks/use_resizable_panel.rs:38://! TODO(untranslated): pointer capture, `focus({ preventScroll })`,
+- src/hooks/use_skip_offscreen_rows.rs:28://! TODO(untranslated): `IntersectionObserver`, `ResizeObserver`,
+- src/hooks/use_session_event_stream.rs:37://! TODO(untranslated): `EventSource`, `fetch`, `AbortController`, `setTimeout`/
+- src/hooks/use_terminal_theme.rs:8://! TODO(untranslated): `createStoredChoice`/`useSyncExternalStore` and
+- src/lib/file_upload.rs:255:/// TODO(untranslated): replaceFileContents (async) — the async variant exists
+- src/lib/worktree.rs:68://! TODO(untranslated): `execFile("git", …)`, `fs.promises.realpath`/`lstat`,
+- src/lib/composer_menus.rs:7://! TODO(untranslated): getVisibleTopBoundary / subscribeUpwardMenuMaxHeight —
+- src/lib/mcp_config_read.rs:16://! TODO(untranslated): `node:fs` (`openSync`/`fstatSync`/`readSync`/`realpathSync`/`lstatSync`)
+- src/lib/mcp_config_read.rs:20://! TODO(untranslated): `lib/codemode-settings.ts`, `lib/mcp-status.ts`, `lib/mcp-sign-out.ts`
+- src/lib/agent_client.rs:171:// TODO(untranslated): sendAgentCommand — the `fetch()` POST, its
+- src/lib/prism_language_table.rs:19://! TODO(untranslated): the dynamic `import("refractor/<module>")` each entry
+- src/lib/prism_language_table.rs:23://! TODO(untranslated): the `Syntax` type from `refractor/core` — the prism
+- src/lib/paths.rs:24://! TODO(untranslated): `fs.realpathSync` and Node's `path.win32`/`path.posix`
+- src/lib/model_catalog_refresh.rs:86:/// TODO(untranslated): `createModelRuntimeWithExtensions()` (`lib/model-runtime.ts`) and
+- src/lib/model_catalog_refresh.rs:226:/// TODO(untranslated): the source returns a `Promise` and its `finally()` runs on the event loop; the
+- src/lib/lib_i18n_locales.rs:6://! TODO(untranslated): loadLocale's dynamic `import()` chunks — lazy module
+- src/lib/mcp_add.rs:9://! TODO(untranslated): `parseMcpImport()` / `fillMcpImportFields()` / `suggestFreeName()` —
+- src/lib/sidebar_actions.rs:43://! TODO(untranslated): `fetch` — the network; the request shapes, the batching
+- src/lib/draft_store.rs:7://! TODO(untranslated): scheduleStoredDraft's `setTimeout`/`pagehide`/
+- src/lib/forget_requested_cwd.rs:6://! TODO(untranslated): forgetRequestedCwd's `router.replace` and
+- src/lib/extension_ui_theme.rs:11://! TODO(untranslated): `loadPaletteTheme` — it imports the SDK's
+- src/lib/extension_ui_theme.rs:15://! TODO(untranslated): `PaletteTheme`'s inherited `Theme` methods (chalk's own
+- src/lib/chat_lazy_load.rs:7://! TODO(untranslated): captureScrollAnchor / restoreScrollAnchor — reading
+- src/lib/page_debug.rs:23://! TODO(untranslated): `WeakRef`, `EventSource` and its `write`/`readyState`
+- src/lib/extension_widgets.rs:4://! TODO(untranslated): the widgets a factory returns are components the page renders
+- src/lib/pi_sdk_internals.rs:37://! TODO(untranslated): the dynamic `import()`, `pathToFileURL`,
+- src/lib/edit_preview.rs:12://! TODO(untranslated): editPreviewEdits' JSON-string `edits` branch — decoding
+- src/lib/model_scope.rs:124:/// TODO(untranslated): `resolveModelScopeWithDiagnostics()` (minimatch globs, fuzzy matching and the
+- src/lib/model_scope.rs:209:    // TODO(untranslated): `String.prototype.localeCompare()` is ICU collation; the crate has no locale
+- src/lib/mcp_server_display.rs:7://! TODO(untranslated): `MessageKey` (`lib/i18n/types.ts`, not in this line's manifest) — the
+- src/lib/prism_languages.rs:22://! TODO(untranslated): `refractor.register`/`refractor.registered` and the
+- src/lib/agent_event_connection.rs:359:// TODO(untranslated): the transport and the state machine's own storage — the `EventSource`
+- src/lib/step_start.rs:19://! TODO(untranslated): `Date`/`toLocaleTimeString`/`toLocaleDateString` — the
+- src/lib/perf.rs:20://! TODO(untranslated): `crypto.randomUUID`, `performance.now`, the response
+- src/lib/file_stream_response.rs:179:// TODO(untranslated): `createFileBodyStream()` — `fs.createReadStream`, the
+- src/lib/session_fork.rs:302:// TODO(untranslated): forkSessionBranch / createSideSession / forkSessionIntoCwd —
+- src/lib/patch.rs:34://! TODO(untranslated): none — the module is string parsing and row building;
+- src/lib/file_upload_client.rs:6://! TODO(untranslated): uploadFiles — `FormData`, `XMLHttpRequest` and progress
+- src/lib/mcp_import_json.rs:557:/// TODO(untranslated): `lib/shell-words.ts` — this is a minimal splitter for the one place the
+- src/lib/session_revision.rs:42:// TODO(untranslated): fileFingerprint — `statSync()` supplies size, mtime and
+- src/lib/mcp_import.rs:26://! TODO(untranslated): `parseJsonc` is a callback (`ParseJsonc`), as everywhere in this crate;
+- src/lib/transcript_notices_server.rs:68://! TODO(untranslated): `readFileSync`/`statSync` and `getAgentDir` — the
+- src/lib/bounded_form_data.rs:79:/// TODO(untranslated): parseFormDataWithinLimit — the actual multipart parser
+- src/lib/session_stats_format.rs:38:// TODO(untranslated): toFixed — ECMAScript's `toFixed` rounds exact ties away
+- src/lib/session_view_prefetch.rs:185:// TODO(untranslated): revalidateSessionView / prefetchSessionView /
+- src/lib/terminal_manager.rs:36://! TODO(untranslated): `node-pty` spawn/write/resize/kill, `execFile`, the
+- src/lib/side_session.rs:184:// TODO(untranslated): getCurrentTools — it parses the tool declarations out of the
+- src/lib/agent_event_stream.rs:326:// TODO(untranslated): the transport — `ReadableStream`/`TextEncoder`, the heartbeat and
+- src/lib/mcp_undo.rs:9://! TODO(untranslated): `randomUUID()` — the token comes in (`hold_removed_entry()` takes it), so
+- src/lib/mcp_undo.rs:11://! TODO(untranslated): `setTimeout()`/`clearTimeout()` — a held removal expires by the clock at
+- src/lib/idle_message_read.rs:6://! TODO(untranslated): createIdleMessageReads' async loop — awaiting pending
+- src/lib/session_list_scanner.rs:354:// TODO(untranslated): `createReadStream` — the host streams the file and calls this with the
+- src/lib/session_list_scanner.rs:632:// TODO(untranslated): the file system — `open`/`read`/`stat`/`createReadStream`, the
+- src/lib/starter_project.rs:15://! TODO(untranslated): `mkdirSync`/`writeFileSync` and `path.join` — the
+- src/lib/web_card_shell.rs:30://! TODO(untranslated): the iframe, `Blob`/`URL.createObjectURL`, `import()`,
+- src/lib/frontmatter.rs:6://! TODO(untranslated): parseFrontmatter's `js-yaml` load — the YAML parser is a
+- src/lib/subagent_settings.rs:272:// TODO(untranslated): `readStoredSettings()`'s `readFileSync` and `JSON.parse`,
+- src/lib/composer_images.rs:9://! TODO(untranslated): restoreHistoryUploads — `fetch`, response headers and
+- src/lib/composer_images.rs:11://! TODO(untranslated): revokeImagePreview / attachPickedFiles — `URL.revokeObjectURL`
+- src/lib/markdown_list_continuation.rs:6://! TODO(untranslated): getMarkdownListIndentEdit — the Tab/Shift+Tab
+- src/lib/markdown_list_continuation.rs:323:/// TODO(untranslated): getMarkdownListIndentEdit — see the module TODO.
+- src/lib/mcp_import_links.rs:30:/// TODO(untranslated): `parseJsonc` — a JSON parser, which this crate has no dependency for.
+- src/lib/codemode_settings.rs:11://! TODO(untranslated): readCodemodePreference / writeCodemodePreference /
+- src/lib/codemode_settings.rs:16://! TODO(untranslated): projectCodemodePreference / projectCodemodeMode /
+- src/lib/session_title.rs:529:// TODO(untranslated): generateSessionTitle() — `getApiKey`, `streamFunction`,
+- src/lib/model_discovery_auth.rs:151:/// TODO(untranslated): the temporary directory, `ModelRuntime.create()` and its `getError()`,
+- src/lib/lib_i18n_format.rs:6://! TODO(untranslated): Intl.RelativeTimeFormat / toLocaleTimeString — `Intl` is
+- src/lib/lib_i18n_format.rs:9://! TODO(untranslated): translateMessage's console.warn in development.
+- src/lib/session_search.rs:441:// TODO(untranslated): the scan itself — `createReadStream`/`open`/`stat`, the resume
+- src/lib/side_chat_client.rs:99:// TODO(untranslated): createSideChat / deleteFamilyMember — `fetch()` with its
+- src/lib/project_command_env.rs:41://! TODO(untranslated): `createLocalBashOperations`/`createLocalPowerShellOperations`
+- src/lib/default_cwd_name.rs:41:/// TODO(untranslated): reading the process's local UTC offset — Rust std has
+- src/lib/session_row_context_menu.rs:43:// TODO(untranslated): dispatchSessionRowContextMenu — `new CustomEvent(name,
+- src/lib/project_identity.rs:13://! TODO(untranslated): `path.win32`/`path.posix` normalize/parse — the OS's
+- src/lib/session_ui_state.rs:342:// TODO(untranslated): `loadState()`'s `statSync`/`readRegularFileText`, the
+- src/lib/exact_system_prompt.rs:7://! TODO(untranslated): createExactSystemPromptExtension — the returned value is
+- src/lib/custom_ui_terminal.rs:7://! TODO(untranslated): the JS property-descriptor shape (`enumerable`,
+- src/lib/global_settings_file.rs:6://! TODO(untranslated): readGlobalSettings / updateGlobalSettings — the
+- src/lib/global_settings_file.rs:248:/// TODO(untranslated): readGlobalSettings — the lock and file read (see the
+- src/lib/global_settings_file.rs:250:/// TODO(untranslated): updateGlobalSettings — mkdir, lock, the 0600 initial
+- src/lib/mcp_tool_display.rs:11://! TODO(untranslated): `JSON.parse`/`JSON.stringify` in `prettyMcpResultText()` — the crate has
+- src/lib/mcp_import_cli.rs:11://! TODO(untranslated): `JSON.parse`/`parseJsonc` is a callback here (`ParseJsonc`), as everywhere in
+- src/lib/model_runtime.rs:55:/// TODO(untranslated): `SettingsManager.create(cwd, agentDir, { projectTrusted })` is pi's SDK and
+- src/lib/model_runtime.rs:210:/// TODO(untranslated): `createAgentSessionServices()`, `createModelRuntimeWithExtensions()`,
+- src/lib/history_image_response.rs:6://! TODO(untranslated): historyImageResponse — `NextResponse`, `Request` URL
+- src/lib/pi_types.rs:24://! TODO(untranslated): the `@earendil-works/pi-coding-agent`,
+- src/lib/pi_types.rs:31://! TODO(untranslated): the session handle's methods — they are the pi SDK
+- src/lib/mcp_read_only_policy.rs:10://! TODO(untranslated): `InlineExtension`/`pi.on("tool_call")`/`pi.getAllTools()` — the crate has
+- src/lib/mcp_read_only_policy.rs:14://! TODO(untranslated): `readSessionToolSelection(ctx.sessionManager.getEntries())`
+- src/lib/mcp_read_only_policy.rs:16://! TODO(untranslated): `SDK_BUILTIN_TOOLS` (`lib/subagents.ts`, not in this line's manifest) —
+- src/lib/subagent_queue.rs:226:// TODO(untranslated): enqueue's promise — `new Promise`, `resolve`/`reject`,
+- src/lib/subagent_extension.rs:558:// TODO(untranslated): `createSubagentExtension()` — the SDK's `Type.Object` parameter
+- src/lib/composer_send.rs:7://! TODO(untranslated): runLockedBuiltinCommand / builtinCommandFocusEffect /
+- src/lib/mcp_status.rs:19://! TODO(untranslated): `globalThis` — the store is `StatusStore`, one per process, which the
+- src/lib/mcp_status.rs:23://! TODO(untranslated): `samePath()` (`lib/paths.ts`, not in this line's manifest) — it comes in
+- src/lib/subagent_skills.rs:177:// TODO(untranslated): `createSubagentSkillsBinding()` — `InlineExtension`'s
+- src/lib/models_cache.rs:215:/// TODO(untranslated): `Promise.resolve().then(loader).finally()` and the promise identity check are
+- src/lib/text_preview.rs:24://! TODO(untranslated): `fs.openSync`/`readSync`/`closeSync` and `TextDecoder`
+- src/lib/refreshing_cache.rs:13://! TODO(untranslated): `globalThis`, `Symbol.for`, `Date.now()` and the
+- src/lib/project_trust.rs:38://! TODO(untranslated): `lstatSync`/`readdirSync`/`realpathSync` and the SDK's
+- src/lib/html_preview.rs:7://! TODO(untranslated): grantHtmlPreview's `crypto.randomBytes` token — random
+- src/lib/html_preview.rs:9://! TODO(untranslated): declaredCharset — parse5 finds the `<meta>`; this scan
+- src/lib/html_preview.rs:11://! TODO(untranslated): htmlPreviewPage — the storage shim and the picker are
+- src/lib/server_process.rs:22://! TODO(untranslated): `process.kill`, `process.exit`, `setTimeout().unref()`,
+- src/lib/open_in_file_manager.rs:26://! TODO(untranslated): `child_process.spawn`, `detached`/`ignore` stdio,
+- src/lib/search_tree.rs:13://! TODO(untranslated): `localeCompare`'s locale collation — the port uses a
+- src/lib/regular_file.rs:17://! TODO(untranslated): `openSync`/`fstatSync`/`readSync`/`readFileSync`/
+- src/lib/text_edit_write.rs:22://! TODO(untranslated): `withFileMutationQueue` (pi SDK), `fs.readFileSync`,
+- src/lib/enabled_models_runtime.rs:10://! TODO(untranslated): `resolveModelScopeWithDiagnostics()` — the SDK's minimatch/fuzzy
+- src/lib/enabled_models_runtime.rs:13://! TODO(untranslated): `SettingsManager` — `createEnabledModelsSettingsManager`,
+- src/lib/npx.rs:6://! TODO(untranslated): runNpx — `execFile` with timeout/cwd and captured
+- src/lib/session_delete.rs:183:// TODO(untranslated): the file work of `deleteSessions()` — `readdirSync`,
+- src/lib/project_groups.rs:14://! TODO(untranslated): none — the module is grouping and sorting; the
+- src/lib/extension_ui_host.rs:13://! TODO(untranslated): `createExtensionUiContext()` — it returns a pi `ExtensionUiContextLike`
+- src/lib/extension_ui_host.rs:17://! TODO(untranslated): `AbortController`/`AbortSignal` — `stopExtensionUi`, the stop signal a
+- src/lib/extension_ui_host.rs:20://! TODO(untranslated): `setTimeout`/`clearTimeout` — the timer is modelled by
+- src/lib/extension_ui_host.rs:22://! TODO(untranslated): `randomUUID()` — ids come from `next_id`, which is a counter, not a UUID.
+- src/lib/extension_ui_host.rs:23://! TODO(untranslated): the web card module resolution (`resolveWebCards`,
+- src/lib/extension_ui_host.rs:1405:    /// TODO(untranslated): `claim.onMessage(JSON.parse(json))` — the call is reported as
+- src/lib/new_session_context.rs:522:// TODO(untranslated): nothing — every rule here is pure. The sidebar that reports the
+- src/lib/model_sampling_params.rs:14:/// TODO(untranslated): `JSON.stringify()` is JavaScript's; the callback stands in for it.
+- src/lib/skill_frontmatter.rs:106:/// TODO(untranslated): lib/skill-frontmatter.ts rootIndent 用 js-yaml 的
+- src/lib/mcp_config_key.rs:9://! TODO(untranslated): `createHmac("sha256", randomBytes(32))` — the crate has no crypto
+- src/lib/deferred_provider_models.rs:13://! TODO(untranslated): `withDeferredProviderModels` returns a `Proxy` that overrides
+- src/lib/provider_usage.rs:257:/// TODO(untranslated): `ModelRuntime.create({ refreshOnCreate: false })`, `getProvider()`,
+- src/lib/provider_usage.rs:553:/// TODO(untranslated): `Date.parse()` also accepts a long tail of implementation-defined formats;
+- src/lib/terminal_client.rs:23://! TODO(untranslated): `fetch` and `AbortSignal.timeout(15_000)` — the network;
+- src/lib/mcp_import_core.rs:11://! TODO(untranslated): the source's regular expressions (`VALUE_TOKEN`, `PLACEHOLDER_TOKEN`,
+- src/lib/mcp_import_core.rs:14://! TODO(untranslated): `new URL()`/`url.toString()`/`btoa()` — `parse_url()` and `url_to_string()`
+- src/lib/mcp_import_core.rs:1601:/// TODO(untranslated): `String.prototype.normalize("NFKD")` — a Unicode decomposition table. This
+- src/lib/composer_textarea.rs:7://! TODO(untranslated): setTextareaRange / replaceTextareaRange — `setRangeText`,
+- src/lib/composer_textarea.rs:11://! TODO(untranslated): autoGrowTextarea / scrollTextareaCaretIntoView — style,
+- src/lib/subagent_prompt.rs:373:// TODO(untranslated): `convertToLlm()` and the `DefaultResourceLoader` construction
+- src/lib/model_discovery.rs:144:        // TODO(untranslated): `String.prototype.toLocaleLowerCase()` is locale-aware; `to_lowercase()`
+- src/lib/web_plugins.rs:170:    // TODO(untranslated): `props()` and `onMessage` are live functions pi puts on its in-process event
+- src/lib/web_plugins.rs:233:// TODO(untranslated): `node:path` (`isAbsolute`, `resolve`, `relative`, `dirname`, `extname`) is the
+- src/lib/web_plugins.rs:399:/// TODO(untranslated): `node:fs.statSync()` is the host's, so `resolve_web_card_module()` and
+- src/lib/web_plugins.rs:485:/// TODO(untranslated): `realpathSync()`, `statSync()` and `readFileSync()` are `node:fs`, and
+- src/lib/default_preferences.rs:5://! TODO(untranslated): writeDefaultPreferences — `SettingsManager`
+- src/lib/debug_snapshot.rs:6://! TODO(untranslated): the registry getters (`getRpcSessionDebugSnapshots`,
+- src/lib/side_tool_policy.rs:49:// TODO(untranslated): createSideChatToolPolicyExtension — the `InlineExtension`
+- src/lib/skills_service.rs:11://! TODO(untranslated): `DefaultResourceLoader.reload`/`getSkills` and
+- src/lib/mcp_secrets.rs:16://! TODO(untranslated): the source's regular expressions — the crate has no regex engine, so each
+- src/lib/models_config_store.rs:181:/// TODO(untranslated): `node:fs` (`existsSync`, `readFileSync`, `mkdirSync`, `lstatSync`,
+- src/lib/session_reference.rs:356:// TODO(untranslated): expandSessionReferences is `async` and awaits `resolve()`
+- src/lib/mcp_sign_out.rs:190:/// TODO(untranslated): `McpOAuthCredentialStore` / `McpOAuthServerStore` — the SDK's classes
+- src/lib/types.rs:13://! TODO(untranslated): the SDK entry types (`@earendil-works/pi-coding-agent`)
+- src/lib/mcp_host.rs:22://! TODO(untranslated): `HostInstance`/`McpHost` — the registration bookkeeping (sync,
+- src/lib/mcp_host.rs:27://! TODO(untranslated): `watchConnection()`/`watchTransport()` add listeners and own `send`,
+- src/lib/mcp_host.rs:30://! TODO(untranslated): `node:fs` (`openSync`/`fstatSync`/`readSync`/`realpathSync`) in
+- src/lib/plugin_updates.rs:166:/// TODO(untranslated): `sanitizeProjectCommandEnvironment()` lives in `lib/project-command-env.ts`,
+- src/lib/plugin_updates.rs:249:/// TODO(untranslated): `getAgentDir()`, `getProjectTrustStatus()`, `SettingsManager.create()` and
+- src/lib/plugin_updates.rs:309:    // TODO(untranslated): `nodeCliInvocation()` (`lib/node-cli.ts`) is the host's half of that.
+- src/lib/plugin_updates.rs:440:/// TODO(untranslated): `semver` is a dependency, not part of pi-web's source. The crate has no semver
+- src/lib/path_listing.rs:17://! TODO(untranslated): `readdir`, `path.resolve`, `Dirent` and
+- src/lib/mcp_transport.rs:47:/// TODO(untranslated): `sanitizeProjectCommandEnvironment` — `lib/project-command-env.ts` is not in
+- src/lib/mcp_transport.rs:93:/// TODO(untranslated): `createDefaultTransport()` / `StdioTransport` / `getConfigValueEnvVarNames`
+- src/lib/mcp_transport.rs:225:/// TODO(untranslated): `getConfigValueEnvVarNames` — the SDK's own walk (`pi-sdk-internals.ts`).
+- src/lib/file_manage_client.rs:6://! TODO(untranslated): createFolder / moveFileEntry / deleteFileEntry /
+- src/lib/git_environment.rs:5://! TODO(untranslated): sanitizeProjectCommandEnvironment — removing PORT,
+- src/lib/prompt_recovery.rs:22://! TODO(untranslated): none — the module is pure string work; the
+- src/lib/git_changes.rs:6://! TODO(untranslated): the AbortSignal cancellation and the async read
+- src/lib/http_dispatcher.rs:6://! TODO(untranslated): configureHttpDispatcher / setHttpProxy /
+- src/lib/extension_frame.rs:12://! TODO(untranslated): the dispose callback re-entering `set()` (`dispose()` may call
+- src/lib/extension_frame.rs:15://! TODO(untranslated): `prepareGitBranchSource()` / `createGitBranchSource()` — they
+- src/lib/skill_updates.rs:44://! TODO(untranslated): `fetch`, `execFile("git", …)`, `mkdtemp`/`rm` — the
+- src/lib/subagent_runtime.rs:733:// TODO(untranslated): the SDK — `createSubagentController()`'s dispatch (`registerSession`,
+- src/lib/rpc_manager.rs:88://! TODO(untranslated): `startRpcSession`'s SDK construction (the rest of the
+- src/lib/agent_session_wrapper.rs:286:// TODO(untranslated): the wrapper itself — `AgentSessionWrapper`'s SDK session, its
+- src/lib/runtime_home.rs:8://! TODO(untranslated): `homedir()` from `node:os` — the runtime's answer is
+- src/lib/key_serializer.rs:7://! TODO(untranslated): serializeByKey's async task chaining — the task is a
+- src/lib/mcp_test.rs:25://! TODO(untranslated): `openTestConnection()` / `observeTestConnection()` / `closeTestConnection()` /
+- src/lib/mcp_test.rs:30://! TODO(untranslated): `globalThis` registries (`Symbol.for("pi-web:mcp-test-flights")`, `…-command-queue`)
+- src/lib/mcp_sign_in.rs:29://! TODO(untranslated): `runFlow()` / `openMcpSignInConnection()` / `createMcpSignInDeps()` — they need
+- src/lib/mcp_sign_in.rs:34://! TODO(untranslated): the registry lives on `globalThis` under `Symbol.for("pi-web:mcp-sign-in")`;
+- src/lib/web_push.rs:35://! TODO(untranslated): `webpush.sendNotification`, `webpush.generateVAPIDKeys`,
+- src/lib/skill_lock.rs:35://! TODO(untranslated): `existsSync`/`readFileSync` — the filesystem; the path
+- src/lib/builtin_extensions.rs:6://! TODO(untranslated): `createPiWebBuiltinExtensions`, `createSubagentMcpExtensions`,
+- src/lib/builtin_extensions.rs:11://! TODO(untranslated): `runCodemodeSelfTest`'s `definition.execute()` and the QuickJS
+- src/lib/builtin_extensions.rs:13://! TODO(untranslated): `JSON.parse` in `readSettingsExtensions` — the crate has no JSON
+- src/lib/file_tree_visibility.rs:8://! TODO(untranslated): readOnlyGitEnvironment — the SDK's read-only git env is
+- src/lib/session_view_cache.rs:376:// TODO(untranslated): `globalThis.__piSessionViewCache` and
+- src/lib/path_security.rs:23://! TODO(untranslated): `fs.realpathSync` and the platform's `sep` — the
+- src/lib/session_tree.rs:965:// TODO(untranslated): Date's own zone — the caller passes the offset it knows; a day on
+- src/lib/session_drag.rs:59:// TODO(untranslated): readSessionDrag — `dataTransfer.types.includes(...)`,
+- src/lib/session_tool_selection.rs:137:// TODO(untranslated): appendSessionToolSelection / appendClearedSessionToolSelection
+- src/lib/push_client.rs:28://! TODO(untranslated): `PushManager`, `ServiceWorkerRegistration`,
+- src/lib/mcp_config_file.rs:18://! TODO(untranslated): `proper-lockfile`, `writeFileExactModeAtomicSync()`, `mkdirSync()` and
+- src/lib/provider_credential_store.rs:41:/// TODO(untranslated): `node:fs` (`existsSync`, `mkdirSync`, `readFileSync`, `writeFileSync`,
+- src/lib/plantuml.rs:19://! TODO(untranslated): `CompressionStream`, `Blob`/`Response`, `TextEncoder`
+- src/lib/powershell_settings.rs:30://! TODO(untranslated): `readGlobalSettings`/`updateGlobalSettings` and the
+- src/lib/mcp_entry_request.rs:10://! TODO(untranslated): `Request`/`Response.json` — the route's HTTP answer is `McpEntryRefusal`
+- src/lib/mcp_entry_request.rs:13://! TODO(untranslated): `statSync`/`realpath`/`homedir()`/`getAgentDir()` — the file system and
+- src/lib/oauth_login_text.rs:105:/// TODO(untranslated): `lib/i18n/types.ts` (`MessageKey`, `Translate`) belongs to another manifest
+- src/lib/request_security.rs:33://! TODO(untranslated): `URL` parsing and `isIP` from `node:net` — the port
+- src/lib/composer_argument_completion.rs:7://! TODO(untranslated): replaceArgumentCompletion — the native `setRangeText`
+- src/lib/html_preview_pick.rs:6://! TODO(untranslated): tagHtmlSourceLines / HTML_PREVIEW_PICK_SCRIPT — parse5
+- src/lib/subagents.rs:1747:// TODO(untranslated): the file system and YAML — `readFileSync`/`parseFrontmatter()` in
+- src/lib/session_reader.rs:90:// TODO(untranslated): Windows paths — `path.resolve`/`path.relative` and `win32.sep` are the
+- src/lib/session_reader.rs:629:            // TODO(untranslated): `normalizeToolCalls()` — the display tool-call shape belongs
+- src/lib/session_reader.rs:1061:// TODO(untranslated): the file system — `readBoundedLines()`/`readBoundedTailLines()`,
+- src/lib/markdown_lib.rs:6://! TODO(untranslated): normalizeDisplayMath — the `$$`/fence/raw-HTML pass
+- src/lib/markdown_lib.rs:9://! TODO(untranslated): loadKatex — dynamic `import()` of the KaTeX chunk.
+- src/lib/markdown_lib.rs:10://! TODO(untranslated): jumpToMarkdownFragment — `closest`, `querySelector` and
 
-## 不要（浏览器宿主）
-- JSX/React hooks 本体
-- localStorage/DOM/window
-- Next app_routes 服务端
+## 不要 266
+- src/app_routes/api_models_default_route.rs:175:// TODO(untranslated): the settings
+- src/app_routes/api_git_status_route.rs:22:/// — TODO(untranslated): `isWindowsAbsolutePath` from
+- src/app_routes/api_git_status_route.rs:70:/// TODO(untranslated): the AbortSignal itself.
+- src/app_routes/api_git_status_route.rs:75:// TODO(untranslated): `getAllowedFileRoots`/
+- src/app_routes/api_agent_id_bash_output_route.rs:99:// TODO(untranslated): `resolveBashOutputPath`/`isBashOutputPathReferencedBySession`
+- src/app_routes/api_models_config_discover_route.rs:225:// TODO(untranslated): resolveModelDiscoveryAuth (lib/model-discovery-auth.ts),
+- src/app_routes/api_sessions_delete_route.rs:73:// TODO(untranslated): readSessionIdsRequest/
+- src/app_routes/api_files_path_route.rs:292:// TODO(untranslated): the whole Node body — fs
+- src/app_routes/api_auth_providers_route.rs:48:// TODO(untranslated): `buildApiKeyProviderList`/`buildOAuthProviderList`
+- src/app_routes/api_sessions_id_state_route.rs:64:// TODO(untranslated): getRpcSession
+- src/app_routes/api_mcp_sign_in_flowid_route.rs:109:// TODO(untranslated): readMcpSignIn /
+- src/app_routes/api_auth_logout_provider_route.rs:57:// TODO(untranslated): `getModelRuntimeWithExtensions`
+- src/app_routes/api_sessions_search_route.rs:105:// TODO(untranslated): listAllSessions
+- src/app_routes/api_sessions_id_auto_name_route.rs:66:// TODO(untranslated): generateSessionTitle
+- src/app_routes/api_agent_running_route.rs:62:// TODO(untranslated): the five lib readers —
+- src/app_routes/api_cwd_browse_route.rs:137:// TODO(untranslated): `stat`/`createDirectory`/`listWindowsDrives`/
+- src/app_routes/api_skills_content_route.rs:210:// TODO(untranslated): getAllowedFileRoots/
+- src/app_routes/api_models_enabled_route.rs:195:// TODO(untranslated): the whole edit
+- src/app_routes/api_models_config_route.rs:79:// TODO(untranslated): readModelsConfig/writeModelsConfig (lib/models-config-store.ts),
+- src/app_routes/layout.rs:104:// TODO(untranslated): the JSX tree itself, the Noto_Sans_Mono font loader, and
+- src/app_routes/api_models_config_catalog_route.rs:88:// TODO(untranslated): fetchCatalog (fetch,
+- src/app_routes/api_file_index_route.rs:73:/// — TODO(untranslated): `isWindowsAbsolutePath` from
+- src/app_routes/api_file_index_route.rs:197:// TODO(untranslated): `execFile` (child_process),
+- src/app_routes/api_agent_id_route.rs:10:/// TODO(untranslated): confirm the value from
+- src/app_routes/api_agent_id_route.rs:45:/// TODO(untranslated): the writing-type list is decided inside
+- src/app_routes/api_agent_id_route.rs:119:// TODO(untranslated): `startRpcSession`/`getRpcSession`/`evictStaleRpcSession`/
+- src/app_routes/api_skills_install_route.rs:193:// TODO(untranslated): stripAnsi
+- src/app_routes/api_subagents_settings_route.rs:100:// TODO(untranslated): readSubagentSettings/writeBuiltInSubagentsEnabled/
+- src/app_routes/api_skills_search_route.rs:283:// TODO(untranslated): stripAnsi
+- src/app_routes/api_mcp_route.rs:283:    // TODO(untranslated): mcpProjectTrustRefusal() from
+- src/app_routes/api_mcp_route.rs:392:// TODO(untranslated): the file reads/writes
+- src/app_routes/api_sessions_id_context_route.rs:114:// TODO(untranslated): resolveSessionPath/
+- src/app_routes/api_plugins_route.rs:933:// TODO(untranslated): DefaultPackageManager.resolve/listConfiguredPackages/
+- src/app_routes/api_auth_api_key_provider_route.rs:16:/// TODO(untranslated): confirm the value from that file
+- src/app_routes/api_auth_api_key_provider_route.rs:69:/// TODO(untranslated): URL.parse itself (WHATWG URL).
+- src/app_routes/api_auth_api_key_provider_route.rs:171:// TODO(untranslated): `getModelRuntimeWithExtensions` (lib/model-runtime.ts),
+- src/app_routes/api_notices_route.rs:120:// TODO(untranslated): readGlobalSettings/
+- src/app_routes/api_sessions_stats_route.rs:111:// TODO(untranslated): readSessionIdsRequest/
+- src/app_routes/api_web_auth_route.rs:180:// TODO(untranslated): getAuthRetryAfterMs/recordAuthFailure/recordAuthSuccess/
+- src/app_routes/login_page.rs:83:/// TODO(untranslated): the URL parser (lib/login-destination.ts, another
+- src/app_routes/login_page.rs:176:// TODO(untranslated): the JSX tree, `useI18n`, `fetch`, `window.location`,
+- src/app_routes/api_worktrees_route.rs:235:// TODO(untranslated): addWorktree/findCurrentWorktreePath/isWorktreeRoot/
+- src/app_routes/api_tools_settings_route.rs:210:// TODO(untranslated): readPowerShellToolEnabled/readBuiltinTools/
+- src/app_routes/api_cwd_validate_route.rs:22:/// TODO(untranslated): `runtimeHome()` (lib/runtime-home.ts),
+- src/app_routes/api_cwd_validate_route.rs:111:/// TODO(untranslated): reuse lib/missing_cwd.rs's
+- src/app_routes/api_cwd_validate_route.rs:115:// TODO(untranslated): `statSync`, `allowFileRoot`
+- src/app_routes/api_html_preview_token_path_route.rs:42:/// TODO(untranslated): `HTML_PREVIEW_MAX_BYTES`
+- src/app_routes/api_html_preview_token_path_route.rs:83:/// TODO(untranslated): streamFile itself
+- src/app_routes/api_html_preview_token_path_route.rs:93:// TODO(untranslated): `lookupHtmlPreview`/
+- src/app_routes/api_skills_route.rs:197:// TODO(untranslated): loadSkillsWithInstallInfo
+- src/app_routes/api_agent_id_events_route.rs:71:/// TODO(untranslated): `isValidLivenessHolder` lives in
+- src/app_routes/api_agent_id_events_route.rs:79:/// TODO(untranslated): lib/stream-client.ts's describeStreamClient —
+- src/app_routes/api_agent_id_events_route.rs:92:// TODO(untranslated): `createAgentEventStream` (lib/agent-event-stream.ts)
+- src/app_routes/api_sessions_id_fork_route.rs:87:/// TODO(untranslated): sideChatNameFromText
+- src/app_routes/api_sessions_id_fork_route.rs:212:// TODO(untranslated): createSideSession/
+- src/app_routes/api_file_index_browse_route.rs:97:/// TODO(untranslated): `isWindowsAbsolutePath` from
+- src/app_routes/api_file_index_browse_route.rs:107:// TODO(untranslated): `listAtPath` (lib/path-listing.ts) and
+- src/app_routes/api_sessions_ui_state_route.rs:177:// TODO(untranslated): readSessionUiState/
+- src/app_routes/api_agent_debug_route.rs:56:// TODO(untranslated): buildDebugSnapshot (lib/debug-snapshot.ts) — the snapshot
+- src/app_routes/api_git_diff_route.rs:21:/// — TODO(untranslated): `isWindowsAbsolutePath`
+- src/app_routes/api_git_diff_route.rs:34:/// TODO(untranslated): lstatSync.
+- src/app_routes/api_git_diff_route.rs:96:// TODO(untranslated): `getAllowedFileRoots`/
+- src/app_routes/api_http_proxy_route.rs:40:/// TODO(untranslated): parseHttpProxy (lib/http-dispatcher.ts,
+- src/app_routes/api_http_proxy_route.rs:85:/// TODO(untranslated): the URL parse itself.
+- src/app_routes/api_http_proxy_route.rs:108:// TODO(untranslated): `getGlobalSettingsPath`/
+- src/app_routes/api_agent_new_route.rs:48:/// TODO(untranslated): the throw itself — this returns the
+- src/app_routes/api_agent_new_route.rs:116:// TODO(untranslated): `existsSync` (fs), `randomUUID` (crypto),
+- src/app_routes/api_sessions_id_route.rs:241:// TODO(untranslated): getLiveRpcSession/evictIfDiskAhead/renameRpcSession/
+- src/app_routes/api_agent_id_lease_route.rs:48:// TODO(untranslated): `getRpcSession`/`renewIdleTimer` (lib/rpc-manager.ts)
+- src/app_routes/api_skills_update_route.rs:147:// TODO(untranslated): runNpx (lib/npx.ts),
+- src/app_routes/api_default_cwd_route.rs:25:/// TODO(untranslated): defaultCwdPath() — another
+- src/app_routes/api_default_cwd_route.rs:34:// TODO(untranslated): `mkdirSync` (node:fs) and
+- src/app_routes/api_sessions_id_entries_entryid_thinking_route.rs:105:// TODO(untranslated): readSessionEntryById
+- src/app_routes/api_mcp_sign_in_route.rs:34:/// TODO(untranslated): mcpOAuthUrl from
+- src/app_routes/api_mcp_sign_in_route.rs:84:// TODO(untranslated): readConnectableMcpEntry
+- src/app_routes/api_sessions_id_export_route.rs:116:// TODO(untranslated): exportSession,
+- src/app_routes/api_starter_project_route.rs:46:// TODO(untranslated): ensureStarterProject
+- src/app_routes/page.rs:22:// TODO(untranslated): the JSX tree — React rendering is not translated here.
+- src/app_routes/api_sessions_route.rs:83:// TODO(untranslated): listAllSessions/
+- src/app_routes/api_queue_modes_route.rs:186:// TODO(untranslated): readGlobalSettings/
+- src/app_routes/api_models_refresh_route.rs:53:// TODO(untranslated): shareModelCatalogRefresh
+- src/app_routes/api_sessions_id_entries_entryid_user_image_route.rs:28:// TODO(untranslated): historyImageResponse
+- src/app_routes/api_auth_login_provider_route.rs:57:/// TODO(untranslated): randomUUID itself (node:crypto).
+- src/app_routes/api_auth_login_provider_route.rs:197:// TODO(untranslated): the ReadableStream/SSE plumbing,
+- src/app_routes/api_app_update_route.rs:53:/// — TODO(untranslated): lib/app-update.ts's compare (semver
+- src/app_routes/api_app_update_route.rs:60:/// TODO(untranslated): the real semver/stable ordering is
+- src/app_routes/api_app_update_route.rs:96:// TODO(untranslated): `fetch(NPM_LATEST_URL)` with AbortSignal.timeout,
+- src/app_routes/api_web_plugins_route.rs:139:// TODO(untranslated): getLiveRpcSession (lib/rpc-manager.ts), isWebCardToolName/
+- src/app_routes/api_project_trust_route.rs:170:// TODO(untranslated): validateMcpProject
+- src/app_routes/api_plugins_check_route.rs:115:// TODO(untranslated): cwdAccessRefusal
+- src/app_routes/api_push_subscribe_route.rs:158:// TODO(untranslated): addSubscription/removeSubscription
+- src/app_routes/api_push_config_route.rs:26:// TODO(untranslated): getVapidPublicKey
+- src/app_routes/api_subagents_id_route.rs:94:// TODO(untranslated): abortSubagent/getSubagentRun/steerSubagent
+- src/app_routes/api_provider_usage_query_route.rs:105:// TODO(untranslated): queryProviderUsage
+- src/app_routes/api_models_route.rs:199:// TODO(untranslated): loadModels'
+- src/app_routes/api_home_route.rs:12:/// TODO(untranslated): os.homedir() itself.
+- src/app_routes/api_sessions_id_entries_entryid_tool_result_image_route.rs:29:// TODO(untranslated): historyImageResponse
+- src/app_routes/api_skills_check_route.rs:122:// TODO(untranslated): cwdAccessRefusal
+- src/app_routes/api_open_in_explorer_route.rs:126:// TODO(untranslated): isLoopbackHost,
+- src/app_routes/manifest_webmanifest_route.rs:102:// TODO(untranslated): the Next `MetadataRoute.Manifest` type and Response.json's
+- src/components/lock_toggle.rs:7://! TODO(untranslated): LockToggle the React button element itself (children,
+- src/components/enabled_models_section.rs:10://! TODO(untranslated): the React tree (`useState`/`useEffect`/`useCallback`,
+- src/components/agents_config.rs:1440:// TODO(untranslated): useEffect bodies — fetch with AbortController and the
+- src/components/agents_config.rs:1443:// TODO(untranslated): window.confirm(t("settings.discardChanges")) and
+- src/components/system_prompt_panel.rs:51:// TODO(untranslated): the JSX tree and `translate()` — React rendering is not
+- src/components/worktree_create_form.rs:80:// TODO(untranslated): the JSX tree, `useState`, `useI18n` — React rendering is
+- src/components/svg_block.rs:293:// TODO(untranslated): the JSX tree, `DOMParser` (modelled here by
+- src/components/new_session_context_bar.rs:9://! TODO(untranslated): NewSessionContextBar the React element and its
+- src/components/extension_status_bar.rs:8://! TODO(untranslated): the React tree (`ExtensionFooter`'s `<pre>`,
+- src/components/terminal_tab_state.rs:71:/// TODO(untranslated): `crypto.getRandomValues` — the browser's CSPRNG is not
+- src/components/terminal_tab_state.rs:162:// TODO(untranslated): JSON.parse and localStorage — the browser's storage API is
+- src/components/extension_widgets.rs:8://! TODO(untranslated): `ExtensionWidgets`' React tree (`useId`, the `<section>`
+- src/components/session_tree_comp.rs:256:// TODO(untranslated): the JSX trees (`SessionTree`, `SessionRowView`,
+- src/components/project_worktree_picker.rs:549:// TODO(untranslated): the JSX tree, `useState`/`useEffect`/`useRef`/
+- src/components/side_tab_state.rs:199:// TODO(untranslated): JSON.parse and localStorage — the browser's storage API is
+- src/components/model_selector.rs:8://! TODO(untranslated): ModelSelector and `OptionLabel` the React tree,
+- src/components/markdown_body.rs:7://! TODO(untranslated): the React tree itself (`ReactMarkdown`, the
+- src/components/thinking_icon.rs:56:// TODO(untranslated): the JSX tree — React rendering is not translated here.
+- src/components/project_trust_dialog.rs:561:// TODO(untranslated): the JSX tree, the fetch with `AbortController`,
+- src/components/get_started.rs:9://! TODO(untranslated): GetStarted/Step/ProjectChoices/Choice React trees and the
+- src/components/oauth_paste_panel.rs:8://! TODO(untranslated): OAuthPastePanel the React markup (`<input>`, `<button>`,
+- src/components/font_settings.rs:8://! TODO(untranslated): FontSettings the React tree (ConfigButton, `<output>`,
+- src/components/models_config_helpers.rs:11://! TODO(untranslated): nothing of this file is React — every export is a pure
+- src/components/session_sidebar.rs:109:// TODO(untranslated): SessionSidebar itself and `ToolbarIconButton` as React
+- src/components/agent_session_panel.rs:10://! TODO(untranslated): the React tree (`useState`/`useMemo`, `<svg>` icon
+- src/components/agent_session_panel.rs:244:/// TODO(untranslated): the `useEffect`/`setInterval`/`AbortController` wiring —
+- src/components/terminal_extra_keys.rs:232:// TODO(untranslated): the JSX tree, `useSyncExternalStore`, `matchMedia`,
+- src/components/settings_ui.rs:317:// TODO(untranslated): the JSX of every control, `createContext`/
+- src/components/long_lived_ui_tab.rs:9://! TODO(untranslated): LongLivedUiTab/LongLivedUiLines the React tree, the
+- src/components/provider_icon.rs:127:// TODO(untranslated): the JSX tree — React rendering is not translated here.
+- src/components/web_card_frame.rs:231:// TODO(untranslated): the JSX tree, the `iframe` element, `postMessage`,
+- src/components/plugin_ui_card.rs:8://! TODO(untranslated): PluginUiCard the React element and `useCallback`
+- src/components/file_explorer.rs:1415:// TODO(untranslated): TreeNode — the React row and its DOM drag handlers
+- src/components/file_explorer.rs:1431:// TODO(untranslated): copyText() and the `<a download>` click — browser APIs.
+- src/components/session_search.rs:166:// TODO(untranslated): the JSX tree, `useEffect`/`AbortController`,
+- src/components/settings_section_icon.rs:92:// TODO(untranslated): the JSX tree — React rendering is not translated here.
+- src/components/transcript_notices_comp.rs:5://! TODO(untranslated): `TranscriptNoticeLines`' React body (`memo`, the `<div>`
+- src/components/file_viewer.rs:1369:// TODO(untranslated): scrollToSourceLines / getSelectedSourceLineRange — DOM
+- src/components/file_viewer.rs:1378:// TODO(untranslated): the markdown renderer (ReactMarkdown, MermaidBlock,
+- src/components/terminal_panel.rs:387:// TODO(untranslated): the JSX tree, xterm's `Terminal`/`FitAddon`,
+- src/components/debug_panel_boundary.rs:5://! TODO(untranslated): the React `Component` itself (`getDerivedStateFromError`,
+- src/components/debug_panel.rs:15://! TODO(untranslated): the React tree (`useState`/`useEffect`/`useRef`/
+- src/components/selector_row.rs:132:// TODO(untranslated): the JSX tree, `useState`, `useIsMobile` and the SVG
+- src/components/chat_window.rs:6://! marked `TODO(untranslated)` where a DOM measurement or an effect has no
+- src/components/chat_window.rs:1765:// TODO(untranslated): ChatWindow's render body — the transcript's grouping loop
+- src/components/chat_window.rs:1770:// TODO(untranslated): useAgentSession — the session hook lives in hooks/, owned
+- src/components/chat_window.rs:1772:// TODO(untranslated): useTranscriptScroll / useSkipOffscreenRows /
+- src/components/chat_window.rs:1776:// TODO(untranslated): checkAppUpdate's fetch of /api/app-update — no HTTP in the
+- src/components/chat_window.rs:1779:// TODO(untranslated): composerFocusedOnPageLoad's requestAnimationFrame focus
+- src/components/chat_window.rs:1781:// TODO(untranslated): holdAudio / unlockAudio / playDoneSound — the Web Audio
+- src/components/chat_window.rs:1783:// TODO(untranslated): useDragDrop's drag events and dropIntoChat's upload path —
+- src/components/chat_window.rs:1785:// TODO(untranslated): the search-target scrolling (scrollToMessage, the 2500ms
+- src/components/chat_window.rs:1787:// TODO(untranslated): QuoteSelectionPopover, MobileMinimap, DirectoryPicker's
+- src/components/chat_window.rs:1789:// TODO(untranslated): useTerminalColumns' canvas text measurement — DOM metrics.
+- src/components/tool_definitions_panel.rs:354:// TODO(untranslated): the JSX tree, `useState`/`useEffect`/`useMemo` and the
+- src/components/provider_usage_summary.rs:236:// TODO(untranslated): the JSX tree, `useEffect`/`useCallback`/`useRef`,
+- src/components/custom_ui_key_input.rs:5://! TODO(untranslated): the `<textarea>` element, its React `ref`, the
+- src/components/frontmatter_card.rs:6://! TODO(untranslated): FrontmatterCard the React markup (`div`/`dl`/`span`
+- src/components/open_session_context.rs:9://! TODO(untranslated): `createContext` itself — React context and its provider
+- src/components/skills_config.rs:464:// TODO(untranslated): the JSX trees (`SkillsConfig`, `SkillDetail`,
+- src/components/file_text_editor.rs:5://! TODO(untranslated): the `<textarea>` element, `useRef`/`useEffect` focus,
+- src/components/settings_panel.rs:519:// TODO(untranslated): the JSX tree, `useEffect`/`useLayoutEffect`/`useState`/
+- src/components/image_preview.rs:7://! TODO(untranslated): ImagePreview the React `<dialog>`/`<button>`/`<img>`
+- src/components/chat_input.rs:8://! TODO(untranslated): ChatInput the React component (its refs, the palette
+- src/components/directory_picker.rs:9://! TODO(untranslated): the React tree (`useState`/`useEffect`/`useRef`,
+- src/components/password_icons.rs:7://! TODO(untranslated): PasswordIcon/EyeIcon/EyeOffIcon React components — the
+- src/components/model_context_window.rs:6://! TODO(untranslated): ModelContextWindow the `<input>` element — React form
+- src/components/model_context_window.rs:43:/// TODO(untranslated): `useI18n().t` locale switching — this resolves against
+- src/components/tab_bar.rs:232:// TODO(untranslated): the JSX tree, `useHorizontalStrip`
+- src/components/pwa_registration.rs:97:// TODO(untranslated): the `useEffect`, `navigator.serviceWorker.register` and
+- src/components/session_chat_panel.rs:107:// TODO(untranslated): the JSX tree, `useEffect`/`AbortController` and
+- src/components/branch_navigator.rs:11://! TODO(untranslated): the React tree (`useState`/`useMemo`/`useCallback`,
+- src/components/mobile_minimap.rs:6://! TODO(untranslated): MobileMinimap the React tree, `createPortal`,
+- src/components/sidebar_icons.rs:9://! TODO(untranslated): the React components themselves (`<svg>`/`<path>`/
+- src/components/app_shell.rs:15://! TODO(untranslated): the React tree (`useState`/`useMemo`/`useEffect`/
+- src/components/delimited_table_comp.rs:12://! TODO(untranslated): the React tree (`useMemo`/`useEffect`, the passive scroll
+- src/components/pi_web_title.rs:8://! TODO(untranslated): PiWebTitle the React `<button>`, `useScramble`'s
+- src/components/message_view.rs:4426:// TODO(untranslated): the React components themselves — UserMessageView,
+- src/components/quote_selection_popover.rs:305:// TODO(untranslated): the JSX tree, `createPortal`, `useState`/`useEffect`/
+- src/components/plugin_tool_card.rs:5://! TODO(untranslated): the `useCallback`/`WebCardFrame` React body — the frame
+- src/components/http_proxy_form.rs:6://! TODO(untranslated): HttpProxyForm the React form (`ConfigButton`,
+- src/components/model_onboarding.rs:7://! TODO(untranslated): ModelOnboarding the React list (`ProviderIcon`, the
+- src/components/session_reference_block.rs:97:// TODO(untranslated): the JSX tree, `useI18n`, `formatShortRelativeTime`
+- src/components/plugins_config.rs:406:// TODO(untranslated): the JSX trees (`PluginsConfig`, `PackageDetail`,
+- src/components/codemode_tool_view.rs:5://! TODO(untranslated): `CallRow` and `CodemodeCallList` React/DOM bodies (the
+- src/components/expandable_block.rs:6://! TODO(untranslated): the `<div>`/`<button>`/`<svg>` bodies and `useState` —
+- src/components/agent_mini_strip.rs:6://! TODO(untranslated): the React tree (`useRef`/`useState`,
+- src/components/sidebar_toast.rs:9://! TODO(untranslated): SidebarToast/SidebarToastCard the React tree, the
+- src/hooks/use_streaming_selector.rs:14://! TODO(untranslated): `useState`/`useLayoutEffect` and the `store.subscribe`
+- src/hooks/use_math_plugins.rs:10://! TODO(untranslated): `useState`/`useMemo` and `ReactMarkdown`'s rehype
+- src/hooks/use_chat_appearance.rs:19://! TODO(untranslated): `window.localStorage` read/write — DOM; the keys and
+- src/hooks/use_custom_project_path.rs:26://! TODO(untranslated): `useState`/`useCallback`/`useRef` — React; the state
+- src/hooks/use_extension_ui.rs:25://! TODO(untranslated): React state (`useState`/`useMemo`/`useCallback`),
+- src/hooks/use_group_drag.rs:41://! TODO(untranslated): `useState`/`useRef`/`useMemo`/`useLayoutEffect`/
+- src/hooks/use_back_to_close.rs:13://! TODO(untranslated): the `CloseWatcher` DOM object itself
+- src/hooks/use_back_to_close.rs:17://! TODO(untranslated): `window.matchMedia`, `useRef`, `useState`, `useEffect` —
+- src/hooks/use_session_models.rs:35://! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useCallback` — React;
+- src/hooks/use_drop_read_marks.rs:10://! TODO(untranslated): `useEffect` and the React state updater
+- src/hooks/use_i18n.rs:22://! TODO(untranslated): the React context, `useMemo`/`useCallback`/`useEffect`
+- src/hooks/use_i18n.rs:25://! TODO(untranslated): `document.documentElement.lang` and
+- src/hooks/use_sidebar_motion.rs:22://! TODO(untranslated): `window.matchMedia`, `transitionend`/`animationend`,
+- src/hooks/use_sidebar_motion.rs:25://! TODO(untranslated): `useState`/`useRef`/`useEffect` — React; the phase
+- src/hooks/use_session_ui_state.rs:30://! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useMemo` — React; the
+- src/hooks/use_scrollbar_visibility.rs:17://! TODO(untranslated): `useEffect` and `RefObject` — React; the state is
+- src/hooks/use_page_hidden.rs:13://! TODO(untranslated): `useSyncExternalStore`, `useState`, `useEffect`, the
+- src/hooks/use_stored_choice.rs:18://! TODO(untranslated): `useSyncExternalStore`, `localStorage`, the `storage`
+- src/hooks/use_drag_drop.rs:18://! TODO(untranslated): `React.DragEvent`, `DataTransfer`/`DataTransferItem`,
+- src/hooks/use_drag_drop.rs:22://! TODO(untranslated): `useState`/`useCallback`/`useRef` — React; the
+- src/hooks/use_audio.rs:26://! TODO(untranslated): `useRef`/`useCallback`/`useEffect` wiring and the
+- src/hooks/use_audio.rs:29://! TODO(untranslated): `localStorage.getItem`/`setItem` — DOM; the parse and
+- src/hooks/use_turn_navigation.rs:37://! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useLayoutEffect` —
+- src/hooks/use_viewport_height.rs:26://! TODO(untranslated): `window.visualViewport`, `document.activeElement`,
+- src/hooks/use_transcript_scroll.rs:34://! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useLayoutEffect` —
+- src/hooks/use_debounced_query.rs:18://! TODO(untranslated): `useState`/`useEffect` — React; the transitions are
+- src/hooks/use_session_catalog.rs:26://! TODO(untranslated): `useState`/`useRef`/`useEffect` — React; the state is
+- src/hooks/use_agent_session.rs:39://! TODO(untranslated): `ChatInputHandle`, `AttachedImage`, `useState`/`useRef`/
+- src/hooks/use_keyboard_shortcuts.rs:19://! TODO(untranslated): `window.addEventListener("keydown", …)`, `KeyboardEvent`
+- src/hooks/use_keyboard_shortcuts.rs:22://! TODO(untranslated): `useEffect` — React; the listener registration is the
+- src/hooks/use_horizontal_strip.rs:19://! TODO(untranslated): `useRef`/`useEffect` — React; the returned ref is the
+- src/hooks/use_font_preferences.rs:22://! TODO(untranslated): `useSyncExternalStore`, the `storage` window event and
+- src/hooks/use_font_preferences.rs:25://! TODO(untranslated): `localStorage` get/set/remove — DOM; the removal rule
+- src/hooks/use_theme.rs:27://! TODO(untranslated): `document.documentElement.dataset`/`classList`,
+- src/hooks/use_prism_languages.rs:11://! TODO(untranslated): `useReducer`/`useEffect` and the dynamic
+- src/hooks/use_file_watch.rs:24://! TODO(untranslated): `useState`/`useRef`/`useEffect` — React; the state
+- src/hooks/use_resizable_panel.rs:42://! TODO(untranslated): `useState`/`useRef`/`useCallback`/`useEffect` — React;
+- src/hooks/use_skip_offscreen_rows.rs:32://! TODO(untranslated): `useCallback`'s ref plumbing — React; the callback ref's
+- src/hooks/use_token_menu.rs:13://! TODO(untranslated): `useState`/`useCallback` and the render-phase
+- src/hooks/use_session_event_stream.rs:41://! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useCallback` — React;
+- src/hooks/use_worktree_listing.rs:22://! TODO(untranslated): `fetch`, `encodeURIComponent`, `localStorage`
+- src/hooks/use_worktree_listing.rs:26://! TODO(untranslated): `useState`/`useRef`/`useCallback` — React; the state is
+- src/hooks/use_is_mobile.rs:15://! TODO(untranslated): `useSyncExternalStore`, `window.matchMedia` and the
+- src/lib/mcp_config_read.rs:18://! TODO(untranslated): `JSON.parse` — the crate has no JSON parser, so the parsed document is
+- src/lib/top_panel_dismiss.rs:21://! TODO(untranslated): the DOM (`document`, `composedPath()`,
+- src/lib/browser_flag.rs:7://! TODO(untranslated): getBrowserStorage — `window.localStorage` access and its
+- src/lib/sidebar_menus.rs:38://! TODO(untranslated): React (`SessionSidebar`, `SidebarMenu`, the
+- src/lib/terminal_input.rs:22://! TODO(untranslated): the DOM `KeyboardEvent`/`ClipboardEvent` — the caller
+- src/lib/composer_paste.rs:7://! TODO(untranslated): pasteIntoComposer — `ClipboardEvent`, `DOMParser`,
+- src/lib/panel_layout.rs:21://! TODO(untranslated): none — the module is arithmetic; the DOM panels it
+- src/lib/project_tree.rs:35://! TODO(untranslated): none of the algorithm is DOM-bound; the two helpers
+- src/lib/composer_images.rs:7://! TODO(untranslated): readImageFile — `FileReader.readAsDataURL` is a browser
+- src/lib/stacked_dialog.rs:33://! TODO(untranslated): the DOM (`addEventListener`, `document`, `Element`,
+- src/lib/tab_session.rs:223:// TODO(untranslated): `getBrowserStorage()` — `window.sessionStorage` and its
+- src/lib/directory_browser.rs:7://! TODO(untranslated): runtimeHome — `os.homedir()` is host code; the caller
+- src/lib/directory_browser.rs:9://! TODO(untranslated): listWindowsDrives — probing drive letters is a Windows
+- src/lib/unread_markers.rs:32://! TODO(untranslated): `localStorage` and the `storage` event — the browser;
+- src/lib/session_timing.rs:30:// TODO(untranslated): Date.parse — the browser/Node parser also accepts other
+- src/lib/streaming_message.rs:421:// TODO(untranslated): `useSyncExternalStore`, the React subscription the page uses
+- src/lib/settings_navigation.rs:25://! TODO(untranslated): `localStorage`/`getBrowserStorage` — the browser; the
+- src/lib/quoted_selection.rs:14://! TODO(untranslated): `event.target.closest(...)` and the DOM `EventTarget` —
+- src/lib/clipboard.rs:8://! TODO(untranslated): copyText — `navigator.clipboard`, `document.createElement`,
+- src/lib/theme.rs:16://! TODO(untranslated): the browser (localStorage, matchMedia, the DOM) the
+- src/lib/mcp_secrets.rs:18://! TODO(untranslated): `JSON.parse` in `maskJson()` — the document is checked with the `parse`
+- src/lib/browser_notifications.rs:7://! TODO(untranslated): getBrowserEnvironment — constructing
+- src/lib/thinking_expansion_preference.rs:12://! TODO(untranslated): `window.localStorage` and `window.dispatchEvent(new
+- src/lib/favicon_badge.rs:6://! TODO(untranslated): syncFaviconBadge / drawBadgedIcon — `document`,
+- src/lib/file_drafts.rs:7://! TODO(untranslated): useFileDraft / the `beforeunload` listener — React's
+- src/lib/html_sandbox_polyfill.rs:5://! TODO(untranslated): SANDBOX_STORAGE_POLYFILL_SCRIPT — the shim is DOM
+- src/lib/browser_storage.rs:8://! TODO(untranslated): getBrowserStorage — the `window.localStorage ?? null`
+- src/lib/user_attention.rs:27://! TODO(untranslated): `document.visibilityState`/`document.hasFocus()`,
+- src/lib/workspace_memory.rs:19://! TODO(untranslated): `localStorage`/`getBrowserStorage` (lib/browser-storage.ts)
+- src/lib/session_tree.rs:2120:// TODO(untranslated): React/DOM — the tree component itself (components/SessionTree.tsx),
+- src/lib/tool_preset_preference.rs:19://! TODO(untranslated): `localStorage`/`getBrowserStorage` — the browser; the
+- src/lib/mcp_config_file.rs:21://! TODO(untranslated): `JSON.stringify(document, null, indent)` — the crate has no JSON
+- src/lib/terminal_touch_paste.rs:26://! TODO(untranslated): the DOM (`HTMLElement.classList`, `style.setProperty`,
+- src/lib/sidebar_prefs.rs:41://! TODO(untranslated): `localStorage`/`getBrowserStorage` — the browser; the
+- src/lib/highlight_queue.rs:178:// TODO(untranslated): whenIdle — `window.requestIdleCallback(run, { timeout: 500 })`

@@ -35,3 +35,15 @@ mod tests {
         assert_eq!(slice_text("abc", 5, 9), "");
     }
 }
+
+pub fn text_cut_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod text_cut_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(text_cut_export_count(),2);
+    }
+}

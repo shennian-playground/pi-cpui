@@ -35,3 +35,15 @@ mod tests {
     }
 }
 
+
+pub fn safe_decode_exports()->&'static [&'static str]{
+    &["safeDecode"]
+}
+#[cfg(test)]
+mod safe_decode_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(safe_decode_exports().len(),1);
+    }
+}

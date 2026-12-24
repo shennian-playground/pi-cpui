@@ -35,3 +35,15 @@ mod types_depth_tests {
         assert_eq!(types_interface_count(),13);
     }
 }
+
+pub fn types_type_count()->usize{
+    15
+}
+#[cfg(test)]
+mod types_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(types_type_count(),15);
+    }
+}

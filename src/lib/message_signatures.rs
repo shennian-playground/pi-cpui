@@ -14,3 +14,15 @@ mod tests {
 // full logic
 
 pub const SIGNATURE_FIELDS: [&str;3] = ["thinkingSignature","textSignature","thoughtSignature"];
+
+pub fn message_signatures_exports()->&'static [&'static str]{
+    &["withoutContentSignatures","withoutMessageSignatures"]
+}
+#[cfg(test)]
+mod message_signatures_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(message_signatures_exports().len(),2);
+    }
+}

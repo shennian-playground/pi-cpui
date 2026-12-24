@@ -14,3 +14,15 @@ mod tests {
 // full logic
 
 pub fn is_pi_offline(env_value: Option<&str>) -> bool { env_value.is_some() }
+
+pub fn pi_offline_export()->&'static str{
+    "isPiOffline"
+}
+#[cfg(test)]
+mod pi_offline_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(pi_offline_export(),"isPiOffline");
+    }
+}

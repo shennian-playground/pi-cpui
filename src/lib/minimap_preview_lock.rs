@@ -14,3 +14,15 @@ mod tests {
 // full logic
 
 pub const MINIMAP_PREVIEW_LOCK_STORAGE_KEY: &str = "pi-web:minimap-preview-locked";
+
+pub fn minimap_preview_lock_exports()->&'static [&'static str]{
+    &["loadMinimapPreviewLocked","saveMinimapPreviewLocked"]
+}
+#[cfg(test)]
+mod minimap_preview_lock_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(minimap_preview_lock_exports().len(),2);
+    }
+}

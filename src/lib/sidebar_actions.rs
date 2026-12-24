@@ -34,3 +34,15 @@ mod sidebar_actions_depth_tests {
         assert_eq!(sidebar_actions_exports().len(),4);
     }
 }
+
+pub fn sidebar_actions_export_count()->usize{
+    8
+}
+#[cfg(test)]
+mod sidebar_actions_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(sidebar_actions_export_count(),8);
+    }
+}

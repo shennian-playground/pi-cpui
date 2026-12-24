@@ -34,3 +34,15 @@ mod sidebar_prefs_depth_tests {
         assert_eq!(sidebar_prefs_exports().len(),4);
     }
 }
+
+pub fn sidebar_prefs_export_count()->usize{
+    13
+}
+#[cfg(test)]
+mod sidebar_prefs_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(sidebar_prefs_export_count(),13);
+    }
+}

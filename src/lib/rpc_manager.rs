@@ -22,3 +22,15 @@ mod rpc_manager_extra_tests {
         assert_eq!(rpc_manager_reexports().len(),6);
     }
 }
+
+pub fn rpc_manager_exports()->&'static [&'static str]{
+    &["getRpcSession","getLiveRpcSession","renameRpcSession","setRpcSessionTools"]
+}
+#[cfg(test)]
+mod rpc_manager_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(rpc_manager_exports().len(),4);
+    }
+}

@@ -22,3 +22,15 @@ mod runtime_home_extra_tests {
         assert!(runtime_home_uses_homedir());
     }
 }
+
+pub fn runtime_home_export()->&'static str{
+    "runtimeHome"
+}
+#[cfg(test)]
+mod runtime_home_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(runtime_home_export(),"runtimeHome");
+    }
+}

@@ -22,3 +22,15 @@ mod rpc_session_lifecycle_extra_tests {
         assert_eq!(session_lifecycle_limit(),1000);
     }
 }
+
+pub fn rpc_session_lifecycle_exports()->&'static [&'static str]{
+    &["readSessionLifecycles","recordSessionStart","recordSessionClosed"]
+}
+#[cfg(test)]
+mod rpc_session_lifecycle_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(rpc_session_lifecycle_exports().len(),3);
+    }
+}

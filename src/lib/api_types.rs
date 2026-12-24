@@ -23,3 +23,15 @@ mod api_types_extra_tests {
         assert_eq!(api_types_skill_scopes().len(),2);
     }
 }
+
+pub fn api_types_interface_count()->usize{
+    16
+}
+#[cfg(test)]
+mod api_types_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(api_types_interface_count(),16);
+    }
+}

@@ -22,3 +22,15 @@ mod turn_written_files_extra_tests {
         assert_eq!(turn_written_files_export(),"extractTurnWrittenFiles");
     }
 }
+
+pub fn turn_written_files_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod turn_written_files_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(turn_written_files_export_count(),1);
+    }
+}

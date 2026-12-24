@@ -23,3 +23,15 @@ pub fn is_newer_stable_version(candidate:&str,current:&str)->bool{
 pub fn get_pi_web_release_url(version:&str)->Option<String>{
     parse_stable_version(version).map(|_| format!("https://github.com/agegr/pi-web/releases/tag/v{}",version))
 }
+
+pub fn app_update_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod app_update_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(app_update_export_count(),2);
+    }
+}

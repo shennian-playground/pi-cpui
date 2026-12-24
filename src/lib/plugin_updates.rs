@@ -10,3 +10,16 @@ mod tests {
         assert_eq!(PLUGIN_UPDATES_MODULE, "plugin-updates");
     }
 }
+
+pub fn to_plugin_scope(scope:&str)->&'static str{
+    if scope=="project" {"project"} else {"global"}
+}
+#[cfg(test)]
+mod plugin_updates_extra_tests {
+    use super::*;
+    #[test]
+    fn scope_rules_match_source() {
+        assert_eq!(to_plugin_scope("project"),"project");
+        assert_eq!(to_plugin_scope("user"),"global");
+    }
+}

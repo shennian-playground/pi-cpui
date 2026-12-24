@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SDK_PACKAGE, "@earendil-works/pi-coding-agent");
     }
 }
+
+pub fn mcp_server_states()->&'static [&'static str]{
+    &["connecting","connected","disconnected","needs-auth","failed","closed"]
+}
+#[cfg(test)]
+mod pi_sdk_internals_extra_tests {
+    use super::*;
+    #[test]
+    fn state_rules_match_source() {
+        assert_eq!(mcp_server_states().len(),6);
+    }
+}

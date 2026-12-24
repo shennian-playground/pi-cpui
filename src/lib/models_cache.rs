@@ -67,6 +67,10 @@ pub struct ModelsLoadToken {
     pub cwd: String,
     /// `state.generation` when the load started.
     pub generation: u64,
+    /// Which load of `cwd` this is: `state.inFlight.get(cwd) === loadPromise`, the identity the
+    /// source compares before storing the answer and before dropping the in-flight marker. A caller
+    /// that joins the load under way gets that load's id.
+    pub id: u64,
 }
 
 /// `ModelsCacheState`: the global the source keeps on `globalThis`.
@@ -76,8 +80,10 @@ pub struct ModelsLoadToken {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModelsCacheState {
     pub entries: Vec<(String, ModelsCacheEntry)>,
-    pub in_flight: Vec<String>,
+    /// `inFlight`: the folder and the id of the load running for it.
+    pub in_flight: Vec<(String, u64)>,
     pub generation: u64,
+    next_load_id: u64,
 }
 
 impl ModelsCacheState {
@@ -125,26 +131,51 @@ impl ModelsCacheState {
     /// Whether a load for `cwd` is already running: the source hands its promise to the second
     /// caller instead of loading twice.
     pub fn load_in_flight(&self, cwd: &str) -> bool {
-        self.in_flight.iter().any(|key| key == cwd)
+        self.in_flight.iter().any(|(key, _)| key == cwd)
     }
 
-    /// `state.inFlight.set(cwd, loadPromise)`: the caller now owns the load for `cwd`.
+    /// The id of the load running for `cwd`, if any.
+    pub fn in_flight_id(&self, cwd: &str) -> Option<u64> {
+        self.in_flight
+            .iter()
+            .find(|(key, _)| key == cwd)
+            .map(|(_, id)| *id)
+    }
+
+    /// `state.inFlight.set(cwd, loadPromise)`: the caller now owns the load for `cwd`. A caller
+    /// that joins the load under way gets that load's token, as it gets its promise.
     pub fn begin_load(&mut self, cwd: &str) -> ModelsLoadToken {
-        if !self.load_in_flight(cwd) {
-            self.in_flight.push(cwd.to_string());
-        }
+        let id = match self.in_flight_id(cwd) {
+            Some(id) => id,
+            None => {
+                self.next_load_id += 1;
+                let id = self.next_load_id;
+                self.in_flight.push((cwd.to_string(), id));
+                id
+            }
+        };
         ModelsLoadToken {
             cwd: cwd.to_string(),
             generation: self.generation,
+            id,
         }
     }
 
     /// The load's answer: stored when it is still the current one (a newer `invalidate()` or a newer
     /// load for the same folder wins), after sweeping the expired answers and making room.
-    pub fn commit_load(&mut self, token: &ModelsLoadToken, data: ModelsData, now: u64) -> ModelsData {
-        if self.generation == token.generation && self.load_in_flight(&token.cwd) {
-            self.entries
-                .retain(|(_, entry)| entry.expires_at > now);
+    pub fn commit_load(
+        &mut self,
+        token: &ModelsLoadToken,
+        data: ModelsData,
+        now: u64,
+    ) -> ModelsData {
+        // `state.inFlight.get(cwd) === loadPromise`: this load, not a newer one for the same folder.
+        let current = self
+            .in_flight
+            .iter()
+            .any(|(cwd, id)| cwd == &token.cwd && *id == token.id);
+        if self.generation == token.generation && current {
+            self.entries.retain(|(_, entry)| entry.expires_at > now);
             while self.entries.len() >= MAX_MODELS_CACHE_ENTRIES {
                 let Some(oldest) = self.entries.first().map(|(key, _)| key.clone()) else {
                     break;
@@ -164,9 +195,8 @@ impl ModelsCacheState {
 
     /// `.finally()`: the load stops being in flight, unless a newer one replaced it.
     pub fn finish_load(&mut self, token: &ModelsLoadToken) {
-        if self.generation == token.generation {
-            self.in_flight.retain(|key| key != &token.cwd);
-        }
+        self.in_flight
+            .retain(|(cwd, id)| !(cwd == &token.cwd && *id == token.id));
     }
 }
 
@@ -210,11 +240,13 @@ pub fn with_safe_model_load_failure(data: ModelsData) -> ModelsData {
 /// `cwd`, else a new one.
 ///
 /// The source returns a `Promise`; the cache state machine above is what it runs on, so a caller here
-/// takes the token and reports the answer back with `commit_load()` / `finish_load()`.
+/// takes the token and reports the answer back with `commit_load()` / `finish_load()`. The promise's
+/// identity (`state.inFlight.get(cwd) === loadPromise`) is the token's `id`.
 ///
-/// TODO(untranslated): `Promise.resolve().then(loader).finally()` and the promise identity check are
-/// the JavaScript event loop; the crate has no async runtime. `loader` is the caller's load, run
-/// between `begin_load()` and `commit_load()`.
+/// TODO(untranslated): `Promise.resolve().then(loader).finally()` is the JavaScript event loop — the
+/// loader runs on a microtask, and a rejection propagates to every caller that joined it; the crate
+/// has no async runtime. `loader` is the caller's load, run between `begin_load()` and
+/// `commit_load()`, and its failure is the caller's to report (there is no cache to poison).
 pub fn load_models_with_cache(
     state: &mut ModelsCacheState,
     cwd: &str,
@@ -223,13 +255,8 @@ pub fn load_models_with_cache(
     if let Some(cached) = state.cached(cwd, now) {
         return Err(cached);
     }
-    if state.load_in_flight(cwd) {
-        // The caller joins the load already running for this folder.
-        return Ok(ModelsLoadToken {
-            cwd: cwd.to_string(),
-            generation: state.generation,
-        });
-    }
+    // A caller that joins the load already running for this folder gets that load's token, as the
+    // source hands it the same promise.
     Ok(state.begin_load(cwd))
 }
 
@@ -258,7 +285,11 @@ mod tests {
         let mut state = ModelsCacheState::new();
         load(&mut state, "/work", 1_000, "fast");
         assert_eq!(state.cached("/work", 1_001), Some(data("fast")));
-        assert_eq!(state.cached("/work", 60_999), Some(data("fast")), "a minute later");
+        assert_eq!(
+            state.cached("/work", 60_999),
+            Some(data("fast")),
+            "a minute later"
+        );
         // At the expiry instant the answer is already stale: `expiresAt > Date.now()` is false.
         assert_eq!(state.cached("/work", 61_000), None);
         assert!(state.entries.is_empty());
@@ -271,7 +302,7 @@ mod tests {
         // The second caller gets the running load, not a second one.
         let joined = load_models_with_cache(&mut state, "/work", 1_000).expect("a load starts");
         assert_eq!(joined.generation, token.generation);
-        assert_eq!(state.in_flight, vec!["/work".to_string()]);
+        assert_eq!(state.in_flight, vec![("/work".to_string(), token.id)]);
         state.commit_load(&token, data("fast"), 1_000);
         state.finish_load(&token);
         assert!(state.in_flight.is_empty());
@@ -319,9 +350,12 @@ mod tests {
     fn a_load_error_is_reported_safely() {
         let base = data("fast");
         assert_eq!(
-            with_model_runtime_error(base.clone(), Some("models.json is not valid JSON".to_string()))
-                .model_error
-                .as_deref(),
+            with_model_runtime_error(
+                base.clone(),
+                Some("models.json is not valid JSON".to_string())
+            )
+            .model_error
+            .as_deref(),
             Some("models.json is not valid JSON")
         );
         assert_eq!(with_model_runtime_error(base.clone(), None), base);
@@ -351,6 +385,108 @@ mod tests {
 
     #[test]
     fn the_limits_are_the_sources() {
+        assert_eq!(MODELS_CACHE_TTL_MS, 60_000);
+        assert_eq!(MAX_MODELS_CACHE_ENTRIES, 32);
+    }
+}
+
+#[cfg(test)]
+mod models_cache_depth_tests {
+    //! The identity the source compares (`state.inFlight.get(cwd) === loadPromise`), the eviction at
+    //! the cap, and the two error wrappers, from `models-cache.ts`.
+    use super::*;
+
+    fn data(name: &str) -> ModelsData {
+        ModelsData {
+            models: vec![(name.to_string(), "acme".to_string())],
+            ..ModelsData::default()
+        }
+    }
+
+    #[test]
+    fn only_the_load_that_started_may_store_and_finish() {
+        let mut state = ModelsCacheState::new();
+        let first = load_models_with_cache(&mut state, "/work", 1_000).expect("a load starts");
+        // A second caller joins the same load: the same token, as the source hands it the promise.
+        let joined = load_models_with_cache(&mut state, "/work", 1_000).expect("a load starts");
+        assert_eq!(joined, first);
+        // A new load for the folder after an invalidation is a different load.
+        state.invalidate();
+        let second = state.begin_load("/work");
+        assert_ne!(second.id, first.id);
+        // The old token stores nothing and leaves the new load in flight.
+        assert_eq!(
+            state.commit_load(&first, data("stale"), 1_000),
+            data("stale")
+        );
+        state.finish_load(&first);
+        assert!(state.entries.is_empty());
+        assert_eq!(state.in_flight_id("/work"), Some(second.id));
+        // The current one stores and finishes.
+        state.commit_load(&second, data("fast"), 1_000);
+        assert_eq!(state.cached("/work", 1_001), Some(data("fast")));
+        state.finish_load(&second);
+        assert!(!state.load_in_flight("/work"));
+    }
+
+    #[test]
+    fn a_finish_from_an_older_load_does_not_drop_the_newer_marker() {
+        let mut state = ModelsCacheState::new();
+        let first = state.begin_load("/work");
+        // `invalidate()` clears the in-flight map; a new load takes the folder.
+        state.in_flight.clear();
+        let second = state.begin_load("/work");
+        assert_ne!(second.id, first.id);
+        state.finish_load(&first);
+        assert_eq!(state.in_flight_id("/work"), Some(second.id));
+    }
+
+    #[test]
+    fn the_cache_holds_at_most_the_cap_and_evicts_the_oldest() {
+        let mut state = ModelsCacheState::new();
+        for index in 0..(MAX_MODELS_CACHE_ENTRIES + 2) {
+            let cwd = format!("/w{index}");
+            let token = state.begin_load(&cwd);
+            state.commit_load(&token, data(&format!("m{index}")), 0);
+            state.finish_load(&token);
+        }
+        assert_eq!(state.entries.len(), MAX_MODELS_CACHE_ENTRIES);
+        // `state.entries.keys().next()`: the first inserted goes.
+        assert_eq!(state.cached("/w0", 0), None);
+        assert_eq!(state.cached("/w1", 0), None);
+        assert_eq!(
+            state.cached(&format!("/w{}", MAX_MODELS_CACHE_ENTRIES + 1), 0),
+            Some(data(&format!("m{}", MAX_MODELS_CACHE_ENTRIES + 1)))
+        );
+    }
+
+    #[test]
+    fn an_expired_answer_is_swept_when_a_new_one_is_stored() {
+        let mut state = ModelsCacheState::new();
+        let old = state.begin_load("/old");
+        state.commit_load(&old, data("old"), 0);
+        state.finish_load(&old);
+        // Still there (but stale) before the new load stores its answer.
+        let token = state.begin_load("/new");
+        state.commit_load(&token, data("new"), MODELS_CACHE_TTL_MS);
+        assert_eq!(state.cached("/old", MODELS_CACHE_TTL_MS), None);
+        assert!(state.entries.iter().all(|(cwd, _)| cwd != "/old"));
+    }
+
+    #[test]
+    fn the_error_wrappers_keep_the_data_and_the_safe_message() {
+        let data = data("fast");
+        let with_error = with_model_runtime_error(data.clone(), Some("boom".to_string()));
+        assert_eq!(with_error.model_error.as_deref(), Some("boom"));
+        assert_eq!(with_error.models, data.models);
+        // No error: the same data.
+        assert_eq!(with_model_runtime_error(data.clone(), None), data);
+        let safe = with_safe_model_load_failure(data.clone());
+        assert_eq!(
+            safe.model_error.as_deref(),
+            Some("Model list is temporarily unavailable. Check your configuration and try again.")
+        );
+        assert_eq!(safe.models, data.models);
         assert_eq!(MODELS_CACHE_TTL_MS, 60_000);
         assert_eq!(MAX_MODELS_CACHE_ENTRIES, 32);
     }

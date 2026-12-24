@@ -111,6 +111,12 @@ pub fn model_catalog_signature(models: &[CatalogModel]) -> String {
     lines.join("\n")
 }
 
+/// `AbortSignal.any([options.signal, AbortSignal.timeout(CATALOG_REFRESH_TIMEOUT_MS)])`: the pass
+/// stops when the caller's signal or the 15 s limit fires.
+pub fn pass_aborted(caller_aborted: bool, timeout_fired: bool) -> bool {
+    caller_aborted || timeout_fired
+}
+
 /// Fetch the remote catalogs once and persist them.
 ///
 /// `refresh()` is called without `allowNetwork` so the runtime applies its own `PI_OFFLINE` rule
@@ -179,7 +185,8 @@ impl CatalogRefreshPasses {
     pub fn key_for(providers: Option<&[String]>) -> String {
         match providers {
             Some(providers) => {
-                let mut sorted: Vec<&str> = providers.iter().map(|provider| provider.as_str()).collect();
+                let mut sorted: Vec<&str> =
+                    providers.iter().map(|provider| provider.as_str()).collect();
                 sorted.sort();
                 sorted.join(",")
             }
@@ -337,7 +344,10 @@ mod tests {
             "sorted, so the order does not matter"
         );
         let reversed = vec![model("acme", "a", "A"), model("acme", "b", "B")];
-        assert_eq!(model_catalog_signature(&models), model_catalog_signature(&reversed));
+        assert_eq!(
+            model_catalog_signature(&models),
+            model_catalog_signature(&reversed)
+        );
         assert_eq!(model_catalog_signature(&[]), "");
         assert_ne!(
             model_catalog_signature(&models),
@@ -347,9 +357,12 @@ mod tests {
 
     #[test]
     fn an_offline_pass_does_not_run() {
-        let result = refresh_model_catalogs(&CatalogRefreshOptions::default(), true, &|| {
-            panic!("no runtime is built offline")
-        }, false);
+        let result = refresh_model_catalogs(
+            &CatalogRefreshOptions::default(),
+            true,
+            &|| panic!("no runtime is built offline"),
+            false,
+        );
         assert_eq!(
             result,
             CatalogRefreshResult {
@@ -363,7 +376,8 @@ mod tests {
 
     #[test]
     fn a_runtime_that_cannot_be_built_is_reported() {
-        let result = refresh_model_catalogs(&CatalogRefreshOptions::default(), false, &|| Err(()), false);
+        let result =
+            refresh_model_catalogs(&CatalogRefreshOptions::default(), false, &|| Err(()), false);
         assert_eq!(result.reason, Some(CatalogRefreshReason::Runtime));
         assert!(!result.completed);
         assert!(!result.changed);
@@ -399,11 +413,13 @@ mod tests {
             "the providers are passed, `force` is always true, and the signal was not fired"
         );
         // A pass over every provider passes nothing.
-        refresh_model_catalogs(&CatalogRefreshOptions::default(), false, &|| Ok(Box::new(runtime.runtime())), true);
-        assert_eq!(
-            runtime.refreshes.borrow().as_slice()[1],
-            (None, true, true)
+        refresh_model_catalogs(
+            &CatalogRefreshOptions::default(),
+            false,
+            &|| Ok(Box::new(runtime.runtime())),
+            true,
         );
+        assert_eq!(runtime.refreshes.borrow().as_slice()[1], (None, true, true));
     }
 
     #[test]
@@ -484,7 +500,8 @@ mod tests {
     fn the_shared_registry_is_the_process_wide_one() {
         let (key, id, started) = share_catalog_refresh_begin(Some(&["acme".to_string()]));
         assert!(started);
-        let (joined, joined_id, joined_started) = share_catalog_refresh_begin(Some(&["acme".to_string()]));
+        let (joined, joined_id, joined_started) =
+            share_catalog_refresh_begin(Some(&["acme".to_string()]));
         assert_eq!(joined, key);
         assert_eq!(joined_id, id);
         assert!(!joined_started);
@@ -494,5 +511,243 @@ mod tests {
         assert_ne!(again, id);
         share_catalog_refresh_finish(&key, again);
         assert_eq!(CATALOG_REFRESH_TIMEOUT_MS, 15_000);
+    }
+}
+
+#[cfg(test)]
+mod model_catalog_refresh_depth_tests {
+    //! `modelCatalogSignature()` and `refreshModelCatalogs()` from the source's body: a pass that
+    //! joins the one under way, the reasons a pass cannot run, and a change measured by the
+    //! signature rather than the stored bytes.
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    fn model(provider: &str, id: &str, name: &str) -> CatalogModel {
+        CatalogModel {
+            id: id.to_string(),
+            name: name.to_string(),
+            provider: provider.to_string(),
+        }
+    }
+
+    #[derive(Default)]
+    struct Fake {
+        models: Rc<RefCell<Vec<CatalogModel>>>,
+        added: Vec<CatalogModel>,
+        outcome: Result<CatalogRefreshOutcome, String>,
+        calls: Rc<RefCell<Vec<(Option<Vec<String>>, bool, bool)>>>,
+    }
+
+    impl Fake {
+        fn new(models: Vec<CatalogModel>, outcome: Result<CatalogRefreshOutcome, String>) -> Self {
+            Self {
+                models: Rc::new(RefCell::new(models)),
+                added: Vec::new(),
+                outcome,
+                calls: Rc::new(RefCell::new(Vec::new())),
+            }
+        }
+
+        fn gaining(mut self, model: CatalogModel) -> Self {
+            self.added.push(model);
+            self
+        }
+
+        fn boxed(&self) -> Box<dyn CatalogRefreshRuntime> {
+            Box::new(Handle {
+                models: self.models.clone(),
+                added: self.added.clone(),
+                outcome: self.outcome.clone(),
+                calls: self.calls.clone(),
+            })
+        }
+    }
+
+    struct Handle {
+        models: Rc<RefCell<Vec<CatalogModel>>>,
+        added: Vec<CatalogModel>,
+        outcome: Result<CatalogRefreshOutcome, String>,
+        calls: Rc<RefCell<Vec<(Option<Vec<String>>, bool, bool)>>>,
+    }
+
+    impl CatalogRefreshRuntime for Handle {
+        fn models(&self) -> Vec<CatalogModel> {
+            self.models.borrow().clone()
+        }
+
+        fn refresh(
+            &self,
+            providers: Option<&[String]>,
+            force: bool,
+            aborted: bool,
+        ) -> Result<CatalogRefreshOutcome, String> {
+            self.calls.borrow_mut().push((
+                providers.map(|providers| providers.to_vec()),
+                force,
+                aborted,
+            ));
+            for model in &self.added {
+                self.models.borrow_mut().push(model.clone());
+            }
+            self.outcome.clone()
+        }
+    }
+
+    #[test]
+    fn the_signature_is_the_exposed_fields_sorted() {
+        // `${provider}\0${id}\0${name}`, sorted, joined by "\n": stored `checkedAt` / `etag` never
+        // enter it.
+        let a = model("acme", "fast", "Fast");
+        let b = model("acme", "slow", "Slow");
+        assert_eq!(
+            model_catalog_signature(&[a.clone(), b.clone()]),
+            "acme\u{0}fast\u{0}Fast\nacme\u{0}slow\u{0}Slow"
+        );
+        assert_eq!(
+            model_catalog_signature(&[a.clone(), b.clone()]),
+            model_catalog_signature(&[b, a.clone()]),
+            "order does not matter"
+        );
+        assert_ne!(
+            model_catalog_signature(&[a.clone()]),
+            model_catalog_signature(&[model("acme", "fast", "Faster")]),
+            "a renamed model is a change"
+        );
+        assert_eq!(model_catalog_signature(&[]), "");
+    }
+
+    #[test]
+    fn an_offline_or_unbuildable_pass_never_runs() {
+        let options = CatalogRefreshOptions::default();
+        let result = refresh_model_catalogs(&options, true, &|| panic!("no runtime"), false);
+        assert_eq!(
+            result,
+            CatalogRefreshResult {
+                completed: false,
+                changed: false,
+                reason: Some(CatalogRefreshReason::Offline),
+            }
+        );
+        let result = refresh_model_catalogs(&options, false, &|| Err(()), false);
+        assert_eq!(
+            result.reason,
+            Some(CatalogRefreshReason::Runtime),
+            "the runtime could not be built"
+        );
+        assert_eq!(result.reason.unwrap().as_str(), "runtime");
+        assert_eq!(CatalogRefreshReason::Offline.as_str(), "offline");
+    }
+
+    #[test]
+    fn the_pass_forces_the_refresh_and_reports_a_change_it_persisted() {
+        let fake = Fake::new(
+            vec![model("acme", "fast", "Fast")],
+            Ok(CatalogRefreshOutcome::default()),
+        )
+        .gaining(model("acme", "slow", "Slow"));
+        let options = CatalogRefreshOptions {
+            providers: Some(vec!["acme".to_string()]),
+            has_signal: false,
+        };
+        let result = refresh_model_catalogs(&options, false, &|| Ok(fake.boxed()), false);
+        assert_eq!(
+            result,
+            CatalogRefreshResult {
+                completed: true,
+                changed: true,
+                reason: None,
+            }
+        );
+        // `refresh({ providers, force: true, signal })`.
+        assert_eq!(
+            fake.calls.borrow().as_slice(),
+            &[(Some(vec!["acme".to_string()]), true, false)]
+        );
+    }
+
+    #[test]
+    fn a_pass_that_changed_nothing_is_not_a_change() {
+        let fake = Fake::new(
+            vec![model("acme", "fast", "Fast")],
+            Ok(CatalogRefreshOutcome::default()),
+        );
+        let result = refresh_model_catalogs(
+            &CatalogRefreshOptions::default(),
+            false,
+            &|| Ok(fake.boxed()),
+            false,
+        );
+        assert!(result.completed);
+        assert!(!result.changed);
+        // No providers option: `refresh` is asked for every provider.
+        assert_eq!(fake.calls.borrow()[0].0, None);
+    }
+
+    #[test]
+    fn a_failed_or_aborted_pass_is_not_completed_but_is_still_compared() {
+        // `result.aborted` or one provider's error leaves the pass incomplete...
+        for outcome in [
+            Ok(CatalogRefreshOutcome {
+                aborted: true,
+                error_count: 0,
+            }),
+            Ok(CatalogRefreshOutcome {
+                aborted: false,
+                error_count: 1,
+            }),
+            Err("fetch failed".to_string()),
+        ] {
+            let fake = Fake::new(vec![model("acme", "fast", "Fast")], outcome)
+                .gaining(model("acme", "slow", "Slow"));
+            let result = refresh_model_catalogs(
+                &CatalogRefreshOptions::default(),
+                false,
+                &|| Ok(fake.boxed()),
+                false,
+            );
+            assert!(!result.completed);
+            // ...but another provider's catalog may still have been persisted.
+            assert!(result.changed);
+        }
+    }
+
+    #[test]
+    fn the_caller_and_the_time_limit_both_abort() {
+        assert!(!pass_aborted(false, false));
+        assert!(pass_aborted(true, false));
+        assert!(pass_aborted(false, true));
+        assert!(pass_aborted(true, true));
+    }
+
+    #[test]
+    fn a_second_caller_joins_the_pass_under_way() {
+        // `key = providers ? [...providers].sort().join(",") : ""`: the order of the ids does not
+        // make a second key.
+        assert_eq!(CatalogRefreshPasses::key_for(None), "");
+        assert_eq!(
+            CatalogRefreshPasses::key_for(Some(&["b".to_string(), "a".to_string()])),
+            "a,b"
+        );
+        assert_eq!(
+            CatalogRefreshPasses::key_for(Some(&["a".to_string(), "b".to_string()])),
+            "a,b"
+        );
+        let mut passes = CatalogRefreshPasses::new();
+        let (id, started) = passes.begin("a,b");
+        assert!(started);
+        let (joined, started) = passes.begin("a,b");
+        assert_eq!(joined, id);
+        assert!(!started, "the second caller joins");
+        assert!(passes.is_running("a,b"));
+        // `.finally()`: the pass stops being running.
+        passes.finish("a,b", id);
+        assert!(!passes.is_running("a,b"));
+        let (next, started) = passes.begin("a,b");
+        assert!(started);
+        assert_ne!(next, id);
+        // A finish of the old handle does not drop the new pass.
+        passes.finish("a,b", id);
+        assert!(passes.is_running("a,b"));
     }
 }

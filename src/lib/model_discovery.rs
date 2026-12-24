@@ -121,7 +121,9 @@ fn input_list_from_value(value: &ConfigValue) -> Option<Vec<ConfigValue>> {
     let modalities = get(value, "modalities");
     let architecture = get(value, "architecture");
     first_array(&[
-        modalities.filter(|modalities| is_object(modalities)).and_then(|modalities| get(modalities, "input")),
+        modalities
+            .filter(|modalities| is_object(modalities))
+            .and_then(|modalities| get(modalities, "input")),
         get(value, "input_modalities"),
         architecture
             .filter(|architecture| is_object(architecture))
@@ -141,8 +143,10 @@ fn input_from_value(value: &ConfigValue) -> Option<Vec<String>> {
         };
         // `entry.trim().toLocaleLowerCase()`.
         //
-        // TODO(untranslated): `String.prototype.toLocaleLowerCase()` is locale-aware; `to_lowercase()`
-        // is not. The modalities it compares are ASCII.
+        // TODO(untranslated): `String.prototype.toLocaleLowerCase()` maps by the runtime's default
+        // locale (Turkish `I` → `ı`, Lithuanian dots); `to_lowercase()` maps by Unicode's default
+        // case folding. The modalities it compares are the ASCII `text` / `image`, which no locale
+        // maps into them from anything else, so both read the same list.
         let entry = text.trim().to_lowercase();
         if INPUT_MODALITIES.contains(&entry.as_str()) && !input.contains(&entry) {
             input.push(entry);
@@ -198,9 +202,9 @@ fn thinking_level_map_from_efforts(value: &ConfigValue) -> Option<Vec<(String, O
 
 /// `capabilitiesFromValue()`.
 fn capabilities_from_value(value: &ConfigValue) -> DiscoveredModel {
-    let reasoning = REASONING_FIELDS.iter().any(|field| {
-        matches!(get(value, field), Some(ConfigValue::Bool(true)))
-    });
+    let reasoning = REASONING_FIELDS
+        .iter()
+        .any(|field| matches!(get(value, field), Some(ConfigValue::Bool(true))));
     let thinking_level_map = if reasoning {
         thinking_level_map_from_efforts(value)
     } else {
@@ -243,7 +247,8 @@ fn model_from_value(value: &ConfigValue) -> Option<DiscoveredModel> {
     if id.is_empty() {
         return None;
     }
-    let id_or_model = clean_string(get(value, "id")).is_some() || clean_string(get(value, "model")).is_some();
+    let id_or_model =
+        clean_string(get(value, "id")).is_some() || clean_string(get(value, "model")).is_some();
     let name = clean_string(get(value, "display_name"))
         .or_else(|| clean_string(get(value, "displayName")))
         .or_else(|| {
@@ -271,7 +276,13 @@ fn list_from_response(value: &ConfigValue) -> Vec<ConfigValue> {
     for key in ["data", "models", "results", "items"] {
         match get(value, key) {
             Some(ConfigValue::Array(items)) => return items.clone(),
-            Some(record) if is_object(record) => return record.entries().into_iter().map(|(_, value)| value).collect(),
+            Some(record) if is_object(record) => {
+                return record
+                    .entries()
+                    .into_iter()
+                    .map(|(_, value)| value)
+                    .collect()
+            }
             _ => continue,
         }
     }
@@ -411,7 +422,12 @@ fn matches_anthropic_version(part: &[char]) -> bool {
     if index == start {
         return false;
     }
-    if index + 4 <= part.len() && part[index..index + 4].iter().collect::<String>().eq_ignore_ascii_case("beta") {
+    if index + 4 <= part.len()
+        && part[index..index + 4]
+            .iter()
+            .collect::<String>()
+            .eq_ignore_ascii_case("beta")
+    {
         index += 4;
     }
     index == part.len()
@@ -420,8 +436,9 @@ fn matches_anthropic_version(part: &[char]) -> bool {
 /// `/\/v\d+(?:beta)?$/i`, anchored at the end.
 fn ends_with_version(text: &str) -> bool {
     let characters: Vec<char> = text.chars().collect();
-    (0..characters.len())
-        .any(|start| characters[start] == '/' && matches_anthropic_version(&characters[start + 1..]))
+    (0..characters.len()).any(|start| {
+        characters[start] == '/' && matches_anthropic_version(&characters[start + 1..])
+    })
 }
 
 /// `/\/v\d+(?:(?:alpha|beta)\d*)?$/i`: `v`, digits, then optionally `alpha` or `beta` and digits.
@@ -549,7 +566,10 @@ mod tests {
 
     #[test]
     fn a_models_prefix_is_dropped_from_the_id() {
-        let models = parse_discovered_models(&array(vec![object(vec![("id", s("models/gemini-4-argon"))])]));
+        let models = parse_discovered_models(&array(vec![object(vec![(
+            "id",
+            s("models/gemini-4-argon"),
+        )])]));
         assert_eq!(models[0].id, "gemini-4-argon");
     }
 
@@ -596,7 +616,10 @@ mod tests {
             ("supports_reasoning", ConfigValue::Bool(true)),
             ("context_length", s("200000")),
             ("max_output_tokens", n(64_000.0)),
-            ("input_modalities", array(vec![s("text"), s("IMAGE"), s("audio")])),
+            (
+                "input_modalities",
+                array(vec![s("text"), s("IMAGE"), s("audio")]),
+            ),
         ])]));
         let model = &models[0];
         assert!(model.reasoning);
@@ -633,7 +656,10 @@ mod tests {
         assert_eq!(models[0].input, Some(vec!["text".to_string()]));
         let models = parse_discovered_models(&array(vec![object(vec![
             ("id", s("b")),
-            ("modalities", object(vec![("input", array(vec![s("image")]))])),
+            (
+                "modalities",
+                object(vec![("input", array(vec![s("image")]))]),
+            ),
         ])]));
         assert_eq!(models[0].input, Some(vec!["image".to_string()]));
     }
@@ -670,7 +696,10 @@ mod tests {
         let models = parse_discovered_models(&array(vec![object(vec![
             ("id", s("a")),
             ("reasoning", ConfigValue::Bool(true)),
-            ("supported_efforts", array(vec![s("low"), s("medium"), s("high")])),
+            (
+                "supported_efforts",
+                array(vec![s("low"), s("medium"), s("high")]),
+            ),
         ])]));
         assert_eq!(
             models[0].thinking_level_map,
@@ -687,7 +716,14 @@ mod tests {
             ("supports_reasoning", ConfigValue::Bool(true)),
             (
                 "supported_efforts",
-                array(vec![s("minimal"), s("low"), s("medium"), s("high"), s("xhigh"), s("max")]),
+                array(vec![
+                    s("minimal"),
+                    s("low"),
+                    s("medium"),
+                    s("high"),
+                    s("xhigh"),
+                    s("max"),
+                ]),
             ),
         ])]));
         assert_eq!(
@@ -725,7 +761,10 @@ mod tests {
                 object(vec![("supported_levels", array(vec![s("high")]))]),
             ),
         ])]));
-        assert_eq!(models[0].thinking_level_map[0], ("minimal".to_string(), None));
+        assert_eq!(
+            models[0].thinking_level_map[0],
+            ("minimal".to_string(), None)
+        );
         assert_eq!(models[0].thinking_level_map.len(), 5);
         // No level of pi's: nothing is mapped.
         let models = parse_discovered_models(&array(vec![object(vec![
@@ -745,14 +784,22 @@ mod tests {
     #[test]
     fn a_model_list_url_carries_the_apis_version_and_page_size() {
         let url = build_models_list_url("https://api.anthropic.com", "anthropic-messages").unwrap();
-        assert_eq!(url.to_string(), "https://api.anthropic.com/v1/models?limit=1000");
-        let url = build_models_list_url("https://generativelanguage.googleapis.com", "google-generative-ai").unwrap();
+        assert_eq!(
+            url.to_string(),
+            "https://api.anthropic.com/v1/models?limit=1000"
+        );
+        let url = build_models_list_url(
+            "https://generativelanguage.googleapis.com",
+            "google-generative-ai",
+        )
+        .unwrap();
         assert_eq!(
             url.to_string(),
             "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
         );
         // An OpenAI-compatible gateway gets neither.
-        let url = build_models_list_url("https://gateway.invalid/v1", "openai-completions").unwrap();
+        let url =
+            build_models_list_url("https://gateway.invalid/v1", "openai-completions").unwrap();
         assert_eq!(url.to_string(), "https://gateway.invalid/v1/models");
         let url = build_models_list_url("https://gateway.invalid", "openai-completions").unwrap();
         assert_eq!(url.to_string(), "https://gateway.invalid/models");
@@ -760,9 +807,11 @@ mod tests {
 
     #[test]
     fn a_base_url_that_already_names_its_version_or_models_is_kept() {
-        let url = build_models_list_url("https://api.anthropic.com/v1/", "anthropic-messages").unwrap();
+        let url =
+            build_models_list_url("https://api.anthropic.com/v1/", "anthropic-messages").unwrap();
         assert_eq!(url.path, "/v1/models");
-        let url = build_models_list_url("https://api.anthropic.com/v1beta", "anthropic-messages").unwrap();
+        let url = build_models_list_url("https://api.anthropic.com/v1beta", "anthropic-messages")
+            .unwrap();
         assert_eq!(url.path, "/v1beta/models");
         let url = build_models_list_url(
             "https://generativelanguage.googleapis.com/v1beta",
@@ -770,28 +819,264 @@ mod tests {
         )
         .unwrap();
         assert_eq!(url.path, "/v1beta/models");
-        let url = build_models_list_url("https://gateway.invalid/v1alpha1", "google-generative-ai").unwrap();
+        let url = build_models_list_url("https://gateway.invalid/v1alpha1", "google-generative-ai")
+            .unwrap();
         assert_eq!(url.path, "/v1alpha1/models");
         // Already a model list: only the page size is added.
-        let url = build_models_list_url("https://api.anthropic.com/v1/models/", "anthropic-messages").unwrap();
-        assert_eq!(url.to_string(), "https://api.anthropic.com/v1/models/?limit=1000");
+        let url =
+            build_models_list_url("https://api.anthropic.com/v1/models/", "anthropic-messages")
+                .unwrap();
+        assert_eq!(
+            url.to_string(),
+            "https://api.anthropic.com/v1/models/?limit=1000"
+        );
         // A page size the base URL already sets is kept.
         let url = build_models_list_url(
             "https://generativelanguage.googleapis.com/v1beta/models?pageSize=50",
             "google-generative-ai",
         )
         .unwrap();
-        assert_eq!(url.to_string(), "https://generativelanguage.googleapis.com/v1beta/models?pageSize=50");
+        assert_eq!(
+            url.to_string(),
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=50"
+        );
     }
 
     #[test]
     fn a_base_url_that_is_not_a_url_has_no_model_list() {
-        assert_eq!(build_models_list_url("not a url", "openai-completions"), None);
-        assert_eq!(build_models_list_url("https://", "openai-completions"), None);
-        assert_eq!(parse_url("https://acme.invalid"), Some(ModelsListUrl {
-            base: "https://acme.invalid".to_string(),
-            path: "/".to_string(),
-            query: Vec::new(),
-        }));
+        assert_eq!(
+            build_models_list_url("not a url", "openai-completions"),
+            None
+        );
+        assert_eq!(
+            build_models_list_url("https://", "openai-completions"),
+            None
+        );
+        assert_eq!(
+            parse_url("https://acme.invalid"),
+            Some(ModelsListUrl {
+                base: "https://acme.invalid".to_string(),
+                path: "/".to_string(),
+                query: Vec::new(),
+            })
+        );
+    }
+}
+
+#[cfg(test)]
+mod model_discovery_depth_tests {
+    //! `inputFromValue()`, `thinkingLevelMapFromEfforts()`, `firstPositiveInteger()`,
+    //! `modelFromValue()` and `buildModelsListUrl()` from the source's bodies.
+    use super::*;
+
+    fn s(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    fn n(value: f64) -> ConfigValue {
+        ConfigValue::Number(value)
+    }
+
+    fn object(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
+        ConfigValue::object(entries)
+    }
+
+    fn array(items: Vec<ConfigValue>) -> ConfigValue {
+        ConfigValue::Array(items)
+    }
+
+    fn capabilities(value: ConfigValue) -> DiscoveredModel {
+        capabilities_from_value(&value)
+    }
+
+    #[test]
+    fn only_the_modalities_pi_knows_survive_in_order() {
+        // `Array.from(new Set(...))`: first occurrence wins, trimmed and lowercased.
+        let model = capabilities(object(vec![(
+            "modalities",
+            object(vec![(
+                "input",
+                array(vec![s(" TEXT "), s("audio"), s("Image"), s("image")]),
+            )]),
+        )]));
+        assert_eq!(
+            model.input,
+            Some(vec!["text".to_string(), "image".to_string()])
+        );
+        // `["image"]` is kept as advertised: guessing `text` back in would override the gateway.
+        let model = capabilities(object(vec![("input", array(vec![s("image")]))]));
+        assert_eq!(model.input, Some(vec!["image".to_string()]));
+        // A list naming none of them says nothing.
+        let model = capabilities(object(vec![("input", array(vec![s("audio"), n(1.0)]))]));
+        assert_eq!(model.input, None);
+        // The other shapes: bare `input_modalities`, OpenRouter's `architecture`, a bare `input`.
+        let model = capabilities(object(vec![("input_modalities", array(vec![s("text")]))]));
+        assert_eq!(model.input, Some(vec!["text".to_string()]));
+        let model = capabilities(object(vec![(
+            "architecture",
+            object(vec![("input_modalities", array(vec![s("text")]))]),
+        )]));
+        assert_eq!(model.input, Some(vec!["text".to_string()]));
+        // The first candidate that is an array wins, even when it is the wrong shape.
+        let model = capabilities(object(vec![
+            ("modalities", object(vec![("input", s("text"))])),
+            ("input", array(vec![s("text")])),
+        ]));
+        assert_eq!(model.input, Some(vec!["text".to_string()]));
+    }
+
+    #[test]
+    fn an_effort_list_maps_pis_levels() {
+        let model = capabilities(object(vec![
+            ("supports_reasoning", ConfigValue::Bool(true)),
+            (
+                "supported_efforts",
+                array(vec![s("low"), s("high"), s("xhigh"), s("max"), s("none")]),
+            ),
+        ]));
+        // `xhigh` / `max` are offered only when the list names them; every other level the list
+        // leaves out is marked unsupported (`null`); `off` stays unmapped.
+        assert_eq!(
+            model.thinking_level_map,
+            vec![
+                ("minimal".to_string(), None),
+                ("medium".to_string(), None),
+                ("xhigh".to_string(), Some("xhigh".to_string())),
+                ("max".to_string(), Some("max".to_string())),
+            ]
+        );
+        // `effort.supported_levels` nests the list beside the gateway's default level.
+        let model = capabilities(object(vec![
+            ("reasoning", ConfigValue::Bool(true)),
+            (
+                "effort",
+                object(vec![("supported_levels", array(vec![s("minimal")]))]),
+            ),
+        ]));
+        assert_eq!(
+            model.thinking_level_map,
+            vec![
+                ("low".to_string(), None),
+                ("medium".to_string(), None),
+                ("high".to_string(), None),
+                ("xhigh".to_string(), None),
+                ("max".to_string(), None),
+            ]
+        );
+        // No reasoning: the list is not read at all.
+        let model = capabilities(object(vec![("supported_efforts", array(vec![s("low")]))]));
+        assert!(model.thinking_level_map.is_empty());
+        assert!(!model.reasoning);
+        // A list naming none of pi's levels maps nothing.
+        let model = capabilities(object(vec![
+            ("supports_reasoning", ConfigValue::Bool(true)),
+            ("supported_efforts", array(vec![s("turbo")])),
+        ]));
+        assert!(model.thinking_level_map.is_empty());
+        assert!(model.reasoning);
+    }
+
+    #[test]
+    fn the_window_and_the_output_limit_are_the_first_positive_whole_number() {
+        let model = capabilities(object(vec![
+            ("context_length", s("128000")),
+            ("contextWindow", n(200_000.0)),
+            ("max_output_tokens", n(8_192.0)),
+        ]));
+        assert_eq!(model.context_window, Some(128_000.0));
+        assert_eq!(model.max_tokens, Some(8_192.0));
+        // Text of digits only; `abc` falls through to the next field.
+        let model = capabilities(object(vec![
+            ("context_length", s("abc")),
+            ("context_window", s("  4096 ")),
+        ]));
+        assert_eq!(model.context_window, Some(4_096.0));
+        // Zero and a number JSON cannot keep exactly are no answer.
+        let model = capabilities(object(vec![
+            ("context_length", n(0.0)),
+            ("context_window", n(9_007_199_254_740_993.0)),
+            ("max_model_len", n(1.5)),
+        ]));
+        assert_eq!(model.context_window, None);
+        assert_eq!(model.max_tokens, None);
+    }
+
+    #[test]
+    fn an_entry_names_its_model_or_it_is_skipped() {
+        // A bare string is an id; a blank one is no model.
+        assert!(model_from_value(&s("   ")).is_none());
+        assert_eq!(model_from_value(&s(" gpt-6 ")).unwrap().id, "gpt-6");
+        // `id`, else `model`, else `name`; a `models/` prefix goes.
+        assert_eq!(
+            model_from_value(&object(vec![("model", s("models/gemini"))]))
+                .unwrap()
+                .id,
+            "gemini"
+        );
+        assert_eq!(
+            model_from_value(&object(vec![("name", s("only-a-name"))]))
+                .unwrap()
+                .id,
+            "only-a-name"
+        );
+        // A name that repeats the id is dropped; `displayName` wins over `name`.
+        let model = model_from_value(&object(vec![("id", s("x")), ("name", s("x"))])).unwrap();
+        assert_eq!(model.name, None);
+        let model = model_from_value(&object(vec![
+            ("id", s("x")),
+            ("displayName", s("X Model")),
+            ("name", s("other")),
+        ]))
+        .unwrap();
+        assert_eq!(model.name.as_deref(), Some("X Model"));
+        // An object with no id at all is skipped.
+        assert!(model_from_value(&object(vec![("description", s("nothing"))])).is_none());
+    }
+
+    #[test]
+    fn the_list_url_carries_the_apis_version_and_page_size() {
+        let url = build_models_list_url("https://api.anthropic.com", "anthropic-messages").unwrap();
+        assert_eq!(
+            url.to_string(),
+            "https://api.anthropic.com/v1/models?limit=1000"
+        );
+        // A base URL that already names its version keeps it.
+        let url = build_models_list_url("https://api.anthropic.com/v1beta", "anthropic-messages")
+            .unwrap();
+        assert_eq!(
+            url.to_string(),
+            "https://api.anthropic.com/v1beta/models?limit=1000"
+        );
+        // A base URL that already lists models is not given another path.
+        let url =
+            build_models_list_url("https://api.anthropic.com/v2/models", "anthropic-messages")
+                .unwrap();
+        assert_eq!(
+            url.to_string(),
+            "https://api.anthropic.com/v2/models?limit=1000"
+        );
+        let url = build_models_list_url(
+            "https://generativelanguage.googleapis.com",
+            "google-generative-ai",
+        )
+        .unwrap();
+        assert_eq!(
+            url.to_string(),
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
+        );
+        let url = build_models_list_url("https://x/v1alpha", "google-generative-ai").unwrap();
+        assert_eq!(url.to_string(), "https://x/v1alpha/models?pageSize=1000");
+        // Another API gets no version and no page size.
+        let url = build_models_list_url("https://api.openai.com/v1", "openai-completions").unwrap();
+        assert_eq!(url.to_string(), "https://api.openai.com/v1/models");
+        // A page size already in the query is left alone, in place.
+        let url = build_models_list_url("https://x/v1?limit=5&api-version=1", "anthropic-messages")
+            .unwrap();
+        assert_eq!(url.to_string(), "https://x/v1/models?limit=5&api-version=1");
+        // Trailing slashes collapse.
+        let url = build_models_list_url("https://x//", "openai-completions").unwrap();
+        assert_eq!(url.to_string(), "https://x/models");
+        // What is not a URL has no list URL.
+        assert!(build_models_list_url("api.anthropic.com", "anthropic-messages").is_none());
     }
 }

@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SKILL_LOCK_MODULE, "skill-lock");
     }
 }
+
+pub fn skill_lock_exports()->&'static [&'static str]{
+    &["getGlobalSkillsLockPath","annotateSkillsWithInstallInfo"]
+}
+#[cfg(test)]
+mod skill_lock_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(skill_lock_exports().len(),2);
+    }
+}

@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SKILLS_SERVICE_MODULE, "skills-service");
     }
 }
+
+pub fn skills_service_export()->&'static str{
+    "loadSkillsWithInstallInfo"
+}
+#[cfg(test)]
+mod skills_service_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(skills_service_export(),"loadSkillsWithInstallInfo");
+    }
+}

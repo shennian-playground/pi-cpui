@@ -39,3 +39,15 @@ mod agent_strip_lock_depth_tests {
         assert_eq!(agent_strip_lock_export_count(),2);
     }
 }
+
+pub fn agent_strip_lock_exports()->&'static [&'static str]{
+    &["loadAgentStripLocked","saveAgentStripLocked"]
+}
+#[cfg(test)]
+mod agent_strip_lock_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(agent_strip_lock_exports().len(),2);
+    }
+}

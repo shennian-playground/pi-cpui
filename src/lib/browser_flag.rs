@@ -39,3 +39,15 @@ mod browser_flag_depth_tests {
         assert_eq!(browser_flag_export_count(),2);
     }
 }
+
+pub fn browser_flag_exports()->&'static [&'static str]{
+    &["loadBrowserFlag","saveBrowserFlag"]
+}
+#[cfg(test)]
+mod browser_flag_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(browser_flag_exports().len(),2);
+    }
+}

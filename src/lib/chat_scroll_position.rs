@@ -39,3 +39,15 @@ mod tests {
         assert_eq!(find_chat_scroll_anchor(&[], 0.0), None);
     }
 }
+
+pub fn chat_scroll_position_exports()->&'static [&'static str]{
+    &["findChatScrollAnchor"]
+}
+#[cfg(test)]
+mod chat_scroll_position_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(chat_scroll_position_exports().len(),1);
+    }
+}

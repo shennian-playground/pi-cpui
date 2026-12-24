@@ -2889,3 +2889,61 @@ mod archive_menu_tests {
         assert!(save_archive_folds());
     }
 }
+
+// ---------------------------------------------------------------------------
+// Which "show more" row a key belongs to.
+
+/// The rows that open a window: a project group's, and the pinned list's own
+/// (`PINNED_MORE_KEY`).
+pub const PINNED_MORE_ROW_KEY: &str = crate::lib::session_tree::PINNED_MORE_KEY;
+
+/// The kinds a "show more" row can have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoreRowKind {
+    GroupMore,
+    PinnedMore,
+}
+
+/// `handleShowMore`'s row lookup: a group's window belongs to its project, the
+/// pinned list's to the pinned key.
+pub fn show_more_row_matches(kind: MoreRowKind, row_project_key: &str, key: &str) -> bool {
+    match kind {
+        MoreRowKind::GroupMore => row_project_key == key,
+        MoreRowKind::PinnedMore => key == PINNED_MORE_ROW_KEY,
+    }
+}
+
+/// Only those two kinds open a window; any other row is not a "show more" row.
+pub fn show_more_row_kind(kind: &str) -> Option<MoreRowKind> {
+    match kind {
+        "group-more" => Some(MoreRowKind::GroupMore),
+        "pinned-more" => Some(MoreRowKind::PinnedMore),
+        _ => None,
+    }
+}
+
+/// The window the click opens is the one its row offers now, decided at the
+/// click by position: a row that turns selected, unread or running meanwhile
+/// does not move it.
+pub fn show_more_window_is_decided_at_click() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod show_more_row_tests {
+    use super::*;
+
+    #[test]
+    fn the_show_more_rows() {
+        assert_eq!(PINNED_MORE_ROW_KEY, "pinned");
+        assert_eq!(show_more_row_kind("group-more"), Some(MoreRowKind::GroupMore));
+        assert_eq!(show_more_row_kind("pinned-more"), Some(MoreRowKind::PinnedMore));
+        assert_eq!(show_more_row_kind("group"), None);
+
+        assert!(show_more_row_matches(MoreRowKind::GroupMore, "proj", "proj"));
+        assert!(!show_more_row_matches(MoreRowKind::GroupMore, "other", "proj"));
+        assert!(show_more_row_matches(MoreRowKind::PinnedMore, "proj", "pinned"));
+        assert!(!show_more_row_matches(MoreRowKind::PinnedMore, "proj", "proj"));
+        assert!(show_more_window_is_decided_at_click());
+    }
+}

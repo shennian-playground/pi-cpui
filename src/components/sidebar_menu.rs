@@ -1064,10 +1064,6 @@ mod tests {
 // ---------------------------------------------------------------------------
 // The events around a menu.
 
-/// `SWALLOW_CLICK_MS`: the press that closed the menu swallows the click that
-/// follows it, for this long at most.
-pub const SWALLOW_CLICK_MS: u64 = 1_000;
-
 /// `swallowNextClickOn`: the opener was pressed while its menu was open, so that
 /// press closed the menu — and its click must not open it again. Without this a
 /// second click on ⋯ would close and reopen the menu instead of closing it.

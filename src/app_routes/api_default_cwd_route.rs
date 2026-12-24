@@ -11,3 +11,15 @@ mod tests {
 
 pub const DEFAULT_CWD_RESPONSE_KEY: &str = "cwd";
 pub fn default_cwd_response_key()->&'static str{DEFAULT_CWD_RESPONSE_KEY}
+
+pub fn default_cwd_method()->&'static str{
+    "POST"
+}
+#[cfg(test)]
+mod api_default_cwd_method_tests {
+    use super::*;
+    #[test]
+    fn method_rules_match_source() {
+        assert_eq!(default_cwd_method(),"POST");
+    }
+}

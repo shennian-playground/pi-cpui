@@ -18,3 +18,15 @@ mod api_sessions_delete_extra_tests {
     #[test]
     fn running_sessions_kept() { assert!(sessions_delete_keep_running()); }
 }
+
+pub fn sessions_delete_method()->&'static str{
+    "POST"
+}
+#[cfg(test)]
+mod api_sessions_delete_method_tests {
+    use super::*;
+    #[test]
+    fn method_rules_match_source() {
+        assert_eq!(sessions_delete_method(),"POST");
+    }
+}

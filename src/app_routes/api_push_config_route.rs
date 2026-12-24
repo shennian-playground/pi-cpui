@@ -17,3 +17,15 @@ mod api_push_config_extra_tests {
     #[test]
     fn push_config_shape() { assert_eq!(push_config_response_keys(),["publicKey"]); }
 }
+
+pub fn push_config_method()->&'static str{
+    "GET"
+}
+#[cfg(test)]
+mod api_push_config_method_tests {
+    use super::*;
+    #[test]
+    fn method_rules_match_source() {
+        assert_eq!(push_config_method(),"GET");
+    }
+}

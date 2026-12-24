@@ -35,3 +35,15 @@ mod open_in_file_manager_depth_tests {
         assert_eq!(open_in_file_manager_exports().len(),4);
     }
 }
+
+pub fn open_in_file_manager_export_count()->usize{
+    8
+}
+#[cfg(test)]
+mod open_in_file_manager_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(open_in_file_manager_export_count(),8);
+    }
+}

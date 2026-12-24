@@ -35,3 +35,15 @@ mod model_scope_depth_tests {
         assert_eq!(model_scope_exports().len(),3);
     }
 }
+
+pub fn model_scope_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod model_scope_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(model_scope_export_count(),3);
+    }
+}

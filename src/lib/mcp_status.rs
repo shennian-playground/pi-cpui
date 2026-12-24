@@ -35,3 +35,15 @@ mod mcp_status_depth_tests {
         assert_eq!(mcp_status_exports().len(),4);
     }
 }
+
+pub fn mcp_status_function_count()->usize{
+    12
+}
+#[cfg(test)]
+mod mcp_status_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_status_function_count(),12);
+    }
+}

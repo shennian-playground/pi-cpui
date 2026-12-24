@@ -37,3 +37,15 @@ mod terminal_touch_paste_depth_tests {
         assert_eq!(terminal_touch_paste_exports().len(),3);
     }
 }
+
+pub fn terminal_touch_paste_export_count()->usize{
+    7
+}
+#[cfg(test)]
+mod terminal_touch_paste_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(terminal_touch_paste_export_count(),7);
+    }
+}

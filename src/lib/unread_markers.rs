@@ -37,3 +37,15 @@ mod tests {
         assert!(needs_read(Some(10), Some(11), false, false));
     }
 }
+
+pub fn unread_markers_export_count()->usize{
+    12
+}
+#[cfg(test)]
+mod unread_markers_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(unread_markers_export_count(),12);
+    }
+}

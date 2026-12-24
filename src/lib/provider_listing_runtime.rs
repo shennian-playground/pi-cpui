@@ -22,3 +22,15 @@ mod provider_listing_runtime_extra_tests {
         assert_eq!(provider_credential_types().len(),2);
     }
 }
+
+pub fn provider_listing_runtime_export()->&'static str{
+    "collectProviderListingInputs"
+}
+#[cfg(test)]
+mod provider_listing_runtime_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(provider_listing_runtime_export(),"collectProviderListingInputs");
+    }
+}

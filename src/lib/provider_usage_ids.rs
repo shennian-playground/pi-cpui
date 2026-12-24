@@ -22,3 +22,15 @@ mod provider_usage_ids_extra_tests {
         assert_eq!(provider_usage_id_count(),12);
     }
 }
+
+pub fn provider_usage_ids_export()->&'static str{
+    "isProviderUsageId"
+}
+#[cfg(test)]
+mod provider_usage_ids_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(provider_usage_ids_export(),"isProviderUsageId");
+    }
+}

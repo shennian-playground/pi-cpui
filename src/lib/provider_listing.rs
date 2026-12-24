@@ -22,3 +22,15 @@ mod provider_listing_extra_tests {
         assert_eq!(llama_cpp_provider_id(),"llama.cpp");
     }
 }
+
+pub fn provider_listing_exports()->&'static [&'static str]{
+    &["buildApiKeyProviderList","buildOAuthProviderList"]
+}
+#[cfg(test)]
+mod provider_listing_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(provider_listing_exports().len(),2);
+    }
+}

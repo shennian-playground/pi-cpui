@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(MANAGEMENT_CLIS.len(), 4);
     }
 }
+
+pub fn mcp_import_cli_clients()->&'static [&'static str]{
+    &["pi","claude","codex","gemini"]
+}
+#[cfg(test)]
+mod mcp_import_cli_extra_tests {
+    use super::*;
+    #[test]
+    fn client_rules_match_source() {
+        assert_eq!(mcp_import_cli_clients().len(),4);
+    }
+}

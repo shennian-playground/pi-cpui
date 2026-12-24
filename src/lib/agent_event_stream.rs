@@ -10,3 +10,18 @@ mod tests {
         assert_eq!(TOOL_UPDATE_COALESCE_MS, 150);
     }
 }
+
+pub fn is_droppable_agent_event(event_type:&str,assistant_update_type:Option<&str>)->bool{
+    if event_type=="tool_execution_update" || event_type=="bash_output" {return true;}
+    event_type=="message_update" && assistant_update_type.is_some_and(|value|value.ends_with("_delta"))
+}
+#[cfg(test)]
+mod agent_event_stream_extra_tests {
+    use super::*;
+    #[test]
+    fn droppable_rules_match_source() {
+        assert!(is_droppable_agent_event("bash_output",None));
+        assert!(is_droppable_agent_event("message_update",Some("text_delta")));
+        assert!(!is_droppable_agent_event("message_start",Some("text_delta")));
+    }
+}

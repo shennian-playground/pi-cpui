@@ -10,3 +10,20 @@ mod tests {
         assert_eq!(SESSION_LEASE_TIMEOUT_MS, 5_000);
     }
 }
+
+pub fn agent_event_connection_error_message(status:&str)->&'static str{
+    if status=="ready_timeout" {
+        "Timed out starting the agent session. Please try again."
+    } else {
+        "Failed to connect to the agent event stream. Please try again."
+    }
+}
+#[cfg(test)]
+mod agent_event_connection_extra_tests {
+    use super::*;
+    #[test]
+    fn message_rules_match_source() {
+        assert!(agent_event_connection_error_message("ready_timeout").starts_with("Timed out"));
+        assert!(agent_event_connection_error_message("closed").starts_with("Failed"));
+    }
+}

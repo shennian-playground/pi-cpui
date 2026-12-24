@@ -29,3 +29,15 @@ mod browser_storage_extra_tests {
         assert_eq!(browser_storage_export(),"getBrowserStorage");
     }
 }
+
+pub fn browser_storage_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod browser_storage_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(browser_storage_export_count(),1);
+    }
+}

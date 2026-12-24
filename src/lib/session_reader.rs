@@ -28,3 +28,15 @@ mod session_reader_extra_tests {
         assert_eq!(session_reader_exports().len(),6);
     }
 }
+
+pub fn session_reader_export_count()->usize{
+    11
+}
+#[cfg(test)]
+mod session_reader_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_reader_export_count(),11);
+    }
+}

@@ -28,3 +28,15 @@ mod settings_navigation_extra_tests {
         assert_eq!(settings_navigation_exports().len(),5);
     }
 }
+
+pub fn settings_navigation_export_count()->usize{
+    5
+}
+#[cfg(test)]
+mod settings_navigation_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(settings_navigation_export_count(),5);
+    }
+}

@@ -178,6 +178,12 @@ pub fn can_run_builtin_slash_command_while_streaming(message: &str) -> bool {
         .unwrap_or(false)
 }
 
+
+/// Compatibility name for `canRunBuiltinSlashCommandWhileStreaming`.
+pub fn can_run_builtin_while_streaming(message: &str) -> bool {
+    can_run_builtin_slash_command_while_streaming(message)
+}
+
 /// `offersBuiltinSlashCommandWhileStreaming`: a stream-capable built-in, or a
 /// bare `/mcp`.
 pub fn offers_builtin_slash_command_while_streaming(message: &str) -> bool {

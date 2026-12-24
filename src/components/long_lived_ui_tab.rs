@@ -18,7 +18,8 @@
 //! the local versions below cover the frame and width rules without the
 //! grapheme tables (`Intl.Segmenter` and the East Asian width data).
 
-use crate::lib::long_lived_ui_feed::{long_lived_ui_label, strip_ansi};
+use crate::lib::ansi::strip_ansi;
+use crate::lib::long_lived_ui_feed::long_lived_ui_label;
 
 /// The largest font a long-lived UI is drawn in.
 pub const FONT_PX: f64 = 13.0;

@@ -5,7 +5,7 @@
 //! only while the main chat shows one of them. A view choice like the sidebar's
 //! folds, not a setting. Falls back to unlocked (`lib/browser-flag.ts`).
 
-use crate::lib::browser_flag::{load_browser_flag, save_browser_flag_value};
+use crate::lib::browser_flag::{load_browser_flag_value, save_browser_flag_value};
 
 /// `const STORAGE_KEY = "pi-web:agent-strip-locked"`.
 pub const AGENT_STRIP_LOCK_STORAGE_KEY: &str = "pi-web:agent-strip-locked";
@@ -22,7 +22,7 @@ pub trait FlagStorage {
 /// or the store cannot be read.
 pub fn load_agent_strip_locked(storage: Option<&dyn FlagStorage>) -> bool {
     let stored = storage.and_then(|store| store.get_item(AGENT_STRIP_LOCK_STORAGE_KEY));
-    load_browser_flag(stored.as_deref())
+    load_browser_flag_value(stored.as_deref())
 }
 
 /// `saveAgentStripLocked()`: persistence is best-effort, as in `saveBrowserFlag`.

@@ -83,6 +83,46 @@ pub fn get_right_panel_max_width(viewport_width: f64, sidebar_open: bool, sideba
     RIGHT_PANEL_MAX_WIDTH.min(viewport_width - DESKTOP_CHAT_MIN_WIDTH - visible_sidebar_width)
 }
 
+use cpui::Ui;
+use crate::app::Shell;
+use crate::theme;
+
+/// CPUI adapter: resolved layout for the current window width.
+pub struct Layout {
+    pub width: f32,
+    pub mobile: bool,
+    pub compact: bool,
+    pub sidebar_w: i32,
+    pub content_w: i32,
+    pub minimap: bool,
+}
+
+pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
+    let width = ui.window_size().0;
+    let width_f64 = width as f64;
+    let mobile = width_f64 <= MOBILE_MAX_WIDTH;
+    let compact = width_f64 < SPLIT_PANEL_MIN_WIDTH;
+    let sidebar_w = if mobile {
+        if shell.sidebar_open_mobile {
+            ((width as i32 - 40).min(SIDEBAR_MAX_WIDTH as i32)).max(SIDEBAR_DEFAULT_WIDTH as i32)
+        } else {
+            0
+        }
+    } else if !shell.sidebar_open {
+        0
+    } else {
+        clamp_panel_width(
+            SIDEBAR_DEFAULT_WIDTH,
+            SIDEBAR_MIN_WIDTH,
+            get_sidebar_max_width(width_f64, false, 0.0),
+        ) as i32
+    };
+    let minimap = !compact;
+    let avail = width as i32 - sidebar_w - if minimap { theme::MINIMAP_W } else { 0 } - 32;
+    let content_w = theme::CONTENT_W.min(avail).max(280);
+    Layout { width, mobile, compact, sidebar_w, content_w, minimap }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

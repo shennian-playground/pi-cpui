@@ -29,13 +29,54 @@ pub const MODULE: &str = "lib/path-security.ts";
 /// `hasParentDirectorySegment`'s `..`.
 pub const PARENT_SEGMENT: &str = "..";
 
+fn is_windows_absolute_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    (bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/'))
+        || path.starts_with("\\\\")
+}
+
+fn normalize_lexical(path: &str, windows: bool) -> String {
+    let replaced = if windows { path.replace('/', "\\") } else { path.to_string() };
+    let sep = if windows { '\\' } else { '/' };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in replaced.split(sep) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    if windows {
+        let prefix = if replaced.len() >= 2 && replaced.as_bytes()[1] == b':' {
+            &replaced[..2]
+        } else {
+            ""
+        };
+        format!("{prefix}\\{}", parts.join("\\"))
+    } else {
+        format!("/{}", parts.join("/"))
+    }
+}
+
+/// `isPathWithinRoot(target, root)`: lexical containment.
+pub fn is_path_within_root(target: &str, root: &str) -> bool {
+    let windows = is_windows_absolute_path(target) || is_windows_absolute_path(root);
+    let sep = if windows { '\\' } else { '/' };
+    let normalized = normalize_lexical(target, windows);
+    let normalized_root = normalize_lexical(root, windows);
+    let comparable = if windows { normalized.to_lowercase() } else { normalized };
+    let comparable_root = if windows { normalized_root.to_lowercase() } else { normalized_root };
+    comparable == comparable_root || comparable.starts_with(&format!("{comparable_root}{sep}"))
+}
+
 /// `isPathWithinRoots(target, roots)`: true when any root holds the target.
-pub fn is_path_within_roots(
-    target: &str,
-    roots: &[String],
-    within: impl Fn(&str, &str) -> bool,
-) -> bool {
-    roots.iter().any(|root| within(target, root))
+pub fn is_path_within_roots(target: &str, roots: &[&str]) -> bool {
+    roots.iter().any(|root| is_path_within_root(target, root))
 }
 
 /// `isPathWithinRoot`'s inputs, resolved by the caller:
@@ -123,7 +164,11 @@ pub fn resolve_real_roots(
 
 /// `hasParentDirectorySegment(target)`: on Windows (the platform or a Windows
 /// absolute path) both separators split segments; elsewhere only `/`.
-pub fn has_parent_directory_segment(
+pub fn has_parent_directory_segment(target: &str, platform_windows: bool) -> bool {
+    has_parent_directory_segment_with_absolute(target, platform_windows, is_windows_absolute_path(target))
+}
+
+fn has_parent_directory_segment_with_absolute(
     target: &str,
     platform_windows: bool,
     is_windows_absolute: bool,
@@ -139,7 +184,11 @@ pub fn has_parent_directory_segment(
 /// `hasWindowsStreamSegment(target)`: only a Windows path (the platform or a
 /// Windows absolute path) can carry one; the extended-length/device prefix and
 /// the drive specifier are stripped, then any `:` is a stream selector.
-pub fn has_windows_stream_segment(
+pub fn has_windows_stream_segment(target: &str, platform_windows: bool) -> bool {
+    has_windows_stream_segment_with_absolute(target, platform_windows, is_windows_absolute_path(target))
+}
+
+fn has_windows_stream_segment_with_absolute(
     target: &str,
     platform_windows: bool,
     is_windows_absolute: bool,
@@ -269,41 +318,41 @@ mod tests {
 
     #[test]
     fn a_parent_segment_is_detected_per_platform() {
-        assert!(has_parent_directory_segment("/repo/link/..", false, false));
-        assert!(has_parent_directory_segment("..", false, false));
-        assert!(!has_parent_directory_segment("/repo/..x", false, false));
+        assert!(has_parent_directory_segment_with_absolute("/repo/link/..", false, false));
+        assert!(has_parent_directory_segment_with_absolute("..", false, false));
+        assert!(!has_parent_directory_segment_with_absolute("/repo/..x", false, false));
         // A backslash only separates on Windows paths.
-        assert!(!has_parent_directory_segment("C:\\repo\\..", false, false));
-        assert!(has_parent_directory_segment("C:\\repo\\..", false, true));
-        assert!(has_parent_directory_segment("/a\\../b", true, false));
+        assert!(!has_parent_directory_segment_with_absolute("C:\\repo\\..", false, false));
+        assert!(has_parent_directory_segment_with_absolute("C:\\repo\\..", false, true));
+        assert!(has_parent_directory_segment_with_absolute("/a\\../b", true, false));
     }
 
     #[test]
     fn a_windows_stream_selector_is_detected() {
-        assert!(has_windows_stream_segment(
+        assert!(has_windows_stream_segment_with_absolute(
             "D:\\repo::$INDEX_ALLOCATION",
             true,
             false
         ));
-        assert!(has_windows_stream_segment(
+        assert!(has_windows_stream_segment_with_absolute(
             "D:\\repo:$I30:$INDEX_ALLOCATION",
             true,
             false
         ));
-        assert!(has_windows_stream_segment("D:\\repo::$DATA", true, false));
+        assert!(has_windows_stream_segment_with_absolute("D:\\repo::$DATA", true, false));
         // The drive letter's own colon is stripped first.
-        assert!(!has_windows_stream_segment("D:\\repo", true, false));
+        assert!(!has_windows_stream_segment_with_absolute("D:\\repo", true, false));
         // The extended-length prefix is stripped first.
-        assert!(!has_windows_stream_segment("\\\\?\\D:\\repo", true, false));
-        assert!(has_windows_stream_segment(
+        assert!(!has_windows_stream_segment_with_absolute("\\\\?\\D:\\repo", true, false));
+        assert!(has_windows_stream_segment_with_absolute(
             "\\\\?\\D:\\repo::$DATA",
             true,
             false
         ));
         // Outside Windows a colon is a normal file-name character.
-        assert!(!has_windows_stream_segment("/repo/a:b", false, false));
+        assert!(!has_windows_stream_segment_with_absolute("/repo/a:b", false, false));
         // A Windows-looking path is checked even on another platform.
-        assert!(has_windows_stream_segment(
+        assert!(has_windows_stream_segment_with_absolute(
             "D:\\repo::$DATA",
             false,
             true

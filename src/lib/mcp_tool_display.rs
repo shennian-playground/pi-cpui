@@ -25,6 +25,14 @@ pub struct McpToolLabel {
     pub tool: String,
 }
 
+
+/// Whether `text` looks like one JSON document worth indenting.
+pub fn pretty_json_candidate(text: &str) -> bool {
+    let trimmed = text.trim();
+    trimmed.chars().count() <= PRETTY_JSON_MAX_CHARS
+        && (trimmed.starts_with('[') || trimmed.starts_with('{'))
+}
+
 /// The server and tool an MCP call's result names, or `None` when there is none to go by.
 pub fn mcp_tool_label(tool_name: &str, details: Option<&ConfigValue>) -> Option<McpToolLabel> {
     if !tool_name.starts_with(MCP_TOOL_PREFIX) {

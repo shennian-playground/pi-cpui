@@ -34,6 +34,29 @@ impl fmt::Display for FetchJsonError {
 
 impl std::error::Error for FetchJsonError {}
 
+
+/// `readJsonBody` failure message: a non-JSON body is `HTTP <status>`.
+pub fn read_json_body_error(status: u16, cause_is_syntax_error: bool) -> Option<String> {
+    if cause_is_syntax_error {
+        Some(format!("HTTP {status}"))
+    } else {
+        None
+    }
+}
+
+/// `readJsonOrThrow`: the route's error string first, then a non-OK status.
+pub fn read_json_or_throw_error(ok: bool, status: u16, error: Option<&str>) -> Option<String> {
+    if let Some(error) = error {
+        if !error.is_empty() {
+            return Some(error.to_string());
+        }
+    }
+    if !ok {
+        return Some(format!("HTTP {status}"));
+    }
+    None
+}
+
 /// `readJsonBody`: a SyntaxError (non-JSON body) becomes `HTTP <status>`; any
 /// other error stays as itself.
 pub fn read_json_body<T>(status: u16, body: Result<T, JsonBodyError>) -> Result<T, FetchJsonError> {

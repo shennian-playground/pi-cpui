@@ -15,9 +15,46 @@ use crate::lib::lib_i18n_types::Locale;
 
 pub type MessagesByLocale = HashMap<String, HashMap<String, String>>;
 
+/// Named interpolation inputs: a map or a slice/vec/array of pairs.
+pub trait MessageParams {
+    fn param(&self, name: &str) -> Option<&str>;
+}
+
+impl MessageParams for HashMap<String, String> {
+    fn param(&self, name: &str) -> Option<&str> {
+        self.get(name).map(String::as_str)
+    }
+}
+
+impl<K: AsRef<str>, V: AsRef<str>> MessageParams for [(K, V)] {
+    fn param(&self, name: &str) -> Option<&str> {
+        self.iter()
+            .find(|(key, _)| key.as_ref() == name)
+            .map(|(_, value)| value.as_ref())
+    }
+}
+
+impl<K: AsRef<str>, V: AsRef<str>, const N: usize> MessageParams for [(K, V); N] {
+    fn param(&self, name: &str) -> Option<&str> {
+        self.as_slice().param(name)
+    }
+}
+
+impl<K: AsRef<str>, V: AsRef<str>> MessageParams for Vec<(K, V)> {
+    fn param(&self, name: &str) -> Option<&str> {
+        self.as_slice().param(name)
+    }
+}
+
+impl<K: AsRef<str>, V: AsRef<str>> MessageParams for &[(K, V)] {
+    fn param(&self, name: &str) -> Option<&str> {
+        (**self).param(name)
+    }
+}
+
 /// `interpolateMessage`: replace `{name}` where `params` has a value; unknown
 /// placeholders stay as written.
-pub fn interpolate_message(message: &str, params: &HashMap<String, String>) -> String {
+pub fn interpolate_message<P: MessageParams + ?Sized>(message: &str, params: &P) -> String {
     let chars: Vec<char> = message.chars().collect();
     let mut out = String::new();
     let mut index = 0usize;
@@ -29,7 +66,7 @@ pub fn interpolate_message(message: &str, params: &HashMap<String, String>) -> S
                 let valid = !name.is_empty()
                     && name.chars().all(|character| character.is_alphanumeric() || matches!(character, '_' | '.' | '-'));
                 if valid {
-                    match params.get(&name) {
+                    match params.param(&name) {
                         Some(value) => out.push_str(value),
                         None => out.extend(&chars[index..=close]),
                     }

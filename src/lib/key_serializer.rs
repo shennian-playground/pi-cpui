@@ -47,6 +47,37 @@ impl TaskChain {
     }
 }
 
+
+/// Per-process serializer state compatible with the older caller API.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct KeySerializer {
+    pub chains: Vec<(String, String, u64)>,
+    next_id: u64,
+}
+
+impl KeySerializer {
+    pub fn serialize_by_key(&mut self, store_key: &str, key: &str) -> u64 {
+        self.next_id += 1;
+        let tail = self.next_id;
+        if let Some(slot) = self.chains.iter_mut().find(|(store, k, _)| store == store_key && k == key) {
+            slot.2 = tail;
+        } else {
+            self.chains.push((store_key.to_string(), key.to_string(), tail));
+        }
+        tail
+    }
+
+    pub fn tail_settled(&mut self, store_key: &str, key: &str, tail: u64) {
+        if self.chains.iter().any(|(store, k, id)| store == store_key && k == key && *id == tail) {
+            self.chains.retain(|(store, k, _)| !(store == store_key && k == key));
+        }
+    }
+}
+
+pub fn serialize_by_key(serializer: &mut KeySerializer, store_key: &str, key: &str) -> u64 {
+    serializer.serialize_by_key(store_key, key)
+}
+
 /// The per-store-key global chains map, created on first use.
 pub fn chains_for(store_key: &'static str) -> &'static Chains {
     static STORES: OnceLock<Mutex<HashMap<&'static str, &'static Chains>>> = OnceLock::new();

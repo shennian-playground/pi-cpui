@@ -19,6 +19,22 @@ pub struct VisibleRenderWindow {
     pub has_more: bool,
 }
 
+
+/// Compatibility name for `getVisibleRenderWindow`.
+pub fn visible_render_window(total_count: i64, visible_count: i64) -> VisibleRenderWindow {
+    get_visible_render_window(total_count, visible_count)
+}
+
+/// Compatibility name for `getNextVisibleCount`.
+pub fn next_visible_count(current_visible_count: usize, page_size: usize) -> usize {
+    get_next_visible_count(current_visible_count, page_size)
+}
+
+/// Compatibility name for `getPromptAnchorSpacerHeight`.
+pub fn prompt_anchor_spacer_height(target_top: f64, content_end: f64, client_height: f64) -> f64 {
+    get_prompt_anchor_spacer_height(target_top, content_end, client_height)
+}
+
 /// `getVisibleRenderWindow`: clamp the visible count into `[0, total]` and
 /// start that many rows before the end.
 pub fn get_visible_render_window(total_count: i64, visible_count: i64) -> VisibleRenderWindow {

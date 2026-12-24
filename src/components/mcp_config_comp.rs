@@ -26,11 +26,12 @@ use crate::lib::lib_i18n_messages_en::message;
 use crate::lib::mcp_server_display::reveal_hidden_characters;
 
 use super::mcp_config_helpers::{
-    mcp_codemode_state_key, mcp_codemode_tone, mcp_group_counts, mcp_row_state_label_key, mcp_row_state_tone,
+    mcp_codemode_state_key, mcp_codemode_tone, mcp_exposure_short_key, mcp_group_counts, mcp_group_switch_targets,
+    mcp_row_state_label_key, mcp_row_state_tone,
     mcp_seconds, mcp_server_groups, mcp_server_key, mcp_session_state_view, mcp_session_summary_key,
     mcp_test_refusal_key, mcp_test_state_view, mcp_test_summary_key,
     mcp_write_block, mcp_writes_off, pick_mcp_selection, CodemodeMode, McpActionFailure, McpAvailability, McpCodemodeInfo,
-    McpLoadFailure, McpNoticeText, McpProjectInfo, McpScope, McpServerInfo, McpServerRowState, McpSessionState,
+    McpExposure, McpLoadFailure, McpNoticeText, McpProjectInfo, McpScope, McpServerInfo, McpServerRowState, McpSessionState,
     McpStateTone, McpTestBlock, McpTestState, McpWriteBlock,
 };
 use super::settings_ui_helpers::scope_label_key;
@@ -2025,7 +2026,7 @@ pub fn mcp_group_list_view(
     controls_busy: bool,
     status: Option<&McpGroupStatus>,
 ) -> McpGroupListView {
-    let (enabled, total) = super::mcp_group_counts(&group.servers);
+    let (enabled, total) = mcp_group_counts(&group.servers);
     let checked = super::mcp_config_helpers::mcp_group_switch_checked(&group.servers);
     let scope_label = message(scope_label_key(group.scope)).unwrap_or("").to_string();
     let switch = if total > 0 {

@@ -10,6 +10,35 @@ pub const THINKING_PREVIEW_SOURCE_CHARS: usize = 4_000;
 pub const THINKING_PIECE_CHARS: usize = 8_000;
 pub const LIVE_OUTPUT_PREVIEW_LINES: usize = 20;
 
+
+/// Compatibility name for `getThinkingPreview`.
+pub fn thinking_preview(thinking: &str) -> String {
+    get_thinking_preview(thinking)
+}
+
+/// Compatibility name for `getTurnAnchors`.
+pub fn turn_anchors(messages: &[TurnAnchorMessage], open_tail: bool) -> Vec<bool> {
+    get_turn_anchors(messages, open_tail)
+}
+
+/// Provider error for a non-streaming assistant message whose stop reason is
+/// `error`; empty error messages fall back to the generic wording.
+pub fn assistant_error_message(
+    is_streaming: bool,
+    stop_reason: Option<&str>,
+    error_message: Option<&str>,
+) -> Option<String> {
+    if is_streaming || stop_reason != Some("error") {
+        return None;
+    }
+    let trimmed = error_message.map(str::trim).unwrap_or("");
+    Some(if trimmed.is_empty() {
+        "Unknown provider error".to_string()
+    } else {
+        trimmed.to_string()
+    })
+}
+
 /// `getThinkingPreview`: the first line of the stripped, trimmed head, at most
 /// 240 characters, right-trimmed.
 pub fn get_thinking_preview(thinking: &str) -> String {

@@ -19,6 +19,7 @@
 use cpui::{IconName, Ui};
 
 use crate::app::Shell;
+use crate::lib::lib_i18n_messages_en::message;
 use crate::lib::panel_layout::layout;
 use crate::theme::{self, c};
 

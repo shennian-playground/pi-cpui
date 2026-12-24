@@ -43,6 +43,11 @@ pub fn is_plant_uml_lang(lang: &str) -> bool {
     PLANTUML_LANGS.contains(&lang)
 }
 
+/// Compatibility spelling used by components.
+pub fn is_plantuml_lang(lang: &str) -> bool {
+    is_plant_uml_lang(lang)
+}
+
 /// `encodePlantUmlBase64(bytes)`: three bytes per group, a missing byte read
 /// as 0, four alphabet characters per group with no padding.
 pub fn encode_plant_uml_base64(bytes: &[u8]) -> String {
@@ -68,6 +73,11 @@ pub fn encode_plant_uml_hex(bytes: &[u8]) -> String {
         out.push_str(&format!("{byte:02x}"));
     }
     out
+}
+
+/// Compatibility spelling used by components.
+pub fn encode_plantuml_hex(bytes: &[u8]) -> String {
+    encode_plant_uml_hex(bytes)
 }
 
 /// `encodePlantUml(code)`: deflated bytes become PlantUML base64, and without

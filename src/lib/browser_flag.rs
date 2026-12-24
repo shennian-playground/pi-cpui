@@ -15,6 +15,17 @@ pub trait FlagStorage {
     fn set_item(&mut self, key: &str, value: &str);
 }
 
+
+/// `String(on)` for the flag value.
+pub fn save_browser_flag_value(on: bool) -> String {
+    if on { "true".to_string() } else { "false".to_string() }
+}
+
+/// Parse a stored flag value: only the exact string `"true"` is on.
+pub fn load_browser_flag_value(value: Option<&str>) -> bool {
+    value == Some("true")
+}
+
 /// `loadBrowserFlag(key, storage)`: only the exact string `"true"` is on.
 /// Missing storage and storage errors both read as off.
 pub fn load_browser_flag(key: &str, storage: Option<&dyn FlagStorage>) -> bool {

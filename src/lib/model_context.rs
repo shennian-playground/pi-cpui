@@ -118,6 +118,16 @@ impl ContextWindowError {
     }
 }
 
+
+/// Text-field draft: whole positive token count only.
+pub fn parse_context_window_text(value: &str) -> Option<u64> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || !trimmed.chars().all(|character| character.is_ascii_digit()) {
+        return None;
+    }
+    trimmed.parse::<u64>().ok().filter(|parsed| *parsed > 0)
+}
+
 /// `parseContextWindow()`: the field's draft is text and must be a whole token count; a value
 /// already in models.json only has to pass pi's own check, any positive number (400000.5 loads).
 /// `None` when the value is neither.

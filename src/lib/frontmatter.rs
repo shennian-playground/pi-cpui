@@ -121,22 +121,62 @@ pub fn split_markdown_metadata(
     }
 }
 
-/// `formatFrontmatterValue`.
-pub fn format_frontmatter_value(value: &SettingsValue) -> String {
-    format_value(value, &mut HashSet::new())
+/// The value shapes frontmatter helpers format.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FrontmatterValue {
+    Null,
+    Text(String),
+    Number(f64),
+    Bool(bool),
+    Array(Vec<FrontmatterValue>),
+    Json(String),
 }
 
-fn format_value(value: &SettingsValue, ancestors: &mut HashSet<usize>) -> String {
-    match value {
-        SettingsValue::Undefined | SettingsValue::Null => String::new(),
-        SettingsValue::String(value) => value.clone(),
-        SettingsValue::Number(number) => {
-            let text = json_stringify(value);
-            let _ = number;
-            text
+/// Converts a stored config value or a frontmatter value into `FrontmatterValue`.
+pub trait IntoFrontmatterValue {
+    fn to_frontmatter_value(&self) -> FrontmatterValue;
+}
+
+impl IntoFrontmatterValue for FrontmatterValue {
+    fn to_frontmatter_value(&self) -> FrontmatterValue {
+        self.clone()
+    }
+}
+
+impl IntoFrontmatterValue for SettingsValue {
+    fn to_frontmatter_value(&self) -> FrontmatterValue {
+        match self {
+            SettingsValue::Undefined | SettingsValue::Null => FrontmatterValue::Null,
+            SettingsValue::String(text) => FrontmatterValue::Text(text.clone()),
+            SettingsValue::Number(number) => FrontmatterValue::Number(*number),
+            SettingsValue::Bool(value) => FrontmatterValue::Bool(*value),
+            SettingsValue::Array(items) => FrontmatterValue::Array(
+                items.iter().map(IntoFrontmatterValue::to_frontmatter_value).collect(),
+            ),
+            SettingsValue::Object(_) => FrontmatterValue::Json(json_stringify(self)),
         }
-        SettingsValue::Bool(value) => value.to_string(),
-        SettingsValue::Array(items) => {
+    }
+}
+
+/// `formatFrontmatterValue`.
+pub fn format_frontmatter_value<V: IntoFrontmatterValue + ?Sized>(value: &V) -> String {
+    let value = value.to_frontmatter_value();
+    format_value(&value, &mut HashSet::new())
+}
+
+fn format_value(value: &FrontmatterValue, ancestors: &mut HashSet<usize>) -> String {
+    match value {
+        FrontmatterValue::Null => String::new(),
+        FrontmatterValue::Text(value) => value.clone(),
+        FrontmatterValue::Number(number) => {
+            if number.fract() == 0.0 {
+                format!("{}", *number as i64)
+            } else {
+                number.to_string()
+            }
+        }
+        FrontmatterValue::Bool(value) => value.to_string(),
+        FrontmatterValue::Array(items) => {
             let pointer = items.as_ptr() as usize;
             if !ancestors.insert(pointer) {
                 return "[Circular]".to_string();
@@ -150,22 +190,21 @@ fn format_value(value: &SettingsValue, ancestors: &mut HashSet<usize>) -> String
             ancestors.remove(&pointer);
             text
         }
-        SettingsValue::Object(_) => {
-            let text = json_stringify(value);
-            if text.is_empty() { "[object Object]".to_string() } else { text }
-        }
+        FrontmatterValue::Json(json) => json.clone(),
     }
 }
 
 /// `getFrontmatterTitle`: a trimmed non-empty string, or a number/boolean's
 /// string form.
-pub fn get_frontmatter_title(value: &SettingsValue) -> Option<String> {
-    match value {
-        SettingsValue::String(value) => {
+pub fn get_frontmatter_title<V: IntoFrontmatterValue + ?Sized>(value: &V) -> Option<String> {
+    match value.to_frontmatter_value() {
+        FrontmatterValue::Text(value) => {
             let trimmed = value.trim();
             (!trimmed.is_empty()).then(|| trimmed.to_string())
         }
-        SettingsValue::Number(_) | SettingsValue::Bool(_) => Some(json_stringify(value)),
+        value @ FrontmatterValue::Number(_) | value @ FrontmatterValue::Bool(_) => {
+            Some(format_value(&value, &mut HashSet::new()))
+        }
         _ => None,
     }
 }

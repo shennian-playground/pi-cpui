@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(THEME_MODULE, "theme");
     }
 }
+
+pub fn theme_storage_key()->&'static str{
+    "pi-theme"
+}
+#[cfg(test)]
+mod theme_extra_tests {
+    use super::*;
+    #[test]
+    fn key_rules_match_source() {
+        assert_eq!(theme_storage_key(),"pi-theme");
+    }
+}

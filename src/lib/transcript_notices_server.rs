@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(NOISE_FLOOR_TOKENS, 1024);
     }
 }
+
+pub fn transcript_notices_server_exports()->&'static [&'static str]{
+    &["scanCacheMisses","getDroppedReasoning","collectTranscriptNotices","collectLiveAssistantNotices","shownNotices","attachTranscriptNotices"]
+}
+#[cfg(test)]
+mod transcript_notices_server_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(transcript_notices_server_exports().len(),6);
+    }
+}

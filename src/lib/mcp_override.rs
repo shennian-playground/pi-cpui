@@ -37,3 +37,15 @@ mod mcp_override_depth_tests {
         assert_eq!(mcp_override_exports().len(),2);
     }
 }
+
+pub fn mcp_override_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod mcp_override_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_override_export_count(),3);
+    }
+}

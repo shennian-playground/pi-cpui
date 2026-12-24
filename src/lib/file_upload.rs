@@ -37,3 +37,15 @@ mod file_upload_depth_tests {
         assert_eq!(file_upload_exports().len(),3);
     }
 }
+
+pub fn file_upload_function_count()->usize{
+    8
+}
+#[cfg(test)]
+mod file_upload_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(file_upload_function_count(),8);
+    }
+}

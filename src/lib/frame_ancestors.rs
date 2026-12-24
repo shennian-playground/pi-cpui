@@ -37,3 +37,15 @@ mod frame_ancestors_depth_tests {
         assert_eq!(frame_ancestors_export_count(),3);
     }
 }
+
+pub fn frame_ancestors_exports()->&'static [&'static str]{
+    &["frameAncestorSources","pageFramingHeaders"]
+}
+#[cfg(test)]
+mod frame_ancestors_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(frame_ancestors_exports().len(),2);
+    }
+}

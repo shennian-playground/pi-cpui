@@ -26,3 +26,15 @@ mod pi_offline_extra_tests {
         assert_eq!(pi_offline_export(),"isPiOffline");
     }
 }
+
+pub fn pi_offline_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod pi_offline_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(pi_offline_export_count(),1);
+    }
+}

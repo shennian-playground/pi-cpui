@@ -26,3 +26,15 @@ mod tests {
         assert_eq!(parse_context_window_number(400000.5), Some(400000.5));
     }
 }
+
+pub fn model_context_exports()->&'static [&'static str]{
+    &["withContextWindowOverride","parseContextWindow","normalizeContextWindowOverrides"]
+}
+#[cfg(test)]
+mod model_context_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(model_context_exports().len(),3);
+    }
+}

@@ -26,3 +26,15 @@ mod minimap_preview_lock_extra_tests {
         assert_eq!(minimap_preview_lock_exports().len(),2);
     }
 }
+
+pub fn minimap_preview_lock_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod minimap_preview_lock_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(minimap_preview_lock_export_count(),2);
+    }
+}

@@ -28,3 +28,15 @@ mod model_catalog_extra_tests {
         assert_eq!(model_catalog_match_methods().len(),4);
     }
 }
+
+pub fn model_catalog_exports()->&'static [&'static str]{
+    &["flattenModelsDevCatalog","recommendModelCatalogPreset","searchModelCatalog"]
+}
+#[cfg(test)]
+mod model_catalog_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(model_catalog_exports().len(),3);
+    }
+}

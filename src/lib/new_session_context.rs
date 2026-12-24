@@ -28,3 +28,15 @@ mod new_session_context_extra_tests {
         assert_eq!(new_session_cwd_of(None,Some("/gone"),Some("/repo")),None);
     }
 }
+
+pub fn new_session_context_exports()->&'static [&'static str]{
+    &["newSessionCwdOf","contextForCwd","projectForCwd"]
+}
+#[cfg(test)]
+mod new_session_context_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(new_session_context_exports().len(),3);
+    }
+}

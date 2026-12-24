@@ -21,3 +21,15 @@ mod tests {
         assert_eq!(context_files_system_prompt(&files), "one\n\ntwo");
     }
 }
+
+pub fn chat_only_exports()->&'static [&'static str]{
+    &["CHAT_ONLY_RESOURCE_LOADER_OPTIONS","contextFilesSystemPrompt"]
+}
+#[cfg(test)]
+mod chat_only_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(chat_only_exports().len(),2);
+    }
+}

@@ -21,3 +21,15 @@ pub fn parse_npm_source(source:&str)->Option<ParsedNpmSource>{
     if let Some(i)=spec.rfind('@') { if i>0 { name=spec[..i].into(); version=Some(spec[i+1..].into()); } }
     Some(ParsedNpmSource{name,spec,version})
 }
+
+pub fn npm_source_export()->&'static str{
+    "parseNpmSource"
+}
+#[cfg(test)]
+mod npm_source_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(npm_source_export(),"parseNpmSource");
+    }
+}

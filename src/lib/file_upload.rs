@@ -400,6 +400,7 @@ mod file_upload_depth_tests {
 
     #[test]
     fn the_async_variant_performs_the_same_staging_steps() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = temp_dir("replace-async");
         let destination = dir.join("file");
         std::fs::write(&destination, "old").unwrap();

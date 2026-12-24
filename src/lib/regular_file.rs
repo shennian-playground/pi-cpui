@@ -78,7 +78,9 @@ pub fn not_regular_file_message(path: &str) -> String {
 }
 
 /// `O_RDONLY | O_NONBLOCK`, the source's `OPEN_FLAGS`.
-#[cfg(unix)]
+/// Linux's `O_NONBLOCK` is `0o4000` (the source notes
+/// Windows defines no `O_NONBLOCK`; the port assumes
+/// the Unix platform the other files assume).
 pub const OPEN_FLAGS: i32 = 0o4000;
 
 /// `readRegularFileText(path, maxBytes)`: the text of the regular

@@ -1,173 +1,312 @@
 //! Translated from pi-web app/api/worktrees/route.ts (route core).
+//!
+//! GET /api/worktrees?cwd=  →  `{ projectRoot, projectKey, isGit, isTopLevel,
+//! currentWorktreePath, worktrees, removedWorktree? }`
+//! POST — `{ cwd, branch }` adds a worktree; a branch another worktree holds
+//! answers 409 with `code`/`branch`/`worktreePath`.
+//! DELETE — `{ cwd, path, force? }` removes one.
 
+/// `ROUTE` mirrors the file's source path.
 pub const ROUTE: &str = "app/api/worktrees/route.ts";
 
-/// The refusals, in source order.
+/// The error bodies, in source order.
 pub const WORKTREES_CWD_REQUIRED: &str = "cwd is required";
 pub const WORKTREES_BRANCH_REQUIRED: &str = "branch is required";
 pub const WORKTREES_PATH_REQUIRED: &str = "path is required";
 pub const WORKTREES_ACCESS_DENIED: &str = "Access denied";
-pub const WORKTREES_ROOT_REQUIRED: &str =
+pub const WORKTREES_ROOT_ONLY: &str =
     "Worktrees can only be managed from a repository or worktree root";
-pub const WORKTREES_DIR_MISSING_PREFIX: &str = "Directory does not exist: ";
+pub const WORKTREES_CWD_MISSING_PREFIX: &str = "Directory does not exist: ";
 
-/// The statuses.
-pub const WORKTREES_BAD_REQUEST: u16 = 400;
-pub const WORKTREES_FORBIDDEN: u16 = 403;
-pub const WORKTREES_CONFLICT: u16 = 409;
-pub const WORKTREES_ERROR_STATUS: u16 = 500;
+/// `cwdMissingBody(cwd)`'s reason, from lib/missing-cwd.ts.
+pub const WORKTREES_CWD_MISSING_REASON: &str = "cwd-missing";
 
-/// The conflict codes.
+/// The branch-in-use codes.
 pub const WORKTREES_BRANCH_IN_USE: &str = "branch_in_use";
 pub const WORKTREES_BRANCH_MISSING: &str = "branch_worktree_missing";
 
-/// The GET answer's keys.
-pub const WORKTREES_PROJECT_ROOT_KEY: &str = "projectRoot";
-pub const WORKTREES_PROJECT_KEY: &str = "projectKey";
-pub const WORKTREES_IS_GIT_KEY: &str = "isGit";
-pub const WORKTREES_IS_TOP_LEVEL_KEY: &str = "isTopLevel";
-pub const WORKTREES_CURRENT_KEY: &str = "currentWorktreePath";
-pub const WORKTREES_LIST_KEY: &str = "worktrees";
-pub const WORKTREES_REMOVED_KEY: &str = "removedWorktree";
+/// The GET answer's keys, in source order.
+pub const WORKTREES_RESPONSE_KEYS: [&str; 7] = [
+    "projectRoot",
+    "projectKey",
+    "isGit",
+    "isTopLevel",
+    "currentWorktreePath",
+    "worktrees",
+    "removedWorktree",
+];
 
-/// A GET body's fixed fields (the lists stay opaque here).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorktreesBody {
-    pub project_root: String,
-    pub project_key: String,
-    pub is_git: bool,
-    pub is_top_level: bool,
-    pub current_worktree_path: Option<String>,
-    pub removed_worktree: bool,
+/// The POST answer's keys.
+pub const WORKTREES_POST_KEYS: [&str; 2] = ["path", "branch"];
+
+/// `cwdMissingBody(cwd)`: the error text, the reason, the folder.
+pub fn worktrees_cwd_missing_body(cwd: &str) -> Vec<(String, String)> {
+    vec![
+        ("error".to_string(), format!("{}{}", WORKTREES_CWD_MISSING_PREFIX, cwd)),
+        ("reason".to_string(), WORKTREES_CWD_MISSING_REASON.to_string()),
+        ("cwd".to_string(), cwd.to_string()),
+    ]
 }
 
-pub fn worktrees_body(
-    project_root: &str,
-    project_key: &str,
-    is_git: bool,
-    is_top_level: bool,
-    current_worktree_path: Option<&str>,
-    removed_worktree: bool,
-) -> WorktreesBody {
-    WorktreesBody {
-        project_root: project_root.to_string(),
-        project_key: project_key.to_string(),
-        is_git,
-        is_top_level,
-        current_worktree_path: current_worktree_path.map(|value| value.to_string()),
-        removed_worktree,
+/// `!isFilePathAllowed(cwd, roots) || !isExistingFilePathAllowed(cwd, roots)`
+/// — the same gate as /api/files.
+pub fn cwd_allowed(path_allowed: bool, existing_allowed: bool) -> bool {
+    path_allowed && existing_allowed
+}
+
+/// `await isWorktreeRoot(cwd) === false` — a subdirectory inside a repository
+/// may not create or delete worktrees of the repository that encloses it.
+pub fn worktree_root_allowed(is_worktree_root: bool) -> bool {
+    is_worktree_root
+}
+
+/// `findCurrentWorktreePath(await listWorktrees(repoRoot), cwd) === null`
+/// wrapped in try/catch: a failing list answers false.
+pub fn removed_from(current_path: Option<&str>, list_ok: bool) -> bool {
+    list_ok && current_path.is_none()
+}
+
+/// `project.isTopLevel && currentWorktreePath !== null` — otherwise the
+/// subdirectory's worktrees are cleared and its own boundary kept.
+pub fn expose_worktrees(is_top_level: bool, current_worktree_path: Option<&str>) -> bool {
+    is_top_level && current_worktree_path.is_some()
+}
+
+/// The GET flow, in source order: CwdRequired (400), CwdMissing (400, the
+/// typed body), AccessDenied (403), Answered, Failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesGetDecision {
+    CwdRequired,
+    CwdMissing,
+    AccessDenied,
+    Answered,
+    Failed,
+}
+
+pub fn worktrees_get_decision(
+    cwd_present: bool,
+    cwd_exists: bool,
+    path_allowed_by_name: bool,
+    existing_allowed: bool,
+    ok: bool,
+) -> WorktreesGetDecision {
+    if !cwd_present {
+        return WorktreesGetDecision::CwdRequired;
     }
-}
-
-/// A subdirectory keeps its own root and file boundary: the list is emptied
-/// and the current path cleared, while `isGit` stays for the sidebar guide.
-pub fn worktrees_top_level_view(
-    is_top_level: bool,
-    current_worktree_path: Option<&str>,
-) -> (Option<String>, bool) {
-    if is_top_level && current_worktree_path.is_some() {
-        (current_worktree_path.map(|value| value.to_string()), true)
+    if !cwd_exists && path_allowed_by_name {
+        return WorktreesGetDecision::CwdMissing;
+    }
+    if !existing_allowed {
+        return WorktreesGetDecision::AccessDenied;
+    }
+    if ok {
+        WorktreesGetDecision::Answered
     } else {
-        (None, false)
+        WorktreesGetDecision::Failed
     }
 }
 
-/// A folder that does not exist but is allowed by name gets the typed
-/// missing-cwd refusal, not a 403 from the existing-path check.
-pub fn worktrees_missing_folder(cwd_exists: bool, cwd_allowed_by_name: bool) -> bool {
-    !cwd_exists && cwd_allowed_by_name
+/// The POST flow, in source order: CwdRequired (400), BranchRequired (400),
+/// AccessDenied (403), CwdMissing (400, plain text), RootOnly (403),
+/// Added (200), BranchInUse (409), BadRequest (400).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesPostDecision {
+    CwdRequired,
+    BranchRequired,
+    AccessDenied,
+    CwdMissing,
+    RootOnly,
+    Added,
+    BranchInUse,
+    BadRequest,
 }
 
-/// The DELETE guard.
-pub fn worktrees_delete_guard(
-    has_cwd: bool,
-    has_path: bool,
-    cwd_allowed: bool,
-    is_root: bool,
-) -> &'static str {
-    if !has_cwd {
-        return "cwd-required";
+pub fn worktrees_post_decision(
+    cwd_present: bool,
+    branch_present: bool,
+    path_allowed: bool,
+    cwd_exists: bool,
+    is_worktree_root: bool,
+    added: bool,
+    branch_in_use: bool,
+) -> WorktreesPostDecision {
+    if !cwd_present {
+        return WorktreesPostDecision::CwdRequired;
     }
-    if !has_path {
-        return "path-required";
+    if !branch_present {
+        return WorktreesPostDecision::BranchRequired;
     }
-    if !cwd_allowed {
-        return "access-denied";
+    if !path_allowed {
+        return WorktreesPostDecision::AccessDenied;
     }
-    if !is_root {
-        return "root-required";
+    if !cwd_exists {
+        return WorktreesPostDecision::CwdMissing;
     }
-    "ok"
-}
-
-/// `WorktreeBranchInUseError`: the code depends on whether the branch's
-/// worktree folder disappeared.
-pub fn worktree_branch_code(missing: bool) -> &'static str {
-    if missing {
-        WORKTREES_BRANCH_MISSING
+    if !is_worktree_root {
+        return WorktreesPostDecision::RootOnly;
+    }
+    if added {
+        return WorktreesPostDecision::Added;
+    }
+    if branch_in_use {
+        WorktreesPostDecision::BranchInUse
     } else {
-        WORKTREES_BRANCH_IN_USE
+        WorktreesPostDecision::BadRequest
     }
 }
 
-/// The DELETE status: git's "use --force" refusal is the 409 the UI confirms;
-/// every other failure is 400.
-pub fn worktree_removal_status(dirty: bool) -> u16 {
-    if dirty {
-        WORKTREES_CONFLICT
+/// The DELETE flow, in source order: CwdRequired, PathRequired, AccessDenied,
+/// RootOnly, Removed (200), Dirty (409), BadRequest (400).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesDeleteDecision {
+    CwdRequired,
+    PathRequired,
+    AccessDenied,
+    RootOnly,
+    Removed,
+    Dirty,
+    BadRequest,
+}
+
+pub fn worktrees_delete_decision(
+    cwd_present: bool,
+    path_present: bool,
+    path_allowed: bool,
+    is_worktree_root: bool,
+    removed: bool,
+    requires_force: bool,
+) -> WorktreesDeleteDecision {
+    if !cwd_present {
+        return WorktreesDeleteDecision::CwdRequired;
+    }
+    if !path_present {
+        return WorktreesDeleteDecision::PathRequired;
+    }
+    if !path_allowed {
+        return WorktreesDeleteDecision::AccessDenied;
+    }
+    if !is_worktree_root {
+        return WorktreesDeleteDecision::RootOnly;
+    }
+    if removed {
+        return WorktreesDeleteDecision::Removed;
+    }
+    if requires_force {
+        WorktreesDeleteDecision::Dirty
     } else {
-        WORKTREES_BAD_REQUEST
+        WorktreesDeleteDecision::BadRequest
     }
 }
 
-/// The directory-missing message.
-pub fn worktree_directory_missing(cwd: &str) -> String {
-    format!("{WORKTREES_DIR_MISSING_PREFIX}{cwd}")
+/// The 409 branch-in-use body:
+/// `{ error, code: missing ? "branch_worktree_missing" : "branch_in_use",
+/// branch, worktreePath }`.
+pub fn branch_in_use_body(
+    message: &str,
+    missing: bool,
+    branch: &str,
+    worktree_path: &str,
+) -> Vec<(String, String)> {
+    vec![
+        ("error".to_string(), message.to_string()),
+        (
+            "code".to_string(),
+            if missing { WORKTREES_BRANCH_MISSING } else { WORKTREES_BRANCH_IN_USE }.to_string(),
+        ),
+        ("branch".to_string(), branch.to_string()),
+        ("worktreePath".to_string(), worktree_path.to_string()),
+    ]
 }
 
-/// `{ success: true }`.
-pub fn worktrees_success_body() -> Vec<(String, bool)> {
-    vec![("success".to_string(), true)]
+/// `removeWorktree(cwd, path, body.force === true)`.
+pub fn worktree_force(force: Option<bool>) -> bool {
+    force == Some(true)
 }
+
+/// The DELETE failure body: `{ error, dirty }` with `dirty ?
+/// worktreeRemovalRequiresForce(message) : false`.
+pub fn delete_failure_body(message: &str, dirty: bool) -> Vec<(String, String)> {
+    vec![
+        ("error".to_string(), message.to_string()),
+        ("dirty".to_string(), dirty.to_string()),
+    ]
+}
+
+// TODO(untranslated): addWorktree/findCurrentWorktreePath/isWorktreeRoot/
+// listWorktrees/removeWorktree/resolveProject/WorktreeBranchInUseError/
+// worktreeRemovalRequiresForce (lib/worktree.ts), allowFileRoot/
+// getAllowedFileRoots/isExistingFilePathAllowed/isFilePathAllowed
+// (lib/file-access.ts), projectIdentityKey (lib/project-identity.ts),
+// existsSync, errorMessage (lib/errors.ts), and NextResponse.json's
+// serialization.
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
-}
-
-pub fn worktrees_post_guard(has_cwd:bool,has_branch:bool,cwd_allowed:bool,cwd_exists:bool,is_root:bool)->&'static str{
-    if !has_cwd {return "cwd-required";}
-    if !has_branch {return "branch-required";}
-    if !cwd_allowed {return "access-denied";}
-    if !cwd_exists {return "cwd-missing";}
-    if !is_root {return "root-required";}
-    "ok"
-}
-#[cfg(test)]
-mod api_worktrees_extra_tests {
-    use super::*;
     #[test]
-    fn guard_rules_match_source() {
-        assert_eq!(worktrees_post_guard(true,false,true,true,true),"branch-required");
-        assert_eq!(worktrees_post_guard(true,true,true,true,false),"root-required");
-        assert_eq!(worktrees_post_guard(true,true,true,true,true),"ok");
-        assert_eq!(worktrees_delete_guard(true,false,true,true), "path-required");
-        assert_eq!(worktrees_delete_guard(true,true,false,true), "access-denied");
-        assert_eq!(worktrees_delete_guard(true,true,true,false), "root-required");
-        assert_eq!(worktrees_delete_guard(true,true,true,true), "ok");
-        assert!(worktrees_missing_folder(false, true));
-        assert!(!worktrees_missing_folder(true, true));
-        assert_eq!(worktrees_top_level_view(true, Some("/w")), (Some("/w".to_string()), true));
-        assert_eq!(worktrees_top_level_view(false, Some("/w")), (None, false));
-        assert_eq!(worktrees_top_level_view(true, None), (None, false));
-        assert_eq!(worktree_branch_code(false), "branch_in_use");
-        assert_eq!(worktree_branch_code(true), "branch_worktree_missing");
-        assert_eq!(worktree_removal_status(true), 409);
-        assert_eq!(worktree_removal_status(false), 400);
-        assert_eq!(worktree_directory_missing("/gone"), "Directory does not exist: /gone");
-        assert_eq!(worktrees_success_body(), vec![("success".to_string(), true)]);
-        assert_eq!(WORKTREES_ROOT_REQUIRED, "Worktrees can only be managed from a repository or worktree root");
+    fn gates() {
+        assert!(cwd_allowed(true, true));
+        assert!(!cwd_allowed(true, false));
+        assert!(!cwd_allowed(false, true));
+        assert!(worktree_root_allowed(true));
+        assert!(!worktree_root_allowed(false));
+        assert!(expose_worktrees(true, Some("/w")));
+        assert!(!expose_worktrees(true, None));
+        assert!(!expose_worktrees(false, Some("/w")));
+        assert!(removed_from(None, true));
+        assert!(!removed_from(Some("/w"), true));
+        assert!(!removed_from(None, false));
+    }
+    #[test]
+    fn get_decision_order() {
+        assert_eq!(worktrees_get_decision(false, true, true, true, true), WorktreesGetDecision::CwdRequired);
+        assert_eq!(worktrees_get_decision(true, false, true, false, true), WorktreesGetDecision::CwdMissing);
+        assert_eq!(worktrees_get_decision(true, true, true, false, true), WorktreesGetDecision::AccessDenied);
+        assert_eq!(worktrees_get_decision(true, true, true, true, true), WorktreesGetDecision::Answered);
+        assert_eq!(worktrees_get_decision(true, true, true, true, false), WorktreesGetDecision::Failed);
+    }
+    #[test]
+    fn post_decision_order() {
+        assert_eq!(worktrees_post_decision(false, true, true, true, true, true, false), WorktreesPostDecision::CwdRequired);
+        assert_eq!(worktrees_post_decision(true, false, true, true, true, true, false), WorktreesPostDecision::BranchRequired);
+        assert_eq!(worktrees_post_decision(true, true, false, true, true, true, false), WorktreesPostDecision::AccessDenied);
+        assert_eq!(worktrees_post_decision(true, true, true, false, true, true, false), WorktreesPostDecision::CwdMissing);
+        assert_eq!(worktrees_post_decision(true, true, true, true, false, true, false), WorktreesPostDecision::RootOnly);
+        assert_eq!(worktrees_post_decision(true, true, true, true, true, true, false), WorktreesPostDecision::Added);
+        assert_eq!(worktrees_post_decision(true, true, true, true, true, false, true), WorktreesPostDecision::BranchInUse);
+        assert_eq!(worktrees_post_decision(true, true, true, true, true, false, false), WorktreesPostDecision::BadRequest);
+    }
+    #[test]
+    fn delete_decision_order() {
+        assert_eq!(worktrees_delete_decision(false, true, true, true, true, false), WorktreesDeleteDecision::CwdRequired);
+        assert_eq!(worktrees_delete_decision(true, false, true, true, true, false), WorktreesDeleteDecision::PathRequired);
+        assert_eq!(worktrees_delete_decision(true, true, false, true, true, false), WorktreesDeleteDecision::AccessDenied);
+        assert_eq!(worktrees_delete_decision(true, true, true, false, true, false), WorktreesDeleteDecision::RootOnly);
+        assert_eq!(worktrees_delete_decision(true, true, true, true, true, false), WorktreesDeleteDecision::Removed);
+        assert_eq!(worktrees_delete_decision(true, true, true, true, false, true), WorktreesDeleteDecision::Dirty);
+        assert_eq!(worktrees_delete_decision(true, true, true, true, false, false), WorktreesDeleteDecision::BadRequest);
+    }
+    #[test]
+    fn bodies_and_constants() {
+        assert_eq!(
+            worktrees_cwd_missing_body("/gone")[0].1,
+            "Directory does not exist: /gone"
+        );
+        assert_eq!(worktrees_cwd_missing_body("/gone")[1].1, WORKTREES_CWD_MISSING_REASON);
+        assert_eq!(branch_in_use_body("m", false, "b", "/w")[1].1, WORKTREES_BRANCH_IN_USE);
+        assert_eq!(branch_in_use_body("m", true, "b", "/w")[1].1, WORKTREES_BRANCH_MISSING);
+        assert_eq!(delete_failure_body("m", true)[1].1, "true");
+        assert!(worktree_force(Some(true)));
+        assert!(!worktree_force(Some(false)));
+        assert!(!worktree_force(None));
+        assert_eq!(WORKTREES_CWD_REQUIRED, "cwd is required");
+        assert_eq!(WORKTREES_BRANCH_REQUIRED, "branch is required");
+        assert_eq!(WORKTREES_PATH_REQUIRED, "path is required");
+        assert_eq!(WORKTREES_ACCESS_DENIED, "Access denied");
+        assert_eq!(WORKTREES_ROOT_ONLY, "Worktrees can only be managed from a repository or worktree root");
+        assert_eq!(WORKTREES_RESPONSE_KEYS.len(), 7);
+        assert_eq!(WORKTREES_POST_KEYS, ["path", "branch"]);
     }
 }

@@ -1,10 +1,32 @@
-//! Translated from pi-web app/api/skills/route.ts.
+//! Translated from pi-web
+//! app/api/skills/route.ts
+//! (route core).
 //!
-//! GET /api/skills lists the cwd's skills with install info. PATCH toggles
-//! `disable-model-invocation` in one skill file or a batch ("Enable all" /
-//! "Disable all"). The resource loader and the frontmatter edit are
-//! integration work; the validation, per-file result rules, and read-only
-//! mapping are translated below.
+//! GET /api/skills?cwd=<path> —
+//! the skills the resource
+//! loader finds for the
+//! folder (settings.json
+//! skill paths, package
+//! skills, and .agents/skills
+//! included).
+//!
+//! PATCH /api/skills — toggle
+//! `disable-model-invocation`
+//! on SKILL.md files. Body:
+//! `{ cwd, filePath,
+//! disableModelInvocation }`
+//! for one skill, or
+//! `{ cwd, filePaths,
+//! disableModelInvocation }`
+//! for the panel's "Enable
+//! all" / "Disable all".
+//! `cwd` is the folder the
+//! panel lists skills for. A
+//! batch edits each file on
+//! its own and reports every
+//! one, so a skill the route
+//! refuses does not stop the
+//! rest.
 
 /// `ROUTE` mirrors the file's source path.
 pub const ROUTE: &str = "app/api/skills/route.ts";
@@ -12,265 +34,229 @@ pub const ROUTE: &str = "app/api/skills/route.ts";
 /// `export const dynamic = "force-dynamic"`.
 pub const SKILLS_DYNAMIC: &str = "force-dynamic";
 
-/// The PATCH validation errors, in source order.
-pub const SKILLS_CWD_INVALID: &str = "cwd must be a path";
-pub const SKILLS_DISABLE_INVALID: &str = "disableModelInvocation must be a boolean";
-pub const SKILLS_PATHS_INVALID: &str = "filePaths must be a list of paths";
+/// `const READ_ONLY_CODES`.
+pub const SKILLS_READ_ONLY_CODES: [&str; 3] = ["EACCES", "EPERM", "EROFS"];
+
+/// The error bodies, in source
+/// order.
+pub const SKILLS_CWD_PATH: &str = "cwd must be a path";
+pub const SKILLS_DISABLE_BOOL: &str = "disableModelInvocation must be a boolean";
+pub const SKILLS_FILE_PATHS: &str = "filePaths must be a list of paths";
 pub const SKILLS_FILE_PATH_REQUIRED: &str = "filePath required";
 pub const SKILLS_NOT_FOUND: &str = "Skill not found";
 pub const SKILLS_READ_ONLY: &str = "Skill file is read-only";
 pub const SKILLS_READ_ONLY_CODE: &str = "read_only";
-pub const SKILLS_ERROR_STATUS: u16 = 500;
 
-/// `READ_ONLY_CODES = new Set(["EACCES", "EPERM", "EROFS"])`.
-pub const SKILLS_READ_ONLY_CODES: [&str; 3] = ["EACCES", "EPERM", "EROFS"];
+/// The answer keys.
+pub const SKILLS_RESULTS_KEY: &str = "results";
+pub const SKILLS_SUCCESS_KEY: &str = "success";
+pub const SKILLS_SUCCESS_VALUE: &str = "true";
+pub const SKILLS_FILE_PATH_KEY: &str = "filePath";
+pub const SKILLS_ERROR_KEY: &str = "error";
+pub const SKILLS_CODE_KEY: &str = "code";
 
-/// The statuses.
-pub const SKILLS_BAD_REQUEST: u16 = 400;
-pub const SKILLS_NOT_FOUND_STATUS: u16 = 404;
-pub const SKILLS_READ_ONLY_STATUS: u16 = 409;
-
-/// The PATCH guard: `cwd !== undefined && typeof cwd !== "string"` → 400,
-/// then a non-boolean switch → 400.
-pub fn skills_patch_guard(cwd_valid: bool, disable_is_boolean: bool) -> &'static str {
-    if !cwd_valid {
-        return "cwd-invalid";
-    }
-    if !disable_is_boolean {
-        return "disable-not-boolean";
-    }
-    "ok"
+/// `cwd =
+/// searchParams.get("cwd") ?? ""`.
+pub fn skills_cwd(raw: Option<&str>) -> String {
+    raw.unwrap_or("").to_string()
 }
 
-/// `filePaths !== undefined`: an array whose every item is a non-empty string.
-pub fn file_paths_valid(items: Option<&[Option<&str>]>) -> bool {
-    match items {
-        None => true,
-        Some(items) => items
-            .iter()
-            .all(|item| item.filter(|value| !value.is_empty()).is_some()),
-    }
+/// `cwd !== undefined &&
+/// typeof cwd !== "string"` →
+/// 400 `cwd must be a path`.
+pub fn skills_cwd_invalid(cwd_present: bool, cwd_is_string: bool) -> bool {
+    cwd_present && !cwd_is_string
 }
 
-/// `for (const target of new Set(filePaths))` — first occurrence order kept.
-pub fn unique_paths(paths: &[String]) -> Vec<String> {
-    let mut unique = Vec::new();
+/// `filePaths !== undefined &&
+/// (!Array.isArray(filePaths) ||
+/// !filePaths.every(item =>
+/// typeof item === "string" &&
+/// item))` → 400
+/// `filePaths must be a list
+/// of paths`. A blank path
+/// fails the check.
+pub fn skills_file_paths_invalid(paths: &[String]) -> bool {
+    paths.iter().any(|path| path.is_empty())
+}
+
+/// `typeof filePath !== "string"
+/// || !filePath`.
+pub fn skills_file_path_missing(file_path: Option<&str>) -> bool {
+    file_path.map(|path| path.is_empty()).unwrap_or(true)
+}
+
+/// `new Set(filePaths)` — the
+/// batch dedupes targets.
+pub fn unique_targets(paths: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
     for path in paths {
-        if !unique.iter().any(|seen| seen == path) {
-            unique.push(path.clone());
+        if !out.contains(path) {
+            out.push(path.clone());
         }
     }
-    unique
+    out
 }
 
-/// Whether the read-only write failure maps to the 409 answer.
-pub fn is_read_only_code(code: Option<&str>) -> bool {
-    code.map(|code| SKILLS_READ_ONLY_CODES.contains(&code))
-        .unwrap_or(false)
-}
-
-/// `toggleSkillFile()`'s result: only an unrefused edit or a refusal.
+/// `toggleSkillFile`'s
+/// refusals, in source order:
+/// not loaded for this cwd or
+/// missing on disk → 404
+/// `Skill not found`, an
+/// unchanged file → None (a
+/// skill already in the
+/// requested state keeps its
+/// file and mtime), a
+/// read-only write → 409
+/// `Skill file is read-only`
+/// with code `read_only`, and
+/// any other write error is
+/// rethrown.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ToggleSkillOutcome {
-    /// The skill is missing or its file does not exist.
-    NotFound,
-    /// The file already has the requested state: keep its bytes and mtime.
+pub enum ToggleOutcome {
+    Updated,
     Unchanged,
-    /// Written successfully.
-    Written,
-    /// A read-only filesystem error.
+    NotFound,
     ReadOnly,
-    /// Any other write error (rethrown by the source).
-    WriteFailed(String),
+    Rethrown,
 }
 
 pub fn toggle_skill_outcome(
-    skill_known: bool,
-    file_exists: bool,
-    content_changed: bool,
+    known_skill: bool,
+    exists: bool,
+    changed: bool,
+    write_ok: bool,
     write_error_code: Option<&str>,
-) -> ToggleSkillOutcome {
-    if !skill_known || !file_exists {
-        return ToggleSkillOutcome::NotFound;
+) -> ToggleOutcome {
+    if !known_skill || !exists {
+        return ToggleOutcome::NotFound;
     }
-    if !content_changed {
-        return ToggleSkillOutcome::Unchanged;
+    if !changed {
+        return ToggleOutcome::Unchanged;
+    }
+    if write_ok {
+        return ToggleOutcome::Updated;
     }
     match write_error_code {
-        None => ToggleSkillOutcome::Written,
-        Some(code) if is_read_only_code(Some(code)) => ToggleSkillOutcome::ReadOnly,
-        Some(code) => ToggleSkillOutcome::WriteFailed(code.to_string()),
+        Some(code) if SKILLS_READ_ONLY_CODES.contains(&code) => ToggleOutcome::ReadOnly,
+        _ => ToggleOutcome::Rethrown,
     }
 }
 
-/// One batch result: `{ filePath }` on success, or `{ filePath, error, code? }`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SkillToggleResult {
-    pub file_path: String,
-    pub error: Option<String>,
-    pub code: Option<String>,
+/// The PATCH flow, in source
+/// order: BadCwd, BadDisable,
+/// Batch (filePaths present),
+/// SingleFile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillsPatchBranch {
+    BadCwd,
+    BadDisable,
+    Batch,
+    Single,
 }
 
-pub fn toggle_result_success(file_path: &str) -> SkillToggleResult {
-    SkillToggleResult {
-        file_path: file_path.to_string(),
-        error: None,
-        code: None,
+pub fn skills_patch_branch(
+    cwd_present: bool,
+    cwd_is_string: bool,
+    disable_is_bool: bool,
+    file_paths_present: bool,
+) -> SkillsPatchBranch {
+    if cwd_present && !cwd_is_string {
+        return SkillsPatchBranch::BadCwd;
+    }
+    if !disable_is_bool {
+        return SkillsPatchBranch::BadDisable;
+    }
+    if file_paths_present {
+        SkillsPatchBranch::Batch
+    } else {
+        SkillsPatchBranch::Single
     }
 }
 
-pub fn toggle_result_error(
+/// A batch result entry:
+/// `{ filePath }` on
+/// success, `{ filePath,
+/// error, code? }` on
+/// refusal.
+pub fn batch_result(
     file_path: &str,
-    error: String,
-    code: Option<String>,
-) -> SkillToggleResult {
-    SkillToggleResult {
-        file_path: file_path.to_string(),
-        error: Some(error),
-        code,
-    }
-}
-
-/// The outcome of one file in the batch, using the source's messages.
-pub fn toggle_result_of(file_path: &str, outcome: &ToggleSkillOutcome) -> Option<SkillToggleResult> {
-    match outcome {
-        ToggleSkillOutcome::Unchanged | ToggleSkillOutcome::Written => None,
-        ToggleSkillOutcome::NotFound => Some(toggle_result_error(
-            file_path,
-            SKILLS_NOT_FOUND.to_string(),
-            None,
-        )),
-        ToggleSkillOutcome::ReadOnly => Some(toggle_result_error(
-            file_path,
-            SKILLS_READ_ONLY.to_string(),
-            Some(SKILLS_READ_ONLY_CODE.to_string()),
-        )),
-        ToggleSkillOutcome::WriteFailed(message) => {
-            Some(toggle_result_error(file_path, message.clone(), None))
+    error: Option<&str>,
+    code: Option<&str>,
+) -> Vec<(String, String)> {
+    let mut entry = vec![(SKILLS_FILE_PATH_KEY.to_string(), file_path.to_string())];
+    if let Some(error) = error {
+        entry.push((SKILLS_ERROR_KEY.to_string(), error.to_string()));
+        if let Some(code) = code {
+            entry.push((SKILLS_CODE_KEY.to_string(), code.to_string()));
         }
     }
+    entry
 }
 
-/// The single-file PATCH answer's refusal: `(status, error, code?)`.
-pub fn single_toggle_refusal(
-    outcome: &ToggleSkillOutcome,
-) -> Option<(u16, &str, Option<&'static str>)> {
-    match outcome {
-        ToggleSkillOutcome::Unchanged | ToggleSkillOutcome::Written => None,
-        ToggleSkillOutcome::NotFound => {
-            Some((SKILLS_NOT_FOUND_STATUS, SKILLS_NOT_FOUND, None))
-        }
-        ToggleSkillOutcome::ReadOnly => {
-            Some((SKILLS_READ_ONLY_STATUS, SKILLS_READ_ONLY, Some(SKILLS_READ_ONLY_CODE)))
-        }
-        ToggleSkillOutcome::WriteFailed(_) => None,
-    }
-}
-
-// TODO(untranslated): loadSkillsWithInstallInfo (lib/skills-service.ts),
-// setDisableModelInvocation (lib/skill-frontmatter.ts), cwdAccessRefusal
-// (lib/file-access.ts), existsSync/readFileSync/writeFileSync, errorCode/
-// errorMessage (lib/errors.ts), Request.json(), and
-// NextResponse.json's serialization.
+// TODO(untranslated): loadSkillsWithInstallInfo
+// (lib/skills-service.ts),
+// setDisableModelInvocation
+// (lib/skill-frontmatter.ts),
+// cwdAccessRefusal (lib/file-access.ts),
+// readFileSync/writeFileSync/existsSync,
+// errorCode/errorMessage (lib/errors.ts),
+// and NextResponse.json's
+// serialization.
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
-    fn route_matches_source() {
-        assert!(ROUTE.starts_with("app/"));
+    fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
+    #[test]
+    fn cwd_and_paths() {
+        assert_eq!(skills_cwd(None), "");
+        assert_eq!(skills_cwd(Some("/p")), "/p");
+        assert!(skills_cwd_invalid(true, false));
+        assert!(!skills_cwd_invalid(true, true));
+        assert!(!skills_cwd_invalid(false, false));
+        assert!(skills_file_paths_invalid(&["".to_string()]));
+        assert!(!skills_file_paths_invalid(&["/a".to_string()]));
+        assert!(skills_file_path_missing(None));
+        assert!(skills_file_path_missing(Some("")));
+        assert!(!skills_file_path_missing(Some("/a")));
+        assert_eq!(unique_targets(&["a".into(), "b".into(), "a".into()]), vec!["a".to_string(), "b".to_string()]);
     }
-
     #[test]
-    fn patch_guards_match_source() {
-        assert_eq!(skills_patch_guard(false, true), "cwd-invalid");
-        assert_eq!(skills_patch_guard(true, false), "disable-not-boolean");
-        assert_eq!(skills_patch_guard(true, true), "ok");
-        assert!(file_paths_valid(None));
-        assert!(file_paths_valid(Some(&[Some("a"), Some("b")])));
-        assert!(!file_paths_valid(Some(&[Some("a"), Some("")])));
-        assert!(!file_paths_valid(Some(&[Some("a"), None])));
-        assert_eq!(
-            unique_paths(&["a".into(), "b".into(), "a".into()]),
-            vec!["a".to_string(), "b".to_string()]
-        );
+    fn toggle_outcomes() {
+        assert_eq!(toggle_skill_outcome(false, true, true, true, None), ToggleOutcome::NotFound);
+        assert_eq!(toggle_skill_outcome(true, false, true, true, None), ToggleOutcome::NotFound);
+        assert_eq!(toggle_skill_outcome(true, true, false, false, None), ToggleOutcome::Unchanged);
+        assert_eq!(toggle_skill_outcome(true, true, true, true, None), ToggleOutcome::Updated);
+        assert_eq!(toggle_skill_outcome(true, true, true, false, Some("EACCES")), ToggleOutcome::ReadOnly);
+        assert_eq!(toggle_skill_outcome(true, true, true, false, Some("ENOENT")), ToggleOutcome::Rethrown);
+        assert_eq!(toggle_skill_outcome(true, true, true, false, None), ToggleOutcome::Rethrown);
     }
-
     #[test]
-    fn toggle_outcomes_match_source() {
-        assert_eq!(
-            toggle_skill_outcome(false, true, true, None),
-            ToggleSkillOutcome::NotFound
-        );
-        assert_eq!(
-            toggle_skill_outcome(true, false, true, None),
-            ToggleSkillOutcome::NotFound
-        );
-        assert_eq!(
-            toggle_skill_outcome(true, true, false, None),
-            ToggleSkillOutcome::Unchanged
-        );
-        assert_eq!(
-            toggle_skill_outcome(true, true, true, None),
-            ToggleSkillOutcome::Written
-        );
-        assert_eq!(
-            toggle_skill_outcome(true, true, true, Some("EACCES")),
-            ToggleSkillOutcome::ReadOnly
-        );
-        assert_eq!(
-            toggle_skill_outcome(true, true, true, Some("EPERM")),
-            ToggleSkillOutcome::ReadOnly
-        );
-        assert_eq!(
-            toggle_skill_outcome(true, true, true, Some("EROFS")),
-            ToggleSkillOutcome::ReadOnly
-        );
-        assert_eq!(
-            toggle_skill_outcome(true, true, true, Some("EIO")),
-            ToggleSkillOutcome::WriteFailed("EIO".into())
-        );
-        assert!(is_read_only_code(Some("EPERM")));
-        assert!(!is_read_only_code(Some("EIO")));
-        assert!(!is_read_only_code(None));
+    fn patch_branch_order() {
+        assert_eq!(skills_patch_branch(true, false, true, false), SkillsPatchBranch::BadCwd);
+        assert_eq!(skills_patch_branch(true, true, false, false), SkillsPatchBranch::BadDisable);
+        assert_eq!(skills_patch_branch(true, true, true, true), SkillsPatchBranch::Batch);
+        assert_eq!(skills_patch_branch(false, false, true, false), SkillsPatchBranch::Single);
     }
-
     #[test]
-    fn results_match_source() {
+    fn result_entries_and_constants() {
         assert_eq!(
-            toggle_result_of("a", &ToggleSkillOutcome::Written),
-            None
+            batch_result("/a", None, None),
+            vec![(SKILLS_FILE_PATH_KEY.to_string(), "/a".to_string())]
         );
-        assert_eq!(
-            toggle_result_of("a", &ToggleSkillOutcome::NotFound),
-            Some(SkillToggleResult {
-                file_path: "a".into(),
-                error: Some("Skill not found".into()),
-                code: None
-            })
-        );
-        assert_eq!(
-            toggle_result_of("a", &ToggleSkillOutcome::ReadOnly),
-            Some(SkillToggleResult {
-                file_path: "a".into(),
-                error: Some("Skill file is read-only".into()),
-                code: Some("read_only".into())
-            })
-        );
-        assert_eq!(
-            single_toggle_refusal(&ToggleSkillOutcome::NotFound),
-            Some((404, "Skill not found", None))
-        );
-        assert_eq!(
-            single_toggle_refusal(&ToggleSkillOutcome::ReadOnly),
-            Some((409, "Skill file is read-only", Some("read_only")))
-        );
-        assert_eq!(single_toggle_refusal(&ToggleSkillOutcome::Written), None);
-        assert_eq!(SKILLS_DYNAMIC, "force-dynamic");
-        assert_eq!(SKILLS_CWD_INVALID, "cwd must be a path");
-        assert_eq!(SKILLS_PATHS_INVALID, "filePaths must be a list of paths");
+        assert_eq!(batch_result("/a", Some("Skill not found"), None).len(), 2);
+        assert_eq!(batch_result("/a", Some("Skill file is read-only"), Some("read_only")).len(), 3);
+        assert_eq!(SKILLS_READ_ONLY_CODES, ["EACCES", "EPERM", "EROFS"]);
+        assert_eq!(SKILLS_CWD_PATH, "cwd must be a path");
+        assert_eq!(SKILLS_DISABLE_BOOL, "disableModelInvocation must be a boolean");
+        assert_eq!(SKILLS_FILE_PATHS, "filePaths must be a list of paths");
         assert_eq!(SKILLS_FILE_PATH_REQUIRED, "filePath required");
-        assert_eq!(SKILLS_ERROR_STATUS, 500);
+        assert_eq!(SKILLS_NOT_FOUND, "Skill not found");
+        assert_eq!(SKILLS_READ_ONLY, "Skill file is read-only");
+        assert_eq!(SKILLS_READ_ONLY_CODE, "read_only");
+        assert_eq!(SKILLS_SUCCESS_KEY, "success");
+        assert_eq!(SKILLS_DYNAMIC, "force-dynamic");
     }
 }

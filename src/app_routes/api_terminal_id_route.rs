@@ -76,7 +76,19 @@ pub fn terminal_command_decision(kind:Option<&str>,data_len:Option<usize>,cols:O
     }
     TerminalCommandDecision::Invalid
 }
-pub fn terminal_resize_rows(rows:i64)->i64{ rows.max(TERMINAL_ROWS_FLOOR) }
+/// `typeof body.data === "string" && body.data.length <= 64 * 1024` —
+/// JS `.length` counts UTF-16 code units.
+pub fn terminal_input_length_ok(data: &str) -> bool {
+    data.encode_utf16().count() <= TERMINAL_INPUT_MAX_BYTES
+}
+
+/// `Number.isInteger(body.cols)` within [2, 1000], `Number.isInteger(body.rows)`
+/// within [1, 1000], then `resizeTerminal(id, cols, Math.max(2, rows))`.
+pub fn terminal_resize_args(cols: i64, rows: i64) -> (i64, i64) {
+    (cols, terminal_resize_rows(rows))
+}
+
+pub fn terminal_resize_rows(rows: i64) -> i64 { rows.max(TERMINAL_ROWS_FLOOR) }
 #[cfg(test)]
 mod api_terminal_id_extra_tests {
     use super::*;
@@ -85,7 +97,12 @@ mod api_terminal_id_extra_tests {
         assert_eq!(terminal_command_decision(Some("input"),Some(65536),None,None),TerminalCommandDecision::Input);
         assert_eq!(terminal_command_decision(Some("input"),Some(65537),None,None),TerminalCommandDecision::Invalid);
         assert_eq!(terminal_command_decision(Some("resize"),None,Some(80),Some(1)),TerminalCommandDecision::Resize);
-        assert_eq!(terminal_resize_rows(1),2);
+        assert_eq!(terminal_resize_rows(1), 2);
+        assert!(terminal_input_length_ok(&"a".repeat(65_536)));
+        assert!(!terminal_input_length_ok(&"a".repeat(65_537)));
+        // A surrogate pair is two code units, as JS counts it.
+        assert!(!terminal_input_length_ok(&"😀".repeat(32_769)));
+        assert_eq!(terminal_resize_args(80, 1), (80, 2));
         assert_eq!(terminal_get_decision(false), Err((404, "Terminal expired or closed")));
         assert_eq!(terminal_get_decision(true), Ok(()));
         assert_eq!(terminal_info_body("t", "/w"), vec![("id".to_string(), "t".to_string()), ("cwd".to_string(), "/w".to_string())]);

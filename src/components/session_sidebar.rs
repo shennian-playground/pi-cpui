@@ -2376,3 +2376,129 @@ mod reveal_tests {
         assert!(!focus_opener_after_commit(false));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Menus: counts, toggling, the archive's questions, and where focus goes.
+
+/// `handleGroupMenu`: the two archive items' counts, counted now, for the
+/// project the menu belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GroupArchiveCounts {
+    pub older: usize,
+    pub all: usize,
+}
+
+pub fn group_archive_counts(older: usize, all: usize) -> GroupArchiveCounts {
+    GroupArchiveCounts { older, all }
+}
+
+/// `familiesOf`: the families of these roots, in order — an id whose family is
+/// gone (deleted elsewhere) is skipped, not a hole.
+pub fn families_of<T: Clone>(ids: &[String], family_for: impl Fn(&str) -> Option<T>) -> Vec<T> {
+    ids.iter().filter_map(|id| family_for(id)).collect()
+}
+
+/// `openArchiveMenu`: the bar's ⋯ opens the archive menu, and closes it when it
+/// is already open — one press, one menu.
+pub fn archive_menu_toggle(open_kind: Option<&str>) -> bool {
+    open_kind != Some("archive")
+}
+
+/// `askArchiveDelete`: the bar's menu takes the scope; a project header's menu
+/// only turns into its question (it has one scope: that project).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArchiveDeleteAsk {
+    /// The menu's own scope (`all` / `old` / a project), for the bar's menu.
+    pub scope: Option<&'static str>,
+    /// Whether the menu shows its question at all.
+    pub asks: bool,
+}
+
+pub fn ask_archive_delete(menu_kind: &str, scope: Option<&'static str>) -> Option<ArchiveDeleteAsk> {
+    match menu_kind {
+        "archive" => Some(ArchiveDeleteAsk { scope, asks: scope.is_some() }),
+        "archive-group" => Some(ArchiveDeleteAsk { scope: None, asks: scope.is_some() }),
+        _ => None,
+    }
+}
+
+/// `handleGroupNew`: a new session in this project. When the folder the last
+/// new session used is gone and the target would use it, the folder is asked
+/// for first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupNew {
+    AskFolder,
+    StartInTarget,
+}
+
+pub fn group_new(new_session_cwd_gone: bool, target_is_that_cwd: bool) -> GroupNew {
+    if new_session_cwd_gone && target_is_that_cwd {
+        GroupNew::AskFolder
+    } else {
+        GroupNew::StartInTarget
+    }
+}
+
+/// `useEffect` after a right-click menu closes: focus goes back to where it was
+/// unless the chosen action put it somewhere (a rename field, a delete
+/// confirmation) — and only when focus fell to the page meanwhile.
+pub fn context_menu_focus_returns(previous_connected: bool, active_is_body: bool) -> bool {
+    previous_connected && active_is_body
+}
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+
+    #[test]
+    fn the_counts_and_the_families() {
+        let counts = group_archive_counts(2, 5);
+        assert_eq!((counts.older, counts.all), (2, 5));
+        let families = families_of(&["a".to_string(), "gone".to_string(), "b".to_string()], |id| {
+            if id == "gone" { None } else { Some(id.to_uppercase()) }
+        });
+        assert_eq!(families, vec!["A".to_string(), "B".to_string()]);
+        assert!(families_of::<String>(&[], |_| None).is_empty());
+    }
+
+    #[test]
+    fn the_archive_menus() {
+        assert!(archive_menu_toggle(None));
+        assert!(!archive_menu_toggle(Some("archive")));
+        assert!(archive_menu_toggle(Some("group")));
+
+        // The bar's menu keeps the scope it was asked for.
+        assert_eq!(
+            ask_archive_delete("archive", Some("old")),
+            Some(ArchiveDeleteAsk { scope: Some("old"), asks: true })
+        );
+        assert_eq!(
+            ask_archive_delete("archive", None),
+            Some(ArchiveDeleteAsk { scope: None, asks: false })
+        );
+        // A project header's menu has one scope: it only asks.
+        assert_eq!(
+            ask_archive_delete("archive-group", Some("all")),
+            Some(ArchiveDeleteAsk { scope: None, asks: true })
+        );
+        // Another menu is left alone.
+        assert_eq!(ask_archive_delete("group", Some("all")), None);
+    }
+
+    #[test]
+    fn a_new_session_in_a_group() {
+        assert_eq!(group_new(true, true), GroupNew::AskFolder);
+        assert_eq!(group_new(true, false), GroupNew::StartInTarget);
+        assert_eq!(group_new(false, true), GroupNew::StartInTarget);
+        assert_eq!(group_new(false, false), GroupNew::StartInTarget);
+    }
+
+    #[test]
+    fn focus_after_a_context_menu() {
+        assert!(context_menu_focus_returns(true, true));
+        // The action put focus somewhere: leave it.
+        assert!(!context_menu_focus_returns(true, false));
+        // The opener is gone: nothing to focus.
+        assert!(!context_menu_focus_returns(false, true));
+    }
+}

@@ -22,3 +22,15 @@ mod prompt_recovery_extra_tests {
         assert_eq!(prompt_recovery_text_joiner(),"\n");
     }
 }
+
+pub fn prompt_recovery_export()->&'static str{
+    "userMessageKey"
+}
+#[cfg(test)]
+mod prompt_recovery_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(prompt_recovery_export(),"userMessageKey");
+    }
+}

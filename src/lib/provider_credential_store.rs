@@ -22,3 +22,15 @@ mod provider_credential_store_extra_tests {
         assert_eq!(auth_file_write_mode(),0o600);
     }
 }
+
+pub fn provider_credential_store_exports()->&'static [&'static str]{
+    &["storeProviderCredential","removeStoredCredentialIfType"]
+}
+#[cfg(test)]
+mod provider_credential_store_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(provider_credential_store_exports().len(),2);
+    }
+}

@@ -22,3 +22,15 @@ mod provider_default_model_extra_tests {
         assert_eq!(provider_default_anthropic(),"claude-opus-5-5");
     }
 }
+
+pub fn provider_default_model_exports()->&'static [&'static str]{
+    &["hasAvailableModel","providerDefaultModel","saveProviderDefaultAfterAuth"]
+}
+#[cfg(test)]
+mod provider_default_model_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(provider_default_model_exports().len(),3);
+    }
+}

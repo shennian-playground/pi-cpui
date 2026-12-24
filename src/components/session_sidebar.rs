@@ -2499,3 +2499,164 @@ mod menu_tests {
         assert!(!context_menu_focus_returns(false, true, true));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Reads, worktrees, and a pick from the files tab.
+
+/// `sendRead`: only the ids not already in flight, once each; the answer clears
+/// them and, when it worked, their pending marks.
+pub fn read_ids_to_send(ids: &[String], in_flight: &[String]) -> Vec<String> {
+    let mut wanted: Vec<String> = Vec::new();
+    for id in ids {
+        if in_flight.iter().any(|flying| flying == id) || wanted.iter().any(|seen| seen == id) {
+            continue;
+        }
+        wanted.push(id.clone());
+    }
+    wanted
+}
+
+/// After the read's answer: the ids leave the in-flight set, and a read that
+/// worked clears their pending marks.
+pub fn read_answer_clears_pending(ok: bool) -> bool {
+    ok
+}
+
+/// `readIfSeen`: a look is a read when someone is at the page, the session is
+/// not running (its end is read on its own) and there is something new to read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadIfSeen {
+    /// Running, or a subagent of it is: nothing to do.
+    Skip,
+    /// Nobody is at the page: the pending mark waits for someone to look.
+    WaitForLook,
+    /// Someone is looking: read it when it needs reading.
+    CheckNeedsRead,
+}
+
+pub fn read_if_seen(running: bool, subagent_active: bool, page_attended: bool) -> ReadIfSeen {
+    if running || subagent_active {
+        ReadIfSeen::Skip
+    } else if !page_attended {
+        ReadIfSeen::WaitForLook
+    } else {
+        ReadIfSeen::CheckNeedsRead
+    }
+}
+
+/// `worktreeCreateFailure` (lib/sidebar-actions.ts): a branch that is already
+/// checked out elsewhere, or whose worktree is gone, is named with its branch
+/// and folder; anything else is the route's own error. Translated here because
+/// this sidebar is its only caller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorktreeCreateFailure {
+    /// The message key and its two parameters.
+    Key { key: &'static str, branch: String, path: String },
+    Error(String),
+}
+
+pub fn worktree_create_failure(code: Option<&str>, error: Option<&str>, branch: Option<&str>, worktree_path: Option<&str>, status: u16) -> WorktreeCreateFailure {
+    let key = match code {
+        Some("branch_in_use") => Some("sidebar.worktreeBranchInUse"),
+        Some("branch_worktree_missing") => Some("sidebar.worktreeBranchMissing"),
+        _ => None,
+    };
+    if let (Some(key), Some(branch), Some(path)) = (key, branch, worktree_path) {
+        return WorktreeCreateFailure::Key { key, branch: branch.to_string(), path: path.to_string() };
+    }
+    WorktreeCreateFailure::Error(error.map(str::to_string).unwrap_or_else(|| format!("HTTP {}", status)))
+}
+
+/// `handleRemoveWorktree`: a dirty worktree is refused unless the removal is
+/// forced — the answer says so instead of an error, so the pane can ask.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorktreeRemoval {
+    Removed,
+    /// Asked again with `force`.
+    Dirty,
+    Error(String),
+}
+
+pub fn worktree_removal_result(ok: bool, dirty: bool, force: bool, error: Option<&str>, status: u16) -> WorktreeRemoval {
+    if ok {
+        return WorktreeRemoval::Removed;
+    }
+    if dirty && !force {
+        return WorktreeRemoval::Dirty;
+    }
+    WorktreeRemoval::Error(error.map(str::to_string).unwrap_or_else(|| format!("HTTP {}", status)))
+}
+
+/// Removing the worktree the sidebar is in moves it back to the project's root.
+pub fn removal_moves_cwd(current_is_removed: bool) -> bool {
+    current_is_removed
+}
+
+/// `handleFilesPick`: a pick from the files tab moves the sidebar's cwd, with
+/// the identity the picker read.
+pub fn files_pick_changes_cwd() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod reads_and_worktrees_tests {
+    use super::*;
+
+    #[test]
+    fn reading_ids_once() {
+        let ids = vec!["a".to_string(), "b".to_string(), "a".to_string()];
+        assert_eq!(read_ids_to_send(&ids, &[]), vec!["a".to_string(), "b".to_string()]);
+        // One already in flight is left to its own answer.
+        assert_eq!(read_ids_to_send(&ids, &["a".to_string()]), vec!["b".to_string()]);
+        assert!(read_ids_to_send(&ids, &["a".to_string(), "b".to_string()]).is_empty());
+        assert!(read_answer_clears_pending(true));
+        assert!(!read_answer_clears_pending(false));
+    }
+
+    #[test]
+    fn when_a_look_reads() {
+        assert_eq!(read_if_seen(true, false, true), ReadIfSeen::Skip);
+        assert_eq!(read_if_seen(false, true, true), ReadIfSeen::Skip);
+        assert_eq!(read_if_seen(false, false, false), ReadIfSeen::WaitForLook);
+        assert_eq!(read_if_seen(false, false, true), ReadIfSeen::CheckNeedsRead);
+        // A running session is not read even with nobody at the page.
+        assert_eq!(read_if_seen(true, false, false), ReadIfSeen::Skip);
+    }
+
+    #[test]
+    fn creating_a_worktree() {
+        assert_eq!(
+            worktree_create_failure(Some("branch_in_use"), None, Some("feat"), Some("/w/feat"), 409),
+            WorktreeCreateFailure::Key { key: "sidebar.worktreeBranchInUse", branch: "feat".into(), path: "/w/feat".into() }
+        );
+        assert_eq!(
+            worktree_create_failure(Some("branch_worktree_missing"), None, Some("feat"), Some("/w/feat"), 409),
+            WorktreeCreateFailure::Key { key: "sidebar.worktreeBranchMissing", branch: "feat".into(), path: "/w/feat".into() }
+        );
+        // A code without the branch and path it names falls back to the error.
+        assert_eq!(
+            worktree_create_failure(Some("branch_in_use"), Some("nope"), None, None, 409),
+            WorktreeCreateFailure::Error("nope".into())
+        );
+        assert_eq!(
+            worktree_create_failure(None, None, None, None, 500),
+            WorktreeCreateFailure::Error("HTTP 500".into())
+        );
+    }
+
+    #[test]
+    fn removing_a_worktree() {
+        assert_eq!(worktree_removal_result(true, true, false, None, 200), WorktreeRemoval::Removed);
+        // Dirty and not forced: the pane asks whether to force.
+        assert_eq!(worktree_removal_result(false, true, false, None, 409), WorktreeRemoval::Dirty);
+        // Forced: the route's error stands.
+        assert_eq!(
+            worktree_removal_result(false, true, true, Some("busy"), 409),
+            WorktreeRemoval::Error("busy".into())
+        );
+        assert_eq!(worktree_removal_result(false, false, false, None, 500), WorktreeRemoval::Error("HTTP 500".into()));
+        assert!(removal_moves_cwd(true));
+        assert!(!removal_moves_cwd(false));
+        assert!(files_pick_changes_cwd());
+    }
+}

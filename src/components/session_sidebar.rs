@@ -2804,3 +2804,115 @@ mod file_manager_tests {
         assert_eq!(ui_state_failed_toast("EACCES"), "Couldn’t save: EACCES");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Row menus and the project rename.
+
+/// `openRowMenu`: a transient row has nothing to offer, so no menu.
+pub fn open_row_menu_allowed(transient: bool) -> bool {
+    !transient
+}
+
+/// `handleContextMenu`'s order: a row being renamed or awaiting its delete
+/// confirmation takes no context menu; an extension that claims the event
+/// (a pi-web integration) gets it; a transient row leaves the browser's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowContextMenu {
+    /// The row is mid-rename or mid-confirmation: leave the event alone.
+    Ignore,
+    /// An extension claimed it: prevent the browser's menu and stop it.
+    Claimed,
+    /// A transient row: the browser's own menu.
+    Native,
+    /// The built-in menu opens.
+    Open,
+}
+
+pub fn row_context_menu(renaming: bool, confirming_delete: bool, extension_claimed: bool, transient: bool) -> RowContextMenu {
+    if renaming || confirming_delete {
+        return RowContextMenu::Ignore;
+    }
+    if extension_claimed {
+        return RowContextMenu::Claimed;
+    }
+    if transient {
+        return RowContextMenu::Native;
+    }
+    RowContextMenu::Open
+}
+
+/// `endProjectRename`: the rename ends only if it is still this project's — a
+/// newer rename keeps going — and focus returns to the group's header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EndRename {
+    /// This project's rename closes.
+    Close,
+    /// Another project's rename is under way: leave it.
+    Keep,
+}
+
+pub fn end_project_rename(renaming_key: Option<&str>, project_key: &str) -> EndRename {
+    if renaming_key == Some(project_key) {
+        EndRename::Close
+    } else {
+        EndRename::Keep
+    }
+}
+
+/// `commitProjectRename`: the field closes first, then the change is sent —
+/// nothing at all when the value says the same as the file.
+pub fn commit_project_rename_clears_field() -> bool {
+    true
+}
+
+/// `saveGroupChoices`: a choice is kept (the groups' folds), and the two views
+/// that hang off it are pruned — the groups it folds lose their kept-open mark
+/// and their "show more" window, so a group opened again shows its first rows
+/// only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SaveGroupChoices {
+    pub set_expansion: bool,
+    pub save_expansion: bool,
+    pub forget_kept_open: bool,
+    pub forget_shown_more: bool,
+}
+
+pub fn save_group_choices() -> SaveGroupChoices {
+    SaveGroupChoices {
+        set_expansion: true,
+        save_expansion: true,
+        forget_kept_open: true,
+        forget_shown_more: true,
+    }
+}
+
+#[cfg(test)]
+mod row_menu_tests {
+    use super::*;
+
+    #[test]
+    fn the_row_menu() {
+        assert!(open_row_menu_allowed(false));
+        assert!(!open_row_menu_allowed(true));
+        assert_eq!(row_context_menu(false, false, false, false), RowContextMenu::Open);
+        // Mid-rename or mid-confirmation: nothing opens.
+        assert_eq!(row_context_menu(true, false, false, false), RowContextMenu::Ignore);
+        assert_eq!(row_context_menu(false, true, false, false), RowContextMenu::Ignore);
+        // An extension's claim comes before the transient check.
+        assert_eq!(row_context_menu(false, false, true, false), RowContextMenu::Claimed);
+        assert_eq!(row_context_menu(false, false, true, true), RowContextMenu::Claimed);
+        assert_eq!(row_context_menu(false, false, false, true), RowContextMenu::Native);
+    }
+
+    #[test]
+    fn ending_a_rename() {
+        assert_eq!(end_project_rename(Some("p"), "p"), EndRename::Close);
+        // Another project's rename is not ended.
+        assert_eq!(end_project_rename(Some("q"), "p"), EndRename::Keep);
+        assert_eq!(end_project_rename(None, "p"), EndRename::Keep);
+        assert!(commit_project_rename_clears_field());
+        let choices = save_group_choices();
+        assert!(choices.set_expansion && choices.save_expansion);
+        assert!(choices.forget_kept_open && choices.forget_shown_more);
+    }
+}

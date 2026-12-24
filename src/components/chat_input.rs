@@ -2063,3 +2063,140 @@ mod label_tests {
         assert!(!composer_is_active(false, false));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The composer's notices and clearing.
+
+/// `ModelErrorBanner`: no error, no banner.
+pub fn model_error_banner_shown(error: Option<&str>) -> bool {
+    error.map(|error| !error.is_empty()).unwrap_or(false)
+}
+
+/// `ModelScopeWarningBanner`: the title counts them (one warning, several
+/// warnings) and the bodies are one line each.
+pub fn model_scope_warning_body(warnings: &[String]) -> Option<String> {
+    if warnings.is_empty() {
+        return None;
+    }
+    Some(warnings.join("\n"))
+}
+
+/// `chat.imageNotSupportedBody`: the model's own name from the list, else the
+/// id it was selected by.
+pub fn image_not_supported_body(model_name: Option<&str>, model_id: Option<&str>) -> String {
+    let name = model_name
+        .filter(|name| !name.is_empty())
+        .or_else(|| model_id.filter(|id| !id.is_empty()))
+        .unwrap_or("");
+    match message("chat.imageNotSupportedBody") {
+        Some(template) => crate::lib::lib_i18n_format::interpolate_message(template, &[("model", name)]),
+        None => "chat.imageNotSupportedBody".to_string(),
+    }
+}
+
+/// `clearInput`: everything the draft held goes — the text, the images (their
+/// previews revoked), the references, the menus, and the argument completion
+/// still in flight, whose answer would otherwise land in the next draft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClearInputPlan {
+    pub clear_text: bool,
+    pub revoke_images: bool,
+    pub clear_references: bool,
+    pub close_menus: bool,
+    /// The argument completion's request counter moves on and its request is
+    /// aborted, so a late answer is not applied.
+    pub cancel_argument_completion: bool,
+}
+
+pub fn clear_input_plan() -> ClearInputPlan {
+    ClearInputPlan {
+        clear_text: true,
+        revoke_images: true,
+        clear_references: true,
+        close_menus: true,
+        cancel_argument_completion: true,
+    }
+}
+
+/// `sendDraft` (lib/composer-send.ts): a message that is a built-in command runs
+/// it instead of sending, and a shell command (`!`) goes out as a prompt.
+/// Nothing at all (no text, no images, no references) sends nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SendDraft {
+    Nothing,
+    Builtin { message: String },
+    Prompt { message: String, streaming: bool },
+}
+
+pub fn send_draft(value: &str, message: &str, images: usize, references: usize, streaming: bool, has_builtin: bool) -> SendDraft {
+    if message.trim().is_empty() && images == 0 && references == 0 {
+        return SendDraft::Nothing;
+    }
+    if has_builtin && crate::lib::composer_slash_commands::can_run_builtin_while_streaming(message) {
+        return SendDraft::Builtin { message: message.to_string() };
+    }
+    if has_builtin && crate::lib::mcp_command::is_bare_mcp_command(message) {
+        return SendDraft::Builtin { message: message.to_string() };
+    }
+    let _ = value;
+    SendDraft::Prompt { message: message.to_string(), streaming }
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+
+    #[test]
+    fn the_notice_banners() {
+        assert!(!model_error_banner_shown(None));
+        assert!(!model_error_banner_shown(Some("")));
+        assert!(model_error_banner_shown(Some("401")));
+        assert_eq!(model_scope_warning_title(1), Some("chat.modelScopeWarning"));
+        assert_eq!(model_scope_warning_title(2), Some("chat.modelScopeWarnings"));
+        assert_eq!(
+            model_scope_warning_body(&["first".to_string(), "second".to_string()]).as_deref(),
+            Some("first\nsecond")
+        );
+        assert_eq!(model_scope_warning_body(&[]), None);
+        assert_eq!(
+            image_not_supported_body(Some("Tiny Local"), Some("tiny")),
+            "The selected model (Tiny Local) does not support image input. The attached images will likely be ignored."
+        );
+        // An empty name falls back to the id, and neither leaves the slot empty.
+        assert!(image_not_supported_body(Some(""), Some("tiny")).contains("(tiny)"));
+        assert!(image_not_supported_body(None, None).contains("()"));
+    }
+
+    #[test]
+    fn clearing_the_input() {
+        let plan = clear_input_plan();
+        assert!(plan.clear_text && plan.revoke_images && plan.clear_references && plan.close_menus);
+        assert!(plan.cancel_argument_completion);
+    }
+
+    #[test]
+    fn sending_a_draft() {
+        assert_eq!(send_draft("", "", 0, 0, false, true), SendDraft::Nothing);
+        // A reference alone is something to send.
+        assert!(matches!(send_draft("", "", 0, 1, false, true), SendDraft::Prompt { .. }));
+        // A built-in runs instead of being sent.
+        assert_eq!(
+            send_draft("/session", "/session", 0, 0, false, true),
+            SendDraft::Builtin { message: "/session".into() }
+        );
+        assert_eq!(
+            send_draft("/mcp", "/mcp", 0, 0, false, true),
+            SendDraft::Builtin { message: "/mcp".into() }
+        );
+        // Without a handler it is a prompt.
+        assert_eq!(
+            send_draft("/session", "/session", 0, 0, false, false),
+            SendDraft::Prompt { message: "/session".into(), streaming: false }
+        );
+        // A plain message carries whether a run streams.
+        assert_eq!(
+            send_draft("hi", "hi", 0, 0, true, true),
+            SendDraft::Prompt { message: "hi".into(), streaming: true }
+        );
+    }
+}

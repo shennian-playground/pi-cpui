@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(DEFAULT_HTTP_IDLE_TIMEOUT_MS, 300_000);
     }
 }
+
+pub fn default_http_idle_timeout_ms()->u64{
+    300_000
+}
+#[cfg(test)]
+mod http_dispatcher_extra_tests {
+    use super::*;
+    #[test]
+    fn timeout_rules_match_source() {
+        assert_eq!(default_http_idle_timeout_ms(),300_000);
+    }
+}

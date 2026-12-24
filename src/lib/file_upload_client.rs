@@ -10,3 +10,16 @@ mod tests {
         assert_eq!(MAX_UPLOAD_TOTAL_BYTES, 104_857_600);
     }
 }
+
+pub fn is_hidden_entry_name(name:&str)->bool{
+    name.starts_with('.')
+}
+#[cfg(test)]
+mod file_upload_client_extra_tests {
+    use super::*;
+    #[test]
+    fn hidden_rules_match_source() {
+        assert!(is_hidden_entry_name(".git"));
+        assert!(!is_hidden_entry_name("src"));
+    }
+}

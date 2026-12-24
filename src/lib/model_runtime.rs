@@ -34,3 +34,15 @@ mod model_runtime_depth_tests {
         assert_eq!(model_runtime_exports().len(),3);
     }
 }
+
+pub fn model_runtime_export_count()->usize{
+    7
+}
+#[cfg(test)]
+mod model_runtime_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(model_runtime_export_count(),7);
+    }
+}

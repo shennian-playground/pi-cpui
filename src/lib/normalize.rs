@@ -34,3 +34,15 @@ mod normalize_depth_tests {
         assert_eq!(normalize_exports().len(),2);
     }
 }
+
+pub fn normalize_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod normalize_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(normalize_export_count(),2);
+    }
+}

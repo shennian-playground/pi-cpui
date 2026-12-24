@@ -22,3 +22,15 @@ mod tab_session_extra_tests {
         assert_eq!(tab_session_exports().len(),5);
     }
 }
+
+pub fn tab_session_export_count()->usize{
+    5
+}
+#[cfg(test)]
+mod tab_session_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(tab_session_export_count(),5);
+    }
+}

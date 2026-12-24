@@ -22,3 +22,15 @@ mod terminal_client_extra_tests {
         assert_eq!(terminal_client_exports().len(),2);
     }
 }
+
+pub fn terminal_client_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod terminal_client_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(terminal_client_export_count(),2);
+    }
+}

@@ -32,12 +32,7 @@ use crate::lib::mcp_import_cli::{
     is_mcp_remote, read_command_line, split_shell_words, url_word, CommandLineServers,
     ShellWordsError,
 };
-use crate::lib::mcp_import_core::{
-    config_value_env_var_names, escape_config_value, finish_draft, is_resolved_path,
-    is_valid_server_name, name_from_command, name_from_url, path_key, path_label,
-    sanitize_server_name, suggest_free_name, validation_problem, McpImportNote, McpImportOptions,
-    McpImportPath, McpImportResult, McpImportServer, ServerDraft, TargetPart,
-};
+// Everything `mcp_import_core` exports is re-exported below, so it is used through that glob.
 use crate::lib::mcp_import_json::{read_json_servers, EntryOutcome, JsonServers};
 use crate::lib::mcp_import_links::{read_link, LinkServers, ParseJsonc};
 use crate::lib::mcp_secrets::{literal_secret_fields, mask_args, LiteralSecretField};

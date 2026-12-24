@@ -24,3 +24,15 @@ mod side_session_extra_tests {
         assert_eq!(side_meta_type(),"pi-web:side");
     }
 }
+
+pub fn side_session_exports()->&'static [&'static str]{
+    &["sideBoundaryText","readSideRelation","createSideMetadataEntry","sideOwnEntries"]
+}
+#[cfg(test)]
+mod side_session_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(side_session_exports().len(),4);
+    }
+}

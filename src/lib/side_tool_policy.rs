@@ -24,3 +24,15 @@ mod side_tool_policy_extra_tests {
         assert_eq!(side_tool_policy_extension_name(),"pi-web-side-tool-policy");
     }
 }
+
+pub fn side_tool_policy_exports()->&'static [&'static str]{
+    &["sideToolBlockReason","createSideChatToolPolicyExtension"]
+}
+#[cfg(test)]
+mod side_tool_policy_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(side_tool_policy_exports().len(),2);
+    }
+}

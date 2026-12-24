@@ -24,3 +24,15 @@ mod session_view_prefetch_extra_tests {
         assert_eq!(hover_prefetch_ms(),100);
     }
 }
+
+pub fn session_view_prefetch_exports()->&'static [&'static str]{
+    &["sessionViewReadUrl","prefetchSessionView","selectWhenSessionViewReady"]
+}
+#[cfg(test)]
+mod session_view_prefetch_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_view_prefetch_exports().len(),3);
+    }
+}

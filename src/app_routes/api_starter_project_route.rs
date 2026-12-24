@@ -8,3 +8,12 @@ mod tests {
     #[test]
     fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
 }
+
+pub fn starter_project_response_keys()->[&'static str;1]{ ["cwd"] }
+pub const STARTER_PROJECT_ERROR_STATUS: u16 = 500;
+#[cfg(test)]
+mod api_starter_project_extra_tests {
+    use super::*;
+    #[test]
+    fn starter_shape() { assert_eq!(starter_project_response_keys(),["cwd"]); }
+}

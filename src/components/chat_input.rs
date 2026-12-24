@@ -2245,3 +2245,151 @@ mod notice_tests {
         assert!(!offers_builtin_while_streaming("hi"));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The two dropdowns' rows.
+
+/// One row of the reasoning picker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThinkingLevelRow {
+    pub level: String,
+    /// The row is the one in effect: `auto` when the session follows settings,
+    /// else the resolved level.
+    pub active: bool,
+    pub desc_key: &'static str,
+    /// The provider's own name for the level, or the level itself.
+    pub display_label: String,
+    /// The level is named differently, so the row shows the level as well.
+    pub show_original: bool,
+}
+
+/// The reasoning picker's rows: `auto` is in effect only while the session
+/// follows settings; a level is in effect when it is the resolved one. A level
+/// the provider names differently shows that name, and the level beside it.
+pub fn thinking_level_rows(
+    levels: &[&str],
+    auto_selected: bool,
+    resolved_level: Option<&str>,
+    map: Option<&[(String, String)]>,
+) -> Vec<ThinkingLevelRow> {
+    levels
+        .iter()
+        .map(|level| {
+            let active = if *level == "auto" {
+                auto_selected
+            } else {
+                !auto_selected && resolved_level == Some(*level)
+            };
+            let mapped = if *level != "auto" {
+                map.and_then(|map| map.iter().find(|(key, _)| key == level).map(|(_, value)| value.clone()))
+            } else {
+                None
+            };
+            let renamed = mapped.as_deref().map(|value| value != *level).unwrap_or(false);
+            ThinkingLevelRow {
+                level: (*level).to_string(),
+                active,
+                desc_key: thinking_level_desc_key(level).unwrap_or("chat.thinkingUseDefault"),
+                display_label: if renamed { mapped.unwrap_or_else(|| (*level).to_string()) } else { (*level).to_string() },
+                show_original: renamed,
+            }
+        })
+        .collect()
+}
+
+/// One row of the tools picker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolPresetRow {
+    pub preset: &'static str,
+    /// The value it sends.
+    pub value: Option<&'static str>,
+    pub active: bool,
+    pub desc_key: &'static str,
+    /// The count the description names, where it names one.
+    pub desc_count: Option<usize>,
+}
+
+/// `TOOL_PRESET_ROWS`: the picker's five presets, in order, with the sentence
+/// under each. Two presets send four built-in tools; the rest are named as they
+/// are.
+pub fn tool_preset_rows(current_value: Option<&str>) -> Vec<ToolPresetRow> {
+    let current = current_value.unwrap_or("configured");
+    TOOL_PRESETS
+        .iter()
+        .map(|preset| {
+            let value = tool_preset_value(preset);
+            let (desc_key, desc_count) = match *preset {
+                "configured" => ("chat.configuredTools", None),
+                "chat-only" => ("chat.chatOnly", None),
+                "read-only" => ("chat.readOnlyTools", Some(4)),
+                "default" => ("chat.builtInTools", Some(4)),
+                _ => ("chat.allBuiltInTools", None),
+            };
+            ToolPresetRow {
+                preset,
+                value,
+                active: value == Some(current),
+                desc_key,
+                desc_count,
+            }
+        })
+        .collect()
+}
+
+/// A row's click changes nothing when it is already the one in effect.
+pub fn preset_click_changes(active: bool) -> bool {
+    !active
+}
+
+#[cfg(test)]
+mod dropdown_rows_tests {
+    use super::*;
+
+    #[test]
+    fn the_reasoning_rows() {
+        let map = vec![("high".to_string(), "High effort".to_string())];
+        let levels = ["auto", "low", "high"];
+        // Following settings: auto is the one in effect.
+        let rows = thinking_level_rows(&levels, true, Some("high"), Some(&map));
+        assert!(rows[0].active);
+        assert!(!rows[1].active && !rows[2].active);
+        assert_eq!(rows[0].desc_key, "chat.thinkingUseDefault");
+        assert_eq!(rows[2].desc_key, "chat.thinkingHigh");
+        // A renamed level shows the provider's word and the level beside it.
+        assert_eq!(rows[2].display_label, "High effort");
+        assert!(rows[2].show_original);
+        assert_eq!(rows[1].display_label, "low");
+        assert!(!rows[1].show_original);
+
+        // A resolved level: that row is in effect, auto is not.
+        let rows = thinking_level_rows(&levels, false, Some("high"), None);
+        assert!(!rows[0].active);
+        assert!(rows[2].active);
+        // Without a map nothing is renamed.
+        assert_eq!(rows[2].display_label, "high");
+        assert!(!rows[2].show_original);
+    }
+
+    #[test]
+    fn the_tool_rows() {
+        let rows = tool_preset_rows(None);
+        assert_eq!(rows.len(), TOOL_PRESETS.len());
+        // No override reads as the configured preset.
+        assert!(rows[0].active);
+        assert_eq!(rows[0].preset, "configured");
+        assert_eq!(rows[0].desc_key, "chat.configuredTools");
+        assert_eq!(rows[1].desc_key, "chat.chatOnly");
+        assert_eq!(rows[2].desc_key, "chat.readOnlyTools");
+        assert_eq!(rows[2].desc_count, Some(4));
+        assert_eq!(rows[3].desc_count, Some(4));
+        assert_eq!(rows[4].desc_key, "chat.allBuiltInTools");
+        assert_eq!(rows[4].desc_count, None);
+
+        // A stored value selects its own row.
+        let chosen = tool_preset_rows(Some("read-only"));
+        assert!(chosen[2].active);
+        assert!(!chosen[0].active);
+        assert!(!preset_click_changes(true));
+        assert!(preset_click_changes(false));
+    }
+}

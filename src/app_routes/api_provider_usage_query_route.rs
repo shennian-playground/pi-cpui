@@ -29,13 +29,25 @@ pub fn usage_provider_id(raw: Option<&str>) -> String {
     raw.unwrap_or("").to_string()
 }
 
-/// `!isProviderUsageId(providerId)`
-/// → 400 Unsupported provider.
-/// TODO(untranslated): isProviderUsageId
-/// from lib/provider-usage.ts
-/// (another line's file).
+/// `PROVIDER_USAGE_IDS` from lib/provider-usage-ids.ts, re-exported by
+/// lib/provider-usage.ts.
+pub const PROVIDER_USAGE_IDS: [&str; 10] = [
+    "openai-codex",
+    "deepseek",
+    "openrouter",
+    "moonshotai",
+    "moonshotai-cn",
+    "minimax",
+    "minimax-cn",
+    "vercel-ai-gateway",
+    "opencode-go",
+    "kimi-coding",
+];
+
+/// `isProviderUsageId(value)` —
+/// `(PROVIDER_USAGE_IDS as readonly string[]).includes(value)`.
 pub fn usage_supported(provider_id: &str) -> bool {
-    !provider_id.is_empty()
+    PROVIDER_USAGE_IDS.contains(&provider_id)
 }
 
 /// The failure answer body:
@@ -114,7 +126,8 @@ mod tests {
     fn provider_and_failure() {
         assert_eq!(usage_provider_id(None), "");
         assert_eq!(usage_provider_id(Some("openai")), "openai");
-        assert!(usage_supported("openai"));
+        assert!(usage_supported("deepseek"));
+        assert!(!usage_supported("openai"));
         assert!(!usage_supported(""));
         let body = usage_failure_body("openai");
         assert_eq!(body[0].0, "providerId");

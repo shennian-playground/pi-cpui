@@ -259,6 +259,6 @@ mod tests {
         assert_eq!(PUSH_INVALID_BODY, "Invalid JSON body");
         assert_eq!(PUSH_INVALID_SUBSCRIPTION, "Invalid push subscription");
         assert_eq!(PUSH_INVALID_STATUS, 400);
-        assert_eq!(PUSH_DYNAMIC, "force-dynamic");
+        assert_eq!(PUSH_SUBSCRIBE_DYNAMIC, "force-dynamic");
     }
 }

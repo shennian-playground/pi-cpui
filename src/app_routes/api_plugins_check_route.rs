@@ -46,9 +46,15 @@ pub fn check_scope(raw: Option<&str>) -> Option<&str> {
 
 /// `(source && !scope) ||
 /// (!source && scope)` → the
-/// 400 pair check.
+/// 400 pair check. JavaScript
+/// treats an empty string as
+/// falsy.
 pub fn check_pair_invalid(source: Option<&str>, scope: Option<&str>) -> bool {
-    source.is_some() != scope.is_some()
+    js_truthy(source) != js_truthy(scope)
+}
+
+fn js_truthy(value: Option<&str>) -> bool {
+    value.map(|value| !value.is_empty()).unwrap_or(false)
 }
 
 /// `source && scope ? { source,
@@ -59,7 +65,9 @@ pub fn check_filter<'a>(
     scope: Option<&'a str>,
 ) -> Option<(&'a str, &'a str)> {
     match (source, scope) {
-        (Some(source), Some(scope)) => Some((source, scope)),
+        (Some(source), Some(scope)) if js_truthy(Some(source)) && js_truthy(Some(scope)) => {
+            Some((source, scope))
+        }
         _ => None,
     }
 }
@@ -67,7 +75,7 @@ pub fn check_filter<'a>(
 /// `source && scope &&
 /// updates.length === 0` → 404.
 pub fn check_not_found(source: Option<&str>, scope: Option<&str>, updates_empty: bool) -> bool {
-    source.is_some() && scope.is_some() && updates_empty
+    js_truthy(source) && js_truthy(scope) && updates_empty
 }
 
 /// The POST flow, in source
@@ -127,6 +135,8 @@ mod tests {
         assert!(check_pair_invalid(None, Some("global")));
         assert!(!check_pair_invalid(Some("x"), Some("global")));
         assert!(!check_pair_invalid(None, None));
+        assert!(!check_pair_invalid(Some(""), None));
+        assert!(check_pair_invalid(Some(""), Some("global")));
     }
     #[test]
     fn filter_and_not_found() {

@@ -2793,3 +2793,232 @@ mod test_tools_tests {
         assert_eq!(mcp_test_more_tools_text(3).as_deref(), Some("3 more not shown."));
     }
 }
+
+// ---------------------------------------------------------------------------
+// A group's switch and the Code mode writes.
+
+/// `switchGroup` before the request: the entries not already as asked and able
+/// to change, and the heading's status — shown at once when the switch keeps
+/// something off, so the user sees why those stay.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupSwitchPlan {
+    pub targets: Vec<(McpScope, String)>,
+    pub kept_off: usize,
+    pub busy_key: String,
+    /// `null` unless something is kept off.
+    pub status: Option<McpGroupStatus>,
+}
+
+pub fn group_switch_plan(scope: McpScope, servers: &[McpServerInfo], enabled: bool) -> GroupSwitchPlan {
+    let targets = mcp_group_switch_targets(servers, enabled);
+    let plan = GroupSwitchPlan {
+        targets: targets
+            .targets
+            .iter()
+            .map(|server| (server.scope.unwrap_or(scope), server.name.clone()))
+            .collect(),
+        kept_off: targets.kept_off,
+        busy_key: mcp_busy_key(BUSY_GROUP, Some(scope.as_str())),
+        status: None,
+    };
+    let mut plan = plan;
+    if plan.kept_off > 0 {
+        plan.status = Some(McpGroupStatus {
+            scope,
+            kept_off: plan.kept_off,
+            failures: Vec::new(),
+            total: 0,
+            error: None,
+        });
+    }
+    plan
+}
+
+/// After the answer: the whole request's failure, or the entries it refused —
+/// the status stays only while something was kept off or refused.
+pub fn group_switch_status(
+    scope: McpScope,
+    kept_off: usize,
+    asked: usize,
+    ok: bool,
+    error: Option<McpActionFailure>,
+    results: &[(String, Option<String>, Option<String>)],
+) -> Option<McpGroupStatus> {
+    if !ok {
+        return Some(McpGroupStatus {
+            scope,
+            kept_off,
+            failures: Vec::new(),
+            total: asked,
+            error,
+        });
+    }
+    let failures: Vec<(String, McpActionFailure)> = results
+        .iter()
+        .filter(|(_, _, reason)| reason.is_some())
+        .map(|(name, error, reason)| {
+            (
+                name.clone(),
+                McpActionFailure {
+                    error: error.clone().unwrap_or_default(),
+                    reason: reason.clone(),
+                    ..McpActionFailure::default()
+                },
+            )
+        })
+        .collect();
+    if failures.is_empty() && kept_off == 0 {
+        return None;
+    }
+    Some(McpGroupStatus { scope, kept_off, failures, total: results.len(), error: None })
+}
+
+/// A group switch always gives focus back to the control that was pressed.
+pub fn group_switch_returns_focus() -> bool {
+    true
+}
+
+/// Which Code mode write is running — the choice, the mode and the budget share
+/// one save state, so each waits for the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodemodeSaveTarget {
+    Preference,
+    Mode,
+    InlineBudget,
+}
+
+impl CodemodeSaveTarget {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CodemodeSaveTarget::Preference => "preference",
+            CodemodeSaveTarget::Mode => "mode",
+            CodemodeSaveTarget::InlineBudget => "inlineBudget",
+        }
+    }
+}
+
+/// A save started: the pane shows it saving, with nothing to report yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CodemodeSaving {
+    pub saving: bool,
+    pub target: CodemodeSaveTarget,
+}
+
+pub fn codemode_saving(target: CodemodeSaveTarget) -> CodemodeSaving {
+    CodemodeSaving { saving: true, target }
+}
+
+/// `saveCodemode*` after the answer: the pane's state, whether the loaded data
+/// takes the answer, and that the file is read back — a save that timed out may
+/// still land, and one refused because the file no longer parses should show
+/// that file's error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodemodeSaveDone {
+    pub saving: bool,
+    pub error: Option<McpActionFailure>,
+    pub target: CodemodeSaveTarget,
+    pub apply_answer: bool,
+    pub refresh: bool,
+}
+
+pub fn codemode_save_done(target: CodemodeSaveTarget, ok: bool, error: Option<McpActionFailure>, still_current: bool) -> Option<CodemodeSaveDone> {
+    if !still_current {
+        return None;
+    }
+    Some(CodemodeSaveDone {
+        saving: false,
+        error: if ok { None } else { error },
+        target,
+        apply_answer: ok,
+        refresh: true,
+    })
+}
+
+#[cfg(test)]
+mod group_switch_tests {
+    use super::*;
+
+    fn server(name: &str, enabled: bool, web_password: Option<&str>) -> McpServerInfo {
+        McpServerInfo {
+            scope: Some(McpScope::Global),
+            name: name.into(),
+            enabled,
+            web_password_field: web_password.map(str::to_string),
+            ..McpServerInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_group_switch() {
+        let servers = vec![server("on", true, None), server("off", false, None), server("pw", false, Some("env:PI_WEB_PASSWORD"))];
+        // Turning the group on: the off ones are asked for, the password entry is
+        // kept off and said so at once.
+        let plan = group_switch_plan(McpScope::Global, &servers, true);
+        assert_eq!(plan.targets, vec![(McpScope::Global, "off".to_string())]);
+        assert_eq!(plan.kept_off, 1);
+        assert_eq!(plan.busy_key, "group:global");
+        assert!(plan.status.is_some());
+        assert_eq!(plan.status.as_ref().unwrap().kept_off, 1);
+
+        // Turning it off: the on one is asked for, nothing kept off, no status.
+        let off = group_switch_plan(McpScope::Global, &servers, false);
+        assert_eq!(off.targets, vec![(McpScope::Global, "on".to_string())]);
+        assert_eq!(off.kept_off, 0);
+        assert_eq!(off.status, None);
+    }
+
+    #[test]
+    fn what_the_group_switch_answered() {
+        let failure = McpActionFailure { error: "boom".into(), ..McpActionFailure::default() };
+        // The whole request failed: the status names it.
+        let failed = group_switch_status(McpScope::Global, 0, 2, false, Some(failure.clone()), &[]).unwrap();
+        assert_eq!(failed.total, 2);
+        assert_eq!(failed.error, Some(failure));
+
+        // Everything worked and nothing was kept off: no status at all.
+        assert_eq!(
+            group_switch_status(McpScope::Global, 0, 2, true, None, &[("a".into(), None, None), ("b".into(), None, None)]),
+            None
+        );
+
+        // One refused: the status lists it out of the answered count.
+        let refused = group_switch_status(
+            McpScope::Global,
+            0,
+            2,
+            true,
+            None,
+            &[("a".into(), None, None), ("b".into(), Some("no".into()), Some("forbidden".into()))],
+        )
+        .unwrap();
+        assert_eq!(refused.failures.len(), 1);
+        assert_eq!(refused.failures[0].0, "b");
+        assert_eq!(refused.failures[0].1.reason.as_deref(), Some("forbidden"));
+        assert_eq!(refused.total, 2);
+
+        // Nothing refused but something kept off: the note still shows.
+        assert!(group_switch_status(McpScope::Global, 1, 1, true, None, &[]).is_some());
+        assert!(group_switch_returns_focus());
+    }
+
+    #[test]
+    fn the_code_mode_saves() {
+        assert_eq!(CodemodeSaveTarget::Preference.as_str(), "preference");
+        assert_eq!(CodemodeSaveTarget::Mode.as_str(), "mode");
+        assert_eq!(CodemodeSaveTarget::InlineBudget.as_str(), "inlineBudget");
+        assert_eq!(codemode_saving(CodemodeSaveTarget::Mode), CodemodeSaving { saving: true, target: CodemodeSaveTarget::Mode });
+
+        // A save closed meanwhile leaves nothing to update.
+        assert_eq!(codemode_save_done(CodemodeSaveTarget::Mode, true, None, false), None);
+        let ok = codemode_save_done(CodemodeSaveTarget::Mode, true, None, true).unwrap();
+        assert!(!ok.saving && ok.error.is_none() && ok.apply_answer && ok.refresh);
+        let refused = codemode_save_done(
+            CodemodeSaveTarget::InlineBudget,
+            false,
+            Some(McpActionFailure { error: "bad".into(), ..McpActionFailure::default() }),
+            true,
+        )
+        .unwrap();
+        assert!(!refused.apply_answer && refused.refresh && refused.error.is_some());
+    }
+}

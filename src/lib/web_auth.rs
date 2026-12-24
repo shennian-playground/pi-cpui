@@ -13,3 +13,15 @@ mod tests {
         assert_eq!(PI_WEB_SESSION_MAX_AGE, 2592000);
     }
 }
+
+pub fn pi_web_session_cookie()->&'static str{
+    "pi_web_session"
+}
+#[cfg(test)]
+mod web_auth_extra_tests {
+    use super::*;
+    #[test]
+    fn cookie_rules_match_source() {
+        assert_eq!(pi_web_session_cookie(),"pi_web_session");
+    }
+}

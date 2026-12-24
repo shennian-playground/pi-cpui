@@ -13,3 +13,15 @@ mod tests {
 
 pub fn to_slash_path(p:&str)->String{p.replace('\\',"/")}
 pub fn is_windows_absolute_path(p:&str)->bool{let b=p.as_bytes();b.len()>=3&&b[0].is_ascii_alphabetic()&&b[1]==b':'&&(b[2]==b'/'||b[2]==b'\\')}
+
+pub fn paths_exports()->&'static [&'static str]{
+    &["isWindowsAbsolutePath","filePathFromApiSegments","toNativePath","toSlashPath","samePath","resolveExistingPath","realPathOrResolved"]
+}
+#[cfg(test)]
+mod paths_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(paths_exports().len(),7);
+    }
+}

@@ -13,3 +13,15 @@ mod tests {
         assert_eq!(TOUCH_PASTE_TARGET_PX, 44);
     }
 }
+
+pub fn touch_paste_target_px()->u32{
+    44
+}
+#[cfg(test)]
+mod terminal_touch_paste_extra_tests {
+    use super::*;
+    #[test]
+    fn target_rules_match_source() {
+        assert_eq!(touch_paste_target_px(),44);
+    }
+}

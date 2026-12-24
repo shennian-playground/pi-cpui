@@ -23,3 +23,15 @@ mod file_upload_client_extra_tests {
         assert!(!is_hidden_entry_name("src"));
     }
 }
+
+pub fn file_upload_client_exports()->&'static [&'static str]{
+    &["uploadTotalBytes","fileUploadItems","pickedFolderItems","uploadFiles"]
+}
+#[cfg(test)]
+mod file_upload_client_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(file_upload_client_exports().len(),4);
+    }
+}

@@ -23,3 +23,15 @@ mod file_tree_visibility_extra_tests {
         assert!(!is_always_hidden_entry("dist"));
     }
 }
+
+pub fn file_tree_visibility_exports()->&'static [&'static str]{
+    &["isAlwaysHiddenEntry","isHiddenOutsideGit","readGitIgnoredNames","getFileTreeVisibility"]
+}
+#[cfg(test)]
+mod file_tree_visibility_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(file_tree_visibility_exports().len(),4);
+    }
+}

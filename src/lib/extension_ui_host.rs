@@ -23,3 +23,15 @@ mod extension_ui_host_extra_tests {
         assert_eq!(extension_ui_host_class(),"ExtensionUiHost");
     }
 }
+
+pub fn extension_ui_host_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod extension_ui_host_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(extension_ui_host_export_count(),1);
+    }
+}

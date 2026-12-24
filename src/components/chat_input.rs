@@ -1309,3 +1309,206 @@ mod draft_tests {
         assert!(!draft_saves_while_held(None, Some("s1")));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Pasting, picking files and the built-in command's lock
+// (lib/composer-paste.ts, lib/composer-images.ts, lib/composer-send.ts).
+
+/// `pasteIntoComposer`'s first decision: a clipboard with images attaches them
+/// (a compact composer does not), anything else falls through to text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasteRoute {
+    /// `preventDefault`, read the image files, attach them.
+    AttachImages,
+    /// No image to take: the browser's own insertion, with the text fallback
+    /// behind it.
+    Text,
+}
+
+pub fn paste_route(compact: bool, has_image_items: bool) -> PasteRoute {
+    if !compact && has_image_items {
+        PasteRoute::AttachImages
+    } else {
+        PasteRoute::Text
+    }
+}
+
+/// The text fallback after a paste: a dictation tool that pastes and then
+/// restores the clipboard can write it during this event, and Chrome then
+/// drops its own insertion. When no input followed the paste, the text the
+/// event delivered is inserted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PastedTextFallback {
+    /// Where the insertion replaces.
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+}
+
+pub fn pasted_text_fallback(has_text: bool, start: usize, end: usize, text: &str) -> Option<PastedTextFallback> {
+    if !has_text {
+        return None;
+    }
+    Some(PastedTextFallback { start, end, text: text.to_string() })
+}
+
+/// The fallback fires only while it is still the pending paste, and only when
+/// nothing prevented the default (which would mean the browser did insert).
+pub fn pasted_text_fallback_runs(is_pending: bool, default_prevented: bool, textarea_connected: bool) -> bool {
+    is_pending && !default_prevented && textarea_connected
+}
+
+/// The HTML half: rich text's links become Markdown. `occurrence` counts how
+/// many times the label appears before the link, so each link is replaced in
+/// its own place.
+pub fn pasted_link_occurrence(label: &str, text_before_link: &str) -> usize {
+    if label.is_empty() {
+        0
+    } else {
+        text_before_link.matches(label).count()
+    }
+}
+
+/// Whether the HTML half runs at all: it needs both the HTML and the text.
+pub fn paste_has_links(has_html: bool, has_text: bool) -> bool {
+    has_html && has_text
+}
+
+/// `attachPickedFiles`: an `onAttachFiles` handler takes the whole file list
+/// (any kind of file); otherwise only images are read. The input is cleared
+/// either way, so the same file can be picked again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickedFilesRoute {
+    /// `onAttachFiles(files)`.
+    Attach,
+    /// `processImageFiles(files)`.
+    Images,
+}
+
+pub fn picked_files_route(has_attach_handler: bool) -> PickedFilesRoute {
+    if has_attach_handler {
+        PickedFilesRoute::Attach
+    } else {
+        PickedFilesRoute::Images
+    }
+}
+
+/// `runLockedBuiltinCommand`'s first check: a built-in command runs only
+/// without images, with a leading slash and a handler.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuiltinCommandDecision {
+    /// Not a built-in command: the draft is sent as a message.
+    NotBuiltin,
+    /// Another one still runs, so this one is reported as handled.
+    AlreadyRunning,
+    /// Run it, the composer locked until it settles.
+    Run,
+}
+
+pub fn builtin_command_decision(images: usize, message: &str, has_handler: bool, pending: bool) -> BuiltinCommandDecision {
+    if images > 0 || !message.starts_with('/') || !has_handler {
+        return BuiltinCommandDecision::NotBuiltin;
+    }
+    if pending {
+        BuiltinCommandDecision::AlreadyRunning
+    } else {
+        BuiltinCommandDecision::Run
+    }
+}
+
+/// `canClearBuiltinCommandInput`: the draft is cleared after a command that
+/// worked, only while it still holds what was submitted.
+pub fn can_clear_builtin_command_input(image_count: usize, message: &str, submitted_message: &str) -> bool {
+    image_count == 0 && message.trim() == submitted_message
+}
+
+/// The command stays in the composer while it runs, but it was already issued:
+/// a reload meanwhile must not bring it back to be run again, so the stored
+/// draft is held (and written back only after).
+pub fn builtin_command_holds_draft(has_draft_key: bool) -> bool {
+    has_draft_key
+}
+
+/// `builtinCommandFocusEffect` while the lock holds: a pointer press
+/// elsewhere cancels the focus return, so the composer does not steal focus
+/// back from where the user went.
+pub fn builtin_focus_restore_cancelled(pressed_target_is_textarea: bool) -> bool {
+    !pressed_target_is_textarea
+}
+
+/// Once the lock lifts: the textarea that had focus gets it back — but only
+/// if it is still on the page, focus fell to the page itself, and no modal is
+/// open (a dialog took the focus on purpose).
+pub fn builtin_focus_restore(has_textarea: bool, textarea_connected: bool, active_is_body: bool, has_modal: bool) -> bool {
+    has_textarea && textarea_connected && active_is_body && !has_modal
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use super::*;
+
+    #[test]
+    fn pasting_images_attaches_them() {
+        assert_eq!(paste_route(false, true), PasteRoute::AttachImages);
+        // A compact composer takes no attachments.
+        assert_eq!(paste_route(true, true), PasteRoute::Text);
+        assert_eq!(paste_route(false, false), PasteRoute::Text);
+        assert_eq!(picked_files_route(true), PickedFilesRoute::Attach);
+        assert_eq!(picked_files_route(false), PickedFilesRoute::Images);
+    }
+
+    #[test]
+    fn the_pasted_text_fallback() {
+        assert_eq!(pasted_text_fallback(false, 0, 0, "x"), None);
+        let fallback = pasted_text_fallback(true, 3, 5, "hi").unwrap();
+        assert_eq!((fallback.start, fallback.end), (3, 5));
+        assert_eq!(fallback.text, "hi");
+        // It runs only while pending, unprevented and connected.
+        assert!(pasted_text_fallback_runs(true, false, true));
+        assert!(!pasted_text_fallback_runs(false, false, true));
+        assert!(!pasted_text_fallback_runs(true, true, true));
+        assert!(!pasted_text_fallback_runs(true, false, false));
+    }
+
+    #[test]
+    fn pasted_links_and_markdown() {
+        // The second "here" is replaced, not the first.
+        assert_eq!(pasted_link_occurrence("here", "here and here and "), 2);
+        assert_eq!(pasted_link_occurrence("", "anything"), 0);
+        assert_eq!(pasted_link_occurrence("x", "no label"), 0);
+        assert!(paste_has_links(true, true));
+        assert!(!paste_has_links(true, false));
+        assert!(!paste_has_links(false, true));
+    }
+
+    #[test]
+    fn the_builtin_command_lock() {
+        assert_eq!(builtin_command_decision(0, "/model", true, false), BuiltinCommandDecision::Run);
+        // Images, no slash or no handler: an ordinary message.
+        assert_eq!(builtin_command_decision(1, "/model", true, false), BuiltinCommandDecision::NotBuiltin);
+        assert_eq!(builtin_command_decision(0, "model", true, false), BuiltinCommandDecision::NotBuiltin);
+        assert_eq!(builtin_command_decision(0, "/model", false, false), BuiltinCommandDecision::NotBuiltin);
+        // One at a time.
+        assert_eq!(builtin_command_decision(0, "/model", true, true), BuiltinCommandDecision::AlreadyRunning);
+
+        assert!(can_clear_builtin_command_input(0, " /model ", "/model"));
+        assert!(!can_clear_builtin_command_input(0, "/model now", "/model"));
+        assert!(!can_clear_builtin_command_input(1, "/model", "/model"));
+        assert!(builtin_command_holds_draft(true));
+        assert!(!builtin_command_holds_draft(false));
+    }
+
+    #[test]
+    fn where_focus_goes_back() {
+        // A pointer press elsewhere cancels the return.
+        assert!(builtin_focus_restore_cancelled(false));
+        assert!(!builtin_focus_restore_cancelled(true));
+        // Only a textarea still on the page, focus on the page itself, and no
+        // modal open.
+        assert!(builtin_focus_restore(true, true, true, false));
+        assert!(!builtin_focus_restore(false, true, true, false));
+        assert!(!builtin_focus_restore(true, false, true, false));
+        assert!(!builtin_focus_restore(true, true, false, false));
+        assert!(!builtin_focus_restore(true, true, true, true));
+    }
+}

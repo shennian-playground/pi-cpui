@@ -1537,3 +1537,323 @@ mod project_move_tests {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// The archive view.
+
+/// What the archive's delete asks for: everything, what was archived over
+/// `ARCHIVED_DELETE_AFTER_MS` ago, or one project's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ArchiveDeleteScope {
+    All,
+    /// Everything archived before `now - ARCHIVED_DELETE_AFTER_MS`.
+    Old,
+    Project { project_key: String },
+}
+
+/// `archiveDeleteIds`' filter: the "old" scope is a cut-off time, the project
+/// scope a project key, and "all" nothing at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveDeleteFilter {
+    All,
+    ArchivedBefore(i64),
+    Project,
+}
+
+pub fn archive_delete_filter(scope: &ArchiveDeleteScope, now: i64) -> ArchiveDeleteFilter {
+    match scope {
+        ArchiveDeleteScope::All => ArchiveDeleteFilter::All,
+        ArchiveDeleteScope::Old => ArchiveDeleteFilter::ArchivedBefore(now - ARCHIVED_DELETE_AFTER_MS),
+        ArchiveDeleteScope::Project { .. } => ArchiveDeleteFilter::Project,
+    }
+}
+
+/// The run key a delete reports under, so one run per scope at a time.
+pub fn archive_delete_run_key(scope: &ArchiveDeleteScope) -> String {
+    match scope {
+        ArchiveDeleteScope::All => "archive:all".to_string(),
+        ArchiveDeleteScope::Old => "archive:old".to_string(),
+        ArchiveDeleteScope::Project { project_key } => format!("archive-project:{}", project_key),
+    }
+}
+
+/// `askArchiveDelete`: the menu it turns into its question, or the same menu
+/// unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveMenuKind {
+    /// The bar's own menu: the question replaces the items.
+    Archive,
+    /// A project's menu: it asks only when it has a scope to ask about.
+    ArchiveGroup,
+    Other,
+}
+
+pub fn ask_archive_delete_applies(kind: ArchiveMenuKind, has_scope: bool) -> bool {
+    match kind {
+        ArchiveMenuKind::Archive => true,
+        ArchiveMenuKind::ArchiveGroup => has_scope,
+        ArchiveMenuKind::Other => false,
+    }
+}
+
+/// `openArchiveMenu`: the bar's menu toggles.
+pub fn archive_menu_toggles(current_is_archive_menu: bool) -> bool {
+    current_is_archive_menu
+}
+
+/// `setAllArchiveGroupsExpanded`: every archive project folds or unfolds,
+/// leaving other projects' choices alone and keeping the newest choice last.
+pub fn set_all_archive_groups_expanded(collapsed: &[String], group_keys: &[String], expanded: bool) -> Vec<String> {
+    let others: Vec<String> = collapsed.iter().filter(|key| !group_keys.iter().any(|group| group == *key)).cloned().collect();
+    if expanded {
+        others
+    } else {
+        let mut next = others;
+        for key in group_keys {
+            next.push(key.clone());
+        }
+        next
+    }
+}
+
+/// `handleToggleArchiveGroup`: Alt (or the bar's menu) folds or unfolds every
+/// archive project to the state the clicked one has now.
+pub fn toggle_archive_group(collapsed: &[String], project_key: &str, all: bool, group_keys: &[String]) -> Vec<String> {
+    let expanded = !collapsed.iter().any(|key| key == project_key);
+    if all {
+        return set_all_archive_groups_expanded(collapsed, group_keys, expanded);
+    }
+    let others: Vec<String> = collapsed.iter().filter(|key| *key != project_key).cloned().collect();
+    if expanded {
+        others
+    } else {
+        let mut next = others;
+        next.push(project_key.to_string());
+        next
+    }
+}
+
+/// A row whose menu is open can leave the tree (archived or deleted in another
+/// window): its menu goes with it.
+pub fn row_menu_closes(row_key_present: bool) -> bool {
+    !row_key_present
+}
+
+/// A group's "+": the current project starts in the sidebar's worktree,
+/// another one in its root. A worktree that is gone asks for a folder first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupNewAction {
+    AskFolder,
+    StartInTarget,
+}
+
+pub fn group_new_action(target_cwd_is_gone_worktree: bool, target_cwd_is_sidebar_cwd: bool) -> GroupNewAction {
+    if target_cwd_is_gone_worktree && target_cwd_is_sidebar_cwd {
+        GroupNewAction::AskFolder
+    } else {
+        GroupNewAction::StartInTarget
+    }
+}
+
+/// After a right-click menu, focus returns to where it was — unless the chosen
+/// action put it somewhere (a rename field, a delete confirmation) — and only
+/// when it fell to the page itself.
+pub fn context_menu_focus_returns(has_previous: bool, previous_connected: bool, active_is_body: bool) -> bool {
+    has_previous && previous_connected && active_is_body
+}
+
+#[cfg(test)]
+mod archive_tests {
+    use super::*;
+
+    #[test]
+    fn the_delete_scopes() {
+        let now = 1_000_000_000_000;
+        assert_eq!(archive_delete_filter(&ArchiveDeleteScope::All, now), ArchiveDeleteFilter::All);
+        assert_eq!(
+            archive_delete_filter(&ArchiveDeleteScope::Old, now),
+            ArchiveDeleteFilter::ArchivedBefore(now - ARCHIVED_DELETE_AFTER_MS)
+        );
+        assert_eq!(ARCHIVED_DELETE_AFTER_MS, 30 * 24 * 60 * 60 * 1000);
+        assert_eq!(
+            archive_delete_filter(&ArchiveDeleteScope::Project { project_key: "p".into() }, now),
+            ArchiveDeleteFilter::Project
+        );
+
+        // One run per scope at a time.
+        assert_eq!(archive_delete_run_key(&ArchiveDeleteScope::All), "archive:all");
+        assert_eq!(archive_delete_run_key(&ArchiveDeleteScope::Old), "archive:old");
+        assert_eq!(
+            archive_delete_run_key(&ArchiveDeleteScope::Project { project_key: "p1".into() }),
+            "archive-project:p1"
+        );
+    }
+
+    #[test]
+    fn which_menu_asks_the_question() {
+        assert!(ask_archive_delete_applies(ArchiveMenuKind::Archive, false));
+        assert!(ask_archive_delete_applies(ArchiveMenuKind::ArchiveGroup, true));
+        assert!(!ask_archive_delete_applies(ArchiveMenuKind::ArchiveGroup, false));
+        assert!(!ask_archive_delete_applies(ArchiveMenuKind::Other, true));
+        // The bar's own menu toggles.
+        assert!(archive_menu_toggles(true));
+        assert!(!archive_menu_toggles(false));
+    }
+
+    #[test]
+    fn folding_the_archives_projects() {
+        let groups = vec!["a".to_string(), "b".to_string()];
+        // Fold every one: the group keys join the collapsed list.
+        assert_eq!(
+            set_all_archive_groups_expanded(&["z".to_string()], &groups, false),
+            vec!["z".to_string(), "a".to_string(), "b".to_string()]
+        );
+        // Unfold every one: only the others stay folded.
+        assert_eq!(set_all_archive_groups_expanded(&["z".to_string(), "a".to_string()], &groups, true), vec!["z".to_string()]);
+
+        // Alt+click folds every group when the clicked one is open.
+        assert_eq!(
+            toggle_archive_group(&[], "a", true, &groups),
+            vec!["a".to_string(), "b".to_string()]
+        );
+        // …and unfolds every one when it is folded.
+        assert_eq!(
+            toggle_archive_group(&["a".to_string(), "b".to_string()], "a", true, &groups),
+            Vec::<String>::new()
+        );
+        // A plain click folds just that one, newest last.
+        assert_eq!(toggle_archive_group(&[], "b", false, &groups), vec!["b".to_string()]);
+        assert_eq!(
+            toggle_archive_group(&["b".to_string(), "a".to_string()], "b", false, &groups),
+            vec!["a".to_string()]
+        );
+    }
+
+    #[test]
+    fn menus_and_focus_after_them() {
+        // A row that left the tree takes its menu with it.
+        assert!(row_menu_closes(false));
+        assert!(!row_menu_closes(true));
+
+        // A worktree that is gone asks for a folder first.
+        assert_eq!(group_new_action(true, true), GroupNewAction::AskFolder);
+        assert_eq!(group_new_action(true, false), GroupNewAction::StartInTarget);
+        assert_eq!(group_new_action(false, true), GroupNewAction::StartInTarget);
+
+        // Focus goes back only when it fell to the page itself.
+        assert!(context_menu_focus_returns(true, true, true));
+        assert!(!context_menu_focus_returns(false, true, true));
+        assert!(!context_menu_focus_returns(true, false, true));
+        assert!(!context_menu_focus_returns(true, true, false));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Picking a row and starting a new session.
+
+/// `SELECT_WAIT_MS`: how long a pick waits for the session's view before
+/// selecting anyway.
+pub const SELECT_WAIT_MS: u64 = 200;
+/// `HOVER_PREFETCH_MS`: a row hovered this long is read ahead; moving across
+/// rows reads none.
+pub const HOVER_PREFETCH_MS: u64 = 100;
+
+/// `handleSelectSessionFromList`: the open session selects at once; another
+/// one waits for its view, so the chat does not flash the previous session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectPlan {
+    Immediate,
+    /// Wait up to `SELECT_WAIT_MS` for the view; `last_activity` is the
+    /// session's modified time, so a stale cached view is not shown.
+    WaitForView { max_wait_ms: u64 },
+}
+
+pub fn select_plan(is_open_session: bool) -> SelectPlan {
+    if is_open_session {
+        SelectPlan::Immediate
+    } else {
+        SelectPlan::WaitForView { max_wait_ms: SELECT_WAIT_MS }
+    }
+}
+
+/// `handlePrefetchFamily`: a row the pointer rests on, or presses, is read
+/// ahead — but never the open session, whose view is cached when the chat
+/// leaves it, wider than a read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrefetchPlan {
+    /// Not the open session: nothing to read ahead.
+    Skip,
+    /// A press reads now.
+    Immediate,
+    /// A hover waits `HOVER_PREFETCH_MS`.
+    OnHover,
+}
+
+pub fn prefetch_plan(is_open_session: bool, immediate: bool) -> PrefetchPlan {
+    if is_open_session {
+        PrefetchPlan::Skip
+    } else if immediate {
+        PrefetchPlan::Immediate
+    } else {
+        PrefetchPlan::OnHover
+    }
+}
+
+/// `startNewSessionIn`: the cwd moves first, on the click path like a session
+/// pick, and the shell gets the target's project so it adopts it up front — a
+/// session in another project closes the previous project's file tabs instead
+/// of being mistaken for identity hydration. A worktree without sessions has no
+/// other source of identity yet, so the project is remembered first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSessionStart {
+    pub remember_project: bool,
+    pub cwd: String,
+    pub temp_id: String,
+    pub carry_composer: bool,
+}
+
+pub fn new_session_start(cwd: &str, carry_composer: bool, temp_id: &str) -> NewSessionStart {
+    NewSessionStart {
+        remember_project: true,
+        cwd: cwd.to_string(),
+        temp_id: temp_id.to_string(),
+        carry_composer,
+    }
+}
+
+/// `createTempSessionId`: `crypto.randomUUID()` where the browser has it, else
+/// three base36 groups — `temp_session_id_fallback_shape` tells the fallback
+/// from a UUID.
+
+#[cfg(test)]
+mod select_tests {
+    use super::*;
+
+    #[test]
+    fn picking_a_row() {
+        assert_eq!(select_plan(true), SelectPlan::Immediate);
+        assert_eq!(select_plan(false), SelectPlan::WaitForView { max_wait_ms: SELECT_WAIT_MS });
+        assert_eq!(SELECT_WAIT_MS, 200);
+    }
+
+    #[test]
+    fn reading_ahead() {
+        // Never the open session.
+        assert_eq!(prefetch_plan(true, true), PrefetchPlan::Skip);
+        assert_eq!(prefetch_plan(true, false), PrefetchPlan::Skip);
+        assert_eq!(prefetch_plan(false, true), PrefetchPlan::Immediate);
+        assert_eq!(prefetch_plan(false, false), PrefetchPlan::OnHover);
+        assert_eq!(HOVER_PREFETCH_MS, 100);
+    }
+
+    #[test]
+    fn starting_a_new_session() {
+        let start = new_session_start("/home/u/pi-cwd/starter", true, "temp-1");
+        assert!(start.remember_project);
+        assert_eq!(start.cwd, "/home/u/pi-cwd/starter");
+        assert_eq!(start.temp_id, "temp-1");
+        assert!(start.carry_composer);
+        assert!(!new_session_start("/x", false, "temp-2").carry_composer);
+        assert!(temp_session_id_fallback_shape(&new_session_start("/x", false, "m3k9x1a-4f2b1c-9zz0").temp_id));
+    }
+}

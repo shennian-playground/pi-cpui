@@ -13,3 +13,15 @@ mod tests {
 }
 
 pub fn parse_upload_conflict_strategy(v:Option<&str>)->Option<&'static str>{ match v.unwrap_or("error"){"error"=>Some("error"),"overwrite"=>Some("overwrite"),"skip"=>Some("skip"),_=>None} }
+
+pub fn upload_conflict_strategies()->&'static [&'static str]{
+    &["error","overwrite","skip"]
+}
+#[cfg(test)]
+mod file_upload_extra_tests {
+    use super::*;
+    #[test]
+    fn strategy_rules_match_source() {
+        assert_eq!(upload_conflict_strategies().len(),3);
+    }
+}

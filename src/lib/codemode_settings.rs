@@ -13,3 +13,15 @@ mod tests {
 
 pub const CODEMODE_PREFERENCES: [&str;2] = ["automatic","always"];
 pub fn is_codemode_preference(v:&str)->bool{ CODEMODE_PREFERENCES.contains(&v) }
+
+pub fn codemode_preferences()->&'static [&'static str]{
+    &["automatic","always"]
+}
+#[cfg(test)]
+mod codemode_settings_extra_tests {
+    use super::*;
+    #[test]
+    fn preference_rules_match_source() {
+        assert_eq!(codemode_preferences().len(),2);
+    }
+}

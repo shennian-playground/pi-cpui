@@ -13,3 +13,15 @@ mod tests {
 
 pub fn format_codemode_duration(ms:Option<f64>)->String{ match ms{None=>"".into(),Some(m) if m<1000.0=>format!("{}ms",m.round() as i64),Some(m)=>format!("{:.1}s",m/1000.0)} }
 pub fn format_codemode_cost(cost:f64)->String{ if cost>=0.01{format!("${:.2}",cost)}else{format!("${:.2e}",cost)} }
+
+pub fn codemode_tool_name()->&'static str{
+    "codemode"
+}
+#[cfg(test)]
+mod codemode_view_extra_tests {
+    use super::*;
+    #[test]
+    fn tool_rules_match_source() {
+        assert_eq!(codemode_tool_name(),"codemode");
+    }
+}

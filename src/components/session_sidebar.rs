@@ -1962,3 +1962,181 @@ mod delete_tests {
         assert!(delete_settles_focus_after_commit());
     }
 }
+
+// ---------------------------------------------------------------------------
+// Folding groups, showing more, and where the list or the files go.
+
+/// `SHOW_MORE_STEP`: one "show more" reveals this many hidden families.
+pub const SHOW_MORE_STEP: usize = 20;
+
+/// `setAllGroupsExpanded`: every group gets the same choice, each re-inserted
+/// last, so the newest choices are the last ones kept.
+pub fn set_all_groups_expanded(expansion: &[(String, bool)], project_keys: &[String], expanded: bool) -> Vec<(String, bool)> {
+    let mut next: Vec<(String, bool)> = expansion.iter().filter(|(key, _)| !project_keys.iter().any(|project| project == key)).cloned().collect();
+    for key in project_keys {
+        next.push((key.clone(), expanded));
+    }
+    next
+}
+
+/// `handleToggleGroup`: a group folds or unfolds. With Alt (or the menu), every
+/// group follows the one clicked, as in a Finder outline. A toggle only changes
+/// the view: it never moves the cwd.
+pub fn toggle_group(expansion: &[(String, bool)], project_key: &str, all: bool, project_keys: &[String], expanded_now: bool) -> Vec<(String, bool)> {
+    let expanded = !expanded_now;
+    if all {
+        return set_all_groups_expanded(expansion, project_keys, expanded);
+    }
+    let mut next: Vec<(String, bool)> = expansion.iter().filter(|(key, _)| key != project_key).cloned().collect();
+    // Re-inserted, so the choice counts as the newest one kept.
+    next.push((project_key.to_string(), expanded));
+    next
+}
+
+/// `showMoreFamilies`: a "show more" opens the window its row offered at the
+/// click, never less than it already shows. A click decides by position, so a
+/// row that turned selected, unread or running meanwhile does not move it.
+pub fn show_more_families(more_shown: &[(String, i64)], key: &str, next_shown: i64) -> Vec<(String, i64)> {
+    let current = more_shown.iter().find(|(shown_key, _)| shown_key == key).map(|(_, shown)| *shown).unwrap_or(0);
+    let mut next: Vec<(String, i64)> = more_shown.iter().filter(|(shown_key, _)| shown_key != key).cloned().collect();
+    next.push((key.to_string(), current.max(next_shown)));
+    next
+}
+
+/// `showLessFamilies`: the window closes.
+pub fn show_less_families(more_shown: &[(String, i64)], key: &str) -> Vec<(String, i64)> {
+    more_shown.iter().filter(|(shown_key, _)| shown_key != key).cloned().collect()
+}
+
+/// `handleToggleListMode`: the list switches between project groups and the
+/// recent list. Over the files tab or the archive view it first brings the
+/// session list back, as the recent one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ListModeToggle {
+    /// `projects` / `recent`.
+    pub mode: &'static str,
+    pub switch_to_sessions: bool,
+    pub close_archive: bool,
+}
+
+pub fn list_mode_toggle(list_in_view: bool, mode: &str, archive_view: bool) -> ListModeToggle {
+    let next = if list_in_view && mode == "recent" { "projects" } else { "recent" };
+    ListModeToggle {
+        mode: next,
+        switch_to_sessions: !list_in_view,
+        close_archive: !list_in_view && archive_view,
+    }
+}
+
+/// `revealFiles`: focus goes to the files once they show — with the files
+/// below the sessions the folded section opens, otherwise the tab switches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RevealFilesAction {
+    ExpandFilesSection,
+    SwitchToFilesTab,
+}
+
+pub fn reveal_files_action(stacked: bool) -> RevealFilesAction {
+    if stacked {
+        RevealFilesAction::ExpandFilesSection
+    } else {
+        RevealFilesAction::SwitchToFilesTab
+    }
+}
+
+/// `focusIfHidden`: `focusIfLost`, also when focus is still on an element that
+/// is no longer rendered (in a view just hidden) or inert (in a view sliding
+/// away, or covered by one sliding in) — browsers move it to `<body>` only at
+/// their next rendering update, so it does not count as lost yet.
+pub fn focus_if_hidden_needed(has_target: bool, active_is_body: bool, active_has_no_rects: bool, active_is_inert: bool) -> bool {
+    has_target && !active_is_body && (active_has_no_rects || active_is_inert)
+}
+
+/// `focusedElement`: the element focus is on, but not `<body>`.
+pub fn focused_element_exists(active_is_element: bool, active_is_body: bool) -> bool {
+    active_is_element && !active_is_body
+}
+
+#[cfg(test)]
+mod group_fold_tests {
+    use super::*;
+
+    fn keys() -> Vec<String> {
+        vec!["a".to_string(), "b".to_string()]
+    }
+
+    #[test]
+    fn expanding_every_group() {
+        let expansion = vec![("a".to_string(), true), ("z".to_string(), false)];
+        let next = set_all_groups_expanded(&expansion, &keys(), false);
+        assert_eq!(
+            next,
+            vec![("z".to_string(), false), ("a".to_string(), false), ("b".to_string(), false)]
+        );
+        // The clicked group's own choice, applied to every one.
+        let next = set_all_groups_expanded(&expansion, &keys(), true);
+        assert!(next.iter().filter(|(key, _)| keys().contains(key)).all(|(_, expanded)| *expanded));
+    }
+
+    #[test]
+    fn toggling_one_or_all() {
+        let expansion = vec![("a".to_string(), true)];
+        // A single toggle re-inserts the choice last.
+        let one = toggle_group(&expansion, "a", false, &keys(), true);
+        assert_eq!(one, vec![("a".to_string(), false)]);
+        let one = toggle_group(&expansion, "b", false, &keys(), false);
+        assert_eq!(one, vec![("a".to_string(), true), ("b".to_string(), true)]);
+        // Alt: every group follows the clicked one.
+        let all = toggle_group(&expansion, "a", true, &keys(), true);
+        assert_eq!(all, vec![("a".to_string(), false), ("b".to_string(), false)]);
+    }
+
+    #[test]
+    fn showing_more_and_less() {
+        assert_eq!(SHOW_MORE_STEP, 20);
+        // A first "show more" opens the row's window.
+        assert_eq!(show_more_families(&[], "g", 20), vec![("g".to_string(), 20)]);
+        // It never narrows.
+        assert_eq!(show_more_families(&[("g".to_string(), 40)], "g", 20), vec![("g".to_string(), 40)]);
+        assert_eq!(show_more_families(&[("g".to_string(), 20)], "g", 60), vec![("g".to_string(), 60)]);
+        // Other groups keep their windows.
+        assert_eq!(
+            show_more_families(&[("h".to_string(), 20)], "g", 20),
+            vec![("h".to_string(), 20), ("g".to_string(), 20)]
+        );
+        // Show less drops the window.
+        assert_eq!(show_less_families(&[("g".to_string(), 20), ("h".to_string(), 20)], "g"), vec![("h".to_string(), 20)]);
+    }
+
+    #[test]
+    fn switching_the_list_and_revealing_the_files() {
+        // In view, on the recent list: back to the projects.
+        let toggle = list_mode_toggle(true, "recent", false);
+        assert_eq!(toggle.mode, "projects");
+        assert!(!toggle.switch_to_sessions && !toggle.close_archive);
+        // In view, on the projects: the recent list.
+        assert_eq!(list_mode_toggle(true, "projects", false).mode, "recent");
+        // Not in view: the session list comes back, as the recent one.
+        let over_archive = list_mode_toggle(false, "projects", true);
+        assert_eq!(over_archive.mode, "recent");
+        assert!(over_archive.switch_to_sessions);
+        assert!(over_archive.close_archive);
+        // Not in view and no archive: no archive to close.
+        assert!(!list_mode_toggle(false, "recent", false).close_archive);
+
+        assert_eq!(reveal_files_action(true), RevealFilesAction::ExpandFilesSection);
+        assert_eq!(reveal_files_action(false), RevealFilesAction::SwitchToFilesTab);
+    }
+
+    #[test]
+    fn focus_on_a_hidden_element_counts_as_lost() {
+        assert!(focus_if_hidden_needed(true, false, true, false));
+        assert!(focus_if_hidden_needed(true, false, false, true));
+        assert!(!focus_if_hidden_needed(false, false, true, true));
+        assert!(!focus_if_hidden_needed(true, true, true, true));
+        assert!(!focus_if_hidden_needed(true, false, false, false));
+        assert!(focused_element_exists(true, false));
+        assert!(!focused_element_exists(true, true));
+        assert!(!focused_element_exists(false, false));
+    }
+}

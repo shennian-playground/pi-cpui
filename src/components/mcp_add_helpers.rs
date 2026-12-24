@@ -700,7 +700,7 @@ pub struct McpAddProjectTrust {
 }
 
 /// A fresh folder's trust answer (`project.trustFolder`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct McpAddTrustFolder {
     pub allowed: bool,
     /// `trust-too-broad` or another refusal.

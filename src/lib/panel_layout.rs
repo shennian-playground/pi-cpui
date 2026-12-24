@@ -43,7 +43,7 @@ pub const RIGHT_PANEL_DEFAULT_SHARE: f64 = 0.42;
 pub fn clamp_panel_width(width: f64, min_width: f64, max_width: f64) -> f64 {
     let finite_width = if width.is_finite() { width } else { min_width };
     let effective_max = min_width.max(max_width);
-    (min_width.min(effective_max.max(finite_width))).round()
+    finite_width.max(min_width).min(effective_max).round()
 }
 
 /// `getDefaultRightPanelWidth(viewportWidth)`.
@@ -57,7 +57,7 @@ pub fn get_default_right_panel_width(viewport_width: f64) -> f64 {
 
 /// `getSidebarMaxWidth({ viewportWidth, rightPanelOpen, rightPanelWidth })`.
 pub fn get_sidebar_max_width(viewport_width: f64, right_panel_open: bool, right_panel_width: f64) -> f64 {
-    if viewport_width <= MOBILE_MAX_WIDTH {
+    if viewport_width < SPLIT_PANEL_MIN_WIDTH {
         return SIDEBAR_MAX_WIDTH;
     }
     let compact = viewport_width < SPLIT_PANEL_MIN_WIDTH;

@@ -186,6 +186,14 @@ pub fn indent_edit(
         Some(index) => index,
         None => text.len(),
     };
+    let block_end = if selection_start == selection_end && block_end == selection_start && selection_start < text.len() && text.unit(selection_start) == Some(newline_unit) {
+        match (block_end + 1..text.len()).find(|index| text.unit(*index) == Some(newline_unit)) {
+            Some(index) => index,
+            None => text.len(),
+        }
+    } else {
+        block_end
+    };
     let block = text.slice(block_start, block_end);
     let lines: Vec<&str> = block.split('\n').collect();
     let changed: Vec<String> = lines

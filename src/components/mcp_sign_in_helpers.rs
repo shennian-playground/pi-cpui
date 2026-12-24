@@ -236,6 +236,7 @@ pub fn mcp_sign_in_refusal_key(reason: &str) -> Option<&'static str> {
         | "too-large"
         | "too-many-servers" => "mcp.signIn.refused.file",
         "invalid-request" => "mcp.signIn.refused.invalid-request",
+        "file" => "mcp.signIn.refused.file",
         _ => return None,
     })
 }
@@ -686,12 +687,12 @@ mod tests {
 
         // A poll of a flow the run no longer shows changes nothing.
         let other = mcp_sign_in_run_after_poll(Some(&started), "f2", &Ok(flow(McpSignInPhase::Done)), 2_000.0, None);
-        assert_eq!(other.as_deref(), Some(&started));
+        assert_eq!(other.as_ref(), Some(&started));
         // A poll sent before a paste was answered changes nothing.
         let mut versioned = started.clone();
         versioned.version = Some(2);
         let stale = mcp_sign_in_run_after_poll(Some(&versioned), "f1", &Ok(flow(McpSignInPhase::Done)), 2_000.0, Some(1));
-        assert_eq!(stale.as_deref(), Some(&versioned));
+        assert_eq!(stale.as_ref(), Some(&versioned));
         // A good poll replaces the flow.
         let mut done = flow(McpSignInPhase::Done);
         done.already_signed_in = true;
@@ -739,7 +740,7 @@ mod tests {
         assert!(failed_cancel.cancel_error.is_some());
         // A cancel of another flow is ignored.
         let ignored = mcp_sign_in_run_after_cancel(Some(&cancelling), "f9", &Ok(flow(McpSignInPhase::Cancelled)), 4_000.0);
-        assert_eq!(ignored.as_deref(), Some(&cancelling));
+        assert_eq!(ignored.as_ref(), Some(&cancelling));
     }
 
     #[test]

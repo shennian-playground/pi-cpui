@@ -89,7 +89,7 @@ pub fn tool_call_start_times(
         let duration = recorded_ms(result.duration_ms);
         match (end, duration) {
             (Some(end), Some(duration)) => {
-                if previous_end.map(|prev| end - prev < duration).unwrap_or(true) {
+                if previous_end.map(|prev| end - prev >= duration).unwrap_or(true) {
                     close_batch(&mut batch, &mut batch_start, &mut starts);
                 }
                 batch.push(tool_call_id.clone());

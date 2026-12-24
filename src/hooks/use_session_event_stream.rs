@@ -329,10 +329,10 @@ impl EventStreamState {
     /// `scheduleEventStreamClose(sid)`: cancel first, then the selected
     /// session keeps its own.
     pub fn schedule_close(&mut self, session_is_selected: bool, now: u64) -> bool {
-        self.cancel_grace();
         if !grace_may_start(session_is_selected) {
             return false;
         }
+        self.cancel_grace();
         self.grace_active = true;
         self.grace_timer_armed = true;
         self.grace_due_at = Some(now + EVENT_STREAM_IDLE_GRACE_MS);

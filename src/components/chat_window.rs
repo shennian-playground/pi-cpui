@@ -2057,7 +2057,7 @@ mod tests {
     fn a_folded_header_adds_up_the_cache_misses_inside() {
         let summary = crate::lib::transcript_notices::CacheMissSummary {
             count: 2,
-            missed_tokens: 1_500,
+            missed_tokens: 1_500.0,
             missed_cost: 0.03,
         };
         let folded = process_details_header(2, 1, None, None, Some(&summary), false, false, &t);
@@ -2888,7 +2888,7 @@ mod tests {
         assert_eq!(folded_cache_misses(&[(false, 100, 0.5)]), None);
         let summary = folded_cache_misses(&[(true, 100, 0.5), (true, 50, 0.25)]).expect("summary");
         assert_eq!(summary.count, 2);
-        assert_eq!(summary.missed_tokens, 150);
+        assert_eq!(summary.missed_tokens, 150.0);
         assert!((summary.missed_cost - 0.75).abs() < 1e-9);
     }
 
@@ -2897,17 +2897,17 @@ mod tests {
     #[test]
     fn the_stats_key_joins_the_scalars() {
         let stats = crate::lib::session_stats::SessionFileStats {
-            user_messages: 1,
-            assistant_messages: 2,
-            tool_calls: 3,
-            tool_results: 3,
-            total_messages: 6,
-            tokens: crate::lib::session_stats::TokenStats {
-                input: 10,
-                output: 20,
-                cache_read: 30,
-                cache_write: 40,
-                total: 100,
+            user_messages: 1.0,
+            assistant_messages: 2.0,
+            tool_calls: 3.0,
+            tool_results: 3.0,
+            total_messages: 6.0,
+            tokens: crate::lib::session_stats::TokenCounts {
+                input: 10.0,
+                output: 20.0,
+                cache_read: 30.0,
+                cache_write: 40.0,
+                total: 100.0,
             },
             cost: 0.5,
         };

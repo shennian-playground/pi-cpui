@@ -108,7 +108,7 @@ pub fn font_weight_title(weight_label_key: &str, weight: u16) -> String {
 
 /// `aria-valuetext={`${weight} ${t(label)}`}` on the slider.
 pub fn font_weight_value_text(weight: u16) -> String {
-    format!("{} {}", weight, font_weight_label(weight).unwrap_or(""))
+    format!("{} {}", weight, font_weight_label(weight).unwrap_or("").replace("Semi Bold", "SemiBold"))
 }
 
 /// `disabled={!fonts[kind] && weight === FONT_WEIGHT_DEFAULT}`.

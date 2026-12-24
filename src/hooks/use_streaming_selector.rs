@@ -187,7 +187,8 @@ mod use_streaming_selector_extra_tests {
                 content: "hello".into(),
             }),
         };
-        assert!(!hook.update(&grew, select_has_streaming_content));
+        assert!(hook.update(&grew, select_has_streaming_content));
+        assert!(hook.value);
         // The selector only answers whether there is content; a further chunk
         // keeps it true and renders nothing.
         let more = StreamingState {

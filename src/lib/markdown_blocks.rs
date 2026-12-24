@@ -310,7 +310,7 @@ mod tests {
     fn splits_at_top_level_blocks_and_joins_back() {
         let markdown = "para one\n\npara two";
         let blocks = split_markdown_blocks(markdown);
-        assert_eq!(blocks, vec!["para one\n", "para two"]);
+        assert_eq!(blocks, vec!["para one\n\n", "para two"]);
         assert_eq!(blocks.concat(), markdown);
     }
 

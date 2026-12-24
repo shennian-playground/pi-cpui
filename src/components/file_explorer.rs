@@ -1500,7 +1500,7 @@ mod tests {
         }
     }
 
-    fn status(path: &str, kind: &str, code: &str) -> GitFileStatus {
+    fn git_status(path: &str, kind: &str, code: &str) -> GitFileStatus {
         GitFileStatus {
             file_path: path.to_string(),
             status: kind.to_string(),
@@ -2010,9 +2010,9 @@ mod tests {
     #[test]
     fn changed_directories_reach_the_cwd() {
         let files = vec![
-            status("/repo/src/a.txt", "modified", "M"),
-            status("/repo/src/deep/b.txt", "added", "A"),
-            status("/other/c.txt", "added", "A"),
+            git_status("/repo/src/a.txt", "modified", "M"),
+            git_status("/repo/src/deep/b.txt", "added", "A"),
+            git_status("/other/c.txt", "added", "A"),
         ];
         let dirs = changed_directory_paths("/repo", &files);
         assert!(dirs.contains(&"/repo/src".to_string()));
@@ -2033,18 +2033,18 @@ mod tests {
         );
         assert_eq!(git_status_of(&by_path, "/repo/none.txt"), None);
         // Windows separators are normalized before the lookup.
-        let win = git_status_by_path(&[status("C:\\repo\\a.txt", "added", "A")]);
+        let win = git_status_by_path(&[git_status("C:\\repo\\a.txt", "added", "A")]);
         assert!(git_status_of(&win, "C:\\repo\\a.txt").is_some());
     }
 
     #[test]
     fn the_changes_tree_keys_paths_relatively() {
-        let files = vec![status("/repo/src/a.txt", "modified", "M")];
+        let files = vec![git_status("/repo/src/a.txt", "modified", "M")];
         let map = changes_by_relative_path("/repo", &files);
         assert_eq!(map[0].0, "src/a.txt");
         assert_eq!(map[0].1.code, "M");
         // Leading slashes are stripped.
-        let outside = changes_by_relative_path("/repo", &[status("/other/a.txt", "added", "A")]);
+        let outside = changes_by_relative_path("/repo", &[git_status("/other/a.txt", "added", "A")]);
         assert_eq!(outside[0].0, "other/a.txt");
         let tree = crate::lib::search_tree::build_search_tree(
             &map.iter()
@@ -2109,7 +2109,7 @@ mod tests {
         assert!(upload_too_large(MAX_UPLOAD_TOTAL_BYTES as u64 + 1));
         assert!(
             upload_too_large_text(MAX_UPLOAD_TOTAL_BYTES as u64 + 1, &tp)
-                .contains(&format_image_bytes(MAX_UPLOAD_TOTAL_BYTES as u64))
+                .contains(&format_image_bytes(MAX_UPLOAD_TOTAL_BYTES as f64))
         );
 
         let paths = vec![
@@ -2285,7 +2285,7 @@ mod tests {
         // A repository answer, and a non-repository one.
         let response = GitStatusResponse {
             is_git_repository: true,
-            files: vec![status("/repo/a.txt", "added", "A")],
+            files: vec![git_status("/repo/a.txt", "added", "A")],
             additions: 3,
             deletions: 1,
         };

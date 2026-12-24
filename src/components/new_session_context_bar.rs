@@ -210,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn picker_props() {
+    fn picker_props_fields() {
         let props = picker_props("/home/ada");
         assert_eq!(props.layout, "inline");
         assert_eq!(props.label, "New session location");

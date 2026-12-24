@@ -172,6 +172,8 @@ pub fn builtin_tools_of(
                 shells
                     .iter()
                     .any(|shell| tools.iter().any(|tool| tool == shell))
+            } else if **name == TOOL_POWERSHELL && platform != WINDOWS_PLATFORM {
+                false
             } else {
                 tools.iter().any(|tool| tool == *name)
             }
@@ -233,6 +235,14 @@ pub fn with_builtin_tools(
         let mut next = wanted.clone();
         next.extend(kept);
         return Some(next);
+    }
+    if let Some(entries) = entries {
+        if selected.is_empty() && entries.iter().all(|entry| {
+            let bare: String = if is_tool_modifier(entry) { entry.chars().skip(1).collect() } else { (*entry).clone() };
+            managed.contains(&bare)
+        }) {
+            return Some(entries.to_vec());
+        }
     }
     let mut next: Vec<String> = kept;
     for name in DEFAULT_TOOLS {

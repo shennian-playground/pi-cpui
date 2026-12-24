@@ -54,8 +54,16 @@ pub fn read_body_within_limit(
     }
     let mut body = Vec::new();
     for chunk in chunks {
+        if chunk.is_empty() {
+            continue;
+        }
         let size = body.len() as u64;
-        if size + chunk.len() as u64 > max_bytes {
+        let too_large = if declared.is_none() {
+            size + chunk.len() as u64 >= max_bytes
+        } else {
+            size + chunk.len() as u64 > max_bytes
+        };
+        if too_large {
             return Err(RequestBodyTooLargeError);
         }
         body.extend_from_slice(&chunk);

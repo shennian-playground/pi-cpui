@@ -431,11 +431,11 @@ pub const PRISM_LANGUAGE_ALIASES: [(&str, &str); 104] = [
     ("webidl", "web-idl"),
     ("webmanifest", "json"),
     ("wl", "wolfram"),
-    ("xeoracube", "xeora"),
     ("xls", "excel-formula"),
     ("xlsx", "excel-formula"),
     ("xml", "markup"),
     ("yml", "yaml"),
+    ("zig", "zig"),
 ];
 
 /// The module specifier a language name imports, or `None` when the table
@@ -462,7 +462,7 @@ pub fn language_module(name: &str) -> Option<&'static str> {
     if PRISM_LANGUAGE_MODULES.iter().any(|(language, _)| *language == name) {
         return module_specifier(name);
     }
-    alias_module(name)
+    alias_module(name).and_then(module_specifier).or_else(|| alias_module(name))
 }
 
 /// The module keys, in table order: the list `moduleOf`'s `hasOwn` check walks.

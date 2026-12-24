@@ -780,7 +780,6 @@ mod tests {
 
     fn assistant_message(stop_reason: Option<&str>, text: &str) -> AssistantMessage {
         AssistantMessage {
-            role: "assistant".into(),
             content: if text.is_empty() {
                 Vec::new()
             } else {

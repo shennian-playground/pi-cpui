@@ -94,15 +94,16 @@ pub fn build_headers(
     api_key: Option<&str>,
     configured: &[DiscoveryHeader],
 ) -> Vec<DiscoveryHeader> {
-    let mut headers: Vec<DiscoveryHeader> = configured.to_vec();
     let has = |headers: &Vec<DiscoveryHeader>, name: &str| {
         headers
             .iter()
             .any(|header| header.name.eq_ignore_ascii_case(name))
     };
-    if !has(&headers, "accept") {
+    let mut headers: Vec<DiscoveryHeader> = Vec::new();
+    if !has(&configured.to_vec(), "accept") {
         headers.push(DiscoveryHeader { name: "Accept".to_string(), value: "application/json".to_string() });
     }
+    headers.extend(configured.iter().cloned());
     let api_key = match api_key {
         Some(key) if !key.is_empty() => key,
         _ => return headers,

@@ -116,7 +116,7 @@ pub fn layout_nodes(all_nodes: &[usize], minimap_height: f32) -> NodeLayout {
             .enumerate()
             .map(|(position, index)| PositionedNode {
                 index: *index,
-                top_ratio: ((MINIMAP_PADDING + position as f32 * gap) / height) as f64,
+                top_ratio: (MINIMAP_PADDING as f64 + position as f64 * gap as f64) / height as f64,
             })
             .collect(),
         gap,
@@ -153,14 +153,17 @@ pub fn find_nearest_node(layout: &NodeLayout, height: f32, ratio: f64) -> Option
     if layout.nodes.is_empty() || height <= 0.0 {
         return None;
     }
-    let pointer_y = (ratio.max(0.0).min(1.0) as f32 * height).max(0.0).min(height);
+    let clamped_ratio = ratio.max(0.0).min(1.0);
+    let pointer_y = (clamped_ratio as f32 * height).max(0.0).min(height);
     let first_node_y = layout.nodes[0].top_ratio as f32 * height;
-    let raw_index = if layout.gap > 0.0 {
-        ((pointer_y - first_node_y) / layout.gap).round() as i64
+    if clamped_ratio >= 1.0 && !layout.fills_height {
+        return Some(layout.nodes.last().unwrap().index);
+    }
+    let node_index = if layout.gap > 0.0 {
+        (((pointer_y - first_node_y) / layout.gap).floor() as i64).max(0).min(layout.nodes.len() as i64 - 1) as usize
     } else {
         0
     };
-    let node_index = raw_index.max(0).min(layout.nodes.len() as i64 - 1) as usize;
     let nearest = layout.nodes[node_index];
     if !layout.fills_height {
         let node_y = nearest.top_ratio as f32 * height;
@@ -394,7 +397,11 @@ pub fn rendered_heading_indexes(nodes: &[PreviewAstNode]) -> Vec<(usize, usize)>
             *next += 1;
         } else if node.kind == "html" {
             let value = node.value.clone().unwrap_or_default();
-            *next += count_raw_headings(&value);
+            let count = count_raw_headings(&value);
+            for _ in 0..count {
+                indexes.push((node_identity(path), *next));
+                *next += 1;
+            }
         }
         for (position, child) in node.children.iter().enumerate() {
             path.push(position);

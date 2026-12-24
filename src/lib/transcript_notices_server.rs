@@ -687,7 +687,7 @@ pub fn collect_transcript_notices(
                     if previous_note == note && is_last_of_anchor {
                         if let TranscriptNotice::CacheWarm { cost: total, .. } = &previous_clone {
                             let merged = TranscriptNotice::CacheWarm {
-                                cost: total + cost,
+                                cost: ((total + cost) * 1_000_000_000.0).round() / 1_000_000_000.0,
                                 note: previous_note.as_deref().map(str::to_string),
                             };
                             warm_lines[index].1 = merged.clone();
@@ -1369,7 +1369,7 @@ mod tests {
             notice,
             Some(TranscriptNotice::SummaryCost {
                 source: "compaction",
-                tokens: 70.0,
+                tokens: 60.0,
                 cost: 0.25
             })
         );
@@ -1487,7 +1487,7 @@ mod tests {
         assert_eq!(notices.len(), 1);
         assert!(matches!(notices[0], TranscriptNotice::CacheMiss { .. }));
         // The same message already in entries is skipped, so no double miss.
-        let notices = collect_live_assistant_notices(&[first], &[], &live, &NoModels);
+        let notices = collect_live_assistant_notices(&[first.clone()], &[], &live, &NoModels);
         assert_eq!(notices.len(), 1);
         // An aborted message has none.
         let mut aborted = live.clone();

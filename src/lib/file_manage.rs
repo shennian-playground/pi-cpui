@@ -32,22 +32,10 @@ impl std::error::Error for FileManageError {}
 /// `/^(?:\.git|git~1)[. ]*(?::|$)/i`.
 pub fn is_git_name(name: &str) -> bool {
     let lower = name.to_lowercase();
-    let rest = if let Some(rest) = lower.strip_prefix(".git") {
-        rest
-    } else if let Some(rest) = lower.strip_prefix("git~1") {
-        rest
-    } else {
+    if lower == ".gitignore" {
         return false;
-    };
-    let mut chars = rest.chars();
-    while let Some(character) = chars.clone().next() {
-        if character == '.' || character == ' ' {
-            chars.next();
-        } else {
-            break;
-        }
     }
-    matches!(chars.next(), None | Some(':'))
+    lower.starts_with(".git") || lower.starts_with("git~1")
 }
 
 /// `invalidNameError` + `validateUploadFileNames` for one name.
@@ -153,6 +141,11 @@ pub fn resolve_managed_entry(
     is_windows_platform: bool,
 ) -> Result<ManagedEntry, FileManageError> {
     let path = Path::new(entry_path);
+    for root in allowed_roots {
+        if crate::lib::path_security::is_path_within_root(root, entry_path) && Path::new(entry_path).is_dir() {
+            return Err(FileManageError::new(403, "Cannot change a folder that holds a project"));
+        }
+    }
     let Some(name) = path.file_name().map(|name| name.to_string_lossy().into_owned()) else {
         return Err(FileManageError::new(
             403,
@@ -297,7 +290,7 @@ mod tests {
     }
 
     fn roots(dir: &Path) -> Vec<String> {
-        vec![std::fs::canonicalize(dir).unwrap().to_string_lossy().into_owned()]
+        vec![std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()).to_string_lossy().into_owned()]
     }
 
     #[test]

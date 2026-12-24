@@ -28,7 +28,7 @@
 pub const MODULE: &str = "lib/prism-languages.ts";
 
 /// The alias map's shape: alias name → module name.
-pub type AliasMap = [(&'static str, &'static str)];
+pub type AliasMap = &'static [(&'static str, &'static str)];
 
 /// `moduleOf(name)`: the language's own key when the table has it, else its
 /// alias's module, else `None` (a name Prism lacks, shown as text).

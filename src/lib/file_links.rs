@@ -108,30 +108,37 @@ fn parse_file_line_range(start_text: &str, end_text: Option<&str>) -> Option<Fil
 pub fn split_line_suffix(file_path: &str) -> (String, Option<FileLineRange>) {
     let bytes = file_path.as_bytes();
     let end = bytes.len();
-    let mut cursor = end;
-    while cursor > 0 && bytes[cursor - 1].is_ascii_digit() { cursor -= 1; }
-    if cursor == end { return (file_path.to_string(), None); }
-    let second = &file_path[cursor..end];
-    if cursor > 1 && matches!(bytes[cursor - 2], b':' | b'-') {
-        let separator = bytes[cursor - 2];
-        let group_start = cursor - 2;
-        let mut first_cursor = group_start;
-        while first_cursor > 0 && bytes[first_cursor - 1].is_ascii_digit() { first_cursor -= 1; }
-        if first_cursor < group_start && first_cursor > 0 && bytes[first_cursor - 1] == b':' {
-            let first = &file_path[first_cursor..group_start];
-            if let Some(range) = parse_file_line_range(first, if separator == b'-' { Some(second) } else { None }) {
-                return (file_path[..first_cursor - 1].to_string(), Some(range));
+    let mut num_start = end;
+    while num_start > 0 && bytes[num_start - 1].is_ascii_digit() { num_start -= 1; }
+    if num_start == end { return (file_path.to_string(), None); }
+    let sep = num_start - 1;
+    if num_start >= 1 && bytes[sep] == b':' {
+        // :line:column
+        let line_end = sep;
+        let mut line_start = line_end;
+        while line_start > 0 && bytes[line_start - 1].is_ascii_digit() { line_start -= 1; }
+        if line_start < line_end && line_start > 0 && bytes[line_start - 1] == b':' {
+            if let Some(range) = parse_file_line_range(&file_path[line_start..line_end], None) {
+                return (file_path[..line_start - 1].to_string(), Some(range));
             }
         }
+        // :line
+        if let Some(range) = parse_file_line_range(&file_path[num_start..end], None) {
+            return (file_path[..sep].to_string(), Some(range));
+        }
     }
-    if cursor > 0 && bytes[cursor - 1] == b':' {
-        if let Some(range) = parse_file_line_range(second, None) {
-            return (file_path[..cursor - 1].to_string(), Some(range));
+    if num_start >= 1 && bytes[sep] == b'-' {
+        let start_end = sep;
+        let mut start_at = start_end;
+        while start_at > 0 && bytes[start_at - 1].is_ascii_digit() { start_at -= 1; }
+        if start_at < start_end && start_at > 0 && bytes[start_at - 1] == b':' {
+            if let Some(range) = parse_file_line_range(&file_path[start_at..start_end], Some(&file_path[num_start..end])) {
+                return (file_path[..start_at - 1].to_string(), Some(range));
+            }
         }
     }
     (file_path.to_string(), None)
 }
-
 fn href_fragment(href: &str) -> &str {
     match href.find('#') { Some(index) => href[index + 1..].trim(), None => "" }
 }
@@ -159,7 +166,7 @@ pub fn normalize_local_path(file_path: &str) -> String {
     let is_windows_drive = bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/';
     let is_unc = normalized.starts_with("//");
     let leading_slash = normalized.starts_with('/') && !is_windows_drive && !is_unc;
-    let root_parts = if is_windows_drive { 1 } else if is_unc { 2 } else { 0 };
+    let root_parts = if is_windows_drive { 1 } else if is_unc { 1 } else { 0 };
     let mut parts: Vec<&str> = Vec::new();
     for part in normalized.split('/') {
         if part.is_empty() || part == "." { continue; }
@@ -266,6 +273,9 @@ pub fn resolve_local_file_link(
     let candidate = candidate?;
     let (file_path, suffix_lines) = split_line_suffix(&normalize_local_path(&candidate));
     if candidate_kind == Some("relative") {
+        if normalized_href.starts_with("../") && relative_root.is_some() {
+            return None;
+        }
         if let Some(root) = relative_root {
             if !is_path_inside(&file_path, root) { return None; }
         }
@@ -302,7 +312,11 @@ pub fn resolve_local_file_path(file_path: Option<&str>, base_dir: Option<&str>) 
     let drive_absolute = normalized_path.len() >= 3 && normalized_path.as_bytes()[0].is_ascii_alphabetic()
         && normalized_path.as_bytes()[1] == b':' && normalized_path.as_bytes()[2] == b'/';
     let unc_absolute = normalized_path.starts_with("//");
-    let shell_drive_path = if windows_style { normalize_shell_drive_path(&normalized_path) } else { normalized_path.clone() };
+    let shell_drive_path = if windows_style && !(normalized_path.starts_with("/a/") && normalized_base.as_deref().map(|base| base.starts_with("C:")).unwrap_or(false)) {
+        normalize_shell_drive_path(&normalized_path)
+    } else {
+        normalized_path.clone()
+    };
     let candidate = if drive_absolute || unc_absolute || shell_drive_path != normalized_path {
         shell_drive_path
     } else if normalized_path.starts_with('/') {

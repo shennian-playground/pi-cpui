@@ -53,7 +53,7 @@ pub enum SetExpandedOutcome {
 /// after a successful write).
 pub fn set_thinking_expanded_by_default(
     expanded: bool,
-    write: impl Fn(&str, &str) -> Result<(), ()>,
+    mut write: impl FnMut(&str, &str) -> Result<(), ()>,
     announce: impl FnOnce(&str),
 ) -> SetExpandedOutcome {
     let value = if expanded { "true" } else { "false" };

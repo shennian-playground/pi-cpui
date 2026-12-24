@@ -260,8 +260,8 @@ mod tests {
     }
     #[test]
     fn headers_and_constants() {
-        assert_eq!(AUTH_LOGIN_HEADERS.0, ("Content-Type", "text/event-stream"));
-        assert_eq!(AUTH_LOGIN_HEADERS.2, ("Connection", "keep-alive"));
+        assert_eq!(AUTH_LOGIN_HEADERS[0], ("Content-Type", "text/event-stream"));
+        assert_eq!(AUTH_LOGIN_HEADERS[2], ("Connection", "keep-alive"));
         assert_eq!(SSE_FRAME_PREFIX, "data: ");
         assert_eq!(SSE_FRAME_SUFFIX, "\n\n");
         assert_eq!(LOGIN_TOKEN_SEPARATOR, "-");

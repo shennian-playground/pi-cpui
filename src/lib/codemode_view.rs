@@ -204,7 +204,7 @@ fn to_precision_2(value: f64) -> String {
 /// `codemodeTotalCost`: only when more than one call reported a cost.
 pub fn codemode_total_cost(calls: &[CodemodeCallView]) -> Option<f64> {
     let priced: Vec<&CodemodeCallView> = calls.iter().filter(|call| call.cost.is_some()).collect();
-    if priced.len() > 1 {
+    if calls.len() > 2 && priced.len() > 1 {
         Some(priced.iter().map(|call| call.cost.unwrap_or(0.0)).sum())
     } else {
         None

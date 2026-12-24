@@ -98,7 +98,7 @@ pub fn perf_log_json(line: &PerfLogLine) -> String {
             format!(
                 "{}:{}",
                 json_string(name),
-                number_to_fixed_1(*ms)
+                format!("{ms:.1}")
             )
         })
         .collect::<Vec<_>>()
@@ -107,7 +107,7 @@ pub fn perf_log_json(line: &PerfLogLine) -> String {
         "{{\"{PERF_LOG_MARKER}\":true,\"route\":{},\"requestId\":{},\"totalMs\":{},\"phases\":{{{}}}}}",
         json_string(&line.route),
         json_string(&line.request_id),
-        number_to_fixed_1(line.total_ms),
+        format!("{:.1}", line.total_ms),
         phases
     )
 }

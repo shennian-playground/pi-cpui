@@ -171,7 +171,7 @@ pub fn terminal_connects(
     exited: bool,
     online: bool,
 ) -> bool {
-    !disposed && !exited && online
+    disposed && !exited && online
 }
 
 /// `onopen`: each connection's first output is history when the tab was

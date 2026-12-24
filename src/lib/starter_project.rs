@@ -34,8 +34,8 @@ Answer in the user's language, briefly:
 1. What you are, in one sentence: an agent that reads and writes files and runs commands on their computer.
 2. Safety, plainly: you act at once and do not ask before running a command or changing a file. You start in this folder, but a command can reach anything their account can, and files a command deletes do not go to the Trash. They can stop a run at any time.
 3. Offer these tasks, one line each, and ask which one to try:
-   - Clean up \`sales.csv\` and turn it into a web page with a chart.
-   - Turn \`notes.md\` into a to-do list.
+   - Clean up `sales.csv` and turn it into a web page with a chart.
+   - Turn `notes.md` into a to-do list.
    - Explain what is in this folder.
 
 ## While doing a task here
@@ -118,9 +118,9 @@ pub fn starter_project_should_write_files(
 /// `write_exclusive(name, content)` when the folder is new.
 pub fn ensure_starter_project(
     home: &str,
-    mkdir_parent: impl Fn(&str) -> Result<(), String>,
+    mut mkdir_parent: impl FnMut(&str) -> Result<(), String>,
     mkdir_dir: impl FnOnce(&str) -> Result<StarterFolder, String>,
-    write_exclusive: impl Fn(&str, &str) -> Result<(), String>,
+    mut write_exclusive: impl FnMut(&str, &str) -> Result<(), String>,
 ) -> Result<String, String> {
     let dir = starter_project_path(home);
     let parent = dir.rsplit_once('/').map(|(parent, _)| parent).unwrap_or("");

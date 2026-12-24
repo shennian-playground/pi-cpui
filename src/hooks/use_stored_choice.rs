@@ -69,7 +69,7 @@ impl StoredChoice {
     /// `set(next)`: no-op when equal to the current snapshot; else cache it,
     /// try to persist (`None` = the write threw, so `unsaved = true`), notify.
     /// Returns whether the value changed.
-    pub fn set(&mut self, next: &str, write: impl Fn(&str) -> bool) -> bool {
+    pub fn set(&mut self, next: &str, mut write: impl FnMut(&str) -> bool) -> bool {
         let current = self.value.clone().unwrap_or_else(|| self.fallback.clone());
         if next == current {
             return false;

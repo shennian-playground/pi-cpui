@@ -63,7 +63,11 @@ fn parse_section(text: &str, position: usize) -> Option<(&'static str, String, u
 fn parse_trailing_sections(text: &str, position: usize) -> Option<Vec<(&'static str, String)>> {
     let mut cursor = position;
     let mut sections = Vec::new();
-    while let Some((tag, content, next)) = parse_section(text, cursor) {
+    loop {
+        while cursor < text.len() && text[cursor..].chars().next().map(char::is_whitespace).unwrap_or(false) {
+            cursor += text[cursor..].chars().next().unwrap().len_utf8();
+        }
+        let Some((tag, content, next)) = parse_section(text, cursor) else { break };
         sections.push((tag, content));
         cursor = next;
     }

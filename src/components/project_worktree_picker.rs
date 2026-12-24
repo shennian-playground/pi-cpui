@@ -612,7 +612,8 @@ mod tests {
         assert_eq!(sheet.label, "p");
         assert!(!sheet.path);
         assert!(!sheet.mono);
-        assert!(project_pick_reports(true));
+        assert!(project_pick_reports("a", None, false));
+        assert!(!project_pick_reports("a", Some("a"), true));
         assert!(project_separator_shown(1));
         assert!(!project_separator_shown(0));
         assert_eq!(open_folder_key(true), "sidebar.customPath");

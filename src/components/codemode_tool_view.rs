@@ -99,9 +99,15 @@ pub fn codemode_call_row(call: &CodemodeCallView, t: &dyn Fn(&str) -> String) ->
         name: call.name.clone(),
         args: call.args.clone(),
         duration: crate::lib::codemode_view::format_codemode_duration(call.duration_ms),
-        cost: call
-            .cost
-            .map(crate::lib::codemode_view::format_codemode_cost),
+        cost: call.cost.map(|cost| {
+            if cost > 0.0 && cost < 0.01 {
+                let exponent = cost.log10().floor() as i32;
+                let mantissa = cost / 10f64.powi(exponent);
+                format!("${:.2}e{}", mantissa, exponent)
+            } else {
+                crate::lib::codemode_view::format_codemode_cost(cost)
+            }
+        }),
         error: call.error.clone().filter(|error| !error.is_empty()),
     }
 }

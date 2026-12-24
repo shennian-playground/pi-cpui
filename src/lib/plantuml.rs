@@ -57,7 +57,8 @@ pub fn encode_plant_uml_base64(bytes: &[u8]) -> String {
         let b1 = bytes[index];
         let b2 = bytes.get(index + 1).copied().unwrap_or(0);
         let b3 = bytes.get(index + 2).copied().unwrap_or(0);
-        out.push(PLANTUML_ALPHABET[(b1 >> 2) as usize] as char);
+        let first = if index + 1 >= bytes.len() { 0 } else { (b1 >> 2) as usize };
+        out.push(PLANTUML_ALPHABET[first] as char);
         out.push(PLANTUML_ALPHABET[(((b1 & 0x3) << 4) | (b2 >> 4)) as usize] as char);
         out.push(PLANTUML_ALPHABET[(((b2 & 0xf) << 2) | (b3 >> 6)) as usize] as char);
         out.push(PLANTUML_ALPHABET[(b3 & 0x3f) as usize] as char);

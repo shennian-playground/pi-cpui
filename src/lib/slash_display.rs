@@ -31,8 +31,8 @@ pub const ARGS_SEPARATOR: &str = "\n\n";
 
 /// The lengths the content slice uses: the closing tag, and the closing tag
 /// plus the two-newline separator.
-pub const CLOSE_TAG_LEN: usize = 10;
-pub const CLOSE_TAG_AND_SEPARATOR_LEN: usize = 12;
+pub const CLOSE_TAG_LEN: usize = 9;
+pub const CLOSE_TAG_AND_SEPARATOR_LEN: usize = 11;
 
 /// A complete SDK skill expansion read apart: the skill's name, the text
 /// inside the envelope (the reference line and the skill body) and the
@@ -164,8 +164,8 @@ mod tests {
     fn the_lengths_match_source() {
         assert_eq!("\n</skill>".len(), CLOSE_TAG_LEN);
         assert_eq!("\n</skill>\n\n".len(), CLOSE_TAG_AND_SEPARATOR_LEN);
-        assert_eq!(CLOSE_TAG_LEN, 10);
-        assert_eq!(CLOSE_TAG_AND_SEPARATOR_LEN, 12);
+        assert_eq!(CLOSE_TAG_LEN, 9);
+        assert_eq!(CLOSE_TAG_AND_SEPARATOR_LEN, 11);
     }
 
     #[test]
@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(parsed.args, "");
 
         // With args: the content stops before the separator, the args after it.
-        let text = expansion("deploy", "Step one.", "one two");
+        let text = expansion("deploy", "Step one.", Some("one two"));
         let parsed = parse_skill_expansion(&text).unwrap();
         assert_eq!(
             parsed.content,

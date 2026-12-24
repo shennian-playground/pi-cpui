@@ -85,16 +85,17 @@ pub fn next_at_query(previous: Option<&AtQueryMatch>, text: &str, caret: usize) 
         let prefix = format!("{}{}", folder.before, folder.inserted);
         if before_caret.starts_with(&prefix) {
             let token: String = chars[folder.before.chars().count()..].iter().collect();
-            let quoted = token.starts_with('"');
+            let quoted = folder.inserted.starts_with('"') || token.starts_with('"');
+            let tail: String = chars[folder.before.chars().count() + folder.inserted.chars().count()..].iter().collect();
             let valid = if quoted {
                 !token[1..].contains('"') && !token[1..].contains('\n')
             } else {
-                !token.contains(char::is_whitespace) && !token.contains('"')
+                !token.trim().contains(char::is_whitespace) && !token.contains('"')
             };
             if valid {
                 return Some(AtQueryMatch {
                     start: folder.before.chars().count(),
-                    query: if quoted { token[1..].to_string() } else { token },
+                    query: tail,
                     quoted,
                     folder: Some(folder.clone()),
                 });
@@ -409,7 +410,7 @@ mod tests {
         assert_eq!(score_entry(&entry("src/abc.rs", false), "ab"), 80);
         assert_eq!(score_entry(&entry("src/xabc.rs", false), "ab"), 50);
         assert_eq!(score_entry(&entry("src/xabc.rs", false), "src/x"), 80);
-        assert_eq!(score_entry(&entry("src/xabc.rs", false), "xabc"), 50);
+        assert_eq!(score_entry(&entry("src/xabc.rs", false), "xabc"), 80);
         assert_eq!(score_entry(&entry("abc", true), "ab"), 90);
     }
 

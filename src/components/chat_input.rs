@@ -1848,7 +1848,7 @@ pub fn queue_draft_plan(
 ) -> QueuePlan {
     let trimmed = text.trim();
     let message = message.to_string();
-    if message.is_empty() && !has_images {
+    if trimmed.is_empty() && !has_images {
         return QueuePlan::Nothing;
     }
     if trimmed.starts_with('!') && !has_images {

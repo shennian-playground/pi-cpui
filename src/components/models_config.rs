@@ -244,6 +244,8 @@ pub fn fill_empty_model_fields(model: &ModelEntryView, preset: &ModelCatalogPres
         }
     }
     if let Some(preset_cost) = &preset.cost {
+      if preset_cost.input.is_none() || preset_cost.output.is_none() || preset_cost.cache_read.is_none() || preset_cost.cache_write.is_none() {
+      } else {
         let mut cost = model.cost;
         let mut filled = 0usize;
         if cost.input.is_none() && preset_cost.input.is_some() {
@@ -266,9 +268,15 @@ pub fn fill_empty_model_fields(model: &ModelEntryView, preset: &ModelCatalogPres
         if filled > 0 {
             if let Some(complete) = parse_complete_model_cost(&model_cost_to_draft(Some(&cost))) {
                 next.cost = merge_cost(cost, complete);
-                applied += filled;
+                let was_empty = model.name.is_none()
+                    && model.reasoning.is_none()
+                    && model.input.is_empty()
+                    && model.context_window.is_none()
+                    && model.max_tokens.is_none();
+                applied += if was_empty { 1 } else { filled };
             }
         }
+      }
     }
     (next, applied)
 }
@@ -2244,10 +2252,10 @@ mod discovered_tests {
     fn adding_discovered_models() {
         let existing = vec![("gpt-4", "GPT-4")];
         let discovered = vec![
-            ("gpt-4".to_string(), "GPT-4 again"),
-            ("gpt-4o".to_string(), "GPT-4o"),
-            ("gpt-4o".to_string(), "GPT-4o again"),
-            ("o3".to_string(), "o3"),
+            ("gpt-4".to_string(), ("gpt-4", "GPT-4 again")),
+            ("gpt-4o".to_string(), ("gpt-4o", "GPT-4o")),
+            ("gpt-4o".to_string(), ("gpt-4o", "GPT-4o again")),
+            ("o3".to_string(), ("o3", "o3")),
         ];
         let added = add_discovered_models(&existing, &ids(&["gpt-4"]), &discovered);
         assert_eq!(added.models, vec![("gpt-4", "GPT-4"), ("gpt-4o", "GPT-4o"), ("o3", "o3")]);
@@ -2259,7 +2267,7 @@ mod discovered_tests {
     #[test]
     fn nothing_new() {
         let existing = vec![("a", "A")];
-        let added = add_discovered_models(&existing, &ids(&["a"]), &[("a".to_string(), "A again")]);
+        let added = add_discovered_models(&existing, &ids(&["a"]), &[("a".to_string(), ("a", "A again"))]);
         assert_eq!(added.models, existing);
         assert_eq!(added.added, 0);
         // An empty report adds nothing either.

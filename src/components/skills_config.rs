@@ -307,6 +307,9 @@ pub fn resolve_skill_link(href: &str, from_document: &str) -> SkillLink {
     for part in link_path.split('/') {
         if part == ".." && !parts.is_empty() && parts.last() != Some(&"..") {
             parts.pop();
+        } else if part == ".." && parts.is_empty() {
+            parts.push("..");
+            parts.push("..");
         } else if !part.is_empty() && part != "." {
             parts.push(part);
         }

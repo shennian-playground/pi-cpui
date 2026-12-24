@@ -117,8 +117,8 @@ mod tests {
         assert!(html_page_branch("text/html", 10, 100));
         assert!(!html_page_branch("text/html", 101, 100));
         assert!(!html_page_branch("image/svg+xml", 10, 100));
-        assert_eq!(PREVIEW_HEADERS.0, ("Content-Security-Policy", "sandbox"));
-        assert_eq!(PREVIEW_HEADERS.1, ("Access-Control-Allow-Origin", "*"));
+        assert_eq!(PREVIEW_HEADERS[0], ("Content-Security-Policy", "sandbox"));
+        assert_eq!(PREVIEW_HEADERS[1], ("Access-Control-Allow-Origin", "*"));
         assert_eq!(PREVIEW_NOT_FOUND_BODY, "Not found");
         assert_eq!(PREVIEW_NOT_FOUND_STATUS, 404);
         assert_eq!(html_preview_stream("text/plain", Some("bytes=0-1")).0, "text/plain");

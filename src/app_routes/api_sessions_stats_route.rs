@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
     #[test]
-    fn unique_ids() {
+    fn unique_ids_dedupe() {
         assert_eq!(
             unique_ids(&["a".into(), "b".into(), "a".into()]),
             vec!["a".to_string(), "b".to_string()]

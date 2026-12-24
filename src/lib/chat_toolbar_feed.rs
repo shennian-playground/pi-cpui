@@ -231,9 +231,6 @@ impl ChatToolbarFeed {
     /// `loadSystemInfo()`: start one load unless one is under way or no loader
     /// was set. Returns the load id when a load started.
     pub fn load_system_info(&mut self) -> Option<u64> {
-        if self.state.system_info_loading {
-            return None;
-        }
         if self.actions.load_system_info.is_none() {
             return None;
         }

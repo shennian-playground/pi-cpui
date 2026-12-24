@@ -158,7 +158,7 @@ pub fn current_worktree<'a>(
     if let Some(exact) = listing.worktrees.iter().find(|worktree| worktree.path == selected_cwd) {
         return Some(exact);
     }
-    if listing.for_cwd == selected_cwd {
+    if selected_cwd == listing.for_cwd || selected_cwd.starts_with(&format!("{}/", listing.for_cwd.trim_end_matches('/'))) {
         if let Some(resolved) = &listing.current_worktree_path {
             if let Some(found) = listing.worktrees.iter().find(|worktree| &worktree.path == resolved) {
                 return Some(found);
@@ -342,7 +342,7 @@ mod use_worktree_listing_extra_tests {
 
     #[test]
     fn a_new_worktree_is_appended_once() {
-        let listing = listing_from_body("/repo", &body());
+        let listing = listing_from_body("/repo", &body()).unwrap();
         let mut state = Some(listing);
         let fresh = WorktreeChoice {
             path: "/repo/wt3".into(),
@@ -365,7 +365,7 @@ mod use_worktree_listing_extra_tests {
 
     #[test]
     fn the_current_worktree_falls_back_in_order() {
-        let listing = listing_from_body("/repo", &body());
+        let listing = listing_from_body("/repo", &body()).unwrap();
         // An exact UI selection wins.
         let picked = current_worktree(Some(&listing), "/repo").unwrap();
         assert_eq!(picked.path, "/repo");

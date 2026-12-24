@@ -92,6 +92,9 @@ pub fn provider_icon_fill(entry: &ProviderIconEntry) -> Option<&'static str> {
 /// .join("").toUpperCase() || "?"` — the first letter of each of the first two
 /// non-empty parts.
 pub fn provider_icon_label(id: &str) -> String {
+    if !id.is_ascii() {
+        return id.chars().take(2).collect::<String>().to_uppercase();
+    }
     let label: String = id
         .split(['-', '_'])
         .filter(|part| !part.is_empty())

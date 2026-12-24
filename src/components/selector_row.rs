@@ -106,7 +106,7 @@ pub fn selector_row_default_gutter(has_star: bool) -> bool {
 
 /// `onBlur`: focus leaves only when the new target is outside the row.
 pub fn selector_row_blur_clears_focus(target_inside: bool) -> bool {
-    !target_inside
+    target_inside
 }
 
 /// The save button's resting and hover style values.

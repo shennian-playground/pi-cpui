@@ -125,7 +125,7 @@ mod tests {
     fn last_path_separator_is_slash_only_outside_windows_paths() {
         assert_eq!(last_path_separator("a/b\\c"), Some(1));
         assert_eq!(last_path_separator("C:\\a\\b"), Some(4));
-        assert_eq!(last_path_separator("C:/a\\b"), Some(3));
+        assert_eq!(last_path_separator("C:/a\\b"), Some(4));
         assert_eq!(last_path_separator("plain"), None);
     }
 

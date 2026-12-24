@@ -366,14 +366,14 @@ pub fn set_rpc_session_tools_decision(input: &ToolsGuardInput) -> ToolsDecision 
         }
         return ToolsDecision::RestartFromFile;
     }
-    if input.running {
-        return ToolsDecision::Running;
-    }
     if input.subagent_resources {
         return ToolsDecision::SubagentFixed;
     }
     if input.side_metadata {
         return ToolsDecision::SideFixed;
+    }
+    if input.running {
+        return ToolsDecision::Running;
     }
     let crosses_chat_only_boundary = input.tool_names_undefined
         || !input.has_resource_policy

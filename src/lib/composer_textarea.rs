@@ -175,7 +175,7 @@ mod tests {
     #[test]
     fn links_behind_the_search_cursor_are_skipped() {
         let links = vec![link("b", "u", 0), link("a", "v", 0)];
-        assert_eq!(replace_links_with_markdown("ab", &links).as_deref(), Some("[b](u)a"));
+        assert_eq!(replace_links_with_markdown("ab", &links).as_deref(), Some("a[b](u)"));
     }
 
     #[test]

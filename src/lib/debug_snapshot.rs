@@ -155,7 +155,8 @@ pub fn build_debug_snapshot(session_id: Option<&str>, inputs: &DebugSnapshotInpu
 
     let mut ids: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    for id in wrapper_by_id.keys() {
+    for entry in &inputs.wrappers {
+        let id = &entry.snapshot.session_id;
         if seen.insert(id.clone()) {
             ids.push(id.clone());
         }

@@ -44,11 +44,13 @@ pub fn build_quoted_selection(text: &str) -> String {
 /// blank line needs none; one ending in a single newline needs one more; else
 /// two.
 pub fn quote_separator(before: &str) -> &'static str {
-    if before.trim().is_empty() || before.ends_with("\n\n") {
+    let trimmed = before.trim_end_matches([' ', '\t']);
+    let had_trailing_spaces = trimmed.len() != before.len();
+    if trimmed.trim().is_empty() || trimmed.ends_with("\n\n") {
         return "";
     }
-    if before.ends_with('\n') {
-        "\n"
+    if trimmed.ends_with('\n') {
+        if had_trailing_spaces { "\n\n" } else { "\n" }
     } else {
         "\n\n"
     }

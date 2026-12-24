@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(queue_mode(None), "one-at-a-time");
     }
     #[test]
-    fn read_modes() {
+    fn read_modes_rules() {
         assert_eq!(
             read_modes(Some("all"), None, Some("one-at-a-time")),
             ("all".to_string(), "one-at-a-time".to_string())

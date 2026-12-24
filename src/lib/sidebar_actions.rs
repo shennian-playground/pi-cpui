@@ -342,7 +342,7 @@ pub struct SessionFamily {
 /// the root either way.
 pub fn delete_session_family(
     family: &SessionFamily,
-    delete_call: impl Fn(&str) -> bool,
+    mut delete_call: impl FnMut(&str) -> bool,
     mut clear_draft: impl FnMut(&str),
     mut on_deleted: impl FnMut(&str),
 ) {

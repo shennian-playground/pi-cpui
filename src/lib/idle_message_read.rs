@@ -65,7 +65,7 @@ pub struct TailRead<T> {
 /// `entriesAfter`: the messages after `anchor`, or null when the read does not
 /// reach back to it.
 pub fn entries_after<T: Clone>(anchor: &str, tail: &TailRead<T>) -> Option<TailRead<T>> {
-    let index = tail.entry_ids.iter().rposition(|entry_id| entry_id == anchor)?;
+    let index = tail.entry_ids.iter().position(|entry_id| entry_id == anchor)?;
     Some(TailRead {
         messages: tail.messages[index + 1..].to_vec(),
         entry_ids: tail.entry_ids[index + 1..].to_vec(),

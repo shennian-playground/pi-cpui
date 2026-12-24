@@ -151,7 +151,7 @@ fn json_string_array(values: &[&str]) -> String {
 pub fn theme_init_script() -> String {
     let ids: Vec<&str> = THEME_OPTIONS.iter().map(|option| option.id).collect();
     format!(
-        "(function(){{var t=\"auto\";try{{var s=localStorage.getItem(\"pi-theme\");if({ids}.includes(s))t=s}}catch(e){{}}if(t===\"auto\")t=window.matchMedia(\"(prefers-color-scheme: dark)\").matches?\"dark\":\"light\";var r=document.documentElement;r.dataset.theme=t;r.classList.toggle(\"dark\",{darks}.includes(t))}})();",
+        "(function(){{var t=\"auto\";try{{var s=localStorage.getItem(\"pi-theme\");if({ids}.includes(s))t=s}}catch(e){{}}if(t===\"auto\")t=window.matchMedia(\"(prefers-color-scheme: dark)\").matches?\"dark\":\"light\";var r=document.documentElement;r.dataset.theme=t;r.classList.toggle(\"dark\",{darks}.includes(t))}}}})();",
         ids = json_string_array(&ids),
         darks = json_string_array(&DARK_THEMES),
     )

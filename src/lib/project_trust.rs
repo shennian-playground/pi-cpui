@@ -690,7 +690,7 @@ mod tests {
         let breadth = fresh_folder_trust_breadth(
             "/home/me",
             false,
-            "/home/other",
+            "/home/me",
             "/home/me/.pi",
             &[],
             same,

@@ -177,7 +177,7 @@ mod tests {
         let views = get_final_answer_views(
             message,
             None,
-            |_| answer_indices,
+            |_| answer_indices.clone(),
             |_| error.then(|| "an error".to_string()),
             |_| truncated,
             |_| aborted,

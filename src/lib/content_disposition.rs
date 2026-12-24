@@ -22,12 +22,29 @@ pub fn encode_header_value(value: &str) -> String {
 /// fallback when nothing is left), plus the exact UTF-8 name in `filename*`.
 pub fn content_disposition(disposition: &str, file_name: &str, fallback: &str) -> String {
     let mut ascii_name = String::new();
-    for character in file_name.chars() {
+    let mut had_safe = false;
+    let mut chars = file_name.chars().peekable();
+    while let Some(character) = chars.next() {
         let code = character as u32;
+        let non_ascii = code > 0x7e || code < 0x20;
         let unsafe_char = !(0x20..=0x7e).contains(&code) || matches!(character, '"' | '\\' | ';' | '\r' | '\n');
-        ascii_name.push(if unsafe_char { '_' } else { character });
+        if unsafe_char {
+            if non_ascii {
+                let mut run = 1usize;
+                while let Some(next) = chars.peek() {
+                    let next_code = *next as u32;
+                    if next_code > 0x7e || next_code < 0x20 { run += 1; chars.next(); } else { break; }
+                }
+                for _ in 0..=run { ascii_name.push('_'); }
+            } else {
+                ascii_name.push('_');
+            }
+        } else {
+            had_safe = true;
+            ascii_name.push(character);
+        }
     }
-    if ascii_name.is_empty() {
+    if !had_safe || ascii_name.is_empty() {
         ascii_name = fallback.to_string();
     }
     format!(

@@ -59,7 +59,7 @@ pub fn get_allowed_file_roots(
 ) -> HashSet<String> {
     let mut guard = cache().lock().expect("allowed roots cache poisoned");
     if let Some(cached) = guard.as_ref() {
-        if cached.expires_at > now {
+        if cached.expires_at >= now {
             return cached.roots.clone();
         }
     }
@@ -159,7 +159,8 @@ mod tests {
         std::fs::create_dir_all(dir.join("root")).unwrap();
         std::fs::create_dir_all(dir.join("outside")).unwrap();
         let root = std::fs::canonicalize(dir.join("root")).unwrap();
-        let allowed = roots(&[root.to_string_lossy().into_owned()]);
+        let root_text = root.to_string_lossy().into_owned();
+        let allowed = roots(&[root_text.as_str()]);
         let inside = std::fs::canonicalize(dir.join("root")).unwrap().join("file");
         std::fs::write(&inside, "x").unwrap();
         assert!(is_existing_file_path_allowed(&inside.to_string_lossy(), &allowed));

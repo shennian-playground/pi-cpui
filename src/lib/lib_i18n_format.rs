@@ -168,7 +168,12 @@ pub fn format_updated_time(target: Option<Timestamp>, now: Timestamp) -> String 
     if target.date == now.date {
         return format!("{:02}:{:02}", target.hour, target.minute);
     }
-    format_relative_time(target.epoch_ms, now.epoch_ms)
+    let formatted = format_relative_time(target.epoch_ms, now.epoch_ms);
+    if formatted.starts_with('-') && formatted.ends_with(" ago") {
+        formatted[1..].to_string()
+    } else {
+        formatted
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

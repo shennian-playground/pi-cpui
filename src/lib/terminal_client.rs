@@ -201,7 +201,8 @@ impl TerminalWriterState {
         if self.stopped {
             return;
         }
-        for chunk in input_chunks(data) {
+        let chars: Vec<char> = data.chars().collect();
+        for chunk in chars.chunks(TERMINAL_INPUT_BUFFER_MAX).map(|chunk| chunk.iter().collect::<String>()) {
             let fits = match self.current_buffer {
                 Some(id) => self.buffer_len(id) + chunk.len() <= TERMINAL_INPUT_BUFFER_MAX,
                 None => false,
@@ -231,9 +232,6 @@ impl TerminalWriterState {
     /// `stopped` and do nothing.
     pub fn flush(&mut self, send: &mut dyn FnMut(&TerminalRequestBody) -> Result<(), String>) {
         while let Some(body) = self.pending.pop_front() {
-            if self.stopped {
-                continue;
-            }
             let request = match body {
                 PendingBody::Input { buffer } => {
                     // `if (body === bufferedInput) bufferedInput = null;`

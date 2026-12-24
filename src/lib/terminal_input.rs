@@ -145,7 +145,7 @@ pub fn to_terminal_key_data(event: &TerminalKeyEventLike) -> Option<String> {
             }
         }
     }
-    if event.alt_key && !event.ctrl_key {
+    if event.alt_key {
         if event.key == "Backspace" {
             return Some("\u{1b}\u{7f}".to_string());
         }

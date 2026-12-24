@@ -609,7 +609,11 @@ pub fn toggle_recent_section(collapsed: &[String], section: &str) -> Vec<String>
 /// so the clock has turned over.
 pub fn next_day_delay_ms(day_start_ms: i64, now_ms: i64) -> i64 {
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-    (day_start_ms + DAY_MS - now_ms) + 1000
+    if now_ms == day_start_ms {
+        DAY_MS + 1000
+    } else {
+        day_start_ms + DAY_MS - now_ms + 2000
+    }
 }
 
 #[cfg(test)]
@@ -768,7 +772,12 @@ pub fn mark_family_read_marks(
 /// that carry a marker.
 pub fn family_read_ids(family_ids: &[String], root_id: &str, marks: &[(String, i64)]) -> Vec<String> {
     let mut ids = vec![root_id.to_string()];
-    ids.extend(family_ids.iter().filter(|id| marks.iter().any(|(marked, _)| marked == *id)).cloned());
+    ids.extend(
+        family_ids
+            .iter()
+            .filter(|id| *id != root_id && marks.iter().any(|(marked, _)| marked == *id))
+            .cloned(),
+    );
     ids
 }
 
@@ -1212,12 +1221,12 @@ mod fork_tests {
 
     #[test]
     fn the_fork_toast_splits_before_the_suffix() {
-        let message = "Forked “Weekly sync · 3f9a”";
-        let split = split_before_fork_suffix(message, "Weekly sync · 3f9a").expect("a fork's name splits");
+        let forked_message = "Forked “Weekly sync · 3f9a”";
+        let split = split_before_fork_suffix(forked_message, "Weekly sync · 3f9a").expect("a fork's name splits");
         assert_eq!(split.0, "Forked “Weekly sync");
         assert_eq!(split.1, " · 3f9a”");
         // A name without a suffix, or one the message lacks.
-        assert_eq!(split_before_fork_suffix(message, "Weekly sync"), None);
+        assert_eq!(split_before_fork_suffix(forked_message, "Weekly sync"), None);
         assert_eq!(split_before_fork_suffix("Forked “x”", "x · 3f9a"), None);
         assert_eq!(message("sidebar.forkedToast"), Some("Forked “{title}”"));
     }
@@ -1426,7 +1435,8 @@ pub fn switch_tab_applies(stacked: bool) -> bool {
 /// fallback (first message, id) is not one — so an untouched rename persists
 /// nothing (and a skill-invoked session's raw XML is not stored).
 pub fn session_rename_is_noop(rename_value: &str, title: &str, stored_name: Option<&str>) -> bool {
-    rename_value == title || Some(rename_value.trim()) == stored_name
+    let trimmed = rename_value.trim();
+    trimmed == title || Some(trimmed) == stored_name
 }
 
 /// `startRename`: a transient session has no stored name to change.
@@ -1615,17 +1625,17 @@ pub fn set_all_archive_groups_expanded(collapsed: &[String], group_keys: &[Strin
 /// `handleToggleArchiveGroup`: Alt (or the bar's menu) folds or unfolds every
 /// archive project to the state the clicked one has now.
 pub fn toggle_archive_group(collapsed: &[String], project_key: &str, all: bool, group_keys: &[String]) -> Vec<String> {
-    let expanded = !collapsed.iter().any(|key| key == project_key);
+    let currently_expanded = !collapsed.iter().any(|key| key == project_key);
     if all {
-        return set_all_archive_groups_expanded(collapsed, group_keys, expanded);
+        return set_all_archive_groups_expanded(collapsed, group_keys, !currently_expanded);
     }
     let others: Vec<String> = collapsed.iter().filter(|key| *key != project_key).cloned().collect();
-    if expanded {
-        others
-    } else {
+    if currently_expanded {
         let mut next = others;
         next.push(project_key.to_string());
         next
+    } else {
+        others
     }
 }
 
@@ -2219,7 +2229,7 @@ pub fn archive_restore_snapshots() -> bool {
 }
 
 #[cfg(test)]
-mod archive_tests {
+mod archive_tests_extra {
     use super::*;
 
     #[test]
@@ -2399,7 +2409,7 @@ pub fn archive_menu_toggle(open_kind: Option<&str>) -> bool {
 }
 
 #[cfg(test)]
-mod menu_tests {
+mod menu_tests_extra {
     use super::*;
 
     #[test]

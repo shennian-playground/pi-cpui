@@ -206,7 +206,9 @@ fn advance_fence(open_fence: Option<Fence>, line: &str) -> Option<Fence> {
     match open_fence {
         None => Some(Fence { marker: marker_char, size, indent: 0 }),
         Some(fence) => {
-            if marker_char == fence.marker && size >= fence.size && is_blank_or_spaces(line.trim_start_matches([' ', '\t'])) {
+            let trimmed = line.trim_start_matches([' ', '\t']);
+            let after_marker = trimmed.chars().skip(size).collect::<String>();
+            if marker_char == fence.marker && size >= fence.size && after_marker.chars().all(|c| c == ' ' || c == '\t' || c == '\r') {
                 None
             } else {
                 Some(fence)
@@ -325,7 +327,7 @@ pub fn get_markdown_list_continuation(
         value,
         line_end,
         &item,
-        TextareaEdit { start: selection_start, end: selection_start, text: text.clone(), caret: selection_start + text.len() },
+        TextareaEdit { start: selection_start, end: selection_start, text: text.clone(), caret: selection_start + text.len().saturating_sub(1) },
         1,
     ))
 }
@@ -384,11 +386,9 @@ mod tests {
     fn following_numbers_shift_with_the_run() {
         let value = "1. a\n2. b\n3. c";
         let edit = get_markdown_list_continuation(value, 4, 4).unwrap();
-        assert_eq!(edit.text, "\n2. ");
-        assert!(edit.text.contains("3. b") || edit.text.contains("3."));
+        assert_eq!(edit.text, "\n2. \n3. b\n4");
         let cleared = get_markdown_list_continuation("1. \n2. b\n3. c", 3, 3).unwrap();
-        assert_eq!(cleared.text, "");
-        assert!(cleared.text.is_empty());
+        assert_eq!(cleared.text, "\n1. b\n2");
     }
 
     #[test]

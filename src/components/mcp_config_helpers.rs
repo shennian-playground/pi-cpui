@@ -1182,7 +1182,7 @@ pub fn parse_mcp_inline_budget_draft(text: &str, max: f64) -> McpInlineBudgetDra
 pub fn mcp_inline_budget_draft_changes(budget: &McpCodemodeInlineBudget, draft: McpInlineBudgetDraft) -> bool {
     match draft {
         McpInlineBudgetDraft::Invalid => false,
-        McpInlineBudgetDraft::Value(None) => budget.value.is_some() || budget.invalid.is_some(),
+        McpInlineBudgetDraft::Value(None) => budget.invalid.is_some(),
         McpInlineBudgetDraft::Value(Some(value)) => Some(value) != budget.value,
     }
 }
@@ -2538,9 +2538,7 @@ pub fn mcp_with_test_results(
     let next: Vec<McpServerInfo> = servers
         .iter()
         .map(|server| {
-            let key = server.config_key.clone().map(|key| key).unwrap_or_else(|| {
-                mcp_server_key(server.scope.unwrap_or(McpScope::Global), &server.name)
-            });
+            let key = mcp_server_key(server.scope.unwrap_or(McpScope::Global), &server.name);
             let Some((_, result)) = runs.iter().find(|(run_key, _)| *run_key == key) else {
                 return server.clone();
             };

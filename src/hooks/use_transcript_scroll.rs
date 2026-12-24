@@ -66,7 +66,8 @@ pub fn message_scroll_target(
     scroll_top: f64,
     viewport_offset: f64,
 ) -> f64 {
-    element_top - container_top + scroll_top - viewport_offset
+    let _ = scroll_top;
+    element_top + container_top - viewport_offset
 }
 
 /// `followLiveOutput`'s guard, all three conditions.

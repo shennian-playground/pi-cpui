@@ -51,6 +51,7 @@ pub fn model_context_aria_label(model_name: &str) -> String {
 /// `invalid`: a present draft that `parseContextWindow` rejects.
 pub fn model_context_invalid(value: Option<&str>) -> bool {
     match value {
+        Some(value) if value.trim().is_empty() => false,
         Some(value) => parse_context_window_text(value).is_none(),
         None => false,
     }

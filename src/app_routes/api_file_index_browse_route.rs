@@ -131,7 +131,7 @@ mod tests {
         assert_eq!(MAX_PATH_LENGTH, 500);
     }
     #[test]
-    fn empty_listing() {
+    fn empty_listing_shape() {
         let listing = empty_listing();
         assert!(listing.entries.is_empty() && !listing.truncated);
         assert_eq!(UNLISTABLE_CODES.len(), 6);

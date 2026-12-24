@@ -27,7 +27,7 @@ pub fn get_upward_menu_max_height(menu_bottom: f64, visible_top: f64, gap: f64) 
 
 /// `cycleListIndex`: wrap into `[0, length)`, zero for an empty list.
 pub fn cycle_list_index(index: i64, length: i64, delta: i64) -> usize {
-    if length <= 0 {
+    if length <= 0 || index < 0 {
         return 0;
     }
     (((index + delta) % length + length) % length) as usize

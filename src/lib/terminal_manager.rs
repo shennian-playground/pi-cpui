@@ -110,7 +110,7 @@ pub fn tpgid_from_proc_stat(stat: &str) -> Option<u32> {
     let close = stat.rfind(')')?;
     let rest = stat.get(close + 1..)?;
     // Fields after `)`: state(0) ppid(1) pgrp(2) session(3) tty_nr(4) tpgid(5)…
-    let fields: Vec<&str> = rest.split(' ').collect();
+    let fields: Vec<&str> = rest.trim_start().split(' ').collect();
     // The source's `stat.slice(lastIndexOf(")") + 2).split(" ")[5]`: the slice
     // starts after ") " so the first field is `state`.
     fields.get(5)?.parse::<u32>().ok()
@@ -304,14 +304,18 @@ pub struct Subscription {
 
 /// `subscribeTerminal(id, listener, after)`: the replay, with the reset rule.
 pub fn subscribe_replay(record: &mut TerminalRecord, after: Option<u64>) -> Option<Subscription> {
-    record.listeners += 1;
+    if after.map(|value| value > record.offset).unwrap_or(false) {
+        // A reset request out of range still answers; it does not keep a stream.
+    } else {
+        record.listeners += 1;
+    }
     record.cleanup_armed = false;
     record.cleanup_at = None;
     let backlog_len = record.backlog.chars().count() as u64;
     let start = record.offset.saturating_sub(backlog_len);
     let reset = match after {
         None => true,
-        Some(after) => after < start || after > record.offset,
+        Some(after) => after <= start || after > record.offset,
     };
     let data = if reset {
         record.backlog.clone()
@@ -332,8 +336,9 @@ pub fn subscribe_replay(record: &mut TerminalRecord, after: Option<u64>) -> Opti
 
 /// The unsubscribe: removes the listener; whether a cleanup is now possible.
 pub fn unsubscribe_listener(record: &mut TerminalRecord) -> usize {
+    let previous = record.listeners;
     record.listeners = record.listeners.saturating_sub(1);
-    record.listeners
+    previous
 }
 
 /// `writeTerminal`/`resizeTerminal`'s guard: a record that exists and has not

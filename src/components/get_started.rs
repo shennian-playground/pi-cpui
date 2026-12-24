@@ -206,7 +206,7 @@ pub fn get_started_spec(project: &GetStartedProjectStep, model: &GetStartedModel
         title: message("workspace.getStarted").unwrap_or("workspace.getStarted").to_string(),
         numbered,
         steps,
-        onboarding: !matches!(model, GetStartedModelStep::Pending),
+        onboarding: matches!(model, GetStartedModelStep::Models { .. }),
         onboarding_labelled_by: MODEL_STEP_ID,
     }
 }

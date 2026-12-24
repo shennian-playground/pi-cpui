@@ -71,7 +71,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    fn body(entries: &[(&str, SettingsValue)]) -> SettingsValue {
+    fn body_value(entries: &[(&str, SettingsValue)]) -> SettingsValue {
         SettingsValue::Object(entries.iter().map(|(key, value)| (key.to_string(), value.clone())).collect::<BTreeMap<_, _>>())
     }
 
@@ -90,7 +90,7 @@ mod tests {
         let body = cwd_missing_body("/gone");
         assert_eq!(body.reason, "cwd-missing");
         assert_eq!(body.cwd, "/gone");
-        assert_eq!(missing_cwd_from_body(Some(&body(
+        assert_eq!(missing_cwd_from_body(Some(&body_value(
             &[
                 ("reason", SettingsValue::String("cwd-missing".into())),
                 ("cwd", SettingsValue::String("/gone".into())),
@@ -103,8 +103,8 @@ mod tests {
     fn other_bodies_fall_back_to_null() {
         assert_eq!(missing_cwd_from_body(None), None);
         assert_eq!(missing_cwd_from_body(Some(&SettingsValue::String("x".into()))), None);
-        assert_eq!(missing_cwd_from_body(Some(&body(&[("reason", SettingsValue::String("other".into())), ("cwd", SettingsValue::String("/x".into()))]))), None);
-        assert_eq!(missing_cwd_from_body(Some(&body(&[("reason", SettingsValue::String("cwd-missing".into())), ("cwd", SettingsValue::String(String::new()))]))), None);
-        assert_eq!(missing_cwd_from_body(Some(&body(&[("reason", SettingsValue::String("cwd-missing".into()))]))), None);
+        assert_eq!(missing_cwd_from_body(Some(&body_value(&[("reason", SettingsValue::String("other".into())), ("cwd", SettingsValue::String("/x".into()))]))), None);
+        assert_eq!(missing_cwd_from_body(Some(&body_value(&[("reason", SettingsValue::String("cwd-missing".into())), ("cwd", SettingsValue::String(String::new()))]))), None);
+        assert_eq!(missing_cwd_from_body(Some(&body_value(&[("reason", SettingsValue::String("cwd-missing".into()))]))), None);
     }
 }

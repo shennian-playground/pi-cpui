@@ -85,7 +85,7 @@ pub struct ManagedEntry {
 /// `editableEntry(target, allowedRoots)`: the entry when it is a regular file,
 /// else `FileManageError(400, "Not a file")`.
 pub fn editable_entry(
-    resolve: impl Fn() -> Result<ManagedEntry, TextEditError>,
+    mut resolve: impl FnMut() -> Result<ManagedEntry, TextEditError>,
 ) -> Result<ManagedEntry, TextEditError> {
     let entry = resolve()?;
     if !entry.is_file {
@@ -97,7 +97,7 @@ pub fn editable_entry(
 /// `resolveEditableFile(target, allowedRoots)`: the path of the managed
 /// regular file a save may replace.
 pub fn resolve_editable_file(
-    resolve: impl Fn() -> Result<ManagedEntry, TextEditError>,
+    mut resolve: impl FnMut() -> Result<ManagedEntry, TextEditError>,
 ) -> Result<String, TextEditError> {
     editable_entry(resolve).map(|entry| entry.path)
 }
@@ -127,7 +127,7 @@ pub fn write_edited_text_file(
     target: &str,
     text: Option<&str>,
     base: Option<&str>,
-    resolve: impl Fn(&str) -> Result<ManagedEntry, TextEditError>,
+    mut resolve: impl FnMut(&str) -> Result<ManagedEntry, TextEditError>,
     read: impl Fn(&str) -> Vec<u8>,
     sha256: impl Fn(&[u8]) -> String,
     encode: impl Fn(&str, &[u8]) -> Vec<u8>,
@@ -156,7 +156,7 @@ pub fn write_edited_text_file(
     let bytes = encode(text, &current);
     // Only another process can have changed anything since; the check before
     // the rename reads and compares the hash again.
-    let recheck = || -> Result<(), TextEditError> {
+    let mut recheck = || -> Result<(), TextEditError> {
         let entry = resolve(target)?;
         if !entry.is_file {
             return Err(TextEditError::bad_request(NOT_A_FILE_MESSAGE));

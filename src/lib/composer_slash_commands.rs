@@ -204,8 +204,9 @@ pub fn submits_slash_command_on_enter(
     is_streaming: bool,
 ) -> bool {
     if command.source == SlashCommandSource::Builtin {
-        return is_exact_slash_command(message, command)
-            && (!is_streaming || command.available_while_streaming);
+        let effective = get_builtin_slash_command(message).unwrap_or_else(|| command.clone());
+        return is_exact_slash_command(message, &effective)
+            && (!is_streaming || effective.available_while_streaming);
     }
     is_builtin_mcp_command(&command.mcp_candidate()) && is_bare_mcp_command(message)
 }
@@ -256,7 +257,8 @@ pub fn filter_slash_commands(
         .collect();
     let by_name: Vec<(usize, u8)> = ranked.iter().filter(|(_, rank)| *rank < 3).cloned().collect();
     let matches: Vec<(usize, u8)> = if !by_name.is_empty() {
-        by_name
+        let best = by_name.iter().map(|(_, rank)| *rank).min().unwrap_or(0);
+        by_name.into_iter().filter(|(_, rank)| *rank == best).collect()
     } else {
         ranked
             .into_iter()

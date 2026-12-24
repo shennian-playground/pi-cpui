@@ -110,7 +110,7 @@ pub fn clamp_stored(value: Option<&str>, key: AppearanceKey) -> f64 {
             AppearanceKey::FontSize => clamp_chat_content_font_size(None),
         },
         Some(text) => {
-            let parsed: f64 = text.trim().parse().unwrap_or(f64::NAN);
+            let parsed: f64 = if text.trim().is_empty() { 0.0 } else { text.trim().parse().unwrap_or(f64::NAN) };
             match key {
                 AppearanceKey::Width => clamp_chat_content_width(parsed),
                 AppearanceKey::FontSize => clamp_chat_content_font_size(Some(parsed)),

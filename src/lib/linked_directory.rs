@@ -105,6 +105,13 @@ pub fn check_linked_directory_approval(
     if !crate::lib::path_security::is_path_within_roots(requested_path, &root_refs) {
         return LinkedDirectoryApproval::Err { status: 403, error: "Access denied" };
     }
+    let link_metadata = match std::fs::symlink_metadata(link_path) {
+        Ok(metadata) => metadata,
+        Err(_) => return LinkedDirectoryApproval::Err { status: 404, error: "Not found" },
+    };
+    if !link_metadata.file_type().is_symlink() {
+        return LinkedDirectoryApproval::Err { status: 400, error: "Not a linked directory" };
+    }
     let parent = link_path.parent().map(|parent| parent.to_string_lossy().into_owned()).unwrap_or_default();
     let existing_parent_ok = std::fs::canonicalize(&parent)
         .ok()
@@ -119,13 +126,6 @@ pub fn check_linked_directory_approval(
         .unwrap_or(false);
     if !existing_parent_ok {
         return LinkedDirectoryApproval::Err { status: 403, error: "Access denied" };
-    }
-    let link_metadata = match std::fs::symlink_metadata(link_path) {
-        Ok(metadata) => metadata,
-        Err(_) => return LinkedDirectoryApproval::Err { status: 404, error: "Not found" },
-    };
-    if !link_metadata.file_type().is_symlink() {
-        return LinkedDirectoryApproval::Err { status: 400, error: "Not a linked directory" };
     }
     let target = match std::fs::canonicalize(link_path) {
         Ok(target) => target.to_string_lossy().into_owned(),

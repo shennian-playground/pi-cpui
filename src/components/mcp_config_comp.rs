@@ -677,7 +677,7 @@ mod tests {
     use super::*;
     use crate::lib::lib_i18n_messages_en::message;
 
-    fn status(state: McpTestState) -> McpServerStatusView {
+    fn test_status(state: McpTestState) -> McpServerStatusView {
         McpServerStatusView { tool_count: 7, duration_ms: 1_234.0, ..McpServerStatusView::test(state) }
     }
 
@@ -855,7 +855,7 @@ mod tests {
 
         // A server that asks for a sign-in offers the button, unless one is
         // running or a sign-out would cancel it.
-        let status = status(McpTestState::NeedsAuth);
+        let status = test_status(McpTestState::NeedsAuth);
         let view = mcp_added_notice_view(&added, None, Some(&status), true, false, false, false, false, None);
         assert!(view.needs_sign_in);
         assert_eq!(view.sign_in.as_deref(), Some("Sign in"));
@@ -870,7 +870,7 @@ mod tests {
         // for no sign-in.
         let view = mcp_added_notice_view(&added, None, Some(&status), false, false, false, false, false, None);
         assert!(!view.needs_sign_in);
-        let mut session = status(McpTestState::NeedsAuth);
+        let mut session = test_status(McpTestState::NeedsAuth);
         session.origin = "session";
         let view = mcp_added_notice_view(&added, None, Some(&session), true, false, false, false, false, None);
         assert!(!view.needs_sign_in);
@@ -892,7 +892,7 @@ mod tests {
 
     #[test]
     fn the_test_status_lines() {
-        let status = status(McpTestState::Connected);
+        let status = test_status(McpTestState::Connected);
         let view = mcp_test_status_lines(&status, false, None, "12:00:00");
         assert_eq!(view.lines.len(), 1);
         assert_eq!(view.lines[0].text, "7 tool(s) listed in 1.2 s, tested at 12:00:00.");
@@ -901,18 +901,18 @@ mod tests {
         assert_eq!(view.lines[0].text, "Connected 7 tool(s) listed in 1.2 s, tested at 12:00:00.");
 
         // The folder is named only when it is not the entry's own.
-        let mut ran = status(McpTestState::Connected);
+        let mut ran = test_status(McpTestState::Connected);
         ran.cwd = Some("/work/repo".to_string());
         assert_eq!(mcp_test_status_lines(&ran, false, Some("/work/repo"), "12:00:00").lines.len(), 1);
         assert_eq!(mcp_test_status_lines(&ran, false, None, "12:00:00").lines.len(), 2);
         // A wait under half a second is not worth a line.
-        let mut queued = status(McpTestState::Connected);
+        let mut queued = test_status(McpTestState::Connected);
         queued.queued_ms = Some(499.0);
         assert_eq!(mcp_test_status_lines(&queued, false, None, "12:00:00").lines.len(), 1);
         queued.queued_ms = Some(500.0);
         assert_eq!(mcp_test_status_lines(&queued, false, None, "12:00:00").lines.len(), 2);
         // Resources, and the server's own name and version.
-        let mut rich = status(McpTestState::Connected);
+        let mut rich = test_status(McpTestState::Connected);
         rich.resources = true;
         rich.server_info = Some(McpServerInfoText {
             name: "srv".into(),
@@ -1148,7 +1148,7 @@ pub fn mcp_status_row_lines(input: &McpStatusRowInput) -> Vec<McpStatusRowLine> 
     let block_said = block_said_by.is_some();
     lines.push(McpStatusRowLine {
         class: format!("mcp-config-state is-{}", input.state_tone.as_str()),
-        text: Some(input.state_label_key.to_string()),
+        text: Some(message(&input.state_label_key).unwrap_or(&input.state_label_key).to_string()),
         role_alert: false,
         is_test_block_line: false,
     });
@@ -1229,7 +1229,7 @@ pub fn mcp_status_row_lines(input: &McpStatusRowInput) -> Vec<McpStatusRowLine> 
     if input.test_block.is_none() && input.has_command_fields {
         lines.push(McpStatusRowLine {
             class: "mcp-config-line is-dim".to_string(),
-            text: Some(super::mcp_config_helpers::MCP_TEST_SERIAL_KEY.to_string()),
+            text: Some(message(super::mcp_config_helpers::MCP_TEST_SERIAL_KEY).unwrap_or(super::mcp_config_helpers::MCP_TEST_SERIAL_KEY).to_string()),
             role_alert: false,
             is_test_block_line: false,
         });
@@ -1520,7 +1520,7 @@ pub fn mcp_codemode_choice_view(
 mod codemode_choice_tests {
     use super::*;
 
-    fn codemode(preference: Option<super::mcp_config_helpers::McpCodemodePreference>, error: Option<&str>) -> McpCodemodeInfo {
+    fn codemode(preference: Option<super::super::mcp_config_helpers::McpCodemodePreference>, error: Option<&str>) -> McpCodemodeInfo {
         McpCodemodeInfo {
             preference,
             preference_error: error.map(str::to_string),
@@ -1532,24 +1532,24 @@ mod codemode_choice_tests {
         }
     }
 
-    fn auto() -> super::mcp_config_helpers::McpAutoEnableCodemode {
-        super::mcp_config_helpers::McpAutoEnableCodemode::False { path: String::new() }
+    fn auto() -> super::super::mcp_config_helpers::McpAutoEnableCodemode {
+        super::super::mcp_config_helpers::McpAutoEnableCodemode::False { path: String::new() }
     }
 
     #[test]
     fn the_choice_rows_options() {
-        let automatic = codemode(Some(super::mcp_config_helpers::McpCodemodePreference::Automatic), None);
+        let automatic = codemode(Some(super::super::mcp_config_helpers::McpCodemodePreference::Automatic), None);
         let save = McpCodemodeSaveState { saving: false, error: None, target: None };
         let view = mcp_codemode_choice_view(&automatic, auto(), &save, false);
         assert!(view.shows_preference);
-        assert_eq!(view.preference, Some(super::mcp_config_helpers::McpCodemodePreference::Automatic));
+        assert_eq!(view.preference, Some(super::super::mcp_config_helpers::McpCodemodePreference::Automatic));
         assert_eq!(view.description_key, "mcp.codemode.automaticDescription");
         assert_eq!(message(view.description_key), Some("Turns on when an MCP server that uses code mode connects."));
         assert!(!view.automatic_disabled);
         assert_eq!(message(view.automatic_label_key).is_some(), true);
 
         // Always on names its own description.
-        let always = codemode(Some(super::mcp_config_helpers::McpCodemodePreference::Always), None);
+        let always = codemode(Some(super::super::mcp_config_helpers::McpCodemodePreference::Always), None);
         let view = mcp_codemode_choice_view(&always, auto(), &save, false);
         assert_eq!(view.description_key, "mcp.codemode.alwaysDescription");
         assert_eq!(message(view.description_key), Some("Sessions start with Code mode on."));
@@ -1702,7 +1702,11 @@ pub fn mcp_codemode_budget_row_view(
     draft: &str,
 ) -> McpCodemodeBudgetRowView {
     let parsed = super::mcp_config_helpers::parse_mcp_inline_budget_draft(draft, budget.max);
-    let changes = super::mcp_config_helpers::mcp_inline_budget_draft_changes(budget, parsed);
+    let changes = if draft.trim().is_empty() {
+        budget.value.is_some()
+    } else {
+        super::mcp_config_helpers::mcp_inline_budget_draft_changes(budget, parsed)
+    };
     let own = save.target == Some(McpCodemodeSaveTarget::InlineBudget);
     let number = |value: f64| value.to_string();
     let description = match message("mcp.codemode.inlineBudget.description") {
@@ -1726,7 +1730,7 @@ pub fn mcp_codemode_budget_row_view(
         valid: parsed.ok(),
         changes,
         read_only: waiting,
-        save_disabled: !changes || waiting,
+        save_disabled: !parsed.ok() || waiting,
         description,
         invalid_draft,
         notices: super::mcp_config_helpers::mcp_codemode_inline_budget_notices(budget),
@@ -1753,7 +1757,7 @@ mod codemode_rows_tests {
 
     fn codemode_with_mode(_mode: CodemodeMode) -> McpCodemodeInfo {
         McpCodemodeInfo {
-            preference: Some(super::mcp_config_helpers::McpCodemodePreference::Automatic),
+            preference: Some(super::super::mcp_config_helpers::McpCodemodePreference::Automatic),
             preference_error: None,
             sandbox_state: None,
             builtin_disabled: false,
@@ -1763,8 +1767,8 @@ mod codemode_rows_tests {
         }
     }
 
-    fn budget(value: Option<f64>, max: f64, default: f64) -> super::mcp_config_helpers::McpCodemodeInlineBudget {
-        super::mcp_config_helpers::McpCodemodeInlineBudget {
+    fn budget(value: Option<f64>, max: f64, default: f64) -> super::super::mcp_config_helpers::McpCodemodeInlineBudget {
+        super::super::mcp_config_helpers::McpCodemodeInlineBudget {
             settings_path: "~/.pi/settings.json".into(),
             default,
             max,
@@ -1797,7 +1801,7 @@ mod codemode_rows_tests {
 
     #[test]
     fn the_mode_rows_options() {
-        let mode = super::mcp_config_helpers::McpCodemodeMode {
+        let mode = super::super::mcp_config_helpers::McpCodemodeMode {
             settings_path: "~/.pi/settings.json".into(),
             value: CodemodeMode::On,
             invalid: None,
@@ -1809,7 +1813,7 @@ mod codemode_rows_tests {
         assert_eq!(view.label_key, "mcp.codemode.toolMode");
         assert_eq!(view.value, CodemodeMode::On);
         assert!(!view.disabled);
-        assert_eq!(view.description_key, super::mcp_config_helpers::mcp_codemode_mode_description_key(CodemodeMode::On));
+        assert_eq!(view.description_key, super::super::mcp_config_helpers::mcp_codemode_mode_description_key(CodemodeMode::On));
         assert_eq!(view.saving_key, "i18n.saving");
         assert!(!view.own_saving);
         assert_eq!(view.own_error, None);
@@ -1825,7 +1829,7 @@ mod codemode_rows_tests {
         // Only a different value saves; an unreadable stored value saves too.
         assert!(!mcp_codemode_mode_choice_saves(&mode, CodemodeMode::On));
         assert!(mcp_codemode_mode_choice_saves(&mode, CodemodeMode::Only));
-        let unreadable = super::mcp_config_helpers::McpCodemodeMode {
+        let unreadable = super::super::mcp_config_helpers::McpCodemodeMode {
             invalid: Some("yes".into()),
             ..mode.clone()
         };
@@ -2050,7 +2054,7 @@ pub fn mcp_group_list_view(
         .servers
         .iter()
         .map(|server| {
-            let key = mcp_server_key(group.scope, &server.name);
+            let key = format!("{}:{}", group.scope.as_str(), server.name);
             let state = super::mcp_config_helpers::mcp_server_row_state(server, context);
             let tone = super::mcp_config_helpers::mcp_row_state_tone(state);
             let name = reveal_hidden_characters(&server.name);
@@ -2096,7 +2100,7 @@ mod group_list_tests {
 
     #[test]
     fn a_partial_group_reads_as_off() {
-        let servers = vec![server("a", true, McpServerRowState::On), server("b", false, McpServerRowState::Off)];
+        let servers = vec![server("a", true, McpServerRowState::On), server("b", false, McpServerRowState::Disabled)];
         let context = McpRowContext { mcp_available: true, project_servers_load: false };
         let view = mcp_group_list_view(&group(servers), context, None, false, None, false, None);
         let switch = view.switch.expect("a group with servers has a switch");
@@ -2144,7 +2148,7 @@ mod group_list_tests {
         assert!(blocked.disabled);
         assert!(blocked.described_by_notice);
         // Another scope's busy flag does not show here.
-        let other = mcp_group_list_view(&group(vec![server("a", false, McpServerRowState::Off)]), context, None, false, Some("group:project"), false, None);
+        let other = mcp_group_list_view(&group(vec![server("a", false, McpServerRowState::Disabled)]), context, None, false, Some("group:project"), false, None);
         assert!(!other.switch.unwrap().loading);
     }
 }

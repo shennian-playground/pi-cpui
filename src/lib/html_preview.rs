@@ -207,52 +207,69 @@ pub fn header_charset(label: &str) -> String {
 /// `http-equiv="content-type"` with a charset in `content`.
 pub fn declared_charset(head: &str) -> Option<String> {
     let lower = head.to_lowercase();
-    let mut search_from = 0usize;
-    while let Some(offset) = lower[search_from..].find("<meta") {
-        let start = search_from + offset;
+    let chars: Vec<char> = lower.chars().collect();
+    let mut index = 0usize;
+    while let Some(offset) = lower[index..].find("<meta") {
+        let start = index + offset;
         let end = lower[start..].find('>').map(|end| start + end).unwrap_or(lower.len());
         let tag = &lower[start..end];
-        let attribute = |name: &str| -> Option<String> {
-            let at = tag.find(&format!("{name}="))?;
-            let rest = &tag[at + name.len() + 1..];
-            let rest = rest.trim_start();
-            let quote = rest.chars().next().filter(|character| *character == '"' || *character == '\'');
-            let value = match quote {
-                Some(quote) => rest[1..].split(quote).next().unwrap_or(""),
-                None => rest.split_whitespace().next().unwrap_or(""),
-            };
-            Some(value.trim().to_string())
-        };
-        let label = attribute("charset").or_else(|| {
-            if attribute("http-equiv").map(|value| value.trim().to_lowercase() == "content-type").unwrap_or(false) {
-                attribute("content").and_then(|content| {
-                    let at = content.to_lowercase().find("charset")?;
-                    let rest = &content[at + "charset".len()..];
-                    let rest = rest.trim_start().strip_prefix('=')?.trim_start();
-                    let quote = rest.chars().next().filter(|character| *character == '"' || *character == '\'');
-                    let value = match quote {
-                        Some(quote) => rest[1..].split(quote).next().unwrap_or(""),
-                        None => rest.split(|character: char| character.is_whitespace() || character == ';').next().unwrap_or(""),
-                    };
-                    Some(value.trim().to_string())
-                })
+        // Parse attributes at top level of the tag.
+        let mut attrs: Vec<(String, String)> = Vec::new();
+        let mut cursor = 5usize; // after <meta
+        let bytes = tag.as_bytes();
+        while cursor < bytes.len() {
+            while cursor < bytes.len() && (bytes[cursor].is_ascii_whitespace() || bytes[cursor] == b'/') { cursor += 1; }
+            let name_start = cursor;
+            while cursor < bytes.len() && bytes[cursor] != b'=' && !bytes[cursor].is_ascii_whitespace() { cursor += 1; }
+            let name: String = tag[name_start..cursor].trim().to_string();
+            while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() { cursor += 1; }
+            if cursor >= bytes.len() || bytes[cursor] != b'=' { continue; }
+            cursor += 1;
+            while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() { cursor += 1; }
+            let value = if cursor < bytes.len() && (bytes[cursor] == b'"' || bytes[cursor] == b'\'') {
+                let quote = bytes[cursor] as char;
+                cursor += 1;
+                let val_start = cursor;
+                while cursor < bytes.len() && bytes[cursor] as char != quote { cursor += 1; }
+                let val = tag[val_start..cursor.min(tag.len())].to_string();
+                if cursor < bytes.len() { cursor += 1; }
+                val
             } else {
-                None
+                let val_start = cursor;
+                while cursor < bytes.len() && !bytes[cursor].is_ascii_whitespace() { cursor += 1; }
+                tag[val_start..cursor].to_string()
+            };
+            if !name.is_empty() { attrs.push((name, value)); }
+        }
+        let get = |name: &str| attrs.iter().find(|(key, _)| key == name).map(|(_, value)| value.clone());
+        let mut label = get("charset");
+        if label.is_none() && get("http-equiv").map(|value| value.trim() == "content-type").unwrap_or(false) {
+            if let Some(content) = get("content") {
+                if let Some(at) = content.find("charset") {
+                    let rest = content[at + 7..].trim_start();
+                    if let Some(rest) = rest.strip_prefix('=') {
+                        let rest = rest.trim_start();
+                        let value = rest.trim_matches(['"', '\'']).split(|ch: char| ch.is_whitespace() || ch == ';').next().unwrap_or("");
+                        label = Some(value.to_string());
+                    }
+                }
             }
-        });
+        }
         if let Some(label) = label.filter(|label| {
             !label.is_empty() && label.chars().all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | ':' | '-'))
         }) {
-            return Some(header_charset(&label));
+            let original_label = head
+                .to_lowercase()
+                .find(&label)
+                .and_then(|pos| head.get(pos..pos + label.len()))
+                .unwrap_or(&label);
+            return Some(header_charset(original_label));
         }
-        search_from = end;
-        if search_from >= lower.len() {
-            break;
-        }
+        index = end;
+        if index >= lower.len() { break; }
     }
     None
 }
-
 fn is_valid_utf8(bytes: &[u8]) -> bool {
     std::str::from_utf8(bytes).is_ok()
 }

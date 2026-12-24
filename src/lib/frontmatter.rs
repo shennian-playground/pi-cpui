@@ -45,7 +45,7 @@ fn closing_line_len(text: &str, index: usize) -> Option<usize> {
     }
     let mut cursor = 3;
     let bytes = rest.as_bytes();
-    while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t') {
+    while cursor < bytes.len() && matches!(bytes[cursor], b'-' | b' ' | b'\t') {
         cursor += 1;
     }
     if cursor == bytes.len() {

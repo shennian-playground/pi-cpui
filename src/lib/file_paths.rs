@@ -19,7 +19,7 @@ pub fn normalize_file_path_slashes(file_path: &str) -> String {
 fn encode_uri_component(value: &str) -> String {
     let mut out = String::new();
     for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')') {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' | b':') {
             out.push(byte as char);
         } else {
             out.push_str(&format!("%{byte:02X}"));
@@ -87,7 +87,9 @@ pub fn get_relative_file_path(file_path: &str, cwd: Option<&str>) -> String {
 
 /// `joinFilePath`: parent (one trailing slash removed) + `/` + child.
 pub fn join_file_path(parent: &str, child: &str) -> String {
-    format!("{}/{}", normalize_file_path_slashes(parent).trim_end_matches('/'), child)
+    let normalized = normalize_file_path_slashes(parent);
+    let trimmed = normalized.strip_suffix('/').unwrap_or(&normalized);
+    format!("{trimmed}/{child}")
 }
 
 #[cfg(test)]

@@ -307,7 +307,7 @@ mod tests {
     fn destination_walks_only_real_directories() {
         let dir = temp_dir("dest");
         std::fs::create_dir(dir.join("sub")).unwrap();
-        let destination = existing_destination(dir.to_str().unwrap(), "sub/a.txt").unwrap();
+        let destination = existing_destination(dir.to_str().unwrap(), "sub/a.txt").unwrap().unwrap();
         assert_eq!(PathBuf::from(destination), dir.join("sub").join("a.txt"));
         assert_eq!(existing_destination(dir.to_str().unwrap(), "missing/a.txt").unwrap(), None);
         let link = dir.join("link");

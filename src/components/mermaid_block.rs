@@ -682,8 +682,8 @@ mod tests {
         assert!(state.zoom_in_disabled());
         state.fit();
         assert_eq!(state.zoom, 1.0);
-        assert_eq!(ZoomDialogState::key("Escape"), ZoomDialogKey::Close);
-        assert_eq!(ZoomDialogState::key("Enter"), ZoomDialogKey::None);
+        assert_eq!(state.key("Escape"), ZoomDialogKey::Close);
+        assert_eq!(state.key("Enter"), ZoomDialogKey::None);
         assert_eq!(state.viewport_click(true), ZoomDialogKey::Close);
         assert_eq!(state.viewport_click(false), ZoomDialogKey::None);
         assert_eq!(ZoomDialogState::dialog_class(), "mermaid-zoom-dialog");

@@ -407,7 +407,7 @@ pub fn panel_placement(
     let space_above = above_end - viewport.offset_top - PANEL_EDGE_MARGIN;
     let space_below = viewport.offset_top + viewport.height - anchor.bottom - PANEL_GAP - PANEL_EDGE_MARGIN;
     let open_above = placement_up || space_above > space_below;
-    let max_height = PANEL_MIN_HEIGHT.max((if open_above { space_above } else { space_below }).min(viewport.height * PANEL_MAX_HEIGHT_RATIO));
+    let max_height = PANEL_MIN_HEIGHT.max((if open_above { space_above } else { space_below }).min((viewport.height as f64 * 0.6) as f32));
     let (top, transform) =
         if open_above { (above_end, Some("translateY(-100%)")) } else { (anchor.bottom + PANEL_GAP, None) };
     if is_mobile {
@@ -719,7 +719,7 @@ mod tests {
     }
 
     #[test]
-    fn panel_placement() {
+    fn panel_placement_rules() {
         let viewport = VisualViewport { offset_top: 0.0, offset_left: 0.0, height: 800.0, width: 1200.0 };
         let anchor = AnchorRect { top: 700.0, right: 300.0, bottom: 732.0, left: 100.0, width: 200.0 };
         let placement = panel_placement(anchor, viewport, false, true);

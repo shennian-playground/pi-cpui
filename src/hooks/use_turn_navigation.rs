@@ -242,8 +242,13 @@ pub fn measure_turns(
         }
         turn.labels.extend(labels.clone());
         turn.tool_count += count_tool_calls(&measured.message);
+        let answer_blocks = if measured.answer_blocks.is_empty() {
+            measured.message.blocks.clone().unwrap_or_default()
+        } else {
+            measured.answer_blocks.clone()
+        };
         let markdown =
-            get_assistant_answer_markdown(&measured.message, |_| measured.answer_blocks.clone());
+            get_assistant_answer_markdown(&measured.message, |_| answer_blocks.clone());
         if !markdown.is_empty() {
             turn.assistant_previews.push(AssistantPreview {
                 markdown,

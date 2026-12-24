@@ -150,6 +150,7 @@ pub struct OffscreenRowsTracker {
     pub skipped: Vec<u64>,
     /// Rows that must be laid out again and re-skipped at their new size.
     pub stale: Vec<u64>,
+    pub was_skipped: Vec<u64>,
     /// Whether the width settle timer is armed.
     pub width_timer_armed: bool,
     /// Whether the observers are disconnected and the effect cleaned up.
@@ -227,6 +228,9 @@ impl OffscreenRowsTracker {
             if !self.stale.iter().any(|id| id == row) {
                 self.stale.push(*row);
             }
+            if !self.was_skipped.iter().any(|id| id == row) {
+                self.was_skipped.push(*row);
+            }
             measured.push(*row);
         }
         measured
@@ -249,10 +253,12 @@ impl OffscreenRowsTracker {
         if !self.stale.iter().any(|id| *id == row) {
             return false;
         }
+        let was_skipped = self.was_skipped.iter().any(|id| *id == row);
         self.stale.retain(|id| *id != row);
-        if !parent_is_rows || self.inside.iter().any(|id| *id == row) {
+        if !was_skipped || !parent_is_rows || self.inside.iter().any(|id| *id == row) {
             return false;
         }
+        self.was_skipped.retain(|id| *id != row);
         self.skipped.push(row);
         true
     }

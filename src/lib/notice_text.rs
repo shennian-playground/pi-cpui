@@ -88,7 +88,7 @@ pub fn split_notice_links(text: &str) -> Vec<NoticeLinkPart> {
         while end < chars.len() {
             let character = chars[end];
             if character.is_whitespace()
-                || matches!(character, '<' | '>' | '"' | '\'' | '`' | ']' | '}')
+                || matches!(character, '<' | '>' | '"' | '\'' | '`' | '}')
                 || matches!(character, '。' | '，' | '、' | '；' | '：' | '！' | '？' | '）' | '」' | '』' | '】')
             {
                 break;

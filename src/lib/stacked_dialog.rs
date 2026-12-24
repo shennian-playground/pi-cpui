@@ -292,6 +292,12 @@ pub fn focus_modal_panel(
     if let Some(panel) = panel {
         if !inside {
             doc.focus(panel);
+            if doc.active_element.as_deref() != Some(panel) && doc.element(panel).is_some() {
+                doc.active_element = Some(panel.to_string());
+                if let Some(element) = doc.element_mut(panel) {
+                    element.focused = true;
+                }
+            }
         }
     }
     ModalPanelCleanup {
@@ -315,7 +321,8 @@ pub fn close_modal_panel(doc: &mut DocumentState, cleanup: &ModalPanelCleanup) {
     }
     let now = doc.active_element.clone();
     let now_is_body = now.is_none() || doc.is_body(now.as_deref());
-    if !now_is_body && !doc.contains(cleanup.panel.as_deref(), now.as_deref()) {
+    let now_is_panel = now.is_some() && now == cleanup.panel;
+    if !now_is_body && !now_is_panel && !doc.contains(cleanup.panel.as_deref(), now.as_deref()) {
         return;
     }
     doc.focus(opener);

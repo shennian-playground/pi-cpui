@@ -279,7 +279,7 @@ mod tests {
     use super::*;
 
     fn start(store: &mut FileDraftStore, path: &str, text: &str) -> u64 {
-        store.start_file_draft(path, StartFileDraft { text, base: "sha", return_mode: FileViewerDisplayMode::Edit });
+        store.start_file_draft(path, StartFileDraft { text, base: "sha", return_mode: FileViewerDisplayMode::Source });
         store.get_file_draft(path).unwrap().revision
     }
 

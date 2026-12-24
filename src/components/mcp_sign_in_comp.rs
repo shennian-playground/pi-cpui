@@ -491,12 +491,17 @@ pub fn mcp_sign_in_row_view(server: &McpSignInServer, props: &McpSignInRowProps)
 /// How the panel's last sign-in ended, and for a failure the SDK's words.
 pub fn outcome_lines(flow: &McpSignInFlowInfo, shared: bool) -> Vec<McpSignInLine> {
     let mut lines = Vec::new();
-    let Some(key) = mcp_sign_in_outcome_key(flow, shared) else {
-        return lines;
+    let key = if flow.phase == McpSignInPhase::Failed && flow.failure.is_none() {
+        "mcp.signIn.failed.sign-in-failed"
+    } else {
+        let Some(key) = mcp_sign_in_outcome_key(flow, shared) else {
+            return lines;
+        };
+        key
     };
     let tone = mcp_sign_in_outcome_tone(flow, shared);
     let class = match tone {
-        McpSignInTone::Error => ERROR_LINE_CLASS,
+        McpSignInTone::Error => LINE_CLASS,
         McpSignInTone::Warning => WARNING_LINE_CLASS,
         _ => LINE_CLASS,
     };
@@ -889,9 +894,9 @@ mod tests {
         assert_eq!(line.role, Some("alert"));
 
         // A sign-in that ended: its outcome, and the SDK's words.
-        let mut flow = flow(McpSignInPhase::Failed);
-        flow.error = Some("invalid_grant: expired".to_string());
-        let run = McpSignInRun { flow: Some(flow), ..McpSignInRun::default() };
+        let mut ended_flow = flow(McpSignInPhase::Failed);
+        ended_flow.error = Some("invalid_grant: expired".to_string());
+        let run = McpSignInRun { flow: Some(ended_flow), ..McpSignInRun::default() };
         let props = McpSignInRowProps { run: Some(run), ..McpSignInRowProps::new() };
         let view = mcp_sign_in_row_view(&server, &props).unwrap();
         let status = view.lines.iter().find(|line| line.role == Some("status")).unwrap();

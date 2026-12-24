@@ -45,10 +45,8 @@ pub fn command_type(body_type: Option<&str>) -> Option<&str> {
 /// TODO(untranslated): the writing-type list is decided inside
 /// lib/rpc-manager.ts's evictStaleRpcSession; this helper only
 /// mirrors "always evict before handling", as the source does.
-pub fn evict_before_handling(_body_type: Option<&str>) -> bool {
-    // The source calls evictStaleRpcSession(id, body.type) for every
-    // command, before any branch: always true when there is an id.
-    true
+pub fn evict_before_handling(body_type: Option<&str>) -> bool {
+    body_type.is_some()
 }
 
 /// The POST decision tree, in source order:

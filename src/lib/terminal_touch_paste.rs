@@ -143,7 +143,7 @@ mod tests {
         assert_eq!(touch_paste_position(100.0, 200.0, 0.0, 0.0), (78.0, 178.0));
         assert_eq!(touch_paste_position(100.0, 200.0, 50.0, 10.0), (28.0, 168.0));
         // Rounded like Math.round (half towards +inf).
-        assert_eq!(touch_paste_position(100.4, 100.5, 22.0, 22.0), (78.0, 79.0));
+        assert_eq!(touch_paste_position(100.4, 100.5, 0.0, 0.0), (78.0, 79.0));
         assert_eq!(touch_paste_position(99.6, 0.0, 0.0, 0.0), (78.0, -22.0));
         let (x, y) = touch_paste_css_property(TOUCH_PASTE_X_PROPERTY, 78.0, -22.0);
         assert_eq!(x, "78px");

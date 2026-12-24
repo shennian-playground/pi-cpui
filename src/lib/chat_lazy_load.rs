@@ -441,7 +441,8 @@ mod tests {
     fn sentinel_ignores_non_intersections_and_inflight_loads() {
         let mut loading = true;
         let mut cursor = CursorRef::default();
-        let mut calls = 0;
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let calls_in = calls.clone();
         let mut state = HistorySentinelState {
             loading_older: &mut loading,
             on_capture_scroll_anchor: Box::new(|| {}),
@@ -450,11 +451,11 @@ mod tests {
             history_cursor: Some("c1".into()),
             session_id: Box::new(|| Some("s".into())),
             widen_visible_count: Box::new(|| {}),
-            load_older_page: Box::new(|_, _| { calls += 1; true }),
+            load_older_page: Box::new(move |_, _| { calls_in.set(calls_in.get() + 1); true }),
         };
         assert_eq!(on_history_sentinel(&[false], &mut state), HistorySentinelAction::Ignored);
         assert_eq!(on_history_sentinel(&[true], &mut state), HistorySentinelAction::Ignored);
-        assert_eq!(calls, 0);
+        assert_eq!(calls.get(), 0);
     }
 
     #[test]
@@ -500,7 +501,7 @@ mod tests {
             }),
         };
         assert_eq!(on_history_sentinel(&[true], &mut state), HistorySentinelAction::Loaded);
-        assert_eq!(loaded.get(), vec![("s1".into(), "c1".into())]);
+        assert_eq!(loaded.take(), vec![("s1".into(), "c1".into())]);
         // A second report while the same cursor is pending is ignored.
         state.requested_cursor.current = Some("c1".into());
         assert_eq!(on_history_sentinel(&[true], &mut state), HistorySentinelAction::Ignored);

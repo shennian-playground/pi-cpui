@@ -120,7 +120,7 @@ impl RowSink {
 
     pub fn gap(&mut self) {
         self.flush_changes();
-        if self.rows.last().map(|row| !matches!(row, SplitDiffRow::Gap { .. })).unwrap_or(false) {
+        if !matches!(self.rows.last(), Some(SplitDiffRow::Gap { .. })) {
             self.rows.push(SplitDiffRow::Gap { count: None });
         }
     }
@@ -269,14 +269,16 @@ fn attach_rows(patch_text: &str, mut files: Vec<SplitDiffFile>) -> Vec<SplitDiff
             .iter()
             .find_map(|name| raw_line.strip_prefix(&format!("*** {name} File: ")).map(|path| (*name, path.trim())));
         if let Some((name, _)) = header {
-            flush(index, &mut sink, &mut files, &mut move_path);
+            if sink.is_some() {
+                flush(index, &mut sink, &mut files, &mut move_path);
+                index += 1;
+            }
             operation = Some(match name {
                 "Add" => PatchOperation::Add,
                 "Delete" => PatchOperation::Delete,
                 _ => PatchOperation::Update,
             });
             sink = Some(RowSink::new());
-            index += 1;
             continue;
         }
         if let Some(path) = raw_line.strip_prefix("*** Move to: ") {

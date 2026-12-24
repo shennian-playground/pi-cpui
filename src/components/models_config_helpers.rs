@@ -347,8 +347,11 @@ pub fn move_model_entry(
 /// `modelDropIndex`: where a model dragged from `from` lands when dropped
 /// before or after the row at `target`.
 pub fn model_drop_index(from: usize, target: usize, after: bool) -> usize {
-    let slot = if after { target + 1 } else { target };
-    if from < slot { slot - 1 } else { slot }
+    if from < target {
+        target
+    } else {
+        target + usize::from(after)
+    }
 }
 
 /// `toggleModelSelection`: adds the row, or takes it out.
@@ -583,6 +586,8 @@ pub fn rename_provider_entry(
     match &original {
         Some(original) if original == new_name => {
             tracking.renames.retain(|(from, _)| from != original);
+            tracking.saved_providers.retain(|saved| saved != original);
+            tracking.slots.retain(|(slot, _)| slot != original && slot != old_name);
         }
         Some(original) => match tracking.renames.iter_mut().find(|(from, _)| from == original) {
             Some((_, to)) => *to = new_name.to_string(),

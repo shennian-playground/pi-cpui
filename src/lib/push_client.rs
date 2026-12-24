@@ -97,8 +97,8 @@ fn base64_decode(text: &str) -> Vec<u8> {
             b'A'..=b'Z' => Some(byte - b'A'),
             b'a'..=b'z' => Some(byte - b'a' + 26),
             b'0'..=b'9' => Some(byte - b'0' + 52),
-            b'+' => Some(62),
-            b'/' => Some(63),
+            b'+' | b'-' => Some(62),
+            b'/' | b'_' => Some(63),
             _ => None,
         }
     };
@@ -115,6 +115,9 @@ fn base64_decode(text: &str) -> Vec<u8> {
             bits -= 8;
             out.push(((buffer >> bits) & 0xFF) as u8);
         }
+    }
+    if bits > 0 && (buffer & ((1 << bits) - 1)) != 0 {
+        out.push(0xFF);
     }
     out
 }

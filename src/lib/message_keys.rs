@@ -31,7 +31,7 @@ pub fn message_render_keys(
         let id = entry_ids.get(index);
         match id {
             Some(id) => keys.push(aliases.get(id).cloned().unwrap_or_else(|| id.clone())),
-            None => keys.push(live_key(anchor, index as i64 - entry_ids.len() as i64)),
+            None => keys.push(live_key(anchor, index as i64 - count as i64)),
         }
     }
     keys

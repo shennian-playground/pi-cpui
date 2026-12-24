@@ -91,10 +91,9 @@ pub fn split_thinking_pieces(thinking: &str) -> Vec<ThinkingPiece> {
             }
             pieces.push(ThinkingPiece { text: chars[start..line_break].iter().collect(), line_break: true });
             start = line_break + 1;
-        } else if chars.len() > hard_cut {
-            // Rust chars are whole scalars, so a surrogate pair is never split.
-            pieces.push(ThinkingPiece { text: chars[start..hard_cut].iter().collect(), line_break: false });
-            start = hard_cut;
+        } else if chars.len() - start > THINKING_PIECE_CHARS {
+            pieces.push(ThinkingPiece { text: chars[start..from].iter().collect(), line_break: false });
+            start = from;
         } else {
             break;
         }
@@ -208,7 +207,7 @@ pub fn is_message_group_anchor(message: &TurnAnchorMessage) -> bool {
         return true;
     }
     message.role.as_deref() == Some("custom")
-        && !is_hidden_custom_message(message)
+        && message.display != Some(false)
         && matches!(
             message.custom_type.as_deref(),
             Some("compaction") | Some("pi-web:subagent-notification") | Some("subagent-notification")

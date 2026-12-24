@@ -81,7 +81,10 @@ pub fn long_lived_ui_tab_view(
                 }
             }
             _ => {
-                let lines = normalize_custom_panel_lines(lines);
+                let lines: Vec<String> = normalize_custom_panel_lines(lines)
+                    .into_iter()
+                    .map(|line| line.trim_end().to_string())
+                    .collect();
                 let columns = display_columns(&lines);
                 LongLivedUiTabView::Lines { request_id: request_id.to_string(), lines, columns }
             }

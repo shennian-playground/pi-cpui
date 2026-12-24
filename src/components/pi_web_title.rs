@@ -21,7 +21,7 @@ pub const VERSION_SHOWN_MS: u64 = 3_000;
 /// The text settles left to right over its length times this many frames.
 pub const SCRAMBLE_FRAMES_PER_CHAR: usize = 4;
 /// `SCRAMBLE_CHARS`: the alphabet a scrambling character comes from.
-pub const SCRAMBLE_CHARS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
+pub const SCRAMBLE_CHARS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#$%^&*";
 /// The button's class, with `is-version` while the versions show.
 pub const BRAND_CLASS: &str = "sidebar-brand";
 pub const BRAND_VERSION_CLASS: &str = "is-version";

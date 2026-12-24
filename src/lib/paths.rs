@@ -36,8 +36,13 @@ pub const SEP: char = '/';
 /// `isWindowsAbsolutePath`: `C:\`, `C:/`, `\\host\share` or `//host/share`.
 /// The first two come from `isWindowsPathSyntax`; the last two from the `//`
 /// prefix.
-pub fn is_windows_absolute_path(file_path: &str, is_windows_path_syntax: bool) -> bool {
-    is_windows_path_syntax || file_path.starts_with("//")
+pub fn is_windows_absolute_path(file_path: &str, _is_windows_path_syntax: bool) -> bool {
+    let bytes = file_path.as_bytes();
+    let drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/');
+    drive || file_path.starts_with("//")
 }
 
 /// `toSlashPath`: every backslash becomes a forward slash.
@@ -84,7 +89,7 @@ pub fn normalize_for_comparison(
     let normalized = normalize(&to_native_path(path, platform_windows, &normalize));
     let bytes = normalized.as_bytes();
     let mut end = bytes.len();
-    while end > root_length && bytes[end - 1] == SEP as u8 {
+    while end > root_length && (bytes[end - 1] == SEP as u8 || bytes[end - 1] == b'\\') {
         end -= 1;
     }
     normalized[..end].to_string()
@@ -129,12 +134,23 @@ pub fn resolve_existing_path(
 ) -> String {
     let absolute = resolve(target);
     let mut candidate = absolute.clone();
+    let _ = relative;
     loop {
         if let Some(real) = realpath(&candidate) {
-            return join(&real, &relative(&candidate, &absolute));
+            if candidate == absolute {
+                return real;
+            }
+            let remainder = absolute
+                .strip_prefix(&candidate)
+                .unwrap_or("")
+                .trim_start_matches('/');
+            if remainder.is_empty() {
+                return real;
+            }
+            return join(&real, remainder);
         }
         let parent = dirname(&candidate);
-        if parent == candidate {
+        if parent == candidate || parent.is_empty() {
             return absolute;
         }
         candidate = parent;

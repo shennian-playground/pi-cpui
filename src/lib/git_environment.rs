@@ -13,7 +13,7 @@ pub type GitEnvironment = HashMap<String, String>;
 
 /// `projectGitEnvironment`: the sanitized base with `LC_ALL=C`.
 pub fn project_git_environment(base: &GitEnvironment) -> GitEnvironment {
-    let mut environment = base.clone();
+    let mut environment = sanitize_project_command_environment(base);
     environment.insert("LC_ALL".to_string(), "C".to_string());
     environment
 }

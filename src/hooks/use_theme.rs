@@ -252,7 +252,8 @@ impl ThemeStore {
         let installed = !self.system_listening;
         self.system_listening = true;
         self.sync_auto(system_prefers_dark);
-        first || installed
+        let _ = first;
+        installed
     }
 
     pub fn unsubscribe(&mut self) {
@@ -268,10 +269,10 @@ impl ThemeStore {
         transition: bool,
     ) -> Option<ThemeTransition> {
         let current = self.ensure_state(false, None, system_prefers_dark);
-        if !theme_preference_changes(&current.preference, next_preference) {
+        let next_theme = resolve_theme(next_preference, system_prefers_dark);
+        if !theme_preference_changes(&current.preference, next_preference) && current.theme == next_theme {
             return None;
         }
-        let next_theme = resolve_theme(next_preference, system_prefers_dark);
         self.set_theme_state(next_preference, &next_theme, true);
         if transition {
             Some(ThemeTransition {

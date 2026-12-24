@@ -128,9 +128,9 @@ mod tests {
             bash_output_too_large_message(),
             format!("Full output is too large to display (limit {} bytes)", MAX_INLINE_BASH_OUTPUT_BYTES)
         );
-        assert_eq!(bash_output_download_headers().2, ("Cache-Control", "no-store"));
+        assert_eq!(bash_output_download_headers()[2], ("Cache-Control", "no-store"));
         let (error, limit) = bash_output_too_large_body(12);
-        assert_eq!(limit, BashOutputLimit { size: 12, max_bytes: MAX_INLINE_BASH_OUTPUT_BYTES });
+        assert_eq!(limit, BashOutputLimit { size: 12, max_bytes: MAX_INLINE_BASH_OUTPUT_BYTES as usize });
         assert!(error.contains("too large"));
     }
 }

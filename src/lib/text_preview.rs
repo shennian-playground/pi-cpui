@@ -127,19 +127,17 @@ pub fn trim_utf16_end(buffer: &[u8], end: usize, encoding: TextEncoding) -> usiz
 /// continuation bytes within three bytes, then cut at the sequence start when
 /// the sequence would be longer than what is left.
 pub fn trim_utf8_end(buffer: &[u8], end: usize) -> usize {
-    let mut sequence_start = end;
-    while sequence_start > end.saturating_sub(3)
-        && sequence_start > 0
-        && sequence_start < buffer.len()
-        && (buffer[sequence_start] & 0xc0) == 0x80
-    {
-        sequence_start -= 1;
+    let mut start = end.min(buffer.len());
+    while start > 0 && (buffer[start - 1] & 0xc0) == 0x80 {
+        start -= 1;
     }
-    if sequence_start >= buffer.len() {
+    if start == 0 {
         return end;
     }
-    if utf8_sequence_length(buffer[sequence_start]) > end - sequence_start {
-        sequence_start
+    let lead = start - 1;
+    let needed = utf8_sequence_length(buffer[lead]);
+    if needed > 1 && end - lead < needed {
+        lead
     } else {
         end
     }
@@ -148,7 +146,7 @@ pub fn trim_utf8_end(buffer: &[u8], end: usize) -> usize {
 /// Decode the chunk's bytes: UTF-16 (skipping the mark when `offset === 0`)
 /// or UTF-8.
 pub fn decode_chunk(buffer: &[u8], end: usize, encoding: TextEncoding, offset: u64) -> String {
-    let start = if offset == 0 { 2 } else { 0 };
+    let start = if offset == 0 && matches!(encoding, TextEncoding::Utf16Le | TextEncoding::Utf16Be) { 2 } else { 0 };
     if end <= start {
         return String::new();
     }

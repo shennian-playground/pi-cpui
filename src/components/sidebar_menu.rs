@@ -639,14 +639,14 @@ pub fn menu_key(
         }
         return MenuKey::Close(SidebarMenuCloseReason::Escape);
     }
-    if !target_inside && !target_on_page {
-        return MenuKey::Ignore;
-    }
     if key == "Tab" {
         // No focus trap: Tab out of the menu closes it.
         if !target_inside || tab_leaves_surface(following_tabbables) {
             return MenuKey::Close(SidebarMenuCloseReason::Outside);
         }
+        return MenuKey::Ignore;
+    }
+    if !target_inside && !target_on_page {
         return MenuKey::Ignore;
     }
     // The filter field keeps its letters and caret keys; Up and Down go on to

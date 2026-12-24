@@ -57,7 +57,11 @@ pub fn find_node_cli_script(name: NodeCliName, options: &NodeCliLookupOptions) -
         join_path(&[&node_dir, "node_modules", "npm", "bin", &format!("{}-cli.js", name.id())]),
         join_path(&[&node_dir, "..", "lib", "node_modules", "npm", "bin", &format!("{}-cli.js", name.id())]),
     ];
-    candidates.into_iter().find(|candidate| Path::new(candidate).exists())
+    candidates.into_iter().find(|candidate| Path::new(candidate).exists()).map(|candidate| {
+        std::fs::canonicalize(&candidate)
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or(candidate)
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

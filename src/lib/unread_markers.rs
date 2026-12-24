@@ -373,7 +373,7 @@ pub fn without_read_marks(
     }
     let mut next: Option<UnreadMarks> = None;
     for (id, at) in marks {
-        if !is_mark_read(*at, read_at.get(id).copied()) {
+        if read_at.get(id).is_none() {
             continue;
         }
         let copy = next.get_or_insert_with(|| marks.clone());

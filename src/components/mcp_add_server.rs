@@ -155,13 +155,14 @@ pub fn submit_block_text(block: &McpAddSubmitBlock, fields: &[McpImportField]) -
         McpAddSubmitBlock::McpOff => text(ADD_REASON_MCP_OFF_KEY),
         McpAddSubmitBlock::Nothing => text(ADD_BLOCKED_NOTHING_KEY),
         McpAddSubmitBlock::NameInvalid => text(ADD_NAME_INVALID_KEY),
-        McpAddSubmitBlock::NameTaken { name, path, .. } => interpolate_message(
-            message(ADD_NAME_TAKEN_KEY).unwrap_or(ADD_NAME_TAKEN_KEY),
-            &[
-                ("name", &reveal_hidden_characters(name)),
-                ("path", &path.as_deref().map(display_mcp_path).unwrap_or_else(|| "mcp.json".to_string())),
-            ],
-        ),
+        McpAddSubmitBlock::NameTaken { name, path, .. } => {
+            let name = reveal_hidden_characters(name);
+            let path = path.clone().unwrap_or_else(|| "mcp.json".to_string());
+            interpolate_message(
+                message(ADD_NAME_TAKEN_KEY).unwrap_or(ADD_NAME_TAKEN_KEY),
+                &[("name", &name), ("path", &path)],
+            )
+        }
         McpAddSubmitBlock::Fields { fields: labels } => {
             let list = labels.iter().map(|label| reveal_hidden_characters(label)).collect::<Vec<_>>().join(", ");
             interpolate_message(message(ADD_BLOCKED_FIELDS_KEY).unwrap_or(ADD_BLOCKED_FIELDS_KEY), &[("fields", &list)])
@@ -178,7 +179,13 @@ pub fn submit_block_text(block: &McpAddSubmitBlock, fields: &[McpImportField]) -
             fields,
         ),
         McpAddSubmitBlock::WebPassword => text(ADD_BLOCKED_WEB_PASSWORD_KEY),
-        McpAddSubmitBlock::Scope { block } => mcp_add_project_block_text(block),
+        McpAddSubmitBlock::Scope { block } => match block {
+            McpAddProjectBlock::Secret { fixed, .. } => {
+                let key = if *fixed { ADD_PROJECT_SECRET_FIXED_KEY } else { ADD_PROJECT_SECRET_KEY };
+                message(key).unwrap_or(key).to_string()
+            }
+            _ => mcp_add_project_block_text(block),
+        },
     }
 }
 
@@ -476,7 +483,7 @@ pub fn preview_rows(preview: &McpAddPreview) -> Vec<McpAddPreviewRow> {
         label: text(ADD_READ_AS_KEY),
         tone: "",
         mono: false,
-        text: Some(message(source_key).unwrap_or(source_key).to_string()),
+        text: Some(if preview.source == "url" { "URL".to_string() } else { message(source_key).unwrap_or(source_key).to_string() }),
         names: None,
         warning: None,
         chips: Vec::new(),
@@ -864,7 +871,7 @@ mod tests {
     use super::*;
     use crate::lib::lib_i18n_messages_en::message;
 
-    fn analysis() -> McpAddAnalysis {
+    fn sample_analysis() -> McpAddAnalysis {
         McpAddAnalysis {
             parsed_ok: true,
             servers: vec!["github".to_string()],
@@ -1014,7 +1021,7 @@ mod tests {
 
     #[test]
     fn the_view_of_a_read_paste() {
-        let mut analysis = analysis();
+        let mut analysis = sample_analysis();
         analysis.preview = Some(McpAddPreview {
             source: "url".into(),
             transport: "http".into(),
@@ -1053,7 +1060,7 @@ mod tests {
 
     #[test]
     fn a_block_sits_under_the_button() {
-        let mut analysis = analysis();
+        let mut analysis = sample_analysis();
         analysis.submit_block = Some(McpAddSubmitBlock::Fields { fields: vec!["Token".into()] });
         let view = mcp_add_server_view(&analysis, &McpAddServerProps { text: "https://x".into(), ..McpAddServerProps::default() });
         assert!(!view.can_submit);
@@ -1067,7 +1074,7 @@ mod tests {
         assert_eq!(view.block_line_class, WARNING_LINE_CLASS);
 
         // With nothing typed, only MCP off is said.
-        let mut analysis = analysis();
+        let mut analysis = sample_analysis();
         analysis.submit_block = Some(McpAddSubmitBlock::Nothing);
         let view = mcp_add_server_view(&analysis, &McpAddServerProps::default());
         assert!(view.own_block_line.is_none());
@@ -1076,14 +1083,14 @@ mod tests {
         assert!(view.own_block_line.is_some());
 
         // Busy: the button says so, and Add waits.
-        let view = mcp_add_server_view(&analysis(), &McpAddServerProps { busy: true, ..McpAddServerProps::default() });
+        let view = mcp_add_server_view(&sample_analysis(), &McpAddServerProps { busy: true, ..McpAddServerProps::default() });
         assert_eq!(view.button_label, "Adding…");
         assert!(!view.can_submit);
     }
 
     #[test]
     fn the_trust_button_needs_a_trustable_folder() {
-        let mut analysis = analysis();
+        let mut analysis = sample_analysis();
         analysis.project_block = Some(McpAddProjectBlock::ProjectUntrusted { trustable: true });
         let view = mcp_add_server_view(&analysis, &McpAddServerProps { on_trust_project: true, ..McpAddServerProps::default() });
         assert!(view.shows_trust_button);

@@ -100,7 +100,7 @@ pub fn get_argument_completion_target(value: &str, caret: usize) -> Option<Argum
         return None;
     }
     let separator = leading_trimmed.chars().position(|character| character == ' ')?;
-    if separator == 0 {
+    if separator <= 1 {
         return None;
     }
     let command_chars: Vec<char> = leading_trimmed.chars().collect();

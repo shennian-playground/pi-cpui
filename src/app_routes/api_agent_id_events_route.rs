@@ -111,8 +111,8 @@ mod tests {
         assert!(output_deltas_enabled(Some("1")));
         assert!(!output_deltas_enabled(Some("0")));
         assert!(!output_deltas_enabled(None));
-        assert_eq!(AGENT_EVENTS_HEADERS.0, ("Content-Type", "text/event-stream"));
-        assert_eq!(AGENT_EVENTS_HEADERS.3, ("X-Accel-Buffering", "no"));
+        assert_eq!(AGENT_EVENTS_HEADERS[0], ("Content-Type", "text/event-stream"));
+        assert_eq!(AGENT_EVENTS_HEADERS[3], ("X-Accel-Buffering", "no"));
         assert_eq!(AGENT_EVENTS_DYNAMIC, "force-dynamic");
     }
     #[test]

@@ -87,6 +87,7 @@ mod tests {
             message_count: 1,
             first_message: first.into(),
             relation,
+            ..Default::default()
         }
     }
 

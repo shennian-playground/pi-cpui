@@ -84,6 +84,16 @@ pub struct SessionInfo {
     pub message_count: u64,
     pub first_message: String,
     pub relation: Option<SessionRelation>,
+    /// `projectRoot`: where the session's project is, after worktrees and subdirectories
+    /// were folded into it (`session-reader.ts`).
+    pub project_root: Option<String>,
+    /// `projectKey`: the project's identity key, when the reader knew it.
+    pub project_key: Option<String>,
+    /// `transient`: a session that has no file yet.
+    pub transient: bool,
+    /// `detailsPending`: only the header's stat metadata was read, so its times are not
+    /// trusted (see `session_tree::is_family_archived`).
+    pub details_pending: bool,
 }
 
 /// `{ role?: string; customType?: string }` of a rendered message, for the side
@@ -388,6 +398,7 @@ mod tests {
             message_count: 1,
             first_message: String::new(),
             relation,
+            ..Default::default()
         }
     }
 

@@ -6,6 +6,11 @@
 //! remembered selection, the provider options, the compat flags, the catalog
 //! preset's fill-in, and the form's numbers.
 //!
+//! What is translated: the remembered selection, the provider options, the
+//! compat flags, the catalog's fill-in, the thinking level map's editor, the
+//! form fields, the save's checks and failures, an API key provider's pane, an
+//! OAuth provider's event stream, and the discovered models' list.
+//!
 //! TODO(untranslated): ModelsConfig and its detail panes (ProviderDetail,
 //! ModelDetail, OAuthDetail, ApiKeyDetail, AddProviderPicker,
 //! ThinkingLevelMapEditor, SamplingParamsEditor, HeaderListEditor, the
@@ -1315,5 +1320,190 @@ mod oauth_tests {
         assert_eq!(oauth_detail_actions(false, false), ("i18n.login", None));
         assert_eq!(message("i18n.subscription"), Some("Subscription"));
         assert_eq!(message("i18n.relogin"), Some("Re-login"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A provider's discovered models.
+
+/// `shownDiscoveredModels`' cap: the list shows at most this many.
+pub const DISCOVERY_SHOWN_LIMIT: usize = 300;
+
+/// A model the provider's endpoint listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveredModel {
+    pub id: String,
+    pub name: Option<String>,
+}
+
+/// The discovery list as the pane draws it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ModelDiscoveryView {
+    /// The rows shown: the query's matches, capped.
+    pub shown: Vec<DiscoveredModel>,
+    /// How many rows matched before the cap.
+    pub matched: usize,
+    /// The shown rows' ids that are not in the provider yet.
+    pub selectable: Vec<String>,
+    /// Selected ids that are not in the provider yet.
+    pub selected_count: usize,
+    /// Every selectable row is selected (the box is checked).
+    pub all_shown_selected: bool,
+    /// Some are (the box is indeterminate).
+    pub some_shown_selected: bool,
+}
+
+/// `normalizedDiscoveryQuery`: trimmed and lowercased, so a case-insensitive
+/// substring matches.
+pub fn normalized_discovery_query(query: &str) -> String {
+    query.trim().to_lowercase()
+}
+
+/// The rows the query keeps: an empty query keeps all; otherwise the id or the
+/// name contains it.
+pub fn filter_discovered_models(models: &[DiscoveredModel], query: &str) -> Vec<DiscoveredModel> {
+    let needle = normalized_discovery_query(query);
+    models
+        .iter()
+        .filter(|model| {
+            needle.is_empty()
+                || model.id.to_lowercase().contains(&needle)
+                || model.name.as_deref().map(|name| name.to_lowercase().contains(&needle)).unwrap_or(false)
+        })
+        .cloned()
+        .collect()
+}
+
+pub fn model_discovery_view(models: &[DiscoveredModel], existing_ids: &[String], query: &str, selected: &[String]) -> ModelDiscoveryView {
+    let matched_models = filter_discovered_models(models, query);
+    let matched = matched_models.len();
+    let shown: Vec<DiscoveredModel> = matched_models.into_iter().take(DISCOVERY_SHOWN_LIMIT).collect();
+    let selectable: Vec<String> = shown
+        .iter()
+        .filter(|model| !existing_ids.iter().any(|existing| *existing == model.id))
+        .map(|model| model.id.clone())
+        .collect();
+    let selected_count = selected.iter().filter(|id| !existing_ids.iter().any(|existing| existing == *id)).count();
+    let all_shown_selected =
+        !selectable.is_empty() && selectable.iter().all(|id| selected.iter().any(|picked| picked == id));
+    let some_shown_selected =
+        !all_shown_selected && selectable.iter().any(|id| selected.iter().any(|picked| picked == id));
+    ModelDiscoveryView {
+        shown,
+        matched,
+        selectable,
+        selected_count,
+        all_shown_selected,
+        some_shown_selected,
+    }
+}
+
+/// `toggleDiscoveredModel`: one row's box.
+pub fn toggle_discovered_model(selected: &[String], id: &str) -> Vec<String> {
+    if selected.iter().any(|picked| picked == id) {
+        selected.iter().filter(|picked| *picked != id).cloned().collect()
+    } else {
+        selected.iter().cloned().chain(std::iter::once(id.to_string())).collect()
+    }
+}
+
+/// `toggleShownModels`: all the shown selectable rows on, or all of them off,
+/// without touching the others.
+pub fn toggle_shown_models(selected: &[String], selectable: &[String], all_shown_selected: bool) -> Vec<String> {
+    if all_shown_selected {
+        selected.iter().filter(|id| !selectable.iter().any(|shown| shown == *id)).cloned().collect()
+    } else {
+        let mut next: Vec<String> = selected.to_vec();
+        for id in selectable {
+            if !next.iter().any(|picked| picked == id) {
+                next.push(id.clone());
+            }
+        }
+        next
+    }
+}
+
+#[cfg(test)]
+mod discovery_tests {
+    use super::*;
+
+    fn models() -> Vec<DiscoveredModel> {
+        vec![
+            DiscoveredModel { id: "gpt-4o".into(), name: Some("GPT-4o".into()) },
+            DiscoveredModel { id: "gpt-4o-mini".into(), name: Some("GPT-4o mini".into()) },
+            DiscoveredModel { id: "claude".into(), name: None },
+            DiscoveredModel { id: "existing".into(), name: None },
+        ]
+    }
+
+    #[test]
+    fn the_query_filters_by_id_or_name() {
+        assert_eq!(normalized_discovery_query("  GPT "), "gpt");
+        assert_eq!(filter_discovered_models(&models(), "").len(), 4);
+        assert_eq!(filter_discovered_models(&models(), "MINI").len(), 1);
+        assert_eq!(filter_discovered_models(&models(), "gpt").len(), 2);
+        // The name matches too.
+        assert_eq!(filter_discovered_models(&models(), "4o mini")[0].id, "gpt-4o-mini");
+        assert!(filter_discovered_models(&models(), "nothing").is_empty());
+    }
+
+    #[test]
+    fn the_selection_and_its_boxes() {
+        let existing = vec!["existing".to_string()];
+        let view = model_discovery_view(&models(), &existing, "", &[]);
+        assert_eq!(view.shown.len(), 4);
+        assert_eq!(view.matched, 4);
+        // The one already in the provider cannot be selected.
+        assert_eq!(view.selectable, vec!["gpt-4o".to_string(), "gpt-4o-mini".to_string(), "claude".to_string()]);
+        assert_eq!(view.selected_count, 0);
+        assert!(!view.all_shown_selected);
+        assert!(!view.some_shown_selected);
+
+        // One of three: indeterminate, not checked.
+        let some = model_discovery_view(&models(), &existing, "", &["gpt-4o".to_string()]);
+        assert!(!some.all_shown_selected);
+        assert!(some.some_shown_selected);
+        assert_eq!(some.selected_count, 1);
+
+        // All three: checked, not indeterminate.
+        let all = model_discovery_view(&models(), &existing, "", &view.selectable);
+        assert!(all.all_shown_selected);
+        assert!(!all.some_shown_selected);
+        assert_eq!(all.selected_count, 3);
+
+        // A selected id that is already in the provider is not counted.
+        let stale = model_discovery_view(&models(), &existing, "", &["existing".to_string()]);
+        assert_eq!(stale.selected_count, 0);
+        assert!(!stale.some_shown_selected);
+
+        // Nothing selectable: neither box state.
+        let none = model_discovery_view(&[], &existing, "", &[]);
+        assert!(none.selectable.is_empty());
+        assert!(!none.all_shown_selected && !none.some_shown_selected);
+    }
+
+    #[test]
+    fn the_cap_and_the_toggles() {
+        let many: Vec<DiscoveredModel> = (0..DISCOVERY_SHOWN_LIMIT + 20)
+            .map(|index| DiscoveredModel { id: format!("m{}", index), name: None })
+            .collect();
+        let view = model_discovery_view(&many, &[], "", &[]);
+        assert_eq!(view.matched, DISCOVERY_SHOWN_LIMIT + 20);
+        assert_eq!(view.shown.len(), DISCOVERY_SHOWN_LIMIT);
+        assert_eq!(view.selectable.len(), DISCOVERY_SHOWN_LIMIT);
+
+        // One row toggles on and off.
+        assert_eq!(toggle_discovered_model(&[], "a"), vec!["a".to_string()]);
+        assert_eq!(toggle_discovered_model(&["a".to_string(), "b".to_string()], "a"), vec!["b".to_string()]);
+        // All shown on, then off, leaving what was not shown alone.
+        let selectable = vec!["a".to_string(), "b".to_string()];
+        assert_eq!(
+            toggle_shown_models(&["z".to_string()], &selectable, false),
+            vec!["z".to_string(), "a".to_string(), "b".to_string()]
+        );
+        assert_eq!(
+            toggle_shown_models(&["a".to_string(), "b".to_string(), "z".to_string()], &selectable, true),
+            vec!["z".to_string()]
+        );
     }
 }

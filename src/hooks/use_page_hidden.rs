@@ -15,3 +15,16 @@ mod tests {
     }
 }
 
+
+pub fn page_is_hidden(visibility_state:&str)->bool{
+    visibility_state=="hidden"
+}
+#[cfg(test)]
+mod use_page_hidden_extra_tests {
+    use super::*;
+    #[test]
+    fn hidden_rules_match_source() {
+        assert!(page_is_hidden("hidden"));
+        assert!(!page_is_hidden("visible"));
+    }
+}

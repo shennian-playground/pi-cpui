@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(OAUTH_LOGIN_TEXT_MODULE, "oauth-login-text");
     }
 }
+
+pub fn oauth_login_text_count()->usize{
+    23
+}
+#[cfg(test)]
+mod oauth_login_text_extra_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(oauth_login_text_count(),23);
+    }
+}

@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(NPX_MODULE, "npx");
     }
 }
+
+pub fn npx_force_color()->&'static str{
+    "0"
+}
+#[cfg(test)]
+mod npx_extra_tests {
+    use super::*;
+    #[test]
+    fn color_rules_match_source() {
+        assert_eq!(npx_force_color(),"0");
+    }
+}

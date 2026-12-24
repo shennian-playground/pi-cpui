@@ -246,7 +246,57 @@ pub fn renew_may_reattach(disposed: bool, hidden: bool, lease_shows_activity: bo
     !disposed && hidden && lease_shows_activity
 }
 
-/// The debug record of the lease requests.
+/// `requestLease`'s sharing slot: `(sid, promise)` — one request per session;
+/// a renewal or hidden-release check for the same session reuses it.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct LeaseRequestSlot {
+    pub sid: Option<String>,
+    pub in_flight: bool,
+}
+
+impl LeaseRequestSlot {
+    /// A request for `sid`: reuse the pending one only when it is the same
+    /// session; otherwise start a new one.
+    pub fn begin(&mut self, sid: &str) -> bool {
+        if self.in_flight && self.sid.as_deref() == Some(sid) {
+            return false;
+        }
+        self.sid = Some(sid.to_string());
+        self.in_flight = true;
+        true
+    }
+
+    /// `finally`: clear only if this request is still the slot's.
+    pub fn finish(&mut self, sid: &str) -> bool {
+        if self.in_flight && self.sid.as_deref() == Some(sid) {
+            self.in_flight = false;
+            self.sid = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// The normalized `last.reply` the lease debug record keeps (`=== true`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeaseReplySnapshot {
+    pub running: bool,
+    pub awaiting_input: bool,
+    pub subagents_active: bool,
+}
+
+/// One finished lease request's debug record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaseLast {
+    pub at: u64,
+    pub duration_ms: u64,
+    pub outcome: &'static str,
+    pub http_status: Option<u16>,
+    pub reply: Option<LeaseReplySnapshot>,
+}
+
+/// The debug record of the lease requests (`leaseDebugRef`).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct LeaseDebug {
     pub renew_started_at: Option<u64>,
@@ -255,6 +305,7 @@ pub struct LeaseDebug {
     pub unanswered: u64,
     pub errors: u64,
     pub last_outcome: Option<&'static str>,
+    pub last: Option<LeaseLast>,
 }
 
 impl LeaseDebug {
@@ -273,6 +324,37 @@ impl LeaseDebug {
             LeaseOutcome::Reply { .. } => {}
         }
         self.last_outcome = Some(lease_outcome_label(outcome));
+    }
+
+    /// `requestLease`'s `finally` record: `durationMs = max(0, at - startedAt)`,
+    /// the label, http status, and the reply normalized with `=== true`.
+    pub fn finish_at(
+        &mut self,
+        started_at: u64,
+        at: u64,
+        http_status: Option<u16>,
+        outcome: LeaseOutcome,
+    ) {
+        self.finish(outcome);
+        let reply = match outcome {
+            LeaseOutcome::Reply {
+                running,
+                awaiting_input,
+                subagents_active,
+            } => Some(LeaseReplySnapshot {
+                running,
+                awaiting_input,
+                subagents_active,
+            }),
+            _ => None,
+        };
+        self.last = Some(LeaseLast {
+            at,
+            duration_ms: at.saturating_sub(started_at),
+            outcome: lease_outcome_label(outcome),
+            http_status,
+            reply,
+        });
     }
 }
 
@@ -329,10 +411,12 @@ impl EventStreamState {
     /// `scheduleEventStreamClose(sid)`: cancel first, then the selected
     /// session keeps its own.
     pub fn schedule_close(&mut self, session_is_selected: bool, now: u64) -> bool {
+        // The source calls cancelEventStreamGrace() first, so a selected
+        // session's call still bumps the generation and clears any old grace.
+        self.cancel_grace();
         if !grace_may_start(session_is_selected) {
             return false;
         }
-        self.cancel_grace();
         self.grace_active = true;
         self.grace_timer_armed = true;
         self.grace_due_at = Some(now + EVENT_STREAM_IDLE_GRACE_MS);
@@ -356,6 +440,9 @@ impl EventStreamState {
                 GraceOutcome::Poll
             }
             EventStreamGraceCheck::Keep => {
+                // The source clears graceActiveRef/timer/due for any non-poll
+                // outcome; only "close" closes the stream.
+                self.grace_active = false;
                 self.grace_timer_armed = false;
                 self.grace_due_at = None;
                 GraceOutcome::Keep
@@ -464,13 +551,16 @@ mod use_session_event_stream_extra_tests {
     #[test]
     fn a_grace_starts_only_for_a_left_session() {
         let mut state = EventStreamState::default();
+        // Cancel runs before the selected check, so the generation bumps even
+        // when no grace starts.
         assert!(!state.schedule_close(true, 1000));
         assert!(!state.grace_active);
+        assert_eq!(state.grace_generation, 1);
 
         assert!(state.schedule_close(false, 1000));
         assert!(state.grace_active);
         assert_eq!(state.grace_due_at, Some(31_000));
-        assert_eq!(state.grace_generation, 1);
+        assert_eq!(state.grace_generation, 2);
     }
 
     #[test]
@@ -635,5 +725,97 @@ mod use_session_event_stream_extra_tests {
         assert_eq!(lease_outcome_from_throw(true, false), LeaseOutcome::Unanswered);
         assert_eq!(lease_outcome_from_throw(false, true), LeaseOutcome::Unanswered);
         assert_eq!(lease_outcome_from_throw(false, false), LeaseOutcome::Error);
+    }
+}
+
+#[cfg(test)]
+mod use_session_event_stream_depth_tests {
+    use super::*;
+
+    #[test]
+    fn keep_clears_the_grace_without_closing() {
+        let mut state = EventStreamState::default();
+        state.schedule_close(false, 1000);
+        assert!(state.grace_active);
+        assert_eq!(
+            state.grace_outcome(EventStreamGraceCheck::Keep, 2000),
+            GraceOutcome::Keep
+        );
+        assert!(!state.grace_active);
+        assert!(!state.grace_timer_armed);
+        assert_eq!(state.grace_due_at, None);
+    }
+
+    #[test]
+    fn lease_slot_shares_one_request_per_session_only() {
+        let mut slot = LeaseRequestSlot::default();
+        assert!(slot.begin("s1"));
+        // Same session shares the pending request.
+        assert!(!slot.begin("s1"));
+        // Another session starts its own.
+        assert!(slot.begin("s2"));
+        // Finishing with the old sid does not clear s2's request.
+        assert!(!slot.finish("s1"));
+        assert!(slot.in_flight);
+        assert!(slot.finish("s2"));
+        assert!(!slot.in_flight);
+        assert_eq!(slot.sid, None);
+        // A new request after finish starts fresh.
+        assert!(slot.begin("s2"));
+    }
+
+    #[test]
+    fn lease_debug_records_duration_status_and_normalized_reply() {
+        let mut debug = LeaseDebug::default();
+        debug.begin(1000);
+        debug.finish_at(
+            1000,
+            1250,
+            Some(200),
+            LeaseOutcome::Reply {
+                running: true,
+                awaiting_input: false,
+                subagents_active: true,
+            },
+        );
+        assert_eq!(debug.in_flight_since, None);
+        assert_eq!(debug.last_outcome, Some("reply"));
+        let last = debug.last.as_ref().unwrap();
+        assert_eq!(last.duration_ms, 250);
+        assert_eq!(last.http_status, Some(200));
+        assert_eq!(
+            last.reply,
+            Some(LeaseReplySnapshot {
+                running: true,
+                awaiting_input: false,
+                subagents_active: true
+            })
+        );
+        // A clock that went backwards clamps duration to 0.
+        debug.finish_at(2000, 1500, None, LeaseOutcome::Unanswered);
+        assert_eq!(debug.last.as_ref().unwrap().duration_ms, 0);
+        assert_eq!(debug.last.as_ref().unwrap().reply, None);
+    }
+
+    #[test]
+    fn cancellation_invalidates_old_generations() {
+        let mut state = EventStreamState::default();
+        state.schedule_close(false, 0);
+        let generation = state.grace_generation;
+        state.cancel_grace();
+        assert_eq!(state.grace_generation, generation + 1);
+        assert!(!state.grace_active);
+        assert!(!grace_is_current(
+            generation,
+            state.grace_generation,
+            true,
+            true
+        ));
+        assert!(!grace_is_current(
+            state.grace_generation,
+            state.grace_generation,
+            false,
+            true
+        ));
     }
 }

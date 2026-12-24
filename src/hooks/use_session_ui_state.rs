@@ -89,7 +89,7 @@ pub fn note_revision_should_refresh(
     if pending_writes > 0 {
         return false;
     }
-    if revision as u64 == server_revision {
+    if revision == server_revision as f64 {
         return false;
     }
     if refresh_in_flight && refresh_is_current {
@@ -102,6 +102,14 @@ pub fn note_revision_should_refresh(
 /// forward. Returns whether this tab should broadcast.
 pub fn adopt_advances(previous_revision: u64, next_revision: u64) -> bool {
     next_revision > previous_revision
+}
+
+/// The BroadcastChannel message receiver:
+/// `const revision = (event.data as {revision?: unknown} | null)?.revision;
+/// if (typeof revision === "number") noteRevision(revision)`. A non-number is
+/// ignored; NaN is passed on to noteRevision's own finite guard.
+pub fn channel_message_revision(data_revision: Option<f64>) -> Option<f64> {
+    data_revision
 }
 
 /// A write the user made: the request (as the shared module applies it) and
@@ -186,9 +194,16 @@ impl SessionUiStateStore {
     /// A successful GET: only the newest load writes.
     pub fn load_answer(&mut self, load_id: u64, revision: u64, state: String, keep_error: bool) -> bool {
         if load_id != self.load_id {
+            // The source's `finally` still clears the refresh slot when this
+            // request is the one it recorded.
+            if self.refresh_in_flight == Some(load_id) {
+                self.refresh_in_flight = None;
+            }
             return false;
         }
-        self.refresh_in_flight = None;
+        if self.refresh_in_flight == Some(load_id) {
+            self.refresh_in_flight = None;
+        }
         self.adopt_server_state(revision, state);
         self.publish(|value, _, _| value.to_string());
         if !keep_error {
@@ -441,5 +456,78 @@ mod use_session_ui_state_extra_tests {
         fn query_clear(&mut self) {
             self.refresh_in_flight = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod use_session_ui_state_depth_tests {
+    use super::*;
+
+    fn apply(_state: &str, request: &str, _now: u64) -> String {
+        request.to_string()
+    }
+
+    #[test]
+    fn fractional_revision_is_not_equal_to_an_integer_server_revision() {
+        // JS `===` compares numbers, not truncated integers.
+        assert!(note_revision_should_refresh(Some(1.5), 0, 1, false, false));
+        assert!(!note_revision_should_refresh(Some(1.0), 0, 1, false, false));
+        assert!(!note_revision_should_refresh(Some(f64::INFINITY), 0, 1, false, false));
+    }
+
+    #[test]
+    fn stale_load_finally_clears_only_its_own_refresh_slot() {
+        let mut store = SessionUiStateStore::default();
+        let load = store.begin_load();
+        // A write bumps the load id while the GET is in flight.
+        store.adopt_server_state(2, "written".into());
+        store.load_id += 1;
+        assert!(!store.load_answer(load, 1, "old".into(), false));
+        assert_eq!(store.refresh_in_flight, None);
+        // A different slot is not cleared by a stale answer.
+        let current = store.begin_load();
+        let other = current + 99;
+        assert!(!store.load_answer(other, 1, "old".into(), false));
+        assert_eq!(store.refresh_in_flight, Some(current));
+    }
+
+    #[test]
+    fn channel_message_only_accepts_numbers() {
+        assert_eq!(channel_message_revision(Some(4.0)), Some(4.0));
+        assert_eq!(channel_message_revision(Some(4.5)), Some(4.5));
+        assert_eq!(channel_message_revision(None), None);
+        // NaN passes the type check and noteRevision's finite guard drops it.
+        assert!(matches!(channel_message_revision(Some(f64::NAN)), Some(value) if value.is_nan()));
+        assert!(!note_revision_should_refresh(Some(f64::NAN), 0, 1, false, false));
+    }
+
+    #[test]
+    fn failed_write_keeps_error_for_the_rollback_load() {
+        let mut store = SessionUiStateStore::default();
+        store.adopt_server_state(1, "base".into());
+        store.queue_apply("write", 100, apply);
+        let rollback = store.apply_result(0, Err("rejected".into()), apply);
+        assert_eq!(rollback.as_deref(), Some("rejected"));
+        assert_eq!(store.error.as_deref(), Some("rejected"));
+        // The rollback GET with keepError=true adopts server state without clearing error.
+        let load = store.begin_load();
+        assert!(store.load_answer(load, 2, "server".into(), true));
+        assert_eq!(store.error.as_deref(), Some("rejected"));
+        assert_eq!(store.local_state, "server");
+    }
+
+    #[test]
+    fn a_write_success_reactivates_the_load_slot() {
+        let mut store = SessionUiStateStore::default();
+        let get = store.begin_load();
+        store.queue_apply("w", 1, apply);
+        assert_eq!(
+            store.apply_result(0, Ok((2, "state".into())), apply),
+            None
+        );
+        assert_eq!(store.refresh_in_flight, Some(get));
+        // The stale GET's answer clears that slot in its finally branch.
+        assert!(!store.load_answer(get, 1, "old".into(), false));
+        assert_eq!(store.refresh_in_flight, None);
     }
 }

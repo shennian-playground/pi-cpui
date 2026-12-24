@@ -17,3 +17,20 @@ mod tests {
         assert_eq!(SELECTOR_ROW_FONT_SIZE, 12.0);
     }
 }
+
+pub fn selector_show_save(has_star:bool,is_default:bool,hovered:bool,focused:bool,is_mobile:bool)->bool{
+    has_star && !is_default && (hovered || focused || is_mobile)
+}
+pub fn selector_row_background(active:bool,hovered:bool)->&'static str{
+    if active { "var(--bg-selected)" } else if hovered { "var(--bg-hover)" } else { "transparent" }
+}
+#[cfg(test)]
+mod selector_row_extra_tests {
+    use super::*;
+    #[test]
+    fn selector_rules_match_source() {
+        assert!(selector_show_save(true,false,false,false,true));
+        assert!(!selector_show_save(true,true,true,false,false));
+        assert_eq!(selector_row_background(false,true),"var(--bg-hover)");
+    }
+}

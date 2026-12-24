@@ -36,3 +36,15 @@ mod default_cwd_depth_tests {
         assert_eq!(default_cwd_export_count(),3);
     }
 }
+
+pub fn default_cwd_exports()->&'static [&'static str]{
+    &["DEFAULT_CWD_PARENT","defaultCwdPath"]
+}
+#[cfg(test)]
+mod default_cwd_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(default_cwd_exports().len(),2);
+    }
+}

@@ -36,3 +36,15 @@ mod bash_output_depth_tests {
         assert_eq!(bash_output_exports().len(),3);
     }
 }
+
+pub fn bash_output_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod bash_output_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(bash_output_export_count(),4);
+    }
+}

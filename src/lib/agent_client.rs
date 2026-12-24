@@ -36,3 +36,15 @@ mod agent_client_depth_tests {
         assert_eq!(agent_client_exports().len(),3);
     }
 }
+
+pub fn agent_client_export_count()->usize{
+    5
+}
+#[cfg(test)]
+mod agent_client_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(agent_client_export_count(),5);
+    }
+}

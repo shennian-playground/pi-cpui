@@ -2419,3 +2419,82 @@ mod tests {
         assert!(en_params("agents.extensionsOnly", &[("extensions", "x")]).contains("x"));
     }
 }
+
+#[cfg(test)]
+mod agents_config_depth_tests {
+    use super::*;
+
+    #[test]
+    fn layout_and_option_constants_match_the_source() {
+        assert_eq!(MODULE, "components/AgentsConfig.tsx");
+        assert_eq!(TOOL_OPTIONS.len(), 7);
+        assert_eq!(EXTRA_TOOL_OPTION, "powershell");
+        assert_eq!(MAX_CONCURRENT_MIN, 1);
+        assert_eq!(MAX_CONCURRENT_MAX, 32);
+        assert_eq!(MAX_CONCURRENT_DEFAULT, 10);
+        assert_eq!(SAVED_OK_RESET_MS, 2000);
+        assert_eq!(SIDEBAR_SCOPES, ["project", "global", "workspace", "builtin"]);
+        assert_eq!(SAVE_TARGET_SCOPES, ["global", "project"]);
+        assert_eq!(CODEMODE_VALUES, ["inherit", "on", "off"]);
+        assert_eq!(PROMPT_HEIGHT, 195.0);
+        assert_eq!(PROMPT_MAX_HEIGHT, "60vh");
+        assert_eq!(PROMPT_LINE_HEIGHT, 1.5);
+        assert_eq!(PROMPT_PADDING, 9.0);
+        assert_eq!(FIELD_HEIGHT, 34.0);
+        assert_eq!(FIELD_PADDING, "0 9px");
+        assert_eq!(FIELD_BORDER_RADIUS, 5.0);
+        assert_eq!(FIELD_FONT_SIZE, 12.0);
+        assert_eq!(CODEMODE_SELECT_MIN_WIDTH, 180.0);
+        assert_eq!(HINT_FONT_SIZE, 11.0);
+        assert_eq!(HINT_LINE_HEIGHT, 1.4);
+        assert_eq!(MODEL_ERROR_FONT_SIZE, 10.0);
+        assert_eq!(TOGGLE_GAP, 7.0);
+        assert_eq!(TOOL_ROW_GAP, "8px 16px");
+        assert_eq!(RESOURCE_ROW_GAP, "8px 20px");
+        assert_eq!(SWITCH_ROW_GAP, "10px 20px");
+    }
+
+    #[test]
+    fn scope_and_duplicate_name_rules() {
+        assert!(is_writable_scope("global"));
+        assert!(is_writable_scope("project"));
+        assert!(!is_writable_scope("workspace"));
+        assert!(!is_writable_scope("builtin"));
+        assert!(is_togglable_scope("builtin"));
+        assert!(is_togglable_scope("project"));
+        assert!(!is_togglable_scope("workspace"));
+        assert_eq!(scope_label_key("global"), "agents.scope.global");
+        assert_eq!(duplicate_profile_name("review", &[]), "review-copy");
+        assert_eq!(duplicate_profile_name("review", &["REVIEW-copy"]), "review-copy-2");
+        assert_eq!(
+            duplicate_profile_name("review", &["review-copy", "Review-Copy-2"]),
+            "review-copy-3"
+        );
+    }
+
+    #[test]
+    fn tool_mcp_and_save_labels() {
+        let tools = vec!["read".to_string()];
+        assert_eq!(with_tool(&tools, "bash", true), vec!["read".to_string(), "bash".to_string()]);
+        assert_eq!(with_tool(&tools, "read", false), Vec::<String>::new());
+        assert_eq!(
+            tool_options(&["read".into(), "powershell".into(), "powershell".into()]),
+            [TOOL_OPTIONS.to_vec(), vec!["powershell".to_string(), "powershell".to_string()]].concat()
+        );
+        assert!(!mcp_toggle_disabled(false, false, "off"));
+        assert!(mcp_toggle_disabled(true, false, "on"));
+        assert!(mcp_toggle_disabled(false, true, "off"));
+        assert!(!mcp_toggle_disabled(false, true, "on"));
+        assert!(mcp_checked("on"));
+        assert!(!mcp_checked("off"));
+        assert_eq!(resources_hint(false, true, "off"), Some("agents.mcpChatOnly"));
+        assert_eq!(resources_hint(true, false, "on"), Some("agents.mcpHint"));
+        assert_eq!(resources_hint(false, false, "off"), None);
+        assert_eq!(save_label(false, false), SaveLabel::Save);
+        assert_eq!(save_label(false, true), SaveLabel::Saving);
+        assert_eq!(save_label(true, true), SaveLabel::Saved);
+        assert_eq!(SaveLabel::Save.key(), "agents.save");
+        assert_eq!(SaveLabel::Saving.key(), "agents.saving");
+        assert_eq!(SaveLabel::Saved.key(), "i18n.saved");
+    }
+}

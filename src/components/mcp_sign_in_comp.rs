@@ -951,3 +951,38 @@ mod tests {
         assert_eq!(failure_key(McpSignInFailure::ConnectFailed), "mcp.signIn.failed.connect-failed");
     }
 }
+
+#[cfg(test)]
+mod mcp_sign_in_comp_depth_tests {
+    use super::*;
+
+    #[test]
+    fn buttons_disable_for_starting_signing_out_and_blocks() {
+        assert!(!mcp_sign_in_disabled(false, false, false));
+        assert!(mcp_sign_in_disabled(true, false, false));
+        assert!(mcp_sign_in_disabled(false, true, false));
+        assert!(mcp_sign_in_disabled(false, false, true));
+        assert!(!mcp_sign_out_disabled(false, false, false));
+        assert!(mcp_sign_out_disabled(true, false, false));
+        assert!(mcp_sign_out_disabled(false, true, false));
+        assert!(mcp_sign_out_disabled(false, false, true));
+    }
+
+    #[test]
+    fn phase_and_failure_keys_cover_every_variant() {
+        assert_eq!(phase_key(McpSignInPhase::Connecting), Some("mcp.signIn.phase.connecting"));
+        assert_eq!(phase_key(McpSignInPhase::Starting), Some("mcp.signIn.phase.starting"));
+        assert_eq!(phase_key(McpSignInPhase::Authorize), None);
+        assert_eq!(phase_key(McpSignInPhase::Finishing), None);
+        assert_eq!(phase_key(McpSignInPhase::Done), None);
+        assert_eq!(phase_key(McpSignInPhase::Failed), None);
+        assert_eq!(phase_key(McpSignInPhase::Cancelled), None);
+        assert_eq!(phase_key(McpSignInPhase::Expired), None);
+        assert_eq!(failure_key(McpSignInFailure::ConnectFailed), "mcp.signIn.failed.connect-failed");
+        assert_eq!(failure_key(McpSignInFailure::QueueTimedOut), "mcp.signIn.failed.queue-timed-out");
+        assert_eq!(failure_key(McpSignInFailure::SignInFailed), "mcp.signIn.failed.sign-in-failed");
+        assert_eq!(failure_key(McpSignInFailure::Internal), "mcp.signIn.failed.internal");
+        assert_eq!(failure_reason_key("server-invalid"), Some("mcp.signIn.blocked.invalid"));
+        assert_eq!(failure_reason_key("not-a-reason"), None);
+    }
+}

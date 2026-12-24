@@ -154,22 +154,38 @@ pub fn mcp_sign_in_active(run: Option<&McpSignInRun>) -> bool {
     }
 }
 
-/// `mcpSignInLink`: the sign-in page as a link, only for an http(s) address.
-///
-/// TODO(untranslated): `new URL(url).href` — there is no URL parser in std, so
-/// the address is returned as written after the scheme check.
+/// `mcpSignInLink`: the sign-in page as a link, only for an http(s) address:
+/// `new URL(url).href` with the scheme and host lowercased, an empty path
+/// turned into `/`, default ports dropped and credentials kept.
 pub fn mcp_sign_in_link(url: Option<&str>) -> Option<String> {
-    let url = url?;
-    let lower = url.to_lowercase();
-    if lower.starts_with("https://") || lower.starts_with("http://") {
-        let rest = &url[lower.find("//").map(|index| index + 2).unwrap_or(0)..];
-        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-        if host.is_empty() {
-            return None;
-        }
-        return Some(url.to_string());
+    let parsed = crate::lib::mcp_import_core::parse_url(url?)?;
+    if parsed.scheme != "https" && parsed.scheme != "http" {
+        return None;
     }
-    None
+    if parsed.hostname.is_empty() || parsed.hostname.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let mut href = String::new();
+    href.push_str(&parsed.scheme);
+    href.push_str("://");
+    if !parsed.username.is_empty() || !parsed.password.is_empty() {
+        href.push_str(&parsed.username);
+        if !parsed.password.is_empty() {
+            href.push(':');
+            href.push_str(&parsed.password);
+        }
+        href.push('@');
+    }
+    href.push_str(&parsed.hostname);
+    let default_port = if parsed.scheme == "https" { "443" } else { "80" };
+    if !parsed.port.is_empty() && parsed.port != default_port && parsed.port.parse::<u32>().is_ok() {
+        href.push(':');
+        href.push_str(&parsed.port);
+    }
+    href.push_str(&parsed.pathname);
+    href.push_str(&parsed.search);
+    href.push_str(&parsed.hash);
+    Some(href)
 }
 
 /// `mcpSignInBlock`: why Sign in cannot be used — the Test route's checks.
@@ -778,5 +794,62 @@ mod tests {
         let failure = mcp_sign_in_timeout_failure(&get_mcp_sign_in_request("f1", 1_000));
         assert!(failure.timed_out);
         assert_eq!(failure.error, "GET /api/mcp/sign-in/f1 did not answer within 1000 ms");
+    }
+}
+
+#[cfg(test)]
+mod mcp_sign_in_helpers_depth_tests {
+    use super::*;
+
+    #[test]
+    fn sign_in_link_normalizes_like_new_url_href() {
+        assert_eq!(
+            mcp_sign_in_link(Some("HTTPS://Accounts.Example.COM")),
+            Some("https://accounts.example.com/".to_string())
+        );
+        assert_eq!(
+            mcp_sign_in_link(Some("http://accounts.example.com:80/auth?x=1#top")),
+            Some("http://accounts.example.com/auth?x=1#top".to_string())
+        );
+        assert_eq!(
+            mcp_sign_in_link(Some("https://accounts.example.com:443/auth")),
+            Some("https://accounts.example.com/auth".to_string())
+        );
+        assert_eq!(
+            mcp_sign_in_link(Some("https://accounts.example.com:8443/auth")),
+            Some("https://accounts.example.com:8443/auth".to_string())
+        );
+        assert_eq!(mcp_sign_in_link(Some("ftp://accounts.example.com/auth")), None);
+        assert_eq!(mcp_sign_in_link(Some("not a url")), None);
+        assert_eq!(mcp_sign_in_link(Some("https://bad host/auth")), None);
+        assert_eq!(mcp_sign_in_link(Some("")), None);
+    }
+
+    #[test]
+    fn active_flow_and_block_decisions_keep_the_source_rules() {
+        assert!(!mcp_sign_in_active(None));
+        let mut run = McpSignInRun::default();
+        assert!(!mcp_sign_in_active(Some(&run)));
+        run.flow = Some(McpSignInFlowInfo {
+            scope: McpScope::Global,
+            name: "fs".into(),
+            flow_id: "f".into(),
+            config_key: "k".into(),
+            phase: McpSignInPhase::Authorize,
+            authorization_url: None,
+            redirect_url: None,
+            expires_in_ms: 60_000,
+            already_signed_in: false,
+            refreshed: false,
+            result: None,
+            failure: None,
+            error: None,
+        });
+        assert!(mcp_sign_in_active(Some(&run)));
+        run.gone = true;
+        assert!(!mcp_sign_in_active(Some(&run)));
+        run.gone = false;
+        run.flow.as_mut().unwrap().phase = McpSignInPhase::Done;
+        assert!(!mcp_sign_in_active(Some(&run)));
     }
 }

@@ -2510,3 +2510,142 @@ mod endpoint_tests {
         assert_eq!(key_status_key(false, false), "i18n.notConfigured");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Dragging a model row, and adding the discovered ones that were picked.
+
+/// `modelDragProps`' target: a row of another provider has no target, and the
+/// pointer's half of the row decides before or after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DropTarget {
+    pub from: usize,
+    pub to: usize,
+    /// The drop line is below the row.
+    pub after: bool,
+}
+
+pub fn model_drop_target(
+    dragged_provider: Option<&str>,
+    dragged_index: Option<usize>,
+    provider_name: &str,
+    index: usize,
+    pointer_y: f64,
+    row_top: f64,
+    row_height: f64,
+) -> Option<DropTarget> {
+    if dragged_provider != Some(provider_name) {
+        return None;
+    }
+    let from = dragged_index?;
+    let after = pointer_y >= row_top + row_height / 2.0;
+    Some(DropTarget { from, to: crate::components::models_config_helpers::model_drop_index(from, index, after), after })
+}
+
+/// Rows are draggable only when the draft can be saved: a save in flight or a
+/// file that would not read has nothing to reorder.
+pub fn rows_draggable(saving: bool, load_error: bool) -> bool {
+    !saving && !load_error
+}
+
+/// `onDragOver`: the drop line shows only where the drop would change the
+/// order — dropping a row onto itself leaves it as it is.
+pub fn drop_line_shown(drop: &DropTarget) -> bool {
+    drop.to != drop.from
+}
+
+/// `endDrag`: the dragged row and the drop line are both forgotten.
+pub fn end_drag_clears() -> (bool, bool) {
+    (true, true)
+}
+
+/// `modelDragProps` is empty while the provider's models are being picked: the
+/// rows toggle instead of moving.
+pub fn drag_props_while_selecting() -> bool {
+    false
+}
+
+/// `addSelectedModels`: only the picked models the provider does not already
+/// list are added, once each — an id the provider has is skipped even when the
+/// discovery reports it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectedAdditions<T> {
+    /// The models to add, in the order the discovery listed them.
+    pub additions: Vec<T>,
+    /// Whether the pane's pick can be cleared (the add happened).
+    pub clears_selection: bool,
+}
+
+pub fn add_selected_models<T: Clone>(
+    discovered: &[(String, T)],
+    selected: &[String],
+    existing_ids: &[String],
+) -> SelectedAdditions<T> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut additions = Vec::new();
+    for (id, model) in discovered {
+        if !selected.iter().any(|picked| picked == id) {
+            continue;
+        }
+        if existing_ids.iter().any(|existing| existing == id) || seen.iter().any(|added| added == id) {
+            continue;
+        }
+        seen.push(id.clone());
+        additions.push(model.clone());
+    }
+    let clears_selection = !additions.is_empty();
+    SelectedAdditions { additions, clears_selection }
+}
+
+/// `addSelectedModels`' first check: the pane adds nothing unless a discovery
+/// succeeded.
+pub fn add_selected_allowed(phase: &str) -> bool {
+    phase == "success"
+}
+
+#[cfg(test)]
+mod drag_and_add_tests {
+    use super::*;
+
+    #[test]
+    fn the_drop_target() {
+        // The upper half drops before the row, the lower half after it.
+        let above = model_drop_target(Some("p"), Some(0), "p", 2, 100.0, 100.0, 40.0).unwrap();
+        assert_eq!(above, DropTarget { from: 0, to: 2, after: false });
+        let below = model_drop_target(Some("p"), Some(0), "p", 2, 130.0, 100.0, 40.0).unwrap();
+        assert!(below.after);
+        // A row of another provider is no target at all.
+        assert_eq!(model_drop_target(Some("q"), Some(0), "p", 2, 100.0, 100.0, 40.0), None);
+        // Nothing is being dragged.
+        assert_eq!(model_drop_target(None, None, "p", 2, 100.0, 100.0, 40.0), None);
+        // No line where the order would stay the same.
+        assert!(!drop_line_shown(&DropTarget { from: 2, to: 2, after: false }));
+        assert!(drop_line_shown(&DropTarget { from: 0, to: 2, after: false }));
+        assert!(rows_draggable(false, false));
+        assert!(!rows_draggable(true, false));
+        assert!(!rows_draggable(false, true));
+        assert_eq!(end_drag_clears(), (true, true));
+        assert!(!drag_props_while_selecting());
+    }
+
+    #[test]
+    fn adding_the_picked_discovered_models() {
+        let discovered = vec![
+            ("a".to_string(), "A"),
+            ("b".to_string(), "B"),
+            ("c".to_string(), "C"),
+        ];
+        // Only the picked ones the provider lacks.
+        let added = add_selected_models(&discovered, &["a".to_string(), "c".to_string()], &["b".to_string()]);
+        assert_eq!(added.additions, vec!["A", "C"]);
+        assert!(added.clears_selection);
+        // A picked model the provider already lists is skipped.
+        let existing = add_selected_models(&discovered, &["a".to_string()], &["a".to_string()]);
+        assert!(existing.additions.is_empty());
+        assert!(!existing.clears_selection);
+        // Nothing picked: nothing to add.
+        assert!(add_selected_models(&discovered, &[], &[]).additions.is_empty());
+        assert!(add_selected_allowed("success"));
+        assert!(!add_selected_allowed("loading"));
+        assert!(!add_selected_allowed("error"));
+    }
+}

@@ -61,14 +61,21 @@ pub fn profiles_error_status(message: &str) -> u16 {
     }
 }
 
-/// `profile.scope === scope && profile.name.toLowerCase() === name.toLowerCase()`.
+/// `profile.name.toLowerCase() === name.toLowerCase()` — JS lowercases
+/// Unicode, not only ASCII.
+pub fn js_lowercase(value: &str) -> String {
+    value.chars().flat_map(|ch| ch.to_lowercase()).collect()
+}
+
+/// `profile.scope === scope &&
+/// profile.name.toLowerCase() === name.toLowerCase()`.
 pub fn profile_name_matches(
     profile_scope: &str,
     profile_name: &str,
     scope: &str,
     name: &str,
 ) -> bool {
-    profile_scope == scope && profile_name.eq_ignore_ascii_case(name)
+    profile_scope == scope && js_lowercase(profile_name) == js_lowercase(name)
 }
 
 /// The PATCH toggles a built-in's switch through `writeDisabledBuiltInSubagent`
@@ -85,6 +92,138 @@ pub fn profile_toggle_kind(scope: &str) -> ProfileToggleKind {
     } else {
         ProfileToggleKind::Saved
     }
+}
+
+/// `writeDisabledBuiltInSubagent(source.name, !body.enabled)`.
+pub fn builtin_disabled(enabled: bool) -> bool {
+    !enabled
+}
+
+/// The profile the PATCH saves: every field copied from the listed source, in
+/// the object literal's order, with `enabled` overridden.
+pub const PROFILE_COPY_FIELDS: [&str; 23] = [
+    "name",
+    "displayName",
+    "description",
+    "systemPrompt",
+    "tools",
+    "extensionTools",
+    "disallowedExtensionTools",
+    "loadSkills",
+    "skills",
+    "loadExtensions",
+    "extensions",
+    "codemode",
+    "mcp",
+    "promptMode",
+    "model",
+    "thinking",
+    "maxTurns",
+    "inheritContext",
+    "runInBackground",
+    "color",
+    "isolation",
+    "persistSession",
+    "enabled",
+];
+
+/// The GET flow: Listed, or the shared refusal (`Access denied` → 403, else
+/// 400).
+pub fn profiles_get_decision(error: Option<&str>) -> Result<(), (u16, String)> {
+    match error {
+        None => Ok(()),
+        Some(message) => Err((profiles_error_status(message), message.to_string())),
+    }
+}
+
+/// The PUT flow, in source order: CwdRefused, ScopeRefused, ProfileRequired
+/// (400), Saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfilesPutDecision {
+    CwdRefused,
+    ScopeRefused,
+    ProfileRequired,
+    Saved,
+}
+
+pub fn profiles_put_decision(
+    cwd_error: Option<&str>,
+    scope_error: Option<&str>,
+    profile_name_present: bool,
+) -> ProfilesPutDecision {
+    if cwd_error.is_some() {
+        return ProfilesPutDecision::CwdRefused;
+    }
+    if scope_error.is_some() {
+        return ProfilesPutDecision::ScopeRefused;
+    }
+    if !profile_name_present {
+        return ProfilesPutDecision::ProfileRequired;
+    }
+    ProfilesPutDecision::Saved
+}
+
+/// The PATCH flow, in source order: CwdRefused, ScopeRefused, NameRequired
+/// (400), EnabledRequired (400), NotFound (404), Toggled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfilesPatchDecision {
+    CwdRefused,
+    ScopeRefused,
+    NameRequired,
+    EnabledRequired,
+    NotFound,
+    Toggled,
+}
+
+pub fn profiles_patch_decision(
+    cwd_error: Option<&str>,
+    scope_error: Option<&str>,
+    name_present: bool,
+    enabled_is_bool: bool,
+    source_found: bool,
+) -> ProfilesPatchDecision {
+    if cwd_error.is_some() {
+        return ProfilesPatchDecision::CwdRefused;
+    }
+    if scope_error.is_some() {
+        return ProfilesPatchDecision::ScopeRefused;
+    }
+    if !name_present {
+        return ProfilesPatchDecision::NameRequired;
+    }
+    if !enabled_is_bool {
+        return ProfilesPatchDecision::EnabledRequired;
+    }
+    if !source_found {
+        return ProfilesPatchDecision::NotFound;
+    }
+    ProfilesPatchDecision::Toggled
+}
+
+/// The DELETE flow: CwdRefused, ScopeRefused, NameRequired (400), Deleted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfilesDeleteDecision {
+    CwdRefused,
+    ScopeRefused,
+    NameRequired,
+    Deleted,
+}
+
+pub fn profiles_delete_decision(
+    cwd_error: Option<&str>,
+    scope_error: Option<&str>,
+    name_present: bool,
+) -> ProfilesDeleteDecision {
+    if cwd_error.is_some() {
+        return ProfilesDeleteDecision::CwdRefused;
+    }
+    if scope_error.is_some() {
+        return ProfilesDeleteDecision::ScopeRefused;
+    }
+    if !name_present {
+        return ProfilesDeleteDecision::NameRequired;
+    }
+    ProfilesDeleteDecision::Deleted
 }
 
 #[cfg(test)]
@@ -117,7 +256,25 @@ mod api_subagents_profiles_extra_tests {
         assert_eq!(profiles_error_status("Access denied"), 403);
         assert_eq!(profiles_error_status("name required"), 400);
         assert!(profile_name_matches("project", "Builder", "project", "builder"));
+        assert!(profile_name_matches("project", "ÄRGER", "project", "ärger"));
         assert!(!profile_name_matches("global", "Builder", "project", "builder"));
+        assert!(!builtin_disabled(true));
+        assert!(builtin_disabled(false));
+        assert_eq!(PROFILE_COPY_FIELDS.len(), 23);
+        assert_eq!(PROFILE_COPY_FIELDS[0], "name");
+        assert_eq!(PROFILE_COPY_FIELDS[22], "enabled");
+        assert_eq!(profiles_get_decision(None), Ok(()));
+        assert_eq!(profiles_get_decision(Some("Access denied")), Err((403, "Access denied".to_string())));
+        assert_eq!(profiles_get_decision(Some("name required")), Err((400, "name required".to_string())));
+        assert_eq!(profiles_put_decision(Some("x"), None, true), ProfilesPutDecision::CwdRefused);
+        assert_eq!(profiles_put_decision(None, Some("x"), true), ProfilesPutDecision::ScopeRefused);
+        assert_eq!(profiles_put_decision(None, None, false), ProfilesPutDecision::ProfileRequired);
+        assert_eq!(profiles_put_decision(None, None, true), ProfilesPutDecision::Saved);
+        assert_eq!(profiles_patch_decision(None, None, false, true, true), ProfilesPatchDecision::NameRequired);
+        assert_eq!(profiles_patch_decision(None, None, true, false, true), ProfilesPatchDecision::EnabledRequired);
+        assert_eq!(profiles_patch_decision(None, None, true, true, false), ProfilesPatchDecision::NotFound);
+        assert_eq!(profiles_patch_decision(None, None, true, true, true), ProfilesPatchDecision::Toggled);
+        assert_eq!(profiles_delete_decision(None, None, true), ProfilesDeleteDecision::Deleted);
         assert_eq!(profile_toggle_kind("builtin"), ProfileToggleKind::Builtin);
         assert_eq!(profile_toggle_kind("global"), ProfileToggleKind::Saved);
         assert_eq!(PROFILES_NOT_FOUND_STATUS, 404);

@@ -1,150 +1,290 @@
-//! Translated from pi-web app/api/skills/content/route.ts (route core).
+//! Translated from pi-web
+//! app/api/skills/content/route.ts
+//! (route core).
+//!
+//! GET /api/skills/content —
+//! one loaded skill's
+//! markdown (or another
+//! Markdown document in its
+//! folder). The resource
+//! loader is the allow-list:
+//! accepting any readable
+//! Markdown path here would
+//! turn the Skills panel into
+//! a general filesystem
+//! reader. `document` is
+//! another Markdown file
+//! under that skill's folder,
+//! where pi resolves the
+//! skill's relative links;
+//! its refusals name no
+//! filesystem path.
 
+/// `ROUTE` mirrors the file's source path.
 pub const ROUTE: &str = "app/api/skills/content/route.ts";
 
 /// `export const dynamic = "force-dynamic"`.
-pub const SKILLS_CONTENT_DYNAMIC: &str = "force-dynamic";
+pub const SKILL_CONTENT_DYNAMIC: &str = "force-dynamic";
 
-/// `SKILL_CONTENT_MAX_BYTES = 1024 * 1024`.
+/// `const SKILL_CONTENT_MAX_BYTES =
+/// 1024 * 1024`.
 pub const SKILL_CONTENT_MAX_BYTES: usize = 1024 * 1024;
 
-/// `MARKDOWN_FILE = /\.(md|markdown)$/i`.
+/// The query parameters
+/// the route reads.
+pub const SKILL_CONTENT_QUERY_PARAMS: [&str; 3] = ["cwd", "filePath", "document"];
+
+/// The error bodies, in
+/// source order.
+pub const SKILL_CONTENT_CWD_REQUIRED: &str = "cwd required";
+pub const SKILL_CONTENT_FILE_REQUIRED: &str = "filePath required";
+pub const SKILL_CONTENT_ACCESS_DENIED: &str = "Access denied";
+pub const SKILL_CONTENT_NOT_FOUND: &str = "Skill not found";
+pub const SKILL_CONTENT_DOC_OUTSIDE: &str = "Document path must stay inside the skill folder";
+pub const SKILL_CONTENT_MARKDOWN_ONLY: &str = "Only Markdown documents can be opened";
+pub const SKILL_CONTENT_DOC_NOT_FOUND: &str = "Skill document not found";
+pub const SKILL_CONTENT_DOC_OUTSIDE_FOLDER: &str = "Document is outside the skill folder";
+pub const SKILL_CONTENT_DOC_NOT_REGULAR: &str = "Skill document is not a regular file";
+pub const SKILL_CONTENT_DOC_TOO_LARGE: &str = "Skill document is larger than 1 MiB";
+pub const SKILL_CONTENT_FILE_NOT_FOUND: &str = "Skill file not found";
+pub const SKILL_CONTENT_DOC_READ_ERROR: &str = "Skill document could not be read";
+
+/// `MARKDOWN_FILE =
+/// /\.(md|markdown)$/i`.
 pub fn is_markdown_file(path: &str) -> bool {
-    let lower = path.to_lowercase();
+    let lower = path.to_ascii_lowercase();
     lower.ends_with(".md") || lower.ends_with(".markdown")
 }
 
-/// The error bodies, in source order.
-pub const SKILLS_CONTENT_CWD_REQUIRED: &str = "cwd required";
-pub const SKILLS_CONTENT_FILE_REQUIRED: &str = "filePath required";
-pub const SKILLS_CONTENT_ACCESS_DENIED: &str = "Access denied";
-pub const SKILLS_CONTENT_SKILL_NOT_FOUND: &str = "Skill not found";
-pub const SKILLS_CONTENT_DOCUMENT_OUTSIDE: &str =
-    "Document path must stay inside the skill folder";
-pub const SKILLS_CONTENT_DOCUMENT_MARKDOWN: &str =
-    "Only Markdown documents can be opened";
-pub const SKILLS_CONTENT_DOCUMENT_NOT_FOUND: &str = "Skill document not found";
-pub const SKILLS_CONTENT_DOCUMENT_OUTSIDE_FOLDER: &str =
-    "Document is outside the skill folder";
-pub const SKILLS_CONTENT_DOCUMENT_NOT_FILE: &str =
-    "Skill document is not a regular file";
-pub const SKILLS_CONTENT_DOCUMENT_TOO_LARGE: &str =
-    "Skill document is larger than 1 MiB";
-pub const SKILLS_CONTENT_FILE_NOT_FOUND: &str = "Skill file not found";
-pub const SKILLS_CONTENT_DOCUMENT_READ_FAILED: &str =
-    "Skill document could not be read";
-
-/// The statuses.
-pub const SKILLS_CONTENT_BAD_REQUEST: u16 = 400;
-pub const SKILLS_CONTENT_FORBIDDEN: u16 = 403;
-pub const SKILLS_CONTENT_NOT_FOUND_STATUS: u16 = 404;
-pub const SKILLS_CONTENT_TOO_LARGE_STATUS: u16 = 413;
-pub const SKILLS_CONTENT_UNSUPPORTED_STATUS: u16 = 415;
-pub const SKILLS_CONTENT_ERROR_STATUS: u16 = 500;
-
-/// `path.isAbsolute(document) || /[\\:\0]/.test(document) ||
-/// document.split("/").includes("..")`.
-pub fn document_path_refused(document: &str) -> bool {
+/// `path.isAbsolute(document)
+/// || /[\\:\0]/.test(document)
+/// || document.split("/")
+/// .includes("..")` — the
+/// client sends a normalized
+/// path; a `..` after a link
+/// names one file to
+/// path.join() and realpath,
+/// another to the
+/// filesystem (#748).
+pub fn document_path_rejected(document: &str) -> bool {
     document.starts_with('/')
         || document.contains('\\')
         || document.contains(':')
         || document.contains('\0')
-        || document.split('/').any(|part| part == "..")
+        || document.split('/').any(|segment| segment == "..")
 }
 
-/// The guard's exact answer, with the source's status and message.
-pub fn skills_content_refusal(
-    guard: SkillsContentGuard,
-) -> Option<(u16, &'static str)> {
-    match guard {
-        SkillsContentGuard::Ok => None,
-        SkillsContentGuard::CwdRequired => {
-            Some((SKILLS_CONTENT_BAD_REQUEST, SKILLS_CONTENT_CWD_REQUIRED))
+/// The document checks, in
+/// source order: path form
+/// (400), Markdown extension
+/// (415), exists (404), within
+/// the skill folder (403),
+/// realpath is Markdown (415),
+/// a regular file (400), size
+/// (413).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentDecision {
+    BadPath,
+    NotMarkdown,
+    NotFound,
+    Outside,
+    RealpathNotMarkdown,
+    NotRegularFile,
+    TooLarge,
+    Ok,
+}
+
+pub fn document_decision(
+    bad_path: bool,
+    markdown: bool,
+    exists: bool,
+    within_roots: bool,
+    realpath_markdown: bool,
+    is_file: bool,
+    size: usize,
+) -> DocumentDecision {
+    if bad_path {
+        return DocumentDecision::BadPath;
+    }
+    if !markdown {
+        return DocumentDecision::NotMarkdown;
+    }
+    if !exists {
+        return DocumentDecision::NotFound;
+    }
+    if !within_roots {
+        return DocumentDecision::Outside;
+    }
+    if !realpath_markdown {
+        return DocumentDecision::RealpathNotMarkdown;
+    }
+    if !is_file {
+        return DocumentDecision::NotRegularFile;
+    }
+    if size > SKILL_CONTENT_MAX_BYTES {
+        return DocumentDecision::TooLarge;
+    }
+    DocumentDecision::Ok
+}
+
+/// `let target = skill.filePath;
+/// if (document !== null) {
+/// target = path.join(skill.baseDir,
+/// document); }`.
+pub fn skill_target(file_path: &str, base_dir: &str, document: Option<&str>) -> String {
+    match document {
+        None => file_path.to_string(),
+        Some(document) => {
+            if base_dir.ends_with('/') {
+                format!("{}{}", base_dir, document)
+            } else {
+                format!("{}/{}", base_dir, document)
+            }
         }
-        SkillsContentGuard::FilePathRequired => {
-            Some((SKILLS_CONTENT_BAD_REQUEST, SKILLS_CONTENT_FILE_REQUIRED))
-        }
-        SkillsContentGuard::AccessDenied => {
-            Some((SKILLS_CONTENT_FORBIDDEN, SKILLS_CONTENT_ACCESS_DENIED))
-        }
-        SkillsContentGuard::SkillNotFound => {
-            Some((SKILLS_CONTENT_NOT_FOUND_STATUS, SKILLS_CONTENT_SKILL_NOT_FOUND))
-        }
-        SkillsContentGuard::DocumentOutside => Some((
-            SKILLS_CONTENT_BAD_REQUEST,
-            SKILLS_CONTENT_DOCUMENT_OUTSIDE,
-        )),
-        SkillsContentGuard::DocumentNotMarkdown => Some((
-            SKILLS_CONTENT_UNSUPPORTED_STATUS,
-            SKILLS_CONTENT_DOCUMENT_MARKDOWN,
-        )),
-        SkillsContentGuard::DocumentNotFound => Some((
-            SKILLS_CONTENT_NOT_FOUND_STATUS,
-            SKILLS_CONTENT_DOCUMENT_NOT_FOUND,
-        )),
-        SkillsContentGuard::DocumentNotFile => Some((
-            SKILLS_CONTENT_BAD_REQUEST,
-            SKILLS_CONTENT_DOCUMENT_NOT_FILE,
-        )),
-        SkillsContentGuard::DocumentTooLarge => Some((
-            SKILLS_CONTENT_TOO_LARGE_STATUS,
-            SKILLS_CONTENT_DOCUMENT_TOO_LARGE,
-        )),
     }
 }
+
+/// `readRegularFileText(target,
+/// SKILL_CONTENT_MAX_BYTES)
+/// === undefined` → 404 `Skill
+/// file not found`.
+pub fn skill_content_missing(content: Option<&str>) -> bool {
+    content.is_none()
+}
+
+/// The GET flow, in source
+/// order: NoCwd (400),
+/// NoFile (400), AccessDenied
+/// (403), SkillNotFound (404),
+/// BadDocument (the document
+/// refusal), Content,
+/// ReadFailed (500: a
+/// document's answer stays
+/// without a path).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillContentDecision {
+    NoCwd,
+    NoFile,
+    AccessDenied,
+    SkillNotFound,
+    BadDocument,
+    Content,
+    FileNotFound,
+    ReadFailed,
+}
+
+pub fn skill_content_decision(
+    cwd_present: bool,
+    file_present: bool,
+    allowed: bool,
+    skill_found: bool,
+    document_refused: bool,
+    content_found: bool,
+    read_ok: bool,
+) -> SkillContentDecision {
+    if !cwd_present {
+        return SkillContentDecision::NoCwd;
+    }
+    if !file_present {
+        return SkillContentDecision::NoFile;
+    }
+    if !allowed {
+        return SkillContentDecision::AccessDenied;
+    }
+    if !skill_found {
+        return SkillContentDecision::SkillNotFound;
+    }
+    if document_refused {
+        return SkillContentDecision::BadDocument;
+    }
+    if content_found {
+        return SkillContentDecision::Content;
+    }
+    if read_ok {
+        SkillContentDecision::FileNotFound
+    } else {
+        SkillContentDecision::ReadFailed
+    }
+}
+
+// TODO(untranslated): getAllowedFileRoots/
+// isExistingFilePathAllowed
+// (lib/file-access.ts),
+// isExistingPathWithinRoots
+// (lib/path-security.ts),
+// readRegularFileText
+// (lib/regular-file.ts),
+// loadSkillsWithInstallInfo
+// (lib/skills-service.ts),
+// existsSync/realpathSync/statSync,
+// path.join/isAbsolute,
+// errorMessage (lib/errors.ts),
+// and NextResponse.json's
+// serialization.
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
-}
-
-#[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum SkillsContentGuard { Ok, CwdRequired, FilePathRequired, AccessDenied, SkillNotFound, DocumentOutside, DocumentNotMarkdown, DocumentNotFound, DocumentNotFile, DocumentTooLarge }
-pub fn skills_content_guard(cwd:Option<&str>,file_path:Option<&str>,cwd_allowed:bool,skill_found:bool,document:Option<&str>,document_exists:bool,document_within:bool,document_is_file:bool,document_size:usize)->SkillsContentGuard{
-    if cwd.is_none() || cwd==Some("") { return SkillsContentGuard::CwdRequired; }
-    if file_path.is_none() || file_path==Some("") { return SkillsContentGuard::FilePathRequired; }
-    if !cwd_allowed { return SkillsContentGuard::AccessDenied; }
-    if !skill_found { return SkillsContentGuard::SkillNotFound; }
-    if let Some(document)=document {
-        if document.starts_with('/') || document.contains('\\') || document.contains(':') || document.split('/').any(|part|part=="..") {
-            return SkillsContentGuard::DocumentOutside;
-        }
-        let lower=document.to_lowercase();
-        if !(lower.ends_with(".md") || lower.ends_with(".markdown")) { return SkillsContentGuard::DocumentNotMarkdown; }
-        if !document_exists { return SkillsContentGuard::DocumentNotFound; }
-        if !document_within { return SkillsContentGuard::DocumentOutside; }
-        if !document_is_file { return SkillsContentGuard::DocumentNotFile; }
-        if document_size>1048576 { return SkillsContentGuard::DocumentTooLarge; }
-    }
-    SkillsContentGuard::Ok
-}
-#[cfg(test)]
-mod api_skills_content_extra_tests {
-    use super::*;
     #[test]
-    fn guard_order_matches_source() {
-        assert_eq!(skills_content_guard(None,None,false,false,None,false,false,false,0),SkillsContentGuard::CwdRequired);
-        assert_eq!(skills_content_guard(Some("/x"),Some("/x/SKILL.md"),true,true,Some("../secret.md"),true,true,true,1),SkillsContentGuard::DocumentOutside);
-        assert_eq!(skills_content_guard(Some("/x"),Some("/x/SKILL.md"),true,true,Some("doc.txt"),true,true,true,1),SkillsContentGuard::DocumentNotMarkdown);
-        assert_eq!(skills_content_guard(Some("/x"),Some("/x/SKILL.md"),true,true,Some("doc.md"),true,true,true,1048577),SkillsContentGuard::DocumentTooLarge);
-    }
-    #[test]
-    fn markdown_and_refusals_match_source() {
-        assert!(is_markdown_file("A.MD"));
+    fn markdown_and_paths() {
+        assert!(is_markdown_file("a.md"));
+        assert!(is_markdown_file("a.MD"));
         assert!(is_markdown_file("a.markdown"));
         assert!(!is_markdown_file("a.txt"));
-        assert!(document_path_refused("/abs.md"));
-        assert!(document_path_refused("a\\b.md"));
-        assert!(document_path_refused("C:doc.md"));
-        assert!(document_path_refused("a/../b.md"));
-        assert!(!document_path_refused("a/b.md"));
-        assert_eq!(SKILL_CONTENT_MAX_BYTES, 1_048_576);
-        assert_eq!(skills_content_refusal(SkillsContentGuard::Ok), None);
-        assert_eq!(skills_content_refusal(SkillsContentGuard::CwdRequired), Some((400, "cwd required")));
-        assert_eq!(skills_content_refusal(SkillsContentGuard::SkillNotFound), Some((404, "Skill not found")));
-        assert_eq!(skills_content_refusal(SkillsContentGuard::DocumentTooLarge), Some((413, "Skill document is larger than 1 MiB")));
-        assert_eq!(SKILLS_CONTENT_DYNAMIC, "force-dynamic");
+        assert!(document_path_rejected("/abs"));
+        assert!(document_path_rejected("a\\b"));
+        assert!(document_path_rejected("c:"));
+        assert!(document_path_rejected("x\0y"));
+        assert!(document_path_rejected("../x"));
+        assert!(document_path_rejected("a/../b"));
+        assert!(!document_path_rejected("a/b.md"));
+        assert!(!document_path_rejected("..x"));
+    }
+    #[test]
+    fn document_decisions() {
+        assert_eq!(document_decision(true, true, true, true, true, true, 1), DocumentDecision::BadPath);
+        assert_eq!(document_decision(false, false, true, true, true, true, 1), DocumentDecision::NotMarkdown);
+        assert_eq!(document_decision(false, true, false, true, true, true, 1), DocumentDecision::NotFound);
+        assert_eq!(document_decision(false, true, true, false, true, true, 1), DocumentDecision::Outside);
+        assert_eq!(document_decision(false, true, true, true, false, true, 1), DocumentDecision::RealpathNotMarkdown);
+        assert_eq!(document_decision(false, true, true, true, true, false, 1), DocumentDecision::NotRegularFile);
+        assert_eq!(document_decision(false, true, true, true, true, true, SKILL_CONTENT_MAX_BYTES + 1), DocumentDecision::TooLarge);
+        assert_eq!(document_decision(false, true, true, true, true, true, 1), DocumentDecision::Ok);
+    }
+    #[test]
+    fn target_and_decision() {
+        assert_eq!(skill_target("/s/SKILL.md", "/s", None), "/s/SKILL.md");
+        assert_eq!(skill_target("/s/SKILL.md", "/s", Some("doc.md")), "/s/doc.md");
+        assert_eq!(skill_target("/s/SKILL.md", "/s/", Some("doc.md")), "/s/doc.md");
+        assert!(skill_content_missing(None));
+        assert!(!skill_content_missing(Some("x")));
+        assert_eq!(skill_content_decision(false, true, true, true, false, true, true), SkillContentDecision::NoCwd);
+        assert_eq!(skill_content_decision(true, false, true, true, false, true, true), SkillContentDecision::NoFile);
+        assert_eq!(skill_content_decision(true, true, false, true, false, true, true), SkillContentDecision::AccessDenied);
+        assert_eq!(skill_content_decision(true, true, true, false, false, true, true), SkillContentDecision::SkillNotFound);
+        assert_eq!(skill_content_decision(true, true, true, true, true, true, true), SkillContentDecision::BadDocument);
+        assert_eq!(skill_content_decision(true, true, true, true, false, true, true), SkillContentDecision::Content);
+        assert_eq!(skill_content_decision(true, true, true, true, false, false, true), SkillContentDecision::FileNotFound);
+        assert_eq!(skill_content_decision(true, true, true, true, false, false, false), SkillContentDecision::ReadFailed);
+    }
+    #[test]
+    fn texts_and_constants() {
+        assert_eq!(SKILL_CONTENT_MAX_BYTES, 1024 * 1024);
+        assert_eq!(SKILL_CONTENT_QUERY_PARAMS, ["cwd", "filePath", "document"]);
+        assert_eq!(SKILL_CONTENT_CWD_REQUIRED, "cwd required");
+        assert_eq!(SKILL_CONTENT_FILE_REQUIRED, "filePath required");
+        assert_eq!(SKILL_CONTENT_ACCESS_DENIED, "Access denied");
+        assert_eq!(SKILL_CONTENT_NOT_FOUND, "Skill not found");
+        assert_eq!(SKILL_CONTENT_DOC_OUTSIDE, "Document path must stay inside the skill folder");
+        assert_eq!(SKILL_CONTENT_MARKDOWN_ONLY, "Only Markdown documents can be opened");
+        assert_eq!(SKILL_CONTENT_DOC_NOT_FOUND, "Skill document not found");
+        assert_eq!(SKILL_CONTENT_DOC_OUTSIDE_FOLDER, "Document is outside the skill folder");
+        assert_eq!(SKILL_CONTENT_DOC_NOT_REGULAR, "Skill document is not a regular file");
+        assert_eq!(SKILL_CONTENT_DOC_TOO_LARGE, "Skill document is larger than 1 MiB");
+        assert_eq!(SKILL_CONTENT_FILE_NOT_FOUND, "Skill file not found");
+        assert_eq!(SKILL_CONTENT_DOC_READ_ERROR, "Skill document could not be read");
+        assert_eq!(SKILL_CONTENT_DYNAMIC, "force-dynamic");
     }
 }

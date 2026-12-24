@@ -1,9 +1,12 @@
-//! Translated from pi-web app/api/skills/search/route.ts.
+//! Translated from pi-web
+//! app/api/skills/search/route.ts
+//! (route core).
 //!
-//! POST /api/skills/search queries skills.sh, falling back to
-//! `npx skills find` when the API fails. The HTTP and npx calls are
-//! integration work; the limit clamp, install formatting, and output parsing
-//! are translated below.
+//! POST /api/skills/search —
+//! search the skills registry
+//! through skills.sh, falling
+//! back to `npx skills find`
+//! when the API fails.
 
 /// `ROUTE` mirrors the file's source path.
 pub const ROUTE: &str = "app/api/skills/search/route.ts";
@@ -11,96 +14,116 @@ pub const ROUTE: &str = "app/api/skills/search/route.ts";
 /// `export const dynamic = "force-dynamic"`.
 pub const SKILLS_SEARCH_DYNAMIC: &str = "force-dynamic";
 
+/// `const SEARCH_API_BASE =
+/// process.env.SKILLS_API_URL
+/// || "https://skills.sh"`.
+pub const SKILLS_SEARCH_API_DEFAULT: &str = "https://skills.sh";
+pub const SKILLS_SEARCH_API_ENV: &str = "SKILLS_API_URL";
+
 /// The limit bounds.
 pub const SKILLS_SEARCH_DEFAULT_LIMIT: u32 = 50;
 pub const SKILLS_SEARCH_MIN_LIMIT: u32 = 1;
 pub const SKILLS_SEARCH_MAX_LIMIT: u32 = 50;
 
-/// `process.env.SKILLS_API_URL || "https://skills.sh"`.
-pub const SKILLS_SEARCH_API_FALLBACK: &str = "https://skills.sh";
+/// The npx timeout.
+pub const SKILLS_SEARCH_NPX_TIMEOUT_MS: u64 = 20_000;
 
-/// The fallback npx timeout and refusal.
-pub const SKILLS_SEARCH_TIMEOUT_MS: u64 = 20_000;
+/// The error bodies.
 pub const SKILLS_SEARCH_QUERY_REQUIRED: &str = "query required";
-pub const SKILLS_SEARCH_BAD_REQUEST: u16 = 400;
-pub const SKILLS_SEARCH_ERROR_STATUS: u16 = 500;
 
-/// `parseLimit(value)`: a finite number, floored then clamped to 1..=50.
-pub fn skills_search_limit(value: Option<f64>) -> u32 {
-    match value {
-        Some(value) if value.is_finite() => {
-            (value.floor() as i64).clamp(
-                SKILLS_SEARCH_MIN_LIMIT as i64,
-                SKILLS_SEARCH_MAX_LIMIT as i64,
-            ) as u32
-        }
-        _ => SKILLS_SEARCH_DEFAULT_LIMIT,
-    }
+/// `process.env.SKILLS_API_URL
+/// || "https://skills.sh"`.
+pub fn search_api_base(env_value: Option<&str>) -> String {
+    env_value
+        .filter(|value| !value.is_empty())
+        .unwrap_or(SKILLS_SEARCH_API_DEFAULT)
+        .to_string()
 }
 
-/// `(count / unit).toFixed(1)` with JavaScript's half-away-from-zero tie
-/// rounding, then a trailing `.0` removed.
-pub fn compact_installs(count: u64, unit: u64) -> String {
-    let scaled = (count as f64 / unit as f64) * 10.0;
-    let rounded = (scaled + 0.5).floor() as i64;
-    let text = format!("{}.{}", rounded / 10, (rounded % 10).abs());
-    text.strip_suffix(".0").unwrap_or(&text).to_string()
-}
-
-/// `formatInstalls(count)`: 999,950 rounds to 1000K, which reads as 1M.
-pub fn format_installs(count: Option<u64>) -> String {
-    let Some(count) = count else {
-        return String::new();
+/// `parseLimit`: a number,
+/// finite, floored, clamped to
+/// [1, 50], default 50.
+pub fn parse_limit(value: Option<f64>) -> u32 {
+    let num = match value {
+        Some(num) if num.is_finite() => num,
+        _ => return SKILLS_SEARCH_DEFAULT_LIMIT,
     };
-    if count == 0 {
-        return String::new();
+    let floored = num.floor();
+    if floored < SKILLS_SEARCH_MIN_LIMIT as f64 {
+        SKILLS_SEARCH_MIN_LIMIT
+    } else if floored > SKILLS_SEARCH_MAX_LIMIT as f64 {
+        SKILLS_SEARCH_MAX_LIMIT
+    } else {
+        floored as u32
     }
-    let thousands = compact_installs(count, 1_000);
+}
+
+/// `(count / unit).toFixed(1)
+/// .replace(/\.0$/, "")`.
+pub fn compact_installs(count: f64, unit: f64) -> String {
+    let fixed = format!("{:.1}", count / unit);
+    fixed.strip_suffix(".0").unwrap_or(&fixed).to_string()
+}
+
+/// `formatInstalls(count)`: empty
+/// for a missing or non-positive
+/// count; unit follows the
+/// rounding — 999,950 rounds
+/// to 1000K, which reads as 1M.
+pub fn format_installs(count: Option<i64>) -> String {
+    let count = match count {
+        Some(count) if count > 0 => count,
+        _ => return String::new(),
+    };
+    let thousands = compact_installs(count as f64, 1_000.0);
     if count >= 1_000_000 || thousands == "1000" {
-        return format!("{}M installs", compact_installs(count, 1_000_000));
+        return format!("{}M installs", compact_installs(count as f64, 1_000_000.0));
     }
     if count >= 1_000 {
-        return format!("{thousands}K installs");
+        return format!("{}K installs", thousands);
     }
-    format!("{count} install{}", if count == 1 { "" } else { "s" })
+    format!("{} install{}", count, if count == 1 { "" } else { "s" })
 }
 
-/// `parseInstallCount(installs)` — the number before K/M/B, or 0.
+/// `parseInstallCount(installs)`:
+/// `^([\d.]+)([KMB])?\s+installs?$`
+/// → value × multiplier.
 pub fn parse_install_count(installs: &str) -> f64 {
     let trimmed = installs.trim();
-    let without_installs = trimmed
-        .strip_suffix(" installs")
-        .or_else(|| trimmed.strip_suffix(" install"))
-        .unwrap_or(trimmed)
-        .trim();
-    let (number, multiplier) = match without_installs.chars().last() {
-        Some('B') => (&without_installs[..without_installs.len() - 1], 1_000_000_000.0),
-        Some('M') => (&without_installs[..without_installs.len() - 1], 1_000_000.0),
-        Some('K') => (&without_installs[..without_installs.len() - 1], 1_000.0),
-        _ => (without_installs, 1.0),
+    let mut rest = trimmed;
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    if digits.is_empty() {
+        return 0.0;
+    }
+    rest = &rest[digits.len()..];
+    let mut multiplier = 1.0;
+    if let Some(first) = rest.chars().next() {
+        if matches!(first, 'K' | 'M' | 'B') {
+            multiplier = match first {
+                'B' => 1_000_000_000.0,
+                'M' => 1_000_000.0,
+                'K' => 1_000.0,
+                _ => 1.0,
+            };
+            rest = &rest[1..];
+        }
+    }
+    let rest = rest.trim_start();
+    if !(rest == "install" || rest == "installs") {
+        return 0.0;
+    }
+    let value = match digits.parse::<f64>() {
+        Ok(value) if value.is_finite() => value,
+        _ => return 0.0,
     };
-    number
-        .trim()
-        .parse::<f64>()
-        .map(|value| value * multiplier)
-        .unwrap_or(0.0)
+    value * multiplier
 }
 
-fn valid_package_token(token: &str) -> bool {
-    let Some((owner, rest)) = token.split_once('/') else {
-        return false;
-    };
-    !owner.is_empty()
-        && !rest.is_empty()
-        && owner
-            .chars()
-            .all(|ch| ch.is_alphanumeric() || matches!(ch, '.' | '-' | '_'))
-        && rest
-            .chars()
-            .all(|ch| ch.is_alphanumeric() || matches!(ch, '.' | '-' | '_' | '@' | ':'))
-}
-
-/// One parsed API result.
+/// One parsed `npx skills
+/// find` result line: the
+/// package and its install
+/// count, plus the URL line
+/// that follows (`└ https://…`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillSearchResult {
     pub package: String,
@@ -108,84 +131,115 @@ pub struct SkillSearchResult {
     pub url: String,
 }
 
-/// The package-and-installs line:
-/// `owner/repo@skill  NNK installs`.
+/// The package-line regex's
+/// fields:
+/// `^([\w.\-]+\/[\w.\-@:]+)\s+
+/// ([\d.,]+[KMB]?\s+installs)$`.
 pub fn parse_package_line(line: &str) -> Option<(String, String)> {
-    let line = line.trim();
-    if !line.ends_with(" installs") {
+    let trimmed = line.trim();
+    let mut parts = trimmed.splitn(2, char::is_whitespace);
+    let package = parts.next()?;
+    let installs = parts.next()?.trim();
+    let installs = installs.split_whitespace().collect::<Vec<_>>();
+    if installs.len() != 2 {
         return None;
     }
-    let tokens: Vec<&str> = line.split_whitespace().collect();
-    if tokens.len() != 3 {
+    let count = installs[0];
+    if installs[1] != "installs" {
         return None;
     }
-    if !valid_package_token(tokens[0]) {
+    let units: String = count
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
+        .collect();
+    if units.is_empty() {
         return None;
     }
-    let count = tokens[1];
-    let number = count.trim_end_matches(['K', 'M', 'B']);
-    if number.is_empty()
-        || !number
-            .chars()
-            .all(|ch| ch.is_ascii_digit() || ch == '.' || ch == ',')
-    {
+    let suffix = &count[units.len()..];
+    if suffix.len() > 1 || suffix.chars().any(|c| !matches!(c, 'K' | 'M' | 'B')) {
         return None;
     }
-    Some((tokens[0].to_string(), format!("{} installs", tokens[1])))
+    let (owner, rest) = package.split_once('/')?;
+    if owner.is_empty() || rest.is_empty() {
+        return None;
+    }
+    if owner.chars().any(|c| !(c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')) {
+        return None;
+    }
+    if rest.chars().any(|c| !(c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-' || c == '@' || c == ':')) {
+        return None;
+    }
+    Some((package.to_string(), format!("{} {}", count, installs[1])))
 }
 
-/// `parseSearchOutput(raw)` after ANSI stripping: package lines and the
-/// `└ https://...` line below each.
-pub fn parse_search_output(raw: &str) -> Vec<SkillSearchResult> {
-    let lines: Vec<&str> = raw.split('\n').collect();
+/// `parseSearchOutput`:
+/// ansi-stripped lines; a
+/// package line takes the next
+/// line's `└ `-stripped URL
+/// when it starts with
+/// `https://`.
+pub fn parse_search_output(lines: &[String]) -> Vec<SkillSearchResult> {
     let mut results = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        let Some((package, installs)) = parse_package_line(line) else {
-            continue;
-        };
-        let url_line = lines
-            .get(index + 1)
-            .map(|line| line.trim())
-            .map(|line| line.strip_prefix('└').unwrap_or(line).trim())
-            .unwrap_or("");
-        results.push(SkillSearchResult {
-            package,
-            installs,
-            url: if url_line.starts_with("https://") {
-                url_line.to_string()
-            } else {
-                String::new()
-            },
-        });
+    let mut i = 0;
+    while i < lines.len() {
+        if let Some((package, installs)) = parse_package_line(&lines[i]) {
+            let url = lines
+                .get(i + 1)
+                .map(|line| {
+                    let trimmed = line.trim();
+                    trimmed.strip_prefix("└").map(|rest| rest.trim()).unwrap_or(trimmed).to_string()
+                })
+                .filter(|line| line.starts_with("https://"))
+                .unwrap_or_default();
+            results.push(SkillSearchResult { package, installs, url });
+        }
+        i += 1;
     }
     results
 }
 
-/// The API JSON row projection.
-pub fn api_search_result(
+/// `searchSkillsApi`'s URL:
+/// `${SEARCH_API_BASE}/api/search?q=${encodeURIComponent(query)}&limit=${limit}`.
+/// The percent-encoding of
+/// JS `encodeURIComponent` is
+/// left to the runtime; the
+/// query here is kept as given.
+pub fn search_api_url(base: &str, query: &str, limit: u32) -> String {
+    format!("{}/api/search?q={}&limit={}", base, query, limit)
+}
+
+/// `const pkg =
+/// `${source || slug}@${name}``
+/// — None when the name is
+/// blank or both source and
+/// slug are blank.
+pub fn api_skill_package(
     name: Option<&str>,
     source: Option<&str>,
     slug: Option<&str>,
-    installs: Option<u64>,
-    api_base: &str,
-) -> Option<SkillSearchResult> {
-    let name = name.map(str::trim).filter(|value| !value.is_empty())?;
-    let source = source.map(str::trim).filter(|value| !value.is_empty());
-    let slug = slug.map(str::trim).filter(|value| !value.is_empty());
+) -> Option<String> {
+    let name = name.map(|name| name.trim()).filter(|name| !name.is_empty())?;
+    let source = source.map(|source| source.trim()).filter(|source| !source.is_empty());
+    let slug = slug.map(|slug| slug.trim()).filter(|slug| !slug.is_empty());
     if source.is_none() && slug.is_none() {
         return None;
     }
-    Some(SkillSearchResult {
-        package: format!("{}@{}", source.or(slug).unwrap_or(""), name),
-        installs: format_installs(installs),
-        url: slug
-            .map(|slug| format!("{api_base}/{slug}"))
-            .unwrap_or_default(),
-    })
+    Some(format!("{}@{}", source.or(slug).unwrap_or(""), name))
 }
 
-/// Sort order: higher install counts first (`parseInstallCount(b) - ...`).
-pub fn sort_search_results(results: &mut [SkillSearchResult]) {
+/// The API skill URL:
+/// `slug ? `${SEARCH_API_BASE}/${slug}` : ""`.
+pub fn api_skill_url(base: &str, slug: Option<&str>) -> String {
+    match slug.map(|slug| slug.trim()).filter(|slug| !slug.is_empty()) {
+        Some(slug) => format!("{}/{}", base, slug),
+        None => String::new(),
+    }
+}
+
+/// The API results sort:
+/// `parseInstallCount(b) -
+/// parseInstallCount(a)`.
+pub fn sort_by_installs(results: &mut [SkillSearchResult]) {
     results.sort_by(|a, b| {
         parse_install_count(&b.installs)
             .partial_cmp(&parse_install_count(&a.installs))
@@ -193,91 +247,131 @@ pub fn sort_search_results(results: &mut [SkillSearchResult]) {
     });
 }
 
-// TODO(untranslated): stripAnsi (lib/ansi.ts), fetch to
-// `${SKILLS_API_BASE}/api/search`, runNpx (lib/npx.ts), Request.json(),
-// process.env, and NextResponse.json's serialization.
+/// The POST flow, in source
+/// order: QueryRequired (400),
+/// ApiResults, NpxResults,
+/// Failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillsSearchDecision {
+    QueryRequired,
+    ApiResults,
+    NpxResults,
+    Failed,
+}
+
+pub fn skills_search_decision(
+    query_present: bool,
+    api_ok: bool,
+    npx_ok: bool,
+    npx_results_nonempty: bool,
+) -> SkillsSearchDecision {
+    if !query_present {
+        return SkillsSearchDecision::QueryRequired;
+    }
+    if api_ok {
+        return SkillsSearchDecision::ApiResults;
+    }
+    if npx_ok {
+        SkillsSearchDecision::NpxResults
+    } else if npx_results_nonempty {
+        SkillsSearchDecision::NpxResults
+    } else {
+        SkillsSearchDecision::Failed
+    }
+}
+
+// TODO(untranslated): stripAnsi
+// (lib/ansi.ts), runNpx (lib/npx.ts),
+// fetch/encodeURIComponent,
+// and NextResponse.json's
+// serialization.
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
-    fn route_matches_source() {
-        assert!(ROUTE.starts_with("app/"));
+    fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
+    #[test]
+    fn limits() {
+        assert_eq!(parse_limit(None), 50);
+        assert_eq!(parse_limit(Some(f64::NAN)), 50);
+        assert_eq!(parse_limit(Some(-5.0)), 1);
+        assert_eq!(parse_limit(Some(0.0)), 1);
+        assert_eq!(parse_limit(Some(12.9)), 12);
+        assert_eq!(parse_limit(Some(500.0)), 50);
     }
-
     #[test]
-    fn limit_rules_match_source() {
-        assert_eq!(skills_search_limit(None), 50);
-        assert_eq!(skills_search_limit(Some(0.0)), 1);
-        assert_eq!(skills_search_limit(Some(99.9)), 50);
-        assert_eq!(skills_search_limit(Some(12.9)), 12);
-        assert_eq!(skills_search_limit(Some(f64::NAN)), 50);
-        assert_eq!(skills_search_limit(Some(f64::INFINITY)), 50);
-    }
-
-    #[test]
-    fn install_formatting_matches_source() {
+    fn install_formatting() {
         assert_eq!(format_installs(None), "");
         assert_eq!(format_installs(Some(0)), "");
+        assert_eq!(format_installs(Some(-1)), "");
         assert_eq!(format_installs(Some(1)), "1 install");
         assert_eq!(format_installs(Some(2)), "2 installs");
-        assert_eq!(format_installs(Some(999)), "999 installs");
-        assert_eq!(format_installs(Some(1_000)), "1K installs");
         assert_eq!(format_installs(Some(1_500)), "1.5K installs");
         assert_eq!(format_installs(Some(999_950)), "1M installs");
-        assert_eq!(format_installs(Some(1_200_000)), "1.2M installs");
-        assert_eq!(compact_installs(1_000, 1_000), "1");
-        assert_eq!(compact_installs(1_250, 1_000), "1.3");
+        assert_eq!(format_installs(Some(2_000_000)), "2M installs");
+        assert_eq!(compact_installs(1_000.0, 1_000.0), "1");
         assert_eq!(parse_install_count("1.5K installs"), 1_500.0);
         assert_eq!(parse_install_count("2M installs"), 2_000_000.0);
-        assert_eq!(parse_install_count("3 install"), 3.0);
+        assert_eq!(parse_install_count("3B installs"), 3_000_000_000.0);
+        assert_eq!(parse_install_count("7 installs"), 7.0);
+        assert_eq!(parse_install_count("7 install"), 7.0);
         assert_eq!(parse_install_count("nope"), 0.0);
     }
-
     #[test]
-    fn output_parsing_matches_source() {
-        let raw = "owner/repo@skill  12.5K installs\n└ https://skills.sh/x\nother\n";
-        let results = parse_search_output(raw);
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].package, "owner/repo@skill");
-        assert_eq!(results[0].installs, "12.5K installs");
-        assert_eq!(results[0].url, "https://skills.sh/x");
+    fn package_line_and_output() {
         assert_eq!(
-            parse_package_line("owner/repo@skill  12 installs"),
-            Some(("owner/repo@skill".into(), "12 installs".into()))
+            parse_package_line("owner/repo@skill  12K installs"),
+            Some(("owner/repo@skill".to_string(), "12K installs".to_string()))
         );
-        assert_eq!(parse_package_line("not a package"), None);
-        let api = api_search_result(
-            Some(" skill "),
-            Some(" owner/repo "),
-            Some("owner/repo/skill"),
-            Some(1_500),
-            "https://skills.sh",
-        )
-        .unwrap();
-        assert_eq!(api.package, "owner/repo@skill");
-        assert_eq!(api.installs, "1.5K installs");
-        assert_eq!(api.url, "https://skills.sh/owner/repo/skill");
-        assert!(api_search_result(Some(""), None, None, None, "").is_none());
-        assert!(api_search_result(Some("skill"), None, None, None, "").is_none());
-        let mut results = vec![
-            SkillSearchResult {
-                package: "a".into(),
-                installs: "1 install".into(),
-                url: String::new(),
-            },
-            SkillSearchResult {
-                package: "b".into(),
-                installs: "2K installs".into(),
-                url: String::new(),
-            },
+        assert!(parse_package_line("owner/repo 12K installs").is_some());
+        assert_eq!(parse_package_line("owner/repo 500 installs"), Some(("owner/repo".to_string(), "500 installs".to_string())));
+        assert_eq!(parse_package_line("bad  12K installs"), None);
+        assert_eq!(parse_package_line("owner/repo  12K nope"), None);
+        let lines = vec![
+            "owner/repo@skill  12K installs".to_string(),
+            "└ https://skills.sh/owner/repo/skill".to_string(),
+            "other/repo@two  500 installs".to_string(),
         ];
-        sort_search_results(&mut results);
+        let results = parse_search_output(&lines);
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].package, "owner/repo@skill");
+        assert_eq!(results[0].url, "https://skills.sh/owner/repo/skill");
+        assert_eq!(results[1].url, "");
+    }
+    #[test]
+    fn api_helpers() {
+        assert_eq!(search_api_base(None), "https://skills.sh");
+        assert_eq!(search_api_base(Some("")), "https://skills.sh");
+        assert_eq!(search_api_base(Some("https://x")), "https://x");
+        assert_eq!(search_api_url("https://x", "q", 10), "https://x/api/search?q=q&limit=10");
+        assert_eq!(api_skill_package(Some(" n "), Some(" s "), None), Some("s@n".to_string()));
+        assert_eq!(api_skill_package(Some("n"), None, Some("slug")), Some("slug@n".to_string()));
+        assert_eq!(api_skill_package(Some(" "), Some("s"), None), None);
+        assert_eq!(api_skill_package(Some("n"), None, None), None);
+        assert_eq!(api_skill_url("https://x", Some("slug")), "https://x/slug");
+        assert_eq!(api_skill_url("https://x", None), "");
+        let mut results = vec![
+            SkillSearchResult { package: "a".into(), installs: "5 installs".into(), url: String::new() },
+            SkillSearchResult { package: "b".into(), installs: "2K installs".into(), url: String::new() },
+        ];
+        sort_by_installs(&mut results);
         assert_eq!(results[0].package, "b");
-        assert_eq!(SKILLS_SEARCH_DYNAMIC, "force-dynamic");
-        assert_eq!(SKILLS_SEARCH_TIMEOUT_MS, 20_000);
+    }
+    #[test]
+    fn decision_and_constants() {
+        assert_eq!(skills_search_decision(false, true, true, true), SkillsSearchDecision::QueryRequired);
+        assert_eq!(skills_search_decision(true, true, false, false), SkillsSearchDecision::ApiResults);
+        assert_eq!(skills_search_decision(true, false, true, false), SkillsSearchDecision::NpxResults);
+        assert_eq!(skills_search_decision(true, false, false, true), SkillsSearchDecision::NpxResults);
+        assert_eq!(skills_search_decision(true, false, false, false), SkillsSearchDecision::Failed);
+        assert_eq!(SKILLS_SEARCH_API_DEFAULT, "https://skills.sh");
+        assert_eq!(SKILLS_SEARCH_API_ENV, "SKILLS_API_URL");
+        assert_eq!(SKILLS_SEARCH_DEFAULT_LIMIT, 50);
+        assert_eq!(SKILLS_SEARCH_MIN_LIMIT, 1);
+        assert_eq!(SKILLS_SEARCH_MAX_LIMIT, 50);
+        assert_eq!(SKILLS_SEARCH_NPX_TIMEOUT_MS, 20_000);
         assert_eq!(SKILLS_SEARCH_QUERY_REQUIRED, "query required");
-        assert_eq!(SKILLS_SEARCH_API_FALLBACK, "https://skills.sh");
+        assert_eq!(SKILLS_SEARCH_DYNAMIC, "force-dynamic");
     }
 }

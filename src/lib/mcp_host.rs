@@ -15,3 +15,15 @@ mod tests {
         assert_eq!(DEFAULT_MCP_IDLE_MS, 600_000);
     }
 }
+
+pub fn mcp_host_extension_name()->&'static str{
+    "pi-web-mcp-host"
+}
+#[cfg(test)]
+mod mcp_host_extra_tests {
+    use super::*;
+    #[test]
+    fn name_rules_match_source() {
+        assert_eq!(mcp_host_extension_name(),"pi-web-mcp-host");
+    }
+}

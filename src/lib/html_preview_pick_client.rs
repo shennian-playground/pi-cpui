@@ -15,3 +15,15 @@ mod tests {
         assert_eq!(PICK_CANCEL, "pi-web/pick-cancel");
     }
 }
+
+pub fn pick_hello_message()->&'static str{
+    "pi-web/pick-hello"
+}
+#[cfg(test)]
+mod html_preview_pick_client_extra_tests {
+    use super::*;
+    #[test]
+    fn message_rules_match_source() {
+        assert_eq!(pick_hello_message(),"pi-web/pick-hello");
+    }
+}

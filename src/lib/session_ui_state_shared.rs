@@ -15,3 +15,15 @@ mod tests {
         assert_eq!(MAX_SESSION_UI_IDS_PER_REQUEST, 500);
     }
 }
+
+pub fn session_ui_state_version()->u32{
+    1
+}
+#[cfg(test)]
+mod session_ui_state_shared_extra_tests {
+    use super::*;
+    #[test]
+    fn version_rules_match_source() {
+        assert_eq!(session_ui_state_version(),1);
+    }
+}

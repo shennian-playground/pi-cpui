@@ -11,3 +11,15 @@ mod tests {
         assert_eq!(MCP_SIGN_IN_MAX_FLOWS, 100);
     }
 }
+
+pub fn mcp_sign_in_ttl_ms()->u64{
+    5 * 60_000
+}
+#[cfg(test)]
+mod mcp_sign_in_extra_tests {
+    use super::*;
+    #[test]
+    fn ttl_rules_match_source() {
+        assert_eq!(mcp_sign_in_ttl_ms(),300_000);
+    }
+}

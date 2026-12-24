@@ -12,3 +12,15 @@ mod tests {
 }
 
 pub fn agent_status_url(session_id:&str)->String{format!("/api/agent/{}?systemPrompt=0",session_id)}
+
+pub fn extension_reported_code()->&'static str{
+    "extension_reported"
+}
+#[cfg(test)]
+mod agent_client_extra_tests {
+    use super::*;
+    #[test]
+    fn code_rules_match_source() {
+        assert_eq!(extension_reported_code(),"extension_reported");
+    }
+}

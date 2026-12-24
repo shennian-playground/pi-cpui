@@ -12,3 +12,15 @@ mod tests {
 }
 
 pub fn resolve_bash_output_path(file_path:&str,temp_root:&str)->Option<String>{ let (dir,base)=file_path.rsplit_once('/')?; if dir!=temp_root.trim_end_matches('/'){return None;} let stem=base.strip_prefix("pi-bash-")?.strip_suffix(".log")?; if stem.is_empty()||!stem.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return None;} Some(file_path.into()) }
+
+pub fn max_inline_bash_output_bytes()->usize{
+    5 * 1024 * 1024
+}
+#[cfg(test)]
+mod bash_output_extra_tests {
+    use super::*;
+    #[test]
+    fn limit_rules_match_source() {
+        assert_eq!(max_inline_bash_output_bytes(),5_242_880);
+    }
+}

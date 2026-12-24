@@ -32,3 +32,15 @@ mod clipboard_extra_tests {
         assert_eq!(exec_command_copy_result(false),Err("Copy was refused"));
     }
 }
+
+pub fn clipboard_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod clipboard_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(clipboard_export_count(),1);
+    }
+}

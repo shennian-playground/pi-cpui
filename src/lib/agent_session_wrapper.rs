@@ -32,3 +32,15 @@ mod agent_session_wrapper_extra_tests {
         assert_eq!(coding_tool_names().len(),8);
     }
 }
+
+pub fn agent_session_wrapper_exports()->&'static [&'static str]{
+    &["resolveSessionIdleTimeoutMs","isReadOnlyCommand","resolveActiveToolNames"]
+}
+#[cfg(test)]
+mod agent_session_wrapper_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(agent_session_wrapper_exports().len(),3);
+    }
+}

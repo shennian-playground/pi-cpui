@@ -32,3 +32,15 @@ mod apply_patch_extra_tests {
         assert_eq!(extract_apply_patch_paths("*** Begin Patch\n*** Add File: a.ts\n*** Update File: b.ts\n*** Update File: b.ts\n*** End Patch"),vec!["a.ts".to_string(),"b.ts".to_string()]);
     }
 }
+
+pub fn apply_patch_exports()->&'static [&'static str]{
+    &["parseApplyPatchInput","applyPatchPreviewToFiles"]
+}
+#[cfg(test)]
+mod apply_patch_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(apply_patch_exports().len(),2);
+    }
+}

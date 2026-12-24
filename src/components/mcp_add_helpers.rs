@@ -16,6 +16,8 @@
 //! TODO(untranslated): `btoa`/`encodeURIComponent` in the example install
 //! links, which the Rust `MCP_ADD_EXAMPLES` keeps as the source's text.
 
+use crate::lib::lib_i18n_format::interpolate_message;
+use crate::lib::lib_i18n_messages_en::message;
 use crate::lib::mcp_config_values::WEB_PASSWORD_VARIABLE;
 use crate::lib::mcp_server_display::reveal_hidden_characters;
 
@@ -167,6 +169,12 @@ pub fn empty_mcp_add_draft() -> McpAddDraft {
         references: Vec::new(),
         secret_references: Vec::new(),
         scope: None,
+    }
+}
+
+impl Default for McpScope {
+    fn default() -> Self {
+        McpScope::Global
     }
 }
 
@@ -1230,5 +1238,132 @@ mod tests {
         assert_eq!(request.secret_references.len(), 1);
         let plain = mcp_add_request(&draft, vec![], vec![], 0, "docs", McpScope::Global, false, None);
         assert!(plain.confirm_host_env.is_empty());
+    }
+}
+
+/// `McpImportNote`: what the importer changed, dropped or still needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpImportNote {
+    pub code: String,
+    /// The note's parameters, as source text (`field`, `problem`, `server`…).
+    pub params: Vec<(String, String)>,
+}
+
+impl McpImportNote {
+    pub fn new(code: &str) -> Self {
+        McpImportNote { code: code.to_string(), params: Vec::new() }
+    }
+
+    pub fn with_param(mut self, name: &str, value: &str) -> Self {
+        self.params.push((name.to_string(), value.to_string()));
+        self
+    }
+
+    pub fn param(&self, name: &str) -> Option<&str> {
+        self.params.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str())
+    }
+}
+
+/// `mcpImportNoteText`: a note as one line. Parameters are source text (a field
+/// label, an option, a URL), shown with their hidden characters escaped; a
+/// note about one server of several names it in front. A field id is shown as
+/// the field's label when the server's fields are given.
+pub fn mcp_import_note_text(note: &McpImportNote, fields: &[McpImportField]) -> String {
+    let mut params: Vec<(String, String)> =
+        note.params.iter().map(|(key, value)| (key.clone(), reveal_hidden_characters(value))).collect();
+    let set = |params: &mut Vec<(String, String)>, key: &str, value: String| {
+        match params.iter_mut().find(|(name, _)| name == key) {
+            Some((_, current)) => *current = value,
+            None => params.push((key.to_string(), value)),
+        }
+    };
+    if note.code.starts_with("field-") {
+        if let Some(id) = note.param("field") {
+            if let Some(field) = fields.iter().find(|field| field.id == id) {
+                set(&mut params, "field", reveal_hidden_characters(&field.label));
+            }
+        }
+    }
+    if note.code == "invalid-config" {
+        let problem = note.param("problem").unwrap_or("no-command-or-url");
+        let key = mcp_import_problem_key(problem, note.param("tool").is_some(), note.param("index").is_some());
+        let value = match key {
+            Some(key) => {
+                let pairs: Vec<(&str, &str)> = params.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
+                interpolate_message(message(key).unwrap_or(key), &pairs)
+            }
+            None => note.param("problem").unwrap_or("").to_string(),
+        };
+        set(&mut params, "problem", value);
+    }
+    if note.code == "cli-option-wrong-transport" {
+        if let Some(transport @ ("stdio" | "http")) = note.param("transport") {
+            let key = format!("mcp.transport.{}", transport);
+            set(&mut params, "transport", message(&key).unwrap_or(&key).to_string());
+        }
+    }
+    let key = mcp_import_note_key(&note.code, &params.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect::<Vec<_>>());
+    let pairs: Vec<(&str, &str)> = params.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
+    let text = interpolate_message(message(&key).unwrap_or(&key), &pairs);
+    match note.param("server") {
+        Some(server) => {
+            let template = message("mcp.importNote.forServer").unwrap_or("mcp.importNote.forServer");
+            interpolate_message(template, &[("server", &reveal_hidden_characters(server)), ("note", &text)])
+        }
+        None => text,
+    }
+}
+
+/// The notes as a list, errors first, each with its severity's class.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpImportNoteLine {
+    pub class: String,
+    pub text: String,
+}
+
+pub fn mcp_import_note_lines(notes: &[McpImportNote], fields: &[McpImportField]) -> Vec<McpImportNoteLine> {
+    let order = |severity: &str| match severity {
+        "error" => 0,
+        "warning" => 1,
+        _ => 2,
+    };
+    let mut sorted: Vec<&McpImportNote> = notes.iter().collect();
+    sorted.sort_by_key(|note| order(mcp_import_note_severity(&note.code)));
+    sorted
+        .into_iter()
+        .map(|note| {
+            let severity = mcp_import_note_severity(&note.code);
+            McpImportNoteLine {
+                class: format!("mcp-add-note is-{}", severity),
+                text: mcp_import_note_text(note, fields),
+            }
+        })
+        .collect()
+}
+
+/// `mcpAddProjectBlockText`: the visible reason under the scope switch while
+/// Project is unavailable.
+pub fn mcp_add_project_block_text(block: &McpAddProjectBlock) -> String {
+    let display = |path: &str| reveal_hidden_characters(&crate::lib::display_path::shorten_path(path));
+    match block {
+        McpAddProjectBlock::TrustTooBroad { breadth_kind, breadth_path } => {
+            let key = mcp_add_breadth_key(breadth_kind).unwrap_or("mcp.add.projectBlocked.trust-unreadable");
+            interpolate_message(message(key).unwrap_or(key), &[("path", &display(breadth_path))])
+        }
+        McpAddProjectBlock::Secret { fields, fixed } => {
+            let key = if *fixed { "mcp.add.projectBlocked.secretFixed" } else { "mcp.add.projectBlocked.secret" };
+            let fields = fields.iter().map(|field| reveal_hidden_characters(field)).collect::<Vec<_>>().join(", ");
+            interpolate_message(message(key).unwrap_or(key), &[("fields", &fields)])
+        }
+        McpAddProjectBlock::FileProblem { path, reason } => {
+            let key = "mcp.add.projectBlocked.file-problem";
+            let reason_key = format!("mcp.fileProblem.{}", reason);
+            let reason_text = message(&reason_key).unwrap_or(&reason_key).to_string();
+            interpolate_message(message(key).unwrap_or(key), &[("path", &display(path)), ("reason", &reason_text)])
+        }
+        other => {
+            let key = mcp_add_project_block_key(other).unwrap_or("mcp.add.projectBlocked.no-project");
+            message(key).unwrap_or(key).to_string()
+        }
     }
 }

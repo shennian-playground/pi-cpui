@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(TOTAL_REFERENCE_MAX_CHARS, 60000);
     }
 }
+
+pub fn session_reference_tag()->&'static str{
+    "session-reference"
+}
+#[cfg(test)]
+mod session_reference_extra_tests {
+    use super::*;
+    #[test]
+    fn tag_rules_match_source() {
+        assert_eq!(session_reference_tag(),"session-reference");
+    }
+}

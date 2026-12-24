@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PI_TYPES_MODULE, "pi-types");
     }
 }
+
+pub fn pi_type_interfaces()->&'static [&'static str]{
+    &["BashResultLike","ContextUsage","ModelLike","ToolInfo","NavigateTreeOptions","NavigateTreeResult","SessionStatsInfo","ExtensionUiContextLike","AgentSessionLike"]
+}
+#[cfg(test)]
+mod pi_types_extra_tests {
+    use super::*;
+    #[test]
+    fn interface_rules_match_source() {
+        assert_eq!(pi_type_interfaces().len(),9);
+    }
+}

@@ -10,3 +10,16 @@ mod tests {
         assert_eq!(MODEL_SCOPE_MODULE, "model-scope");
     }
 }
+
+pub fn model_scope_has_glob(pattern:&str)->bool{
+    pattern.contains('*') || pattern.contains('?') || pattern.contains('[')
+}
+#[cfg(test)]
+mod model_scope_extra_tests {
+    use super::*;
+    #[test]
+    fn glob_rules_match_source() {
+        assert!(model_scope_has_glob("anthropic/*"));
+        assert!(!model_scope_has_glob("anthropic/sonnet"));
+    }
+}

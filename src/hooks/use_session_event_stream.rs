@@ -14,3 +14,20 @@ mod tests {
         assert_eq!(EVENT_STREAM_GRACE_POLL_MS, 600);
     }
 }
+
+pub const EVENT_STREAM_STALE_MS: u64 = 75_000;
+pub fn wants_event_stream(mounted:bool,ended:bool,is_current:bool,agent_running:bool,grace_active:bool,is_selected:bool,released:bool)->bool{
+    mounted && !ended && is_current && (agent_running || grace_active || (is_selected && !released))
+}
+#[cfg(test)]
+mod use_session_event_stream_extra_tests {
+    use super::*;
+    #[test]
+    fn stream_rules_match_source() {
+        assert_eq!(EVENT_STREAM_STALE_MS,75000);
+        assert!(wants_event_stream(true,false,true,false,false,true,false));
+        assert!(!wants_event_stream(true,false,true,false,false,true,true));
+        assert!(wants_event_stream(true,false,true,true,false,false,true));
+        assert!(!wants_event_stream(true,true,true,true,false,true,false));
+    }
+}

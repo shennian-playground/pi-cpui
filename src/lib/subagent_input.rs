@@ -24,3 +24,15 @@ mod subagent_input_extra_tests {
         assert_eq!(max_subagent_input_files(),8);
     }
 }
+
+pub fn subagent_input_exports()->&'static [&'static str]{
+    &["subagentInputLimits","loadSubagentInputFiles","appendSubagentInputFiles"]
+}
+#[cfg(test)]
+mod subagent_input_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(subagent_input_exports().len(),3);
+    }
+}

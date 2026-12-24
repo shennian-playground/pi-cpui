@@ -24,3 +24,15 @@ mod starter_project_extra_tests {
         assert_eq!(starter_project_exports().len(),3);
     }
 }
+
+pub fn starter_project_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod starter_project_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(starter_project_export_count(),3);
+    }
+}

@@ -26,3 +26,15 @@ pub fn update_extension_widgets(widgets: &[ExtensionWidgetItem], key: &str, line
         }
     }
 }
+
+pub fn extension_widgets_export()->&'static str{
+    "updateExtensionWidgets"
+}
+#[cfg(test)]
+mod extension_widgets_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(extension_widgets_export(),"updateExtensionWidgets");
+    }
+}

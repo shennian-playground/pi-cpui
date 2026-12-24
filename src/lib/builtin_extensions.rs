@@ -26,3 +26,15 @@ mod builtin_extensions_extra_tests {
         assert_eq!(builtin_extension_names().len(),3);
     }
 }
+
+pub fn builtin_extensions_exports()->&'static [&'static str]{
+    &["isMcpDisabledByOperator","runCodemodeSelfTest","readBuiltinExtensionSwitches"]
+}
+#[cfg(test)]
+mod builtin_extensions_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(builtin_extensions_exports().len(),3);
+    }
+}

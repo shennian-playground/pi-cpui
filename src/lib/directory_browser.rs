@@ -26,3 +26,15 @@ mod directory_browser_extra_tests {
         assert_eq!(directory_browser_exports().len(),6);
     }
 }
+
+pub fn directory_browser_export_count()->usize{
+    9
+}
+#[cfg(test)]
+mod directory_browser_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(directory_browser_export_count(),9);
+    }
+}

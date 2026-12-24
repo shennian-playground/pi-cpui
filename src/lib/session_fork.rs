@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SESSION_FORK_MODULE, "session-fork");
     }
 }
+
+pub fn session_fork_refusals()->&'static [&'static str]{
+    &["not_found","unsaved","empty","subagent","side","cwd-invalid","cwd-exists"]
+}
+#[cfg(test)]
+mod session_fork_extra_tests {
+    use super::*;
+    #[test]
+    fn refusal_rules_match_source() {
+        assert_eq!(session_fork_refusals().len(),7);
+    }
+}

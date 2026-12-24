@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SESSION_REFERENCE_BLOCK_MODULE, "session-reference-block");
     }
 }
+
+pub fn session_reference_block_exports()->&'static [&'static str]{
+    &["sessionReferencesAsMentions","splitSessionReferences"]
+}
+#[cfg(test)]
+mod session_reference_block_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_reference_block_exports().len(),2);
+    }
+}

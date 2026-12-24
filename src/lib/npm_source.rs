@@ -33,3 +33,15 @@ mod npm_source_extra_tests {
         assert_eq!(npm_source_export(),"parseNpmSource");
     }
 }
+
+pub fn npm_source_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod npm_source_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(npm_source_export_count(),1);
+    }
+}

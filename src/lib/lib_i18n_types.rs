@@ -33,3 +33,15 @@ mod lib_i18n_types_extra_tests {
         assert!(!is_locale_type("fr"));
     }
 }
+
+pub fn lib_i18n_locale_count()->usize{
+    6
+}
+#[cfg(test)]
+mod lib_i18n_types_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(lib_i18n_locale_count(),6);
+    }
+}

@@ -1,24 +1,471 @@
-//! Translated from pi-web components/ModelsConfig.tsx (numeric layout).
+//! Translated from pi-web components/ModelsConfig.tsx.
+//!
+//! Settings › Models: the providers of `~/.pi/models.json` and the project's
+//! own, their models, their API keys and OAuth sign-ins, and the catalog a
+//! provider can be added from. Below are the parts that are not DOM: the
+//! remembered selection, the provider options, the compat flags, the catalog
+//! preset's fill-in, and the form's numbers.
+//!
+//! TODO(untranslated): ModelsConfig and its detail panes (ProviderDetail,
+//! ModelDetail, OAuthDetail, ApiKeyDetail, AddProviderPicker,
+//! ThinkingLevelMapEditor, SamplingParamsEditor, HeaderListEditor, the
+//! `TextInput`/`NumInput`/`Select`/`Check` fields) as React elements, the
+//! catalog fetch and recommendation flow, the JSON save, and every DOM event.
 
+use super::models_config_helpers::{
+    model_cost_to_draft, parse_complete_model_cost, ModelCostRates, PartialModelCostRates,
+};
+use crate::lib::lib_i18n_messages_en::message;
+
+/// `MODELS_INPUT_RADIUS` (and the other form fields' radius).
 pub const MODELS_INPUT_RADIUS: f32 = 5.0;
+/// `inputStyle`: the form's text fields.
+pub const INPUT_PADDING: &str = "6px 9px";
+pub const INPUT_FONT_SIZE: f32 = 12.0;
+/// `DEFAULT_LLAMA_ROUTER_URL`: the local router a llama provider starts from.
+pub const DEFAULT_LLAMA_ROUTER_URL: &str = "http://127.0.0.1:9931";
+
+pub fn models_config_uses_settings_navigation() -> bool {
+    true
+}
+
+/// `Selection`: what the pane is showing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Selection {
+    Provider { name: String },
+    Model { provider_name: String, index: usize },
+    Oauth { provider_id: String },
+    ApiKey { provider_id: String },
+}
+
+/// `readRememberedSelection`: the last selection this browser had, or nothing
+/// for malformed state. The raw value is the JSON `getLastSettingsSelection`
+/// kept.
+pub fn read_remembered_selection(raw: Option<&str>) -> Option<Selection> {
+    let raw = raw?;
+    if raw.trim().is_empty() {
+        return None;
+    }
+    let body = raw.trim().strip_prefix('{')?.strip_suffix('}')?;
+    let field = |name: &str| -> Option<String> {
+        let needle = format!("\"{}\"", name);
+        let start = body.find(&needle)? + needle.len();
+        let rest = body[start..].trim_start();
+        let rest = rest.strip_prefix(':')?.trim_start();
+        let rest = rest.strip_prefix('"')?;
+        let end = rest.find('"')?;
+        Some(rest[..end].to_string())
+    };
+    let kind = field("type")?;
+    match kind.as_str() {
+        "provider" => Some(Selection::Provider { name: field("name")? }),
+        "model" => {
+            let provider_name = field("providerName")?;
+            let index_text = field_number(body, "index")?;
+            if index_text < 0.0 || index_text.fract() != 0.0 {
+                return None;
+            }
+            Some(Selection::Model { provider_name, index: index_text as usize })
+        }
+        "oauth" => Some(Selection::Oauth { provider_id: field("providerId")? }),
+        "apikey" => Some(Selection::ApiKey { provider_id: field("providerId")? }),
+        _ => None,
+    }
+}
+
+/// A number field of the remembered selection: `"index": 2`.
+fn field_number(body: &str, name: &str) -> Option<f64> {
+    let needle = format!("\"{}\"", name);
+    let start = body.find(&needle)? + needle.len();
+    let rest = body[start..].trim_start().strip_prefix(':')?.trim_start();
+    let end = rest.find(|character: char| character == ',' || character == '}').unwrap_or(rest.len());
+    rest[..end].trim().parse::<f64>().ok()
+}
+
+/// `customSelectionExists`: a provider the file still lists, or a model index
+/// it still has; an OAuth or API key pane always exists.
+pub fn custom_selection_exists(providers: &[String], models_by_provider: &[(String, usize)], selection: &Selection) -> bool {
+    match selection {
+        Selection::Provider { name } => providers.iter().any(|provider| provider == name),
+        Selection::Model { provider_name, index } => models_by_provider
+            .iter()
+            .find(|(provider, _)| provider == provider_name)
+            .map(|(_, count)| *index < *count)
+            .unwrap_or(false),
+        Selection::Oauth { .. } | Selection::ApiKey { .. } => true,
+    }
+}
+
+/// `API_OPTIONS`: the API kinds a provider may use.
+pub const API_OPTIONS: [&str; 4] = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"];
+
+/// `PROVIDER_ENTRY_MESSAGES`: why a provider entry cannot be saved.
+pub fn provider_entry_message(problem: &str) -> Option<&'static str> {
+    Some(match problem {
+        "empty" => "models.providerIncomplete",
+        "baseUrl" => "models.providerNeedsBaseUrl",
+        _ => return None,
+    })
+}
+
+/// `THINKING_LEVELS` (a model's map, without `auto`) and their colors.
+pub const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// `LEVEL_COLORS`.
+pub fn level_color(level: &str) -> Option<&'static str> {
+    Some(match level {
+        "off" => "var(--text-dim)",
+        "minimal" => "#6b7280",
+        "low" => "#60a5fa",
+        "medium" => "#a78bfa",
+        "high" => "#f472b6",
+        "xhigh" => "#fb923c",
+        "max" => "#ef4444",
+        _ => return None,
+    })
+}
+
+/// `DEEPSEEK_COMPAT`: the two compat flags the toggle writes.
+pub const DEEPSEEK_COMPAT_THINKING_FORMAT: &str = "deepseek";
+pub const DEEPSEEK_COMPAT_REQUIRES_REASONING_CONTENT: bool = true;
+/// The compat key the toggle reads and writes.
+pub const THINKING_FORMAT_KEY: &str = "thinkingFormat";
+pub const REQUIRES_REASONING_CONTENT_KEY: &str = "requiresReasoningContentOnAssistantMessages";
+
+/// A model's compat block, as the toggle reads and writes it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CompatBlock {
+    pub thinking_format: Option<String>,
+    pub requires_reasoning_content: Option<bool>,
+    /// Any other key the file carries, kept as written.
+    pub others: Vec<(String, String)>,
+}
+
+impl CompatBlock {
+    pub fn is_empty(&self) -> bool {
+        self.thinking_format.is_none() && self.requires_reasoning_content.is_none() && self.others.is_empty()
+    }
+}
+
+/// `hasDeepseekCompat`: the model's own compat says `deepseek`.
+pub fn has_deepseek_compat(model: &CompatBlock) -> bool {
+    model.thinking_format.as_deref() == Some(DEEPSEEK_COMPAT_THINKING_FORMAT)
+}
+
+/// `setDeepseekCompat`: on, the two flags are merged in; off, they are removed
+/// and an empty block becomes undefined.
+pub fn set_deepseek_compat(model: &CompatBlock, enabled: bool) -> CompatBlock {
+    if enabled {
+        return CompatBlock {
+            thinking_format: Some(DEEPSEEK_COMPAT_THINKING_FORMAT.to_string()),
+            requires_reasoning_content: Some(DEEPSEEK_COMPAT_REQUIRES_REASONING_CONTENT),
+            others: model.others.clone(),
+        };
+    }
+    if model.thinking_format.is_none() && model.requires_reasoning_content.is_none() {
+        return model.clone();
+    }
+    CompatBlock {
+        thinking_format: None,
+        requires_reasoning_content: None,
+        others: model.others.clone(),
+    }
+}
+
+/// `effectiveCompat`: compat can be set on the provider or the model; the
+/// provider-composer merges them with the model's winning, so the UI reads the
+/// merged value.
+pub fn effective_compat(provider: &CompatBlock, model: &CompatBlock) -> CompatBlock {
+    CompatBlock {
+        thinking_format: model.thinking_format.clone().or_else(|| provider.thinking_format.clone()),
+        requires_reasoning_content: model.requires_reasoning_content.or(provider.requires_reasoning_content),
+        others: provider.others.iter().chain(model.others.iter()).cloned().collect(),
+    }
+}
+
+/// A model entry, as the catalog's fill-in reads it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ModelEntryView {
+    pub name: Option<String>,
+    pub reasoning: Option<bool>,
+    pub input: Vec<String>,
+    pub context_window: Option<f64>,
+    pub max_tokens: Option<f64>,
+    pub cost: PartialModelCostRates,
+}
+
+/// `ModelCatalogPreset`: what the catalog knows about the model.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ModelCatalogPreset {
+    pub name: Option<String>,
+    pub reasoning: Option<bool>,
+    pub input: Vec<String>,
+    pub context_window: Option<f64>,
+    pub max_tokens: Option<f64>,
+    pub cost: Option<PartialModelCostRates>,
+}
+
+/// `fillEmptyModelFields`: what the catalog fills in, and how many fields that
+/// was. Only empty fields are filled; a cost is written only when the fill
+/// makes the four rates complete.
+pub fn fill_empty_model_fields(model: &ModelEntryView, preset: &ModelCatalogPreset) -> (ModelEntryView, usize) {
+    let mut next = model.clone();
+    let mut applied = 0usize;
+    let name_empty = model.name.as_deref().map(str::trim).unwrap_or("").is_empty();
+    if name_empty {
+        if let Some(name) = &preset.name {
+            next.name = Some(name.clone());
+            applied += 1;
+        }
+    }
+    if model.reasoning.is_none() && preset.reasoning == Some(true) {
+        next.reasoning = Some(true);
+        applied += 1;
+    }
+    if model.input.is_empty() && !preset.input.is_empty() {
+        next.input = preset.input.clone();
+        applied += 1;
+    }
+    if model.context_window.is_none() {
+        if let Some(value) = preset.context_window {
+            next.context_window = Some(value);
+            applied += 1;
+        }
+    }
+    if model.max_tokens.is_none() {
+        if let Some(value) = preset.max_tokens {
+            next.max_tokens = Some(value);
+            applied += 1;
+        }
+    }
+    if let Some(preset_cost) = &preset.cost {
+        let mut cost = model.cost;
+        let mut filled = 0usize;
+        if cost.input.is_none() && preset_cost.input.is_some() {
+            cost.input = preset_cost.input;
+            filled += 1;
+        }
+        if cost.output.is_none() && preset_cost.output.is_some() {
+            cost.output = preset_cost.output;
+            filled += 1;
+        }
+        if cost.cache_read.is_none() && preset_cost.cache_read.is_some() {
+            cost.cache_read = preset_cost.cache_read;
+            filled += 1;
+        }
+        if cost.cache_write.is_none() && preset_cost.cache_write.is_some() {
+            cost.cache_write = preset_cost.cache_write;
+            filled += 1;
+        }
+        // The file takes a complete rate table only.
+        if filled > 0 {
+            if let Some(complete) = parse_complete_model_cost(&model_cost_to_draft(Some(&cost))) {
+                next.cost = merge_cost(cost, complete);
+                applied += filled;
+            }
+        }
+    }
+    (next, applied)
+}
+
+/// `{ ...cost, ...completeCost }`: the parsed table's four rates win.
+fn merge_cost(cost: PartialModelCostRates, complete: ModelCostRates) -> PartialModelCostRates {
+    let _ = cost;
+    PartialModelCostRates {
+        input: Some(complete.input),
+        output: Some(complete.output),
+        cache_read: Some(complete.cache_read),
+        cache_write: Some(complete.cache_write),
+    }
+}
+
+/// The catalog's recommendation, as the pane's notice reports it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CatalogPhase {
+    Idle,
+    Loading,
+    Success { applied_count: usize },
+    Error { message: String },
+}
+
+/// `PROVIDER_ENTRY_MESSAGES`' texts, for a provider entry the file would refuse.
+pub fn provider_entry_text(problem: &str, provider: &str) -> Option<String> {
+    let key = provider_entry_message_key(problem)?;
+    let template = message(key)?;
+    Some(crate::lib::lib_i18n_format::interpolate_message(template, &[("provider", provider)]))
+}
+
+fn provider_entry_message_key(problem: &str) -> Option<&'static str> {
+    provider_entry_message(problem)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lib::lib_i18n_messages_en::message;
+
     #[test]
     fn models_config_matches_source() {
         assert_eq!(MODELS_INPUT_RADIUS, 5.0);
-    }
-}
-
-pub fn models_config_uses_settings_navigation()->bool{
-    true
-}
-#[cfg(test)]
-mod models_config_extra_tests {
-    use super::*;
-    #[test]
-    fn navigation_rules_match_source() {
+        assert_eq!(INPUT_PADDING, "6px 9px");
+        assert_eq!(INPUT_FONT_SIZE, 12.0);
+        assert_eq!(DEFAULT_LLAMA_ROUTER_URL, "http://127.0.0.1:9931");
+        assert_eq!(API_OPTIONS.len(), 4);
+        assert_eq!(API_OPTIONS[2], "anthropic-messages");
+        assert_eq!(THINKING_LEVELS.len(), 7);
+        assert_eq!(THINKING_LEVELS[0], "off");
+        assert_eq!(THINKING_LEVELS[6], "max");
         assert!(models_config_uses_settings_navigation());
+    }
+
+    #[test]
+    fn the_remembered_selection() {
+        assert_eq!(read_remembered_selection(None), None);
+        assert_eq!(read_remembered_selection(Some("")), None);
+        assert_eq!(read_remembered_selection(Some("not json")), None);
+        assert_eq!(
+            read_remembered_selection(Some(r#"{"type":"provider","name":"openai"}"#)),
+            Some(Selection::Provider { name: "openai".into() })
+        );
+        assert_eq!(
+            read_remembered_selection(Some(r#"{"type":"model","providerName":"anthropic","index":2}"#)),
+            Some(Selection::Model { provider_name: "anthropic".into(), index: 2 })
+        );
+        assert_eq!(
+            read_remembered_selection(Some(r#"{"type":"oauth","providerId":"anthropic"}"#)),
+            Some(Selection::Oauth { provider_id: "anthropic".into() })
+        );
+        assert_eq!(
+            read_remembered_selection(Some(r#"{"type":"apikey","providerId":"openai"}"#)),
+            Some(Selection::ApiKey { provider_id: "openai".into() })
+        );
+        // Malformed state is ignored: no name, a fractional index, a missing
+        // provider name, an unknown type.
+        assert_eq!(read_remembered_selection(Some(r#"{"type":"provider"}"#)), None);
+        assert_eq!(read_remembered_selection(Some(r#"{"type":"model","providerName":"a","index":1.5}"#)), None);
+        assert_eq!(read_remembered_selection(Some(r#"{"type":"model","index":1}"#)), None);
+        assert_eq!(read_remembered_selection(Some(r#"{"type":"other","name":"x"}"#)), None);
+
+        let providers = vec!["openai".to_string(), "anthropic".to_string()];
+        let models = vec![("openai".to_string(), 3usize), ("anthropic".to_string(), 1usize)];
+        assert!(custom_selection_exists(&providers, &models, &Selection::Provider { name: "openai".into() }));
+        assert!(!custom_selection_exists(&providers, &models, &Selection::Provider { name: "google".into() }));
+        assert!(custom_selection_exists(&providers, &models, &Selection::Model { provider_name: "openai".into(), index: 2 }));
+        assert!(!custom_selection_exists(&providers, &models, &Selection::Model { provider_name: "openai".into(), index: 3 }));
+        assert!(!custom_selection_exists(&providers, &models, &Selection::Model { provider_name: "google".into(), index: 0 }));
+        // A key pane always exists.
+        assert!(custom_selection_exists(&providers, &models, &Selection::ApiKey { provider_id: "google".into() }));
+        assert!(custom_selection_exists(&providers, &models, &Selection::Oauth { provider_id: "google".into() }));
+    }
+
+    #[test]
+    fn provider_entry_problems() {
+        assert_eq!(provider_entry_message("empty"), Some("models.providerIncomplete"));
+        assert_eq!(provider_entry_message("baseUrl"), Some("models.providerNeedsBaseUrl"));
+        assert_eq!(provider_entry_message("nope"), None);
+        assert_eq!(
+            provider_entry_text("empty", "openai").as_deref(),
+            Some("openai needs a Base URL or at least one model. Fill it in or delete the provider.")
+        );
+        assert_eq!(provider_entry_text("baseUrl", "openai").as_deref(), Some("openai needs a Base URL."));
+        assert_eq!(provider_entry_text("nope", "openai"), None);
+    }
+
+    #[test]
+    fn the_deepseek_compat_toggle() {
+        let empty = CompatBlock::default();
+        assert!(!has_deepseek_compat(&empty));
+        let on = set_deepseek_compat(&empty, true);
+        assert!(has_deepseek_compat(&on));
+        assert_eq!(on.thinking_format.as_deref(), Some("deepseek"));
+        assert_eq!(on.requires_reasoning_content, Some(true));
+        // Off removes the two flags; other keys survive.
+        let with_other = CompatBlock { others: vec![("custom".into(), "1".into())], ..on.clone() };
+        let off = set_deepseek_compat(&with_other, false);
+        assert!(!has_deepseek_compat(&off));
+        assert_eq!(off.requires_reasoning_content, None);
+        assert_eq!(off.others.len(), 1);
+        // Nothing to remove: the block is returned as it was.
+        assert_eq!(set_deepseek_compat(&empty, false), empty);
+        // A block with only one of the two flags becomes empty when switched
+        // off, which the file drops.
+        let only_other = CompatBlock { requires_reasoning_content: Some(true), ..CompatBlock::default() };
+        assert!(set_deepseek_compat(&only_other, false).is_empty());
+
+        // The model's compat wins over the provider's.
+        let provider = CompatBlock { thinking_format: Some("openai".into()), requires_reasoning_content: None, others: Vec::new() };
+        let model = CompatBlock { thinking_format: Some("deepseek".into()), ..CompatBlock::default() };
+        assert_eq!(effective_compat(&provider, &model).thinking_format.as_deref(), Some("deepseek"));
+        assert_eq!(effective_compat(&model, &CompatBlock::default()).thinking_format.as_deref(), Some("deepseek"));
+    }
+
+    #[test]
+    fn the_catalog_fills_only_what_is_empty() {
+        let preset = ModelCatalogPreset {
+            name: Some("Claude Sonnet 4".into()),
+            reasoning: Some(true),
+            input: vec!["text".into(), "image".into()],
+            context_window: Some(200_000.0),
+            max_tokens: Some(8_192.0),
+            cost: Some(PartialModelCostRates {
+                input: Some(3.0),
+                output: Some(15.0),
+                cache_read: Some(0.3),
+                cache_write: Some(3.75),
+            }),
+        };
+        let empty = ModelEntryView::default();
+        let (filled, applied) = fill_empty_model_fields(&empty, &preset);
+        assert_eq!(applied, 6);
+        assert_eq!(filled.name.as_deref(), Some("Claude Sonnet 4"));
+        assert_eq!(filled.reasoning, Some(true));
+        assert_eq!(filled.input.len(), 2);
+        assert_eq!(filled.context_window, Some(200_000.0));
+        assert_eq!(filled.max_tokens, Some(8_192.0));
+        // All four rates complete: the table is written.
+        assert_eq!(filled.cost.input, Some(3.0));
+        assert_eq!(filled.cost.cache_write, Some(3.75));
+
+        // Nothing is overwritten.
+        let set = ModelEntryView {
+            name: Some("Mine".into()),
+            reasoning: Some(false),
+            input: vec!["text".into()],
+            context_window: Some(1_000.0),
+            max_tokens: Some(2_000.0),
+            cost: PartialModelCostRates::default(),
+        };
+        let (kept, applied) = fill_empty_model_fields(&set, &preset);
+        assert_eq!(applied, 4);
+        assert_eq!(kept.name.as_deref(), Some("Mine"));
+        assert_eq!(kept.reasoning, Some(false));
+        assert_eq!(kept.input, vec!["text".to_string()]);
+        assert_eq!(kept.context_window, Some(1_000.0));
+        assert_eq!(kept.max_tokens, Some(2_000.0));
+        assert_eq!(kept.cost.input, Some(3.0));
+
+        // An incomplete preset cost leaves the model's cost alone.
+        let partial = ModelCatalogPreset { cost: Some(PartialModelCostRates { input: Some(1.0), ..PartialModelCostRates::default() }), ..ModelCatalogPreset::default() };
+        let (kept, applied) = fill_empty_model_fields(&empty, &partial);
+        assert_eq!(applied, 0);
+        assert_eq!(kept.cost, PartialModelCostRates::default());
+
+        // A blank name counts as empty.
+        let blank = ModelEntryView { name: Some("   ".into()), ..ModelEntryView::default() };
+        let (filled, _) = fill_empty_model_fields(&blank, &preset);
+        assert_eq!(filled.name.as_deref(), Some("Claude Sonnet 4"));
+    }
+
+    #[test]
+    fn levels_and_colors() {
+        for level in THINKING_LEVELS {
+            assert!(level_color(level).is_some(), "{level} has no color");
+        }
+        assert_eq!(level_color("off"), Some("var(--text-dim)"));
+        assert_eq!(level_color("max"), Some("#ef4444"));
+        assert_eq!(level_color("auto"), None);
+        assert_eq!(message("models.thinkingLevelMap"), Some("Thinking level map"));
+        assert_eq!(message("models.thinkingSummary"), Some("Thinking levels: {count}"));
+        assert_eq!(CatalogPhase::Loading, CatalogPhase::Loading);
     }
 }

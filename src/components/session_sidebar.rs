@@ -99,3 +99,361 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         });
 }
 
+
+// ---------------------------------------------------------------------------
+// Translated from pi-web components/SessionSidebar.tsx: the sidebar's numbers,
+// its menus' icons, its unread markers, the session title it shortens and the
+// files section's height.
+//
+// TODO(untranslated): SessionSidebar itself and `ToolbarIconButton` as React
+// elements, `useHeaderFit`'s `ResizeObserver`, `useResizablePanel`, the
+// folder-picker and the menus' opening, `loadUnreadMarks`/`saveUnreadMarks`'
+// `localStorage` (below as pure parse/serialize), `focusIfLost`,
+// `crypto.randomUUID` and `startOfLocalDay`'s `Date`.
+// TODO(untranslated): the `sidebar` function above draws a placeholder column;
+// it is not the source's sidebar.
+
+/// "Archive sessions older than 7 days".
+pub const ARCHIVE_OLDER_THAN_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+/// The archive bar's "Delete archived over 30 days ago", by archive time.
+pub const ARCHIVED_DELETE_AFTER_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+/// A toast's title is cut to this many code points.
+pub const TOAST_TITLE_MAX: usize = 28;
+/// The files section below the sessions: its limits, its default, and the
+/// share of the sidebar it takes when the user has not set one.
+pub const FILES_SECTION_MIN_HEIGHT: f64 = 220.0;
+pub const FILES_SECTION_MAX_HEIGHT: f64 = 2_000.0;
+pub const FILES_SECTION_DEFAULT_HEIGHT: f64 = 320.0;
+pub const FILES_SECTION_DEFAULT_SHARE: f64 = 0.45;
+/// What the sessions keep: a few rows, their panel's CSS min-height.
+pub const SESSIONS_SECTION_MIN_HEIGHT: f64 = 120.0;
+/// The toolbar row.
+pub const SIDEBAR_HEADER_HEIGHT: f64 = 36.0;
+/// Where the files section's height is kept.
+pub const FILES_HEIGHT_STORAGE_KEY: &str = "pi-web:sidebar-files-height";
+pub const UNREAD_STORAGE_KEY: &str = crate::lib::unread_markers::UNREAD_SESSIONS_STORAGE_KEY;
+
+/// The menus' icons, by the name `lib/sidebar-menus.ts` gives each item
+/// (`MENU_ICONS`, in its order).
+pub const MENU_ICONS: [(&str, &str); 17] = [
+    ("open-new-tab", "open-in-new-tab"),
+    ("message", "message"),
+    ("pin", "pin"),
+    ("pin-off", "pin-off"),
+    ("pencil", "pencil"),
+    ("fork", "fork"),
+    ("dot-outline", "dot-outline"),
+    ("dot", "dot"),
+    ("archive", "archive"),
+    ("restore", "restore"),
+    ("trash", "trash"),
+    ("folder", "folder"),
+    ("folder-open", "folder-open"),
+    ("file", "file"),
+    ("chevron", "chevron"),
+    ("chevron-up", "chevron"),
+    ("chevron-down", "chevron"),
+];
+
+/// The icon a menu item's name draws: `chevron-up` and `chevron-down` are the
+/// chevron with `sidebar-icon-up` / `sidebar-icon-down`, which turns it.
+pub fn menu_icon(name: &str) -> Option<&'static str> {
+    MENU_ICONS.iter().find(|(menu_name, _)| *menu_name == name).map(|(_, icon)| *icon)
+}
+
+/// The class that turns a chevron up or down.
+pub fn menu_icon_class(name: &str) -> Option<&'static str> {
+    match name {
+        "chevron-up" => Some("sidebar-icon-up"),
+        "chevron-down" => Some("sidebar-icon-down"),
+        _ => None,
+    }
+}
+
+/// `sidebarBodyHeight()`: the sidebar's height under its toolbar row.
+pub fn sidebar_body_height(root_client_height: f64, header_offset_height: f64, window_inner_height: f64) -> f64 {
+    if root_client_height == 0.0 {
+        return window_inner_height - SIDEBAR_HEADER_HEIGHT;
+    }
+    root_client_height - header_offset_height
+}
+
+/// `getDefaultFilesHeight`: 45% of that, rounded.
+pub fn default_files_height(body_height: f64) -> f64 {
+    (body_height * FILES_SECTION_DEFAULT_SHARE).round()
+}
+
+/// `getMaxFilesHeight`: what leaves the sessions their minimum.
+pub fn max_files_height(body_height: f64) -> f64 {
+    body_height - SESSIONS_SECTION_MIN_HEIGHT
+}
+
+/// The files section's height, kept inside its own limits and the room the
+/// sessions need: at least `FILES_SECTION_MIN_HEIGHT`, at most
+/// `FILES_SECTION_MAX_HEIGHT` and what is left above the sessions.
+pub fn clamp_files_height(height: f64, body_height: f64) -> f64 {
+    let upper = FILES_SECTION_MAX_HEIGHT.min(max_files_height(body_height));
+    height.max(FILES_SECTION_MIN_HEIGHT).min(upper.max(FILES_SECTION_MIN_HEIGHT))
+}
+
+/// `shortTitle`: `title` cut to `max` code points and an ellipsis — an emoji is
+/// never cut in half.
+pub fn short_title(title: &str, max: usize) -> String {
+    let points: Vec<char> = title.chars().collect();
+    if points.len() > max {
+        let mut text: String = points[..max].iter().collect();
+        text.push('\u{2026}');
+        text
+    } else {
+        title.to_string()
+    }
+}
+
+/// The shape of `createTempSessionId`'s fallback: three base-36 groups, the
+/// first the clock.
+pub fn temp_session_id_fallback_shape(id: &str) -> bool {
+    let parts: Vec<&str> = id.split('-').collect();
+    parts.len() == 3
+        && !parts.iter().any(|part| part.is_empty())
+        && parts.iter().all(|part| part.chars().all(|character| character.is_ascii_digit() || character.is_ascii_lowercase()))
+}
+
+/// `nearestEnabledKey`: the next enabled key, else the previous one; None when
+/// neither side has one.
+pub fn nearest_enabled_key(next: &[bool], previous: &[bool]) -> Option<usize> {
+    if let Some(index) = next.iter().position(|enabled| *enabled) {
+        return Some(index);
+    }
+    previous.iter().rposition(|enabled| *enabled)
+}
+
+/// `handOffDisabledKeyFocus`: the nearest enabled key, else the fallback. Focus
+/// still on the key counts as lost — current Chromium keeps a just-disabled
+/// element focused until its next rendering update — while focus the user put
+/// elsewhere stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusHandOff {
+    /// Focus was not on the key, and `focusIfLost` decides.
+    LeaveAsIs,
+    /// Focus moved to the nearest enabled key.
+    MovedToKey(usize),
+    /// No key is enabled: focus moved to the fallback.
+    MovedToFallback,
+    /// Nothing to focus.
+    Nothing,
+}
+
+pub fn hand_off_disabled_key_focus(
+    focus_on_key: bool,
+    next: &[bool],
+    previous: &[bool],
+    has_fallback: bool,
+) -> FocusHandOff {
+    let nearest = nearest_enabled_key(next, previous);
+    if !focus_on_key {
+        return FocusHandOff::LeaveAsIs;
+    }
+    match (nearest, has_fallback) {
+        (Some(index), _) => FocusHandOff::MovedToKey(index),
+        (None, true) => FocusHandOff::MovedToFallback,
+        (None, false) => FocusHandOff::Nothing,
+    }
+}
+
+/// `useHeaderFit`'s levels: all the labels (0), New's alone (1), the tabs'
+/// icons alone (2).
+pub fn header_fit_level(scroll_widths: &[f64], client_width: f64) -> &'static str {
+    for (index, width) in scroll_widths.iter().enumerate() {
+        if *width <= client_width {
+            return match index {
+                0 => "0",
+                1 => "1",
+                _ => "2",
+            };
+        }
+    }
+    "2"
+}
+
+/// The delay `useLocalDayStart` sets after local midnight: the next day's
+/// start from `now`, plus a second.
+pub fn next_day_delay_ms(next_day_start: i64, now: i64) -> i64 {
+    next_day_start - now + 1_000
+}
+
+/// `parseUnreadMarks`: `{ id: markedAt }` as the browser keeps it; an older
+/// build's list of ids reads as markedAt 0; a malformed value means no marks.
+pub fn parse_unread_marks(raw: Option<&str>) -> std::collections::BTreeMap<String, i64> {
+    use std::collections::BTreeMap;
+    let mut marks = BTreeMap::new();
+    let Some(raw) = raw else { return marks };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return marks;
+    }
+    // The older shape: a JSON array of ids.
+    if let Some(body) = trimmed.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+        for entry in split_json_strings(body) {
+            marks.insert(entry, 0);
+        }
+        return marks;
+    }
+    let Some(body) = trimmed.strip_prefix('{').and_then(|rest| rest.strip_suffix('}')) else {
+        return marks;
+    };
+    for pair in body.split(',') {
+        let Some((key, value)) = pair.split_once(':') else { continue };
+        let Some(id) = unquote_json(key.trim()) else { continue };
+        let Ok(at) = value.trim().parse::<f64>() else { continue };
+        if at.is_finite() && at >= 0.0 {
+            marks.insert(id, at as i64);
+        }
+    }
+    marks
+}
+
+fn split_json_strings(body: &str) -> Vec<String> {
+    body.split(',').filter_map(|entry| unquote_json(entry.trim())).collect()
+}
+
+fn unquote_json(text: &str) -> Option<String> {
+    let inner = text.strip_prefix('"')?.strip_suffix('"')?;
+    Some(inner.to_string())
+}
+
+/// `serializeUnreadMarks`: `{ id: at }`, or None when there is nothing to keep
+/// (the key is then removed).
+pub fn serialize_unread_marks(marks: &std::collections::BTreeMap<String, i64>) -> Option<String> {
+    if marks.is_empty() {
+        return None;
+    }
+    let pairs: Vec<String> = marks
+        .iter()
+        .map(|(id, at)| format!("\"{}\":{}", id, at))
+        .collect();
+    Some(format!("{{{}}}", pairs.join(",")))
+}
+
+/// `buttonAnchor`: a menu placed below (or above) a button, lined up with its
+/// left (`start`) or right (`end`) edge.
+pub fn button_anchor(rect: (f64, f64, f64, f64), align_end: bool) -> (f64, f64, f64, f64, bool) {
+    (rect.0, rect.1, rect.2, rect.3, align_end)
+}
+
+#[cfg(test)]
+mod session_sidebar_translated_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn session_sidebar_numbers() {
+        assert_eq!(ARCHIVE_OLDER_THAN_MS, 604_800_000);
+        assert_eq!(ARCHIVED_DELETE_AFTER_MS, 2_592_000_000);
+        assert_eq!(TOAST_TITLE_MAX, 28);
+        assert_eq!(FILES_SECTION_MIN_HEIGHT, 220.0);
+        assert_eq!(FILES_SECTION_MAX_HEIGHT, 2_000.0);
+        assert_eq!(FILES_SECTION_DEFAULT_HEIGHT, 320.0);
+        assert_eq!(FILES_SECTION_DEFAULT_SHARE, 0.45);
+        assert_eq!(SESSIONS_SECTION_MIN_HEIGHT, 120.0);
+        assert_eq!(SIDEBAR_HEADER_HEIGHT, 36.0);
+        assert_eq!(UNREAD_STORAGE_KEY, "pi-web:unread-session-ids");
+        assert_eq!(FILES_HEIGHT_STORAGE_KEY, "pi-web:sidebar-files-height");
+    }
+
+    #[test]
+    fn menu_icons() {
+        assert_eq!(MENU_ICONS.len(), 17);
+        assert_eq!(menu_icon("open-new-tab"), Some("open-in-new-tab"));
+        assert_eq!(menu_icon("message"), Some("message"));
+        assert_eq!(menu_icon("chevron-down"), Some("chevron"));
+        assert_eq!(menu_icon("nope"), None);
+        assert_eq!(menu_icon_class("chevron-up"), Some("sidebar-icon-up"));
+        assert_eq!(menu_icon_class("chevron-down"), Some("sidebar-icon-down"));
+        assert_eq!(menu_icon_class("chevron"), None);
+    }
+
+    #[test]
+    fn the_files_section_height() {
+        // 36px header: 800 - 36 = 764 under it; 45% is 344.
+        let body = sidebar_body_height(800.0, 36.0, 900.0);
+        assert_eq!(body, 764.0);
+        assert_eq!(default_files_height(body), 344.0);
+        assert_eq!(max_files_height(body), 644.0);
+        // An unmeasured root falls back to the window.
+        assert_eq!(sidebar_body_height(0.0, 36.0, 900.0), 864.0);
+        // Clamped to its own minimum and maximum.
+        assert_eq!(clamp_files_height(100.0, 764.0), 220.0);
+        assert_eq!(clamp_files_height(5_000.0, 764.0), 644.0);
+        assert_eq!(clamp_files_height(400.0, 764.0), 400.0);
+        // A short sidebar leaves the sessions their minimum and the files
+        // theirs.
+        assert_eq!(clamp_files_height(400.0, 300.0), 220.0);
+        assert_eq!(max_files_height(300.0), 180.0);
+    }
+
+    #[test]
+    fn titles_are_cut_by_code_points() {
+        assert_eq!(short_title("Short", 28), "Short");
+        assert_eq!(short_title("Exactly twenty-eight chars!!", 28), "Exactly twenty-eight chars!!");
+        assert_eq!(short_title("A much longer session title than fits", 10), "A much lon…");
+        // An emoji is never cut in half.
+        assert_eq!(short_title("🚀🚀🚀🚀", 2), "🚀🚀…");
+        assert_eq!(short_title("🚀🚀", 2), "🚀🚀");
+    }
+
+    #[test]
+    fn temp_session_ids_have_three_groups() {
+        assert!(temp_session_id_fallback_shape("m3k9x1a-4f2b1c-9zz0"));
+        assert!(!temp_session_id_fallback_shape("2f9a3c1e-7b3d-4b0f-9c1a-2e3f4a5b6c7d"));
+        assert!(!temp_session_id_fallback_shape("abc--def"));
+    }
+
+    #[test]
+    fn focus_moves_to_the_nearest_key() {
+        // The next enabled key wins over a previous one.
+        assert_eq!(nearest_enabled_key(&[false, true], &[true]), Some(1));
+        assert_eq!(nearest_enabled_key(&[false], &[true]), Some(0));
+        assert_eq!(nearest_enabled_key(&[], &[]), None);
+        assert_eq!(hand_off_disabled_key_focus(false, &[true], &[], true), FocusHandOff::LeaveAsIs);
+        assert_eq!(hand_off_disabled_key_focus(true, &[false, true], &[], true), FocusHandOff::MovedToKey(1));
+        assert_eq!(hand_off_disabled_key_focus(true, &[false], &[true, false], true), FocusHandOff::MovedToKey(0));
+        assert_eq!(hand_off_disabled_key_focus(true, &[], &[], true), FocusHandOff::MovedToFallback);
+        assert_eq!(hand_off_disabled_key_focus(true, &[], &[], false), FocusHandOff::Nothing);
+    }
+
+    #[test]
+    fn the_header_fit_and_the_day_timer() {
+        assert_eq!(header_fit_level(&[300.0, 400.0], 350.0), "0");
+        assert_eq!(header_fit_level(&[400.0, 300.0], 350.0), "1");
+        assert_eq!(header_fit_level(&[300.0, 400.0], 500.0), "0");
+        assert_eq!(header_fit_level(&[300.0, 400.0], 200.0), "2");
+        assert_eq!(next_day_delay_ms(1_000, 0), 2_000);
+        assert_eq!(next_day_delay_ms(86_400_000, 86_400_000), 1_000);
+    }
+
+    #[test]
+    fn unread_marks_round_trip() {
+        assert!(parse_unread_marks(None).is_empty());
+        assert!(parse_unread_marks(Some("not json")).is_empty());
+        // The current shape.
+        let marks = parse_unread_marks(Some("{\"a\":1000,\"b\":2000}"));
+        assert_eq!(marks.get("a"), Some(&1_000));
+        assert_eq!(marks.get("b"), Some(&2_000));
+        // An older build's list reads as markedAt 0, so any read clears it.
+        let old = parse_unread_marks(Some("[\"a\",\"b\"]"));
+        assert_eq!(old.get("a"), Some(&0));
+        // A value that is not a time is dropped.
+        assert!(parse_unread_marks(Some("{\"a\":-1}")).is_empty());
+        assert!(parse_unread_marks(Some("{\"a\":\"soon\"}")).is_empty());
+
+        let mut marks = BTreeMap::new();
+        assert_eq!(serialize_unread_marks(&marks), None);
+        marks.insert("a".to_string(), 1_000);
+        marks.insert("b".to_string(), 2_000);
+        let text = serialize_unread_marks(&marks).unwrap();
+        assert_eq!(text, "{\"a\":1000,\"b\":2000}");
+        assert_eq!(parse_unread_marks(Some(&text)), marks);
+
+        assert_eq!(button_anchor((10.0, 20.0, 30.0, 40.0), true), (10.0, 20.0, 30.0, 40.0, true));
+    }
+}

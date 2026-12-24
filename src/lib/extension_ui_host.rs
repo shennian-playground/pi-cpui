@@ -48,8 +48,7 @@ pub const WEB_CARD_MAX_MESSAGE_CHARS: usize = 64 * 1024;
 pub const CLOSED_SESSION_UI_ERROR: &str = "The session has closed; no dialog can be shown";
 
 /// `ctx.ui.setTheme()`'s answer.
-pub const THEME_SWITCH_ERROR: &str =
-    "Theme switching is not supported in Pi Web extension UI yet";
+pub const THEME_SWITCH_ERROR: &str = "Theme switching is not supported in Pi Web extension UI yet";
 
 pub const WIDGET_RENDER_ERROR: &str = "Extension widget render must return string[]";
 pub const WIDGET_FACTORY_ERROR: &str =
@@ -311,8 +310,10 @@ pub fn get_custom_ui_width(overlay_width: Option<f64>) -> usize {
     match overlay_width {
         Some(width) if width.is_finite() => {
             let rounded = width.round();
-            (rounded as i64).clamp(MIN_CUSTOM_UI_OVERLAY_WIDTH as i64, MAX_CUSTOM_UI_COLUMNS as i64)
-                as usize
+            (rounded as i64).clamp(
+                MIN_CUSTOM_UI_OVERLAY_WIDTH as i64,
+                MAX_CUSTOM_UI_COLUMNS as i64,
+            ) as usize
         }
         _ => DEFAULT_CUSTOM_UI_COLUMNS,
     }
@@ -327,6 +328,7 @@ pub fn custom_ui_render_width(width: usize, page_columns: Option<usize>) -> usiz
     }
 }
 
+#[allow(dead_code)]
 fn same_lines(a: Option<&[String]>, b: Option<&[String]>) -> bool {
     match (a, b) {
         (None, None) => true,
@@ -354,7 +356,9 @@ impl WebCardPlacement {
 /// `WebCardOnRequest`: what the page learns of a request's card.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WebCardOnRequest {
-    ToolCall { tool_call_id: String },
+    ToolCall {
+        tool_call_id: String,
+    },
     Card {
         placement: WebCardPlacement,
         props: Option<String>,
@@ -364,7 +368,9 @@ pub enum WebCardOnRequest {
 /// `WebCardClaim` from `lib/web-plugins.ts`, as it arrives from inside a custom factory.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WebCardClaim {
-    ToolCall { tool_call_id: String },
+    ToolCall {
+        tool_call_id: String,
+    },
     Command {
         entry: String,
         placement: WebCardPlacement,
@@ -377,7 +383,9 @@ pub enum WebCardClaim {
 /// The claim of a custom request, once the host has accepted it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CustomUiClaim {
-    ToolCall { tool_call_id: String },
+    ToolCall {
+        tool_call_id: String,
+    },
     Card {
         card: WebCardModuleRef,
         placement: WebCardPlacement,
@@ -458,15 +466,23 @@ pub struct ActiveExtensionWidget {
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostEvent {
     Request(UiRequest),
-    Closed { id: String },
-    Footer { lines: Option<Vec<String>> },
-    Header { lines: Option<Vec<String>> },
+    Closed {
+        id: String,
+    },
+    Footer {
+        lines: Option<Vec<String>>,
+    },
+    Header {
+        lines: Option<Vec<String>>,
+    },
     Error {
         extension_path: String,
         event: &'static str,
         error: String,
     },
-    EditorPaste { text: String },
+    EditorPaste {
+        text: String,
+    },
     /// A footer or header component asked to be drawn again (`tui.requestRender()`).
     RequestRender,
     /// A panel card's command prompt is handed back.
@@ -610,7 +626,11 @@ impl ExtensionUiHost {
             self.cancel_pending(&id);
             events.push(HostEvent::Closed { id });
         }
-        let custom: Vec<String> = self.active_custom_uis.iter().map(|(id, _)| id.clone()).collect();
+        let custom: Vec<String> = self
+            .active_custom_uis
+            .iter()
+            .map(|(id, _)| id.clone())
+            .collect();
         for id in custom {
             events.extend(self.close_custom_ui(&id, CustomUiValue::Undefined));
         }
@@ -637,8 +657,10 @@ impl ExtensionUiHost {
             .find(|(id, _)| *id == response.id)
             .map(|(_, method)| *method)?;
         let value = parse_dialog_response(method, response);
-        self.pending_ui_responses.retain(|(id, _)| *id != response.id);
-        self.pending_ui_requests.retain(|(id, _)| *id != response.id);
+        self.pending_ui_responses
+            .retain(|(id, _)| *id != response.id);
+        self.pending_ui_requests
+            .retain(|(id, _)| *id != response.id);
         Some(value)
     }
 
@@ -751,7 +773,10 @@ impl ExtensionUiHost {
             return Vec::new();
         }
         let mut events = Self::slot_effects_to_events("footer", self.footer_slot.render());
-        events.extend(Self::slot_effects_to_events("header", self.header_slot.render()));
+        events.extend(Self::slot_effects_to_events(
+            "header",
+            self.header_slot.render(),
+        ));
         events
     }
 
@@ -771,7 +796,10 @@ impl ExtensionUiHost {
     pub fn reset_extension_frames(&mut self) -> Vec<HostEvent> {
         self.frames_resetting = true;
         let mut events = Self::slot_effects_to_events("footer", self.footer_slot.set(None));
-        events.extend(Self::slot_effects_to_events("header", self.header_slot.set(None)));
+        events.extend(Self::slot_effects_to_events(
+            "header",
+            self.header_slot.set(None),
+        ));
         self.branch_change_callbacks = 0;
         self.frames_resetting = false;
         events
@@ -811,7 +839,10 @@ impl ExtensionUiHost {
     }
 
     /// `prepareGitBranchSource()` finished: attach, and report the branch as changed.
-    pub fn git_branch_source_loaded(&mut self, load: crate::lib::extension_frame::GitBranchSourceLoad) {
+    pub fn git_branch_source_loaded(
+        &mut self,
+        load: crate::lib::extension_frame::GitBranchSourceLoad,
+    ) {
         self.branch_source_load = load;
         if load.can_create() && !self.frames_disposed {
             self.git_branch_changed();
@@ -832,7 +863,6 @@ impl ExtensionUiHost {
     pub fn off_branch_change(&mut self) {
         self.branch_change_callbacks = self.branch_change_callbacks.saturating_sub(1);
     }
-
 }
 
 // ---------------------------------------------------------------------------
@@ -863,7 +893,12 @@ impl ExtensionUiHost {
         generation
     }
 
-    fn widget_request(&mut self, key: &str, lines: Option<Vec<String>>, placement: Option<&'static str>) -> HostEvent {
+    fn widget_request(
+        &mut self,
+        key: &str,
+        lines: Option<Vec<String>>,
+        placement: Option<&'static str>,
+    ) -> HostEvent {
         let id = self.next_id();
         HostEvent::Request(UiRequest::SetWidget {
             id,
@@ -1005,22 +1040,24 @@ impl ExtensionUiHost {
             .render(DEFAULT_CUSTOM_UI_COLUMNS);
         let lines = match rendered {
             Ok(lines) => lines,
-            Err(error) => return self.fail_extension_widget(key, generation, error, clear_emitted, None),
+            Err(error) => {
+                return self.fail_extension_widget(key, generation, error, clear_emitted, None)
+            }
         };
         if self.widget_generation(key) != generation {
             return Vec::new();
         }
+        self.extension_widgets.retain(|widget| widget.key != key);
         self.extension_widgets
-            .retain(|widget| widget.key != key);
-        self.extension_widgets.push(crate::lib::extension_widgets::ExtensionWidgetItem {
-            key: key.to_string(),
-            lines: lines.clone(),
-            placement: if placement == "belowEditor" {
-                crate::lib::extension_widgets::WidgetPlacement::BelowEditor
-            } else {
-                crate::lib::extension_widgets::WidgetPlacement::AboveEditor
-            },
-        });
+            .push(crate::lib::extension_widgets::ExtensionWidgetItem {
+                key: key.to_string(),
+                lines: lines.clone(),
+                placement: if placement == "belowEditor" {
+                    crate::lib::extension_widgets::WidgetPlacement::BelowEditor
+                } else {
+                    crate::lib::extension_widgets::WidgetPlacement::AboveEditor
+                },
+            });
         if let Some(active) = self
             .active_extension_widgets
             .iter_mut()
@@ -1037,15 +1074,27 @@ impl ExtensionUiHost {
         outcome: WidgetOutcome,
         placement: Option<crate::lib::extension_widgets::WidgetPlacement>,
     ) -> Vec<HostEvent> {
-        let had_previous = self.extension_widgets.iter().any(|widget| widget.key == key)
-            || self.active_extension_widgets.iter().any(|widget| widget.key == key);
+        let had_previous = self
+            .extension_widgets
+            .iter()
+            .any(|widget| widget.key == key)
+            || self
+                .active_extension_widgets
+                .iter()
+                .any(|widget| widget.key == key);
         let (generation, mut events) = self.clear_extension_widget(key, had_previous);
         if self.widget_generation(key) != generation {
             return events;
         }
         match outcome {
             Err(error) => {
-                events.extend(self.fail_extension_widget(key, generation, error, had_previous, None));
+                events.extend(self.fail_extension_widget(
+                    key,
+                    generation,
+                    error,
+                    had_previous,
+                    None,
+                ));
                 events
             }
             Ok(None) => {
@@ -1093,7 +1142,10 @@ impl ExtensionUiHost {
             WidgetContent::Invalid => Vec::new(),
             WidgetContent::Clear => self.clear_extension_widget(key, true).1,
             WidgetContent::Lines(lines) => {
-                let had_active = self.active_extension_widgets.iter().any(|widget| widget.key == key);
+                let had_active = self
+                    .active_extension_widgets
+                    .iter()
+                    .any(|widget| widget.key == key);
                 let (generation, mut events) = if had_active {
                     self.clear_extension_widget(key, true)
                 } else {
@@ -1102,14 +1154,14 @@ impl ExtensionUiHost {
                 if self.widget_generation(key) != generation {
                     return events;
                 }
+                self.extension_widgets.retain(|widget| widget.key != key);
                 self.extension_widgets
-                    .retain(|widget| widget.key != key);
-                self.extension_widgets.push(crate::lib::extension_widgets::ExtensionWidgetItem {
-                    key: key.to_string(),
-                    lines: lines.clone(),
-                    placement: placement
-                        .unwrap_or(crate::lib::extension_widgets::WidgetPlacement::AboveEditor),
-                });
+                    .push(crate::lib::extension_widgets::ExtensionWidgetItem {
+                        key: key.to_string(),
+                        lines: lines.clone(),
+                        placement: placement
+                            .unwrap_or(crate::lib::extension_widgets::WidgetPlacement::AboveEditor),
+                    });
                 events.push(self.widget_request(key, Some(lines), placement.map(|p| p.as_str())));
                 events
             }
@@ -1140,7 +1192,8 @@ pub struct CustomUiOptions {
 }
 
 /// A footer or header factory's outcome: it threw, or returned the component.
-pub type FrameOutcome = Result<Option<Box<dyn crate::lib::extension_frame::FrameComponent>>, String>;
+pub type FrameOutcome =
+    Result<Option<Box<dyn crate::lib::extension_frame::FrameComponent>>, String>;
 
 // ---------------------------------------------------------------------------
 // Custom UIs and the web cards that answer them (ADR 0008)
@@ -1154,7 +1207,9 @@ impl ExtensionUiHost {
             return Err(HostError::Closed);
         }
         if self.stopped {
-            return Err(HostError::Stopped(self.stop_reason.clone().unwrap_or_default()));
+            return Err(HostError::Stopped(
+                self.stop_reason.clone().unwrap_or_default(),
+            ));
         }
         let id = self.next_id();
         self.claiming_custom_ui_id = Some(id.clone());
@@ -1234,11 +1289,7 @@ impl ExtensionUiHost {
     /// A claimed request still renders: its lines are the page's fallback when the card
     /// fails.
     pub fn emit_custom_ui_render(&mut self, id: &str) -> Vec<HostEvent> {
-        let Some(index) = self
-            .active_custom_uis
-            .iter()
-            .position(|(key, _)| key == id)
-        else {
+        let Some(index) = self.active_custom_uis.iter().position(|(key, _)| key == id) else {
             return Vec::new();
         };
         let custom = &self.active_custom_uis[index].1;
@@ -1259,7 +1310,8 @@ impl ExtensionUiHost {
             web_card,
         };
         self.pending_ui_requests.retain(|(key, _)| key != id);
-        self.pending_ui_requests.push((id.to_string(), request.clone()));
+        self.pending_ui_requests
+            .push((id.to_string(), request.clone()));
         vec![HostEvent::Request(request)]
     }
 
@@ -1340,7 +1392,9 @@ impl ExtensionUiHost {
             .find(|(key, _)| key == id)
             .map(|(_, claim)| claim)
         {
-            Some(CustomUiClaim::Card { card, .. }) if self.custom_ui(id).is_some() => Some(card.clone()),
+            Some(CustomUiClaim::Card { card, .. }) if self.custom_ui(id).is_some() => {
+                Some(card.clone())
+            }
             _ => None,
         }
     }
@@ -1351,13 +1405,20 @@ impl ExtensionUiHost {
     /// TODO(untranslated): `claim.onMessage(JSON.parse(json))` — the call is reported as
     /// `WebCardMessage` for the integration to make; a failure comes back through
     /// `web_card_message_error`.
-    pub fn send_web_card_message(&mut self, id: &str, message_json: Option<String>) -> Vec<HostEvent> {
+    pub fn send_web_card_message(
+        &mut self,
+        id: &str,
+        message_json: Option<String>,
+    ) -> Vec<HostEvent> {
         let claim = self
             .claimed_custom_uis
             .iter()
             .find(|(key, _)| key == id)
             .map(|(_, claim)| claim.clone());
-        let Some(CustomUiClaim::Card { on_message: true, .. }) = claim else {
+        let Some(CustomUiClaim::Card {
+            on_message: true, ..
+        }) = claim
+        else {
             return Vec::new();
         };
         let Some(json) = message_json else {
@@ -1385,18 +1446,15 @@ impl ExtensionUiHost {
 
     /// A card's `done(value)`: only a claimed request that is still open takes it.
     pub fn settle_claimed_custom_ui(&mut self, id: &str, value: CustomUiValue) -> Vec<HostEvent> {
-        if !self.claimed_custom_uis.iter().any(|(key, _)| key == id) || self.custom_ui(id).is_none() {
+        if !self.claimed_custom_uis.iter().any(|(key, _)| key == id) || self.custom_ui(id).is_none()
+        {
             return Vec::new();
         }
         self.close_custom_ui(id, value)
     }
 
     pub fn close_custom_ui(&mut self, id: &str, value: CustomUiValue) -> Vec<HostEvent> {
-        let Some(index) = self
-            .active_custom_uis
-            .iter()
-            .position(|(key, _)| key == id)
-        else {
+        let Some(index) = self.active_custom_uis.iter().position(|(key, _)| key == id) else {
             return Vec::new();
         };
         if self.active_custom_uis[index].1.settled {
@@ -1423,11 +1481,7 @@ impl ExtensionUiHost {
 
     /// A key from the page: the component handles it, and is drawn again if it is still open.
     pub fn handle_extension_ui_input(&mut self, id: &str, data: &str) -> Vec<HostEvent> {
-        let Some(index) = self
-            .active_custom_uis
-            .iter()
-            .position(|(key, _)| key == id)
-        else {
+        let Some(index) = self.active_custom_uis.iter().position(|(key, _)| key == id) else {
             return Vec::new();
         };
         match self.active_custom_uis[index].1.component.handle_input(data) {
@@ -1456,11 +1510,7 @@ impl ExtensionUiHost {
         let Some(columns) = columns.filter(|columns| columns.is_finite()) else {
             return Vec::new();
         };
-        let Some(index) = self
-            .active_custom_uis
-            .iter()
-            .position(|(key, _)| key == id)
-        else {
+        let Some(index) = self.active_custom_uis.iter().position(|(key, _)| key == id) else {
             return Vec::new();
         };
         if self.active_custom_uis[index].1.settled {
@@ -1522,7 +1572,9 @@ impl ExtensionUiHost {
             return Err(HostError::Closed);
         }
         if self.stopped {
-            return Err(HostError::Stopped(self.stop_reason.clone().unwrap_or_default()));
+            return Err(HostError::Stopped(
+                self.stop_reason.clone().unwrap_or_default(),
+            ));
         }
         let method = request.method();
         let timeout_ms = dialog_timeout_ms(timeout);
@@ -1577,10 +1629,7 @@ impl ExtensionUiHost {
 pub fn with_dialog_timing(request: UiRequest, timeout: Option<u64>, expires_at: u64) -> UiRequest {
     match request {
         UiRequest::Select {
-            id,
-            title,
-            options,
-            ..
+            id, title, options, ..
         } => UiRequest::Select {
             id,
             title,
@@ -1610,10 +1659,7 @@ pub fn with_dialog_timing(request: UiRequest, timeout: Option<u64>, expires_at: 
             expires_at: timeout.map(|_| expires_at),
         },
         UiRequest::Editor {
-            id,
-            title,
-            prefill,
-            ..
+            id, title, prefill, ..
         } => UiRequest::Editor {
             id,
             title,
@@ -1643,7 +1689,11 @@ impl ExtensionUiHost {
     pub fn set_status(&mut self, key: &str, text: Option<String>) -> Vec<HostEvent> {
         match &text {
             None => self.extension_statuses.retain(|(name, _)| name != key),
-            Some(text) => match self.extension_statuses.iter_mut().find(|(name, _)| name == key) {
+            Some(text) => match self
+                .extension_statuses
+                .iter_mut()
+                .find(|(name, _)| name == key)
+            {
                 Some((_, current)) => *current = text.clone(),
                 None => self
                     .extension_statuses
@@ -1876,7 +1926,12 @@ mod tests {
         );
         // A custom UI the extension did not mark `blocked` is never reported.
         let unmarked = host.begin_custom_ui().unwrap();
-        host.finish_custom_ui(&unmarked, custom_component(), &CustomUiOptions::default(), false);
+        host.finish_custom_ui(
+            &unmarked,
+            custom_component(),
+            &CustomUiOptions::default(),
+            false,
+        );
         let unmarked_request = UiRequest::Custom {
             id: unmarked,
             lines: Vec::new(),
@@ -1917,10 +1972,7 @@ mod tests {
     fn a_long_deadline_is_waited_in_steps() {
         assert_eq!(dialog_timer_delay_ms(1_000, 400), 600);
         assert_eq!(dialog_timer_delay_ms(400, 1_000), 0);
-        assert_eq!(
-            dialog_timer_delay_ms(MAX_TIMER_MS + 10, 0),
-            MAX_TIMER_MS
-        );
+        assert_eq!(dialog_timer_delay_ms(MAX_TIMER_MS + 10, 0), MAX_TIMER_MS);
         assert_eq!(dialog_timer_delay_ms(MAX_TIMER_MS, 0), MAX_TIMER_MS);
     }
 
@@ -1939,7 +1991,10 @@ mod tests {
 
     #[test]
     fn each_dialog_has_its_own_default_and_parser() {
-        assert_eq!(default_dialog_value(UiMethod::Confirm), UiValue::Bool(false));
+        assert_eq!(
+            default_dialog_value(UiMethod::Confirm),
+            UiValue::Bool(false)
+        );
         assert_eq!(default_dialog_value(UiMethod::Select), UiValue::Undefined);
         assert_eq!(default_dialog_value(UiMethod::Input), UiValue::Undefined);
         assert_eq!(default_dialog_value(UiMethod::Editor), UiValue::Undefined);
@@ -2076,11 +2131,8 @@ mod tests {
     #[test]
     fn plain_widget_lines_are_stored_and_reported() {
         let mut host = host();
-        let events = host.set_extension_widget(
-            "build",
-            WidgetContent::Lines(vec!["one".to_string()]),
-            None,
-        );
+        let events =
+            host.set_extension_widget("build", WidgetContent::Lines(vec!["one".to_string()]), None);
         assert_eq!(
             host.get_extension_widgets(),
             vec![ExtensionWidgetItem {
@@ -2107,7 +2159,10 @@ mod tests {
             WidgetContent::Lines(vec!["two".to_string()]),
             Some(WidgetPlacement::BelowEditor),
         );
-        assert_eq!(host.get_extension_widgets()[0].placement, WidgetPlacement::BelowEditor);
+        assert_eq!(
+            host.get_extension_widgets()[0].placement,
+            WidgetPlacement::BelowEditor
+        );
         match &events[0] {
             HostEvent::Request(UiRequest::SetWidget {
                 widget_placement, ..
@@ -2124,7 +2179,10 @@ mod tests {
             WidgetContent::Factory(Ok(Some(Box::new(TestWidget::new(&["factory"]))))),
             None,
         );
-        assert_eq!(host.get_extension_widgets()[0].lines, vec!["factory".to_string()]);
+        assert_eq!(
+            host.get_extension_widgets()[0].lines,
+            vec!["factory".to_string()]
+        );
         match &events[0] {
             HostEvent::Request(UiRequest::SetWidget {
                 widget_lines,
@@ -2141,14 +2199,17 @@ mod tests {
     #[test]
     fn a_widget_factory_that_throws_reports_the_error() {
         let mut host = host();
-        let events = host.set_extension_widget(
-            "w",
-            WidgetContent::Factory(Err("boom".to_string())),
-            None,
-        );
+        let events =
+            host.set_extension_widget("w", WidgetContent::Factory(Err("boom".to_string())), None);
         // A widget that was never shown is still cleared, as `failExtensionWidget` does.
         assert_eq!(events.len(), 2);
-        assert!(matches!(&events[0], HostEvent::Request(UiRequest::SetWidget { widget_lines: None, .. })));
+        assert!(matches!(
+            &events[0],
+            HostEvent::Request(UiRequest::SetWidget {
+                widget_lines: None,
+                ..
+            })
+        ));
         assert_eq!(
             events[1],
             HostEvent::Error {
@@ -2234,7 +2295,8 @@ mod tests {
     fn a_custom_ui_mounts_and_reports_its_lines() {
         let mut host = host();
         let id = host.begin_custom_ui().unwrap();
-        let events = host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), false);
+        let events =
+            host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), false);
         assert_eq!(events.len(), 1);
         match &events[0] {
             HostEvent::Request(UiRequest::Custom {
@@ -2267,7 +2329,12 @@ mod tests {
         );
         let id = host.begin_custom_ui().unwrap();
         assert_eq!(
-            host.finish_custom_ui(&id, Err("boom".to_string()), &CustomUiOptions::default(), false),
+            host.finish_custom_ui(
+                &id,
+                Err("boom".to_string()),
+                &CustomUiOptions::default(),
+                false
+            ),
             vec![
                 HostEvent::Error {
                     extension_path: format!("custom-ui:{id}"),
@@ -2315,7 +2382,8 @@ mod tests {
             Some(true),
             None,
         ));
-        let events = host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), false);
+        let events =
+            host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), false);
         match &events[0] {
             HostEvent::Request(UiRequest::Custom { web_card, .. }) => assert_eq!(
                 web_card,
@@ -2376,7 +2444,8 @@ mod tests {
                 entry: "/ext/card.js".to_string(),
             }),
         ));
-        let events = host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), true);
+        let events =
+            host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), true);
         assert_eq!(events.last(), Some(&HostEvent::ReleaseCommandScope));
         assert_eq!(
             host.get_custom_ui_card_module(&id),
@@ -2415,7 +2484,8 @@ mod tests {
                 entry: "/ext/card.js".to_string(),
             }),
         );
-        let events = host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), false);
+        let events =
+            host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), false);
         match &events[0] {
             HostEvent::Request(UiRequest::Custom { web_card, .. }) => assert_eq!(
                 web_card,
@@ -2465,7 +2535,12 @@ mod tests {
     fn a_card_can_settle_only_a_claimed_open_request() {
         let mut host = host();
         let unclaimed = host.begin_custom_ui().unwrap();
-        host.finish_custom_ui(&unclaimed, custom_component(), &CustomUiOptions::default(), false);
+        host.finish_custom_ui(
+            &unclaimed,
+            custom_component(),
+            &CustomUiOptions::default(),
+            false,
+        );
         assert!(host
             .settle_claimed_custom_ui(&unclaimed, CustomUiValue::Value("done".to_string()))
             .is_empty());
@@ -2504,7 +2579,9 @@ mod tests {
             other => panic!("unexpected event {other:?}"),
         }
         assert!(host.pending_ui_requests.is_empty());
-        assert!(host.close_custom_ui(&id, CustomUiValue::Undefined).is_empty());
+        assert!(host
+            .close_custom_ui(&id, CustomUiValue::Undefined)
+            .is_empty());
     }
 
     #[test]
@@ -2513,7 +2590,11 @@ mod tests {
         let id = host.begin_custom_ui().unwrap();
         host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), false);
         let events = host.handle_extension_ui_input(&id, "a");
-        assert_eq!(events.len(), 1, "the same lines are published again as a render");
+        assert_eq!(
+            events.len(),
+            1,
+            "the same lines are published again as a render"
+        );
         match &events[0] {
             HostEvent::Request(UiRequest::Custom { lines, closed, .. }) => {
                 assert!(!closed);
@@ -2561,7 +2642,10 @@ mod tests {
         assert_eq!(host.active_custom_uis[0].1.width, 100);
         assert!(host.resize_custom_ui(&id, None).is_empty());
         assert!(host.resize_custom_ui(&id, Some(f64::NAN)).is_empty());
-        assert!(host.resize_custom_ui(&id, Some(100.0)).is_empty(), "the width did not change");
+        assert!(
+            host.resize_custom_ui(&id, Some(100.0)).is_empty(),
+            "the width did not change"
+        );
         let events = host.resize_custom_ui(&id, Some(60.0));
         assert_eq!(events.len(), 1);
         assert_eq!(host.active_custom_uis[0].1.page_columns, Some(60));
@@ -2573,13 +2657,17 @@ mod tests {
     #[test]
     fn cancelling_every_dialog_and_overlay_reports_them() {
         let mut host = host();
-        host.request_extension_ui(select_request(), None, false, 0).unwrap();
+        host.request_extension_ui(select_request(), None, false, 0)
+            .unwrap();
         let id = host.begin_custom_ui().unwrap();
         host.finish_custom_ui(&id, custom_component(), &CustomUiOptions::default(), false);
         let events = host.cancel_extension_ui();
         assert_eq!(events.len(), 2);
         assert!(matches!(&events[0], HostEvent::Closed { .. }));
-        assert!(matches!(&events[1], HostEvent::Request(UiRequest::Custom { closed: true, .. })));
+        assert!(matches!(
+            &events[1],
+            HostEvent::Request(UiRequest::Custom { closed: true, .. })
+        ));
         assert!(host.pending_ui_responses.is_empty());
         assert!(host.active_custom_uis.is_empty());
     }
@@ -2598,8 +2686,14 @@ mod tests {
             }]
         );
         assert!(host.schedule_extension_frame_render());
-        assert!(!host.schedule_extension_frame_render(), "one timer at a time");
-        assert!(host.run_extension_frame_render().is_empty(), "the lines did not change");
+        assert!(
+            !host.schedule_extension_frame_render(),
+            "one timer at a time"
+        );
+        assert!(
+            host.run_extension_frame_render().is_empty(),
+            "the lines did not change"
+        );
         let data = host.footer_data();
         assert_eq!(data.provider_count, 3);
         assert_eq!(data.statuses, Vec::new());
@@ -2607,7 +2701,10 @@ mod tests {
         host.on_branch_change();
         assert_eq!(host.git_branch_changed(), 1);
         host.git_branch_source_loaded(crate::lib::extension_frame::GitBranchSourceLoad::Failed);
-        assert_eq!(host.extension_frame_events()[1], HostEvent::Header { lines: None });
+        assert_eq!(
+            host.extension_frame_events()[1],
+            HostEvent::Header { lines: None }
+        );
     }
 
     #[test]
@@ -2615,7 +2712,9 @@ mod tests {
         let mut host = host();
         host.set_alive(false);
         assert!(host
-            .set_header(Ok(Some(Box::new(TestFrame { lines: vec!["h".to_string()] }))))
+            .set_header(Ok(Some(Box::new(TestFrame {
+                lines: vec!["h".to_string()]
+            }))))
             .is_empty());
         host.set_alive(true);
         let events = host.set_header(Ok(Some(Box::new(TestFrame {

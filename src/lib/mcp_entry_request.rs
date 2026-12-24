@@ -96,20 +96,9 @@ pub struct McpRequestProject {
     pub allowed_roots: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum McpScope {
-    Global,
-    Project,
-}
-
-impl McpScope {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Global => "global",
-            Self::Project => "project",
-        }
-    }
-}
+/// The scope of a file: the global `mcp.json` or a project's `.pi/mcp.json`
+/// (`lib/mcp-config-read.ts` has the one definition).
+pub use crate::lib::mcp_config_read::McpScope;
 
 /// An entry a route may connect, as its file holds it.
 #[derive(Clone, Debug, PartialEq)]

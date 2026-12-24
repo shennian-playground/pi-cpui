@@ -417,7 +417,7 @@ impl TransportWatch {
         // handshake.
         let error_answer = message
             .get("error")
-            .filter(|error| *error != ConfigValue::Undefined);
+            .filter(|error| **error != ConfigValue::Undefined);
         if Some(&id) == self.initialize_id.as_ref()
             && (error_answer.is_some()
                 || message

@@ -277,7 +277,7 @@ pub fn parse_mcp_config_document(
 // ---------------------------------------------------------------------------
 
 /// Where the bytes go, and with what mode.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct ResolvedTarget {
     /// The configured path: `<agent-dir>/mcp.json` or `<cwd>/.pi/mcp.json`.
     pub path: String,

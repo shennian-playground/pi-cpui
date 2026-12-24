@@ -25,10 +25,11 @@
 use crate::lib::builtin_extensions::{is_mcp_disabled_by_operator, MCP_DISABLE_VARIABLE};
 use crate::lib::mcp_config_key::{canonical_json_at_root, mcp_entry_config_key};
 use crate::lib::mcp_config_values::{
-    find_web_password_field, resolved_config_values, ConfigFieldKind, ConfigValue,
-    McpConfigFieldRef, McpConfigValueParsers, WEB_PASSWORD_VARIABLE,
+    find_web_password_field, resolved_config_values, ConfigValue, McpConfigFieldRef,
+    McpConfigValueParsers, WEB_PASSWORD_VARIABLE,
 };
 use crate::lib::mcp_override::{is_mcp_override_entry, mcp_override_refusal, MCP_OVERRIDE_KEYS};
+use crate::lib::mcp_status::McpServerStatus;
 
 pub const MODULE: &str = "lib/mcp-config-read.ts";
 
@@ -574,6 +575,10 @@ pub struct McpServerInfo {
     pub replaces_global: bool,
     pub override_keys: Option<Vec<String>>,
     pub overridden_by_project: bool,
+    /// The last known connection state, from a test or an open session
+    /// (`lib/mcp-status.ts`): only while it was recorded for this entry as the file holds it now
+    /// (same `config_key`). Attached by `withMcpStatuses()`, never read from a file.
+    pub status: Option<McpServerStatus>,
 }
 
 impl McpServerInfo {
@@ -609,6 +614,7 @@ impl McpServerInfo {
             replaces_global: false,
             override_keys: None,
             overridden_by_project: false,
+            status: None,
         }
     }
 }
@@ -685,7 +691,11 @@ pub fn describe_server(
         .internals
         .map(|internals| (internals.validate)(name, value));
     let config: &ConfigValue = value;
-    let config_key = mcp_entry_config_key(value, validation.as_ref().ok(), context.sign);
+    let config_key = mcp_entry_config_key(
+        value,
+        validation.as_ref().and_then(|result| result.as_ref().ok()),
+        context.sign,
+    );
     let mut info = McpServerInfo::new(name, scope, source_path, config_key);
     info.enabled = config.get("enabled").and_then(|enabled| enabled.as_bool()) != Some(false);
     info.validated = context.internals.is_some();
@@ -1225,6 +1235,7 @@ pub fn entry_canonical_json(value: &ConfigValue) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lib::mcp_config_values::ConfigFieldKind;
 
     fn text(value: &str) -> ConfigValue {
         ConfigValue::String(value.to_string())

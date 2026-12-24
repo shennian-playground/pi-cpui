@@ -177,31 +177,31 @@ pub struct PlainTextTheme;
 impl PlainTextTheme {
     /// The tokens the theme is constructed with: empty strings, so every color is the
     /// terminal's default.
-    pub fn fg_token(&self, _token: &str, text: &str) -> &str {
+    pub fn fg_token<'a>(&self, _token: &str, text: &'a str) -> &'a str {
         text
     }
 
-    pub fn bg_token(&self, _token: &str, text: &str) -> &str {
+    pub fn bg_token<'a>(&self, _token: &str, text: &'a str) -> &'a str {
         text
     }
 
-    pub fn bold(&self, text: &str) -> &str {
+    pub fn bold<'a>(&self, text: &'a str) -> &'a str {
         text
     }
 
-    pub fn italic(&self, text: &str) -> &str {
+    pub fn italic<'a>(&self, text: &'a str) -> &'a str {
         text
     }
 
-    pub fn underline(&self, text: &str) -> &str {
+    pub fn underline<'a>(&self, text: &'a str) -> &'a str {
         text
     }
 
-    pub fn inverse(&self, text: &str) -> &str {
+    pub fn inverse<'a>(&self, text: &'a str) -> &'a str {
         text
     }
 
-    pub fn strikethrough(&self, text: &str) -> &str {
+    pub fn strikethrough<'a>(&self, text: &'a str) -> &'a str {
         text
     }
 
@@ -213,11 +213,11 @@ impl PlainTextTheme {
         ""
     }
 
-    pub fn thinking_border_color(&self, text: &str) -> &str {
+    pub fn thinking_border_color<'a>(&self, text: &'a str) -> &'a str {
         text
     }
 
-    pub fn bash_mode_border_color(&self, text: &str) -> &str {
+    pub fn bash_mode_border_color<'a>(&self, text: &'a str) -> &'a str {
         text
     }
 }
@@ -271,7 +271,10 @@ mod tests {
 
     #[test]
     fn the_module_paths_match_the_source() {
-        assert_eq!(SYSTEM_THEME_MODULE, "dist/modes/interactive/theme/system-theme.js");
+        assert_eq!(
+            SYSTEM_THEME_MODULE,
+            "dist/modes/interactive/theme/system-theme.js"
+        );
         assert_eq!(SYSTEM_THEME_NAME, "system");
         assert_eq!(THEME_COLOR_MODE, "truecolor");
         assert_eq!(
@@ -351,7 +354,10 @@ mod tests {
             ..SystemThemeColors::default()
         };
         let palette = PaletteTheme::from_generated(&generated);
-        assert_eq!(extension_ui_theme(Some(&palette)).fg("text", "hi"), "\u{1b}[39mhi");
+        assert_eq!(
+            extension_ui_theme(Some(&palette)).fg("text", "hi"),
+            "\u{1b}[39mhi"
+        );
         assert_eq!(extension_ui_theme(None).fg("text", "hi"), "hi");
         assert_eq!(extension_ui_theme(None).bg("selectedBg", "hi"), "hi");
         assert_eq!(Appearance::Light.as_str(), "light");

@@ -22,3 +22,21 @@ mod tests {
         assert_eq!(quote_shell_word("a b"), "'a b'");
     }
 }
+
+pub fn shell_operator_at(input:&str)->String{
+    let two=&input[..input.char_indices().nth(2).map(|(index,_)|index).unwrap_or(input.len())];
+    if ["||","&&",";;",">>","<<",">&","<&",">|","<(",">(","&>"].contains(&two) {
+        return two.to_string();
+    }
+    input.chars().next().map(|c|c.to_string()).unwrap_or_default()
+}
+#[cfg(test)]
+mod shell_words_extra_tests {
+    use super::*;
+    #[test]
+    fn operator_rules_match_source() {
+        assert_eq!(shell_operator_at("&& rest"),"&&");
+        assert_eq!(shell_operator_at("| rest"),"|");
+        assert_eq!(shell_operator_at(">>file"),">>");
+    }
+}

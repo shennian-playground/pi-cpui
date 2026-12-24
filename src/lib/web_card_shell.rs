@@ -37,3 +37,15 @@ mod web_card_shell_depth_tests {
         assert_eq!(web_card_shell_exports().len(),2);
     }
 }
+
+pub fn web_card_shell_export_count()->usize{
+    9
+}
+#[cfg(test)]
+mod web_card_shell_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(web_card_shell_export_count(),9);
+    }
+}

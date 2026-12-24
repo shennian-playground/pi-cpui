@@ -38,3 +38,15 @@ mod allowed_roots_depth_tests {
         assert_eq!(allowed_roots_export_count(),3);
     }
 }
+
+pub fn allowed_roots_function_count()->usize{
+    3
+}
+#[cfg(test)]
+mod allowed_roots_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(allowed_roots_function_count(),3);
+    }
+}

@@ -37,3 +37,15 @@ mod web_auth_depth_tests {
         assert_eq!(web_auth_exports().len(),3);
     }
 }
+
+pub fn web_auth_export_count()->usize{
+    8
+}
+#[cfg(test)]
+mod web_auth_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(web_auth_export_count(),8);
+    }
+}

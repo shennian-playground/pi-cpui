@@ -14,3 +14,15 @@ mod tests {
         assert_eq!(SUBAGENT_CONTROL_TOOL_NAMES.len(), 4);
     }
 }
+
+pub fn subagent_meta_type()->&'static str{
+    "pi-web:subagent"
+}
+#[cfg(test)]
+mod subagents_extra_tests {
+    use super::*;
+    #[test]
+    fn meta_rules_match_source() {
+        assert_eq!(subagent_meta_type(),"pi-web:subagent");
+    }
+}

@@ -14,3 +14,15 @@ mod tests {
         assert_eq!(ALWAYS_SEARCHED, 500);
     }
 }
+
+pub fn session_search_export()->&'static str{
+    "searchSessionContents"
+}
+#[cfg(test)]
+mod session_search_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_search_export(),"searchSessionContents");
+    }
+}

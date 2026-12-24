@@ -14,3 +14,15 @@ mod tests {
 }
 
 pub fn parse_terminal_theme(raw:Option<&str>)->&'static str{if raw==Some("light"){"light"}else{"dark"}}
+
+pub fn terminal_theme_storage_key()->&'static str{
+    "pi-web:terminal-theme"
+}
+#[cfg(test)]
+mod terminal_theme_extra_tests {
+    use super::*;
+    #[test]
+    fn key_rules_match_source() {
+        assert_eq!(terminal_theme_storage_key(),"pi-web:terminal-theme");
+    }
+}

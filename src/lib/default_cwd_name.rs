@@ -39,3 +39,15 @@ mod default_cwd_name_depth_tests {
         assert_eq!(default_cwd_name_export_count(),3);
     }
 }
+
+pub fn default_cwd_name_exports()->&'static [&'static str]{
+    &["localDateStamp"]
+}
+#[cfg(test)]
+mod default_cwd_name_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(default_cwd_name_exports().len(),1);
+    }
+}

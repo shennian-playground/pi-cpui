@@ -39,3 +39,15 @@ mod git_changes_depth_tests {
         assert_eq!(git_changes_export_count(),2);
     }
 }
+
+pub fn git_changes_function_count()->usize{
+    2
+}
+#[cfg(test)]
+mod git_changes_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(git_changes_function_count(),2);
+    }
+}

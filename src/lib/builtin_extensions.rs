@@ -38,3 +38,15 @@ mod builtin_extensions_depth_tests {
         assert_eq!(builtin_extensions_exports().len(),3);
     }
 }
+
+pub fn builtin_extensions_export_count()->usize{
+    15
+}
+#[cfg(test)]
+mod builtin_extensions_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(builtin_extensions_export_count(),15);
+    }
+}

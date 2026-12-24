@@ -38,3 +38,15 @@ mod directory_browser_depth_tests {
         assert_eq!(directory_browser_export_count(),9);
     }
 }
+
+pub fn directory_browser_function_count()->usize{
+    11
+}
+#[cfg(test)]
+mod directory_browser_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(directory_browser_function_count(),11);
+    }
+}

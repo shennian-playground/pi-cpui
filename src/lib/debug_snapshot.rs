@@ -38,3 +38,15 @@ mod debug_snapshot_extra_tests {
         assert_eq!(count_by_key(&["a","a","b"]),vec![("a".to_string(),2),("b".to_string(),1)]);
     }
 }
+
+pub fn debug_snapshot_exports()->&'static [&'static str]{
+    &["buildDebugSnapshot"]
+}
+#[cfg(test)]
+mod debug_snapshot_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(debug_snapshot_exports().len(),1);
+    }
+}

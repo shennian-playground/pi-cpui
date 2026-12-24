@@ -1060,3 +1060,74 @@ mod tests {
         assert!(phone.confirm_disabled);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The events around a menu.
+
+/// `SWALLOW_CLICK_MS`: the press that closed the menu swallows the click that
+/// follows it, for this long at most.
+pub const SWALLOW_CLICK_MS: u64 = 1_000;
+
+/// `swallowNextClickOn`: the opener was pressed while its menu was open, so that
+/// press closed the menu — and its click must not open it again. Without this a
+/// second click on ⋯ would close and reopen the menu instead of closing it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClickSwallow {
+    /// The listener is added in the capture phase, on the document, so it runs
+    /// before the opener's own handler.
+    pub capture: bool,
+    /// It is removed on the first click, whatever it hit.
+    pub stops_on_first_click: bool,
+    /// …and at this point regardless, so a press that never became a click
+    /// does not swallow a later one.
+    pub timeout_ms: u64,
+}
+
+pub fn click_swallow() -> ClickSwallow {
+    ClickSwallow { capture: true, stops_on_first_click: true, timeout_ms: SWALLOW_CLICK_MS }
+}
+
+/// Whether the swallowed click is prevented: only one that hit the opener or
+/// something inside it.
+pub fn click_is_swallowed(opener_contains_target: bool) -> bool {
+    opener_contains_target
+}
+
+/// `activateOnEnter`: Enter activates the row — but not a keypress an IME is
+/// composing (which is a confirmation, not an Enter), and not `keyCode` 229,
+/// which some browsers report while composing.
+pub fn enter_activates(key: &str, composing: bool, key_code: u32) -> bool {
+    key == "Enter" && !composing && key_code != 229
+}
+
+/// `stopReactPropagation`: the portal is outside the sidebar in the page, but
+/// React still bubbles its events to the components that rendered it — a click
+/// on an item would reach the session row underneath and select it, so events
+/// stop at the menu.
+pub fn menu_stops_propagation() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod event_tests {
+    use super::*;
+
+    #[test]
+    fn the_swallowed_click() {
+        let swallow = click_swallow();
+        assert!(swallow.capture && swallow.stops_on_first_click);
+        assert_eq!(swallow.timeout_ms, SWALLOW_CLICK_MS);
+        assert!(click_is_swallowed(true));
+        assert!(!click_is_swallowed(false));
+    }
+
+    #[test]
+    fn enter_activates_a_row() {
+        assert!(enter_activates("Enter", false, 13));
+        // Composing: the Enter is the IME's confirmation.
+        assert!(!enter_activates("Enter", true, 13));
+        assert!(!enter_activates("Enter", false, 229));
+        assert!(!enter_activates(" ", false, 32));
+        assert!(menu_stops_propagation());
+    }
+}

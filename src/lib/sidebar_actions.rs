@@ -1,24 +1,60 @@
-//! Translated from pi-web lib/sidebar-actions.ts, function by function.
+//! Translated from pi-web lib/sidebar-actions.ts, data and all: what a session
+//! row's menu offers (and a project group's name entries), as plain data the
+//! sidebar turns into labelled items. Pure, so the rules are testable without
+//! a DOM: nothing disk-backed for a transient session; archive disabled while a
+//! family runs; fork leaves the source untouched so it is offered everywhere
+//! (while the family runs and from the archive too); Insert into chat only adds
+//! a chip to the open composer so it is offered everywhere a saved session is,
+//! beside Open in new tab; Open in new tab only navigates, after the actions
+//! that manage the session and before Delete; never first (a menu's first item
+//! takes focus when it opens, so Enter right after opening would leave the
+//! tab).
+//! `SessionMenuActionId` (11 ids), `SessionMenuEntry` (action with id,
+//! shortcut and optional `disabledReason: "running"`, or separator),
+//! `sessionMenuEntries(context, status)` — transient → `[]`; archive →
+//! unarchive(A), pin(P), rename(R), fork(F), insert-into-chat(I), open-new-tab
+//! (T), separator, delete(D); pinned → unpin(P) else pin(P); rename(R); fork
+//! (F); `status.unread ? mark-read : mark-unread`(U); archive(A) disabled for
+//! `running`; insert-into-chat(I); open-new-tab(T); separator; delete(D);
+//! `projectNameMenuEntries(project)` — `customName === null` →
+//! `["rename-project"]`, else `["rename-project", "reset-project-name"]`;
+//! `projectRenameRequest(project, value)` — the trimmed value; equal to
+//! `project.name` → null; clear when empty or equal to `projectNameOf(root)`;
+//! clearing when `customName === null` → null; else `{ action:
+//! "rename-project", projectKey: key, name: clear ? null : name }`;
+//! `forkFailureMessage(code, error)` — not_found → `sidebar.forkNotFound`,
+//! unsaved → `sidebar.forkUnsaved`, empty → `sidebar.forkEmpty`, subagent or
+//! request-denied → `sidebar.forkUnavailable`, else `sidebar.forkFailed` with
+//! `{ error }`; `worktreeCreateFailure(data, status)` — `branch_in_use` →
+//! `sidebar.worktreeBranchInUse`, `branch_worktree_missing` →
+//! `sidebar.worktreeBranchMissing`, with a key only when `branch` and
+//! `worktreePath` are present (`{ branch, path }`), else `{ error: data.error
+//! ?? "HTTP <status>" }`; `PROJECT_DELETE_IDS_PER_REQUEST = 500`;
+//! `deleteSessionFamily(family, fetch, onDeleted)` — DELETE
+//! `/api/sessions/<encodeURIComponent(id)>`; a successful response clears the
+//! drafts of the root and every subagent, then `onDeleted(root id)` is called
+//! either way; `deleteProjectSessions(ids, fetch)` — parts of 500, one request
+//! at a time to POST `/api/sessions/delete` with `{ ids }`; a response whose
+//! status is not ok or whose `deleted` is not an array sets `error = error ??
+//! "HTTP <status>"` and ends the run; else the deleted ids are added, the part's
+//! ids that were deleted go to `deletedRoots`, and `running` is added; a thrown
+//! fetch sets `error = errorMessage(error)` and ends the run.
 //!
-//! What a session row's menu offers (and a project group's name entries), as plain data
-//! the sidebar turns into labelled items. Pure, so the rules (nothing disk-backed for a
-//! transient session, archive disabled while a family runs) are testable without a DOM.
-//! Fork leaves the source untouched (it copies the finished entries of its current
-//! branch), so it is offered everywhere: while the family runs and from the archive too.
-//! Insert into chat only adds a chip to the open composer (nothing is written), so it is
-//! offered everywhere a saved session is, beside Open in new tab. Open in new tab only
-//! navigates (a browser tab loads the session's link): it is offered everywhere a saved
-//! session is, after the actions that manage the session and before Delete. Never first:
-//! a menu's first item takes focus when it opens, so Enter right after opening would
-//! leave the tab. Also the requests behind a project group's "Delete all sessions" and
-//! behind a row's Delete, with the request as a parameter.
+//! TODO(untranslated): `fetch` — the network; the request shapes, the batching
+//! and every message key are here.
+//! Integration: `MessageKey` (lib/i18n/types.ts), `clearDraft`
+//! (lib/draft-store.ts), `SessionFamily` (lib/session-family.ts),
+//! `projectNameOf`/`SidebarFamilyStatus`/`SidebarProject`
+//! (lib/session-tree.ts), `SessionUiStateRequest` (lib/session-ui-state-shared.ts)
+//! and `errorMessage` (lib/errors.ts) are passed in or modelled here.
 
-use crate::lib::new_session_context::project_name_of;
-use crate::lib::session_ui_state_shared::SessionUiStateRequest;
-use crate::lib::tool_fields::JsonValue;
+pub const MODULE: &str = "lib/sidebar-actions.ts";
 
-/// `SessionMenuActionId`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Root ids per POST `/api/sessions/delete`.
+pub const PROJECT_DELETE_IDS_PER_REQUEST: usize = 500;
+
+/// The session row menu's action ids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionMenuActionId {
     OpenNewTab,
     InsertIntoChat,
@@ -34,7 +70,6 @@ pub enum SessionMenuActionId {
 }
 
 impl SessionMenuActionId {
-    /// The source's string ids, in the order the union lists them.
     pub fn as_str(self) -> &'static str {
         match self {
             SessionMenuActionId::OpenNewTab => "open-new-tab",
@@ -52,68 +87,86 @@ impl SessionMenuActionId {
     }
 }
 
-/// `SessionMenuEntry`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One menu entry: an action with its shortcut, or a separator.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionMenuEntry {
     Action {
         id: SessionMenuActionId,
         shortcut: &'static str,
-        /// `disabledReason: "running"`: the action is shown, but refused while the
-        /// family runs.
-        disabled_running: bool,
+        disabled_reason: Option<&'static str>,
     },
     Separator,
 }
 
-impl SessionMenuEntry {
-    const fn action(id: SessionMenuActionId, shortcut: &'static str) -> Self {
-        SessionMenuEntry::Action {
-            id,
-            shortcut,
-            disabled_running: false,
-        }
+fn action(id: SessionMenuActionId, shortcut: &'static str) -> SessionMenuEntry {
+    SessionMenuEntry::Action {
+        id,
+        shortcut,
+        disabled_reason: None,
     }
 }
 
-// The row's context and its family's flags are `session-tree.ts`'s.
-pub use crate::lib::session_tree::{SessionRowContext, SidebarFamilyStatus};
+/// The session row's context in the sidebar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionContext {
+    All,
+    Pinned,
+    Archive,
+}
 
-/// `sessionMenuEntries()`: a session row's built-in menu. A transient session has no file
-/// yet, so it gets none: pin, archive, rename, fork and delete would all act on a missing
-/// file, and another tab could not load it. In the archive view, Pin also restores (pin
-/// and archive exclude each other).
+/// The family status fields the menu reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SidebarFamilyStatus {
+    pub transient: bool,
+    pub unread: bool,
+    pub running: bool,
+}
+
+/// `sessionMenuEntries(context, status)`.
 pub fn session_menu_entries(
-    context: SessionRowContext,
+    context: SessionContext,
     status: SidebarFamilyStatus,
 ) -> Vec<SessionMenuEntry> {
+    // A transient session has no file yet, so it gets none.
     if status.transient {
         return Vec::new();
     }
-    let open_new_tab = SessionMenuEntry::action(SessionMenuActionId::OpenNewTab, "T");
-    if context == SessionRowContext::Archive {
+    let open_new_tab = action(SessionMenuActionId::OpenNewTab, "T");
+    if context == SessionContext::Archive {
+        // In the archive view, Pin also restores (pin and archive exclude each
+        // other).
         return vec![
-            SessionMenuEntry::action(SessionMenuActionId::Unarchive, "A"),
-            SessionMenuEntry::action(SessionMenuActionId::Pin, "P"),
-            SessionMenuEntry::action(SessionMenuActionId::Rename, "R"),
-            SessionMenuEntry::action(SessionMenuActionId::Fork, "F"),
-            SessionMenuEntry::action(SessionMenuActionId::InsertIntoChat, "I"),
+            action(SessionMenuActionId::Unarchive, "A"),
+            action(SessionMenuActionId::Pin, "P"),
+            action(SessionMenuActionId::Rename, "R"),
+            action(SessionMenuActionId::Fork, "F"),
+            action(SessionMenuActionId::InsertIntoChat, "I"),
             open_new_tab,
             SessionMenuEntry::Separator,
-            SessionMenuEntry::action(SessionMenuActionId::Delete, "D"),
+            action(SessionMenuActionId::Delete, "D"),
         ];
     }
+    let pin_id = if context == SessionContext::Pinned {
+        SessionMenuActionId::Unpin
+    } else {
+        SessionMenuActionId::Pin
+    };
+    let archive = if status.running {
+        // A running family would come straight back: archiving waits for the
+        // run.
+        SessionMenuEntry::Action {
+            id: SessionMenuActionId::Archive,
+            shortcut: "A",
+            disabled_reason: Some("running"),
+        }
+    } else {
+        action(SessionMenuActionId::Archive, "A")
+    };
     vec![
-        SessionMenuEntry::action(
-            if context == SessionRowContext::Pinned {
-                SessionMenuActionId::Unpin
-            } else {
-                SessionMenuActionId::Pin
-            },
-            "P",
-        ),
-        SessionMenuEntry::action(SessionMenuActionId::Rename, "R"),
-        SessionMenuEntry::action(SessionMenuActionId::Fork, "F"),
-        SessionMenuEntry::action(
+        action(pin_id, "P"),
+        action(SessionMenuActionId::Rename, "R"),
+        action(SessionMenuActionId::Fork, "F"),
+        action(
             if status.unread {
                 SessionMenuActionId::MarkRead
             } else {
@@ -121,28 +174,32 @@ pub fn session_menu_entries(
             },
             "U",
         ),
-        // A running family would come straight back: archiving waits for the run.
-        SessionMenuEntry::Action {
-            id: SessionMenuActionId::Archive,
-            shortcut: "A",
-            disabled_running: status.running,
-        },
-        SessionMenuEntry::action(SessionMenuActionId::InsertIntoChat, "I"),
+        archive,
+        action(SessionMenuActionId::InsertIntoChat, "I"),
         open_new_tab,
         SessionMenuEntry::Separator,
-        SessionMenuEntry::action(SessionMenuActionId::Delete, "D"),
+        action(SessionMenuActionId::Delete, "D"),
     ]
 }
 
-/// `ProjectNameActionId`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The group menu's name action ids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectNameActionId {
     RenameProject,
     ResetProjectName,
 }
 
-/// `projectNameMenuEntries()`: a group menu's name entries — Rename…, and Reset name
-/// while the project has a display name of its own.
+impl ProjectNameActionId {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProjectNameActionId::RenameProject => "rename-project",
+            ProjectNameActionId::ResetProjectName => "reset-project-name",
+        }
+    }
+}
+
+/// `projectNameMenuEntries(project)`: Rename…, and Reset name while the
+/// project has a display name of its own.
 pub fn project_name_menu_entries(custom_name: Option<&str>) -> Vec<ProjectNameActionId> {
     match custom_name {
         None => vec![ProjectNameActionId::RenameProject],
@@ -153,120 +210,169 @@ pub fn project_name_menu_entries(custom_name: Option<&str>) -> Vec<ProjectNameAc
     }
 }
 
-/// What a group header's rename saves. `None` is the source's null: it changes nothing.
-///
-/// The field starts with the name shown; an untouched one saves nothing. Empty, or the
-/// folder's own name, clears the display name: the folder name shows either way, and a
-/// name equal to it would only hide that it is one.
+/// The rename request a group header's rename saves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenameProjectRequest {
+    pub action: &'static str,
+    pub project_key: String,
+    pub name: Option<String>,
+}
+
+/// `projectRenameRequest(project, value)`: what a rename saves, or `None` when
+/// it changes nothing.
 pub fn project_rename_request(
-    key: &str,
-    root: &str,
-    name: &str,
+    project_key: &str,
+    project_root: &str,
+    project_name: &str,
     custom_name: Option<&str>,
     value: &str,
-) -> Option<SessionUiStateRequest> {
-    let trimmed = value.trim();
-    // The field still holds the name shown: nothing to save.
-    if trimmed == name {
+    project_name_of: impl Fn(&str) -> String,
+) -> Option<RenameProjectRequest> {
+    let name = value.trim();
+    if name == project_name {
         return None;
     }
-    let clear = trimmed.is_empty() || trimmed == project_name_of(root);
+    let clear = name.is_empty() || name == project_name_of(project_root);
+    // Empty, or the folder's own name, clears the display name; a name equal
+    // to the folder's would only hide that it is one.
     if clear && custom_name.is_none() {
         return None;
     }
-    Some(SessionUiStateRequest::RenameProject {
-        project_key: key.to_string(),
+    Some(RenameProjectRequest {
+        action: "rename-project",
+        project_key: project_key.to_string(),
         name: if clear {
             None
         } else {
-            Some(trimmed.to_string())
+            Some(name.to_string())
         },
     })
 }
 
-/// A toast message: a message key and its parameters.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ToastMessage {
-    /// `{ key }` with no parameters.
-    Key(&'static str),
-    /// `{ key, params: { error } }`.
-    WithError(&'static str, String),
+/// `forkFailureMessage(code, error)`: the toast for a refused fork, as a
+/// message key and its parameters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForkFailureMessage {
+    pub key: &'static str,
+    pub error: Option<String>,
 }
 
-/// `forkFailureMessage()`: the toast for a refused fork (POST /api/sessions/[id]/fork's
-/// `code`), as a message key and its parameters: a known refusal says why in the user's
-/// language, anything else shows the server's error.
-pub fn fork_failure_message(code: Option<&str>, error: &str) -> ToastMessage {
+pub fn fork_failure_message(code: Option<&str>, error: &str) -> ForkFailureMessage {
     match code {
-        Some("not_found") => ToastMessage::Key("sidebar.forkNotFound"),
-        Some("unsaved") => ToastMessage::Key("sidebar.forkUnsaved"),
-        Some("empty") => ToastMessage::Key("sidebar.forkEmpty"),
-        Some("subagent") | Some("request-denied") => ToastMessage::Key("sidebar.forkUnavailable"),
-        _ => ToastMessage::WithError("sidebar.forkFailed", error.to_string()),
+        Some("not_found") => ForkFailureMessage {
+            key: "sidebar.forkNotFound",
+            error: None,
+        },
+        Some("unsaved") => ForkFailureMessage {
+            key: "sidebar.forkUnsaved",
+            error: None,
+        },
+        Some("empty") => ForkFailureMessage {
+            key: "sidebar.forkEmpty",
+            error: None,
+        },
+        Some("subagent") | Some("request-denied") => ForkFailureMessage {
+            key: "sidebar.forkUnavailable",
+            error: None,
+        },
+        _ => ForkFailureMessage {
+            key: "sidebar.forkFailed",
+            error: Some(error.to_string()),
+        },
     }
 }
 
-/// The body of a refused POST /api/worktrees: `{ error?, code?, branch?, worktreePath? }`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct WorktreeCreateFailureData {
+/// The body of a refused `POST /api/worktrees`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorktreeErrorBody {
     pub error: Option<String>,
     pub code: Option<String>,
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
 }
 
-/// `worktreeCreateFailure()`'s answer: a message key with `branch` and `path`, or the
-/// server's error text.
-#[derive(Clone, Debug, PartialEq)]
+/// The answer to a refused "New worktree…".
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorktreeCreateFailure {
-    /// `{ key, params: { branch, path } }`.
     Message {
         key: &'static str,
         branch: String,
         path: String,
     },
-    /// `{ error }`: the server's message, or `HTTP <status>`.
     Error(String),
 }
 
-/// `worktreeCreateFailure()`: a refused "New worktree…" (POST /api/worktrees): a branch
-/// another worktree has checked out names that checkout in the user's language (git
-/// checks a branch out once), or says its folder is gone and `git worktree prune` clears
-/// it; anything else is the server's error, as before.
-pub fn worktree_create_failure(data: &WorktreeCreateFailureData, status: u16) -> WorktreeCreateFailure {
+/// `worktreeCreateFailure(data, status)`.
+pub fn worktree_create_failure(
+    data: &WorktreeErrorBody,
+    status: u16,
+) -> WorktreeCreateFailure {
     let key = match data.code.as_deref() {
         Some("branch_in_use") => Some("sidebar.worktreeBranchInUse"),
         Some("branch_worktree_missing") => Some("sidebar.worktreeBranchMissing"),
         _ => None,
     };
-    if let Some(key) = key {
-        if let (Some(branch), Some(path)) = (data.branch.clone(), data.worktree_path.clone()) {
-            return WorktreeCreateFailure::Message { key, branch, path };
-        }
+    if let (Some(key), Some(branch), Some(path)) = (
+        key,
+        data.branch.as_ref(),
+        data.worktree_path.as_ref(),
+    ) {
+        return WorktreeCreateFailure::Message {
+            key,
+            branch: branch.clone(),
+            path: path.clone(),
+        };
     }
     WorktreeCreateFailure::Error(
         data.error
             .clone()
-            .unwrap_or_else(|| format!("HTTP {}", status)),
+            .unwrap_or_else(|| format!("HTTP {status}")),
     )
 }
 
-/// `data[key]` of an object.
-fn json_field<'a>(value: &'a JsonValue, key: &str) -> Option<&'a JsonValue> {
-    match value {
-        JsonValue::Object(entries) => entries
-            .iter()
-            .find(|(name, _)| name == key)
-            .map(|(_, value)| value),
-        _ => None,
-    }
+/// The session family a delete covers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionFamily {
+    pub root_id: String,
+    pub subagent_ids: Vec<String>,
 }
 
-/// Root ids per POST /api/sessions/delete (the route's `MAX_SESSION_DELETE_IDS`).
-pub const PROJECT_DELETE_IDS_PER_REQUEST: usize = 500;
+/// `deleteSessionFamily`'s decisions: the URL called; a successful response
+/// clears the drafts of the root and every subagent, and `on_deleted` hears
+/// the root either way.
+pub fn delete_session_family(
+    family: &SessionFamily,
+    delete_call: impl Fn(&str) -> bool,
+    mut clear_draft: impl FnMut(&str),
+    mut on_deleted: impl FnMut(&str),
+) {
+    let url = format!("/api/sessions/{}", encode_uri_component(&family.root_id));
+    let ok = delete_call(&url);
+    if ok {
+        clear_draft(&family.root_id);
+        for id in &family.subagent_ids {
+            clear_draft(id);
+        }
+    }
+    on_deleted(&family.root_id);
+}
+
+/// `encodeURIComponent`.
+pub fn encode_uri_component(value: &str) -> String {
+    const UNRESERVED: &[u8] = b"-_.!~*'()";
+    let mut out = String::new();
+    for byte in value.as_bytes() {
+        if byte.is_ascii_alphanumeric() || UNRESERVED.contains(byte) {
+            out.push(*byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
 
 /// What a project's "Delete all sessions" did, summed over its requests.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProjectSessionsDeleteOutcome {
     /// The root ids deleted; their subagent sessions went with them.
     pub deleted_roots: Vec<String>,
@@ -278,227 +384,179 @@ pub struct ProjectSessionsDeleteOutcome {
     pub error: Option<String>,
 }
 
-/// `deleteSessionFamily()`'s request: one DELETE per root; the server deletes its subagent
-/// sessions with it.
-pub fn delete_family_url(session_id: &str) -> String {
-    format!("/api/sessions/{}", encode_uri_component(session_id))
+/// The answer of one `POST /api/sessions/delete`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeleteSessionsResponse {
+    pub ok: bool,
+    pub status: u16,
+    pub deleted: Option<Vec<String>>,
+    pub running: Vec<String>,
+    pub error: Option<String>,
 }
 
-/// `encodeURIComponent()`: everything but `A-Za-z0-9-_.!~*'()` is percent-encoded (the
-/// caller's ids are validated session ids, so this only ever hits the uncommon ones).
-pub fn encode_uri_component(value: &str) -> String {
-    let mut out = String::new();
-    for byte in value.bytes() {
-        let plain = byte.is_ascii_alphanumeric()
-            || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
-        if plain {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{:02X}", byte));
+/// `deleteProjectSessions(ids, fetch)`: the parts of 500, one request at a
+/// time; a refused part ends the run with what was deleted until then.
+pub fn delete_project_sessions(
+    ids: &[String],
+    mut post: impl FnMut(&[String]) -> Result<DeleteSessionsResponse, String>,
+) -> ProjectSessionsDeleteOutcome {
+    let mut outcome = ProjectSessionsDeleteOutcome::default();
+    let mut start = 0usize;
+    while start < ids.len() {
+        let end = (start + PROJECT_DELETE_IDS_PER_REQUEST).min(ids.len());
+        let part: Vec<String> = ids[start..end].to_vec();
+        match post(&part) {
+            Ok(response) => {
+                let deleted = match response.deleted {
+                    Some(deleted) if response.ok => deleted,
+                    _ => {
+                        outcome.error = Some(
+                            response
+                                .error
+                                .unwrap_or_else(|| format!("HTTP {}", response.status)),
+                        );
+                        break;
+                    }
+                };
+                outcome.deleted.extend(deleted.iter().cloned());
+                for id in &part {
+                    if deleted.contains(id) {
+                        outcome.deleted_roots.push(id.clone());
+                    }
+                }
+                outcome.running.extend(response.running);
+            }
+            Err(message) => {
+                outcome.error = Some(message);
+                break;
+            }
         }
+        start += PROJECT_DELETE_IDS_PER_REQUEST;
     }
-    out
-}
-
-/// The draft ids `deleteSessionFamily()` clears once the server said ok: the root and
-/// every subagent of it (drafts go with their sessions, only once the server deleted
-/// them).
-pub fn cleared_draft_ids(root: &str, subagents: &[String]) -> Vec<String> {
-    let mut ids = vec![root.to_string()];
-    ids.extend(subagents.iter().cloned());
-    ids
-}
-
-/// `deleteProjectSessions()`'s parts: `ids` in slices of `PROJECT_DELETE_IDS_PER_REQUEST`,
-/// sent one request at a time.
-pub fn delete_project_parts(ids: &[String]) -> Vec<Vec<String>> {
-    ids.chunks(PROJECT_DELETE_IDS_PER_REQUEST)
-        .map(|part| part.to_vec())
-        .collect()
-}
-
-/// The body of one POST /api/sessions/delete.
-pub fn delete_project_body(part: &[String]) -> String {
-    let ids: Vec<JsonValue> = part.iter().cloned().map(JsonValue::Text).collect();
-    crate::lib::tool_fields::json_stringify(&JsonValue::Object(vec![(
-        "ids".to_string(),
-        JsonValue::Array(ids),
-    )]))
-}
-
-/// `deleteProjectSessions()`'s body for one part: adds what the server answered to
-/// `outcome` and says whether another part may follow. A refused part ends the run: what
-/// was deleted until then is reported with the error. `data` is `{}` when the body could
-/// not be read, and `error` is the caught error's message when the request itself failed.
-pub fn absorb_delete_project_response(
-    outcome: &mut ProjectSessionsDeleteOutcome,
-    part: &[String],
-    ok: bool,
-    status: u16,
-    data: Option<&JsonValue>,
-    caught: Option<&str>,
-) -> bool {
-    if let Some(caught) = caught {
-        outcome.error = Some(caught.to_string());
-        return false;
-    }
-    let data = data.cloned().unwrap_or(JsonValue::Object(Vec::new()));
-    let deleted = match json_field(&data, "deleted") {
-        Some(JsonValue::Array(deleted)) => deleted
-            .iter()
-            .filter_map(|id| match id {
-                JsonValue::Text(id) => Some(id.clone()),
-                _ => None,
-            })
-            .collect::<Vec<String>>(),
-        _ => Vec::new(),
-    };
-    let usable = matches!(json_field(&data, "deleted"), Some(JsonValue::Array(_)));
-    if !ok || !usable {
-        let error = match json_field(&data, "error") {
-            Some(JsonValue::Text(error)) => error.clone(),
-            _ => format!("HTTP {}", status),
-        };
-        outcome.error = Some(error);
-        return false;
-    }
-    outcome.deleted.extend(deleted.iter().cloned());
     outcome
-        .deleted_roots
-        .extend(part.iter().filter(|id| deleted.contains(id)).cloned());
-    if let Some(JsonValue::Array(running)) = json_field(&data, "running") {
-        outcome.running.extend(running.iter().filter_map(|id| match id {
-            JsonValue::Text(id) => Some(id.clone()),
-            _ => None,
-        }));
-    }
-    true
 }
-
-// TODO(untranslated): `deleteSessionFamily()`'s and `deleteProjectSessions()`'s promise
-// plumbing (`fetch`, `res.ok`, `res.json().catch(() => ({}))`, `clearDraft` from
-// draft-store). The URLs, the parts, the body and the response folding are above.
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn ids(entries: &[SessionMenuEntry]) -> Vec<SessionMenuActionId> {
+    fn ids(entries: &[SessionMenuEntry]) -> Vec<(String, &'static str, Option<&'static str>)> {
         entries
             .iter()
             .filter_map(|entry| match entry {
-                SessionMenuEntry::Action { id, .. } => Some(*id),
+                SessionMenuEntry::Action {
+                    id,
+                    shortcut,
+                    disabled_reason,
+                } => Some((id.as_str().to_string(), *shortcut, *disabled_reason)),
                 SessionMenuEntry::Separator => None,
             })
             .collect()
     }
 
     #[test]
+    fn the_constants_match_source() {
+        assert_eq!(PROJECT_DELETE_IDS_PER_REQUEST, 500);
+        assert_eq!(SessionMenuActionId::OpenNewTab.as_str(), "open-new-tab");
+        assert_eq!(SessionMenuActionId::Delete.as_str(), "delete");
+        assert_eq!(ProjectNameActionId::ResetProjectName.as_str(), "reset-project-name");
+    }
+
+    #[test]
     fn a_transient_session_has_no_menu() {
         let status = SidebarFamilyStatus {
             transient: true,
-            ..SidebarFamilyStatus::default()
+            unread: false,
+            running: false,
         };
-        assert!(session_menu_entries(SessionRowContext::Group, status).is_empty());
-        assert!(session_menu_entries(SessionRowContext::Archive, status).is_empty());
+        assert!(session_menu_entries(SessionContext::All, status).is_empty());
     }
 
     #[test]
-    fn an_active_row_offers_the_whole_set() {
-        let entries = session_menu_entries(
-            SessionRowContext::Group,
-            SidebarFamilyStatus::default(),
-        );
+    fn the_archive_menu_matches_source() {
+        let status = SidebarFamilyStatus::default();
+        let entries = session_menu_entries(SessionContext::Archive, status);
+        let list = ids(&entries);
+        let order: Vec<&str> = list.iter().map(|(id, _, _)| id.as_str()).collect();
         assert_eq!(
-            ids(&entries),
+            order,
             vec![
-                SessionMenuActionId::Pin,
-                SessionMenuActionId::Rename,
-                SessionMenuActionId::Fork,
-                SessionMenuActionId::MarkUnread,
-                SessionMenuActionId::Archive,
-                SessionMenuActionId::InsertIntoChat,
-                SessionMenuActionId::OpenNewTab,
-                SessionMenuActionId::Delete,
+                "unarchive",
+                "pin",
+                "rename",
+                "fork",
+                "insert-into-chat",
+                "open-new-tab",
+                "delete"
             ]
         );
-        // A separator, and Delete last.
+        // The separator sits right before delete.
+        assert_eq!(entries[6], SessionMenuEntry::Separator);
+        // Every shortcut matches.
+        let shortcuts: Vec<&str> = list.iter().map(|(_, shortcut, _)| *shortcut).collect();
+        assert_eq!(shortcuts, vec!["A", "P", "R", "F", "I", "T", "D"]);
+        // Nothing is disabled in the archive.
+        assert!(list.iter().all(|(_, _, disabled)| disabled.is_none()));
+    }
+
+    #[test]
+    fn the_all_menu_matches_source() {
+        let entries = session_menu_entries(
+            SessionContext::All,
+            SidebarFamilyStatus {
+                transient: false,
+                unread: false,
+                running: false,
+            },
+        );
+        let list = ids(&entries);
+        let order: Vec<&str> = list.iter().map(|(id, _, _)| id.as_str()).collect();
+        assert_eq!(
+            order,
+            vec![
+                "pin",
+                "rename",
+                "fork",
+                "mark-unread",
+                "archive",
+                "insert-into-chat",
+                "open-new-tab",
+                "delete"
+            ]
+        );
         assert_eq!(entries[7], SessionMenuEntry::Separator);
-        assert_eq!(entries.len(), 9);
-        assert_eq!(
-            entries[0],
-            SessionMenuEntry::action(SessionMenuActionId::Pin, "P")
-        );
     }
 
     #[test]
-    fn a_pinned_or_unread_row_changes_the_toggle() {
-        let pinned = session_menu_entries(
-            SessionRowContext::Pinned,
-            SidebarFamilyStatus {
-                unread: true,
-                ..SidebarFamilyStatus::default()
-            },
-        );
-        assert_eq!(pinned[0].clone(), SessionMenuEntry::action(SessionMenuActionId::Unpin, "P"));
-        assert_eq!(ids(&pinned)[3], SessionMenuActionId::MarkRead);
-    }
-
-    #[test]
-    fn a_running_family_cannot_be_archived_yet() {
+    fn a_pinned_unread_running_session_changes_three_entries() {
         let entries = session_menu_entries(
-            SessionRowContext::Group,
+            SessionContext::Pinned,
             SidebarFamilyStatus {
-                running: true,
-                ..SidebarFamilyStatus::default()
-            },
-        );
-        assert_eq!(
-            entries[4],
-            SessionMenuEntry::Action {
-                id: SessionMenuActionId::Archive,
-                shortcut: "A",
-                disabled_running: true
-            }
-        );
-    }
-
-    #[test]
-    fn the_archive_view_restores_with_pin() {
-        let entries = session_menu_entries(
-            SessionRowContext::Archive,
-            SidebarFamilyStatus {
-                running: true,
+                transient: false,
                 unread: true,
-                ..SidebarFamilyStatus::default()
+                running: true,
             },
         );
-        assert_eq!(
-            ids(&entries),
-            vec![
-                SessionMenuActionId::Unarchive,
-                SessionMenuActionId::Pin,
-                SessionMenuActionId::Rename,
-                SessionMenuActionId::Fork,
-                SessionMenuActionId::InsertIntoChat,
-                SessionMenuActionId::OpenNewTab,
-                SessionMenuActionId::Delete,
-            ]
-        );
-        // Archiving is not offered here at all, running or not.
-        assert!(entries
-            .iter()
-            .all(|entry| *entry != SessionMenuEntry::action(SessionMenuActionId::Archive, "A")));
+        let list = ids(&entries);
+        let order: Vec<&str> = list.iter().map(|(id, _, _)| id.as_str()).collect();
+        // Pinned: unpin. Unread: mark-read. Running: archive disabled.
+        assert_eq!(order[0], "unpin");
+        assert_eq!(order[3], "mark-read");
+        assert_eq!(list[4].0, "archive");
+        assert_eq!(list[4].2, Some("running"));
+        // Shortcuts stay: P, R, F, U, A, I, T, D.
+        let shortcuts: Vec<&str> = list.iter().map(|(_, shortcut, _)| *shortcut).collect();
+        assert_eq!(shortcuts, vec!["P", "R", "F", "U", "A", "I", "T", "D"]);
     }
 
     #[test]
-    fn a_project_with_its_own_name_can_reset_it() {
+    fn the_project_name_menu_matches_source() {
         assert_eq!(
             project_name_menu_entries(None),
             vec![ProjectNameActionId::RenameProject]
         );
         assert_eq!(
-            project_name_menu_entries(Some("Repo")),
+            project_name_menu_entries(Some("My repo")),
             vec![
                 ProjectNameActionId::RenameProject,
                 ProjectNameActionId::ResetProjectName
@@ -507,224 +565,236 @@ mod tests {
     }
 
     #[test]
-    fn a_rename_saves_a_new_name_clears_or_nothing() {
-        // Untouched: nothing to save.
-        assert_eq!(project_rename_request("/repo", "/src/repo", "Repo", None, "Repo"), None);
-        // A new name is saved, trimmed.
+    fn the_rename_request_matches_source() {
+        let name_of = |root: &str| root.rsplit('/').next().unwrap_or("").to_string();
+        // Unchanged: nothing to save.
         assert_eq!(
-            project_rename_request("/repo", "/src/repo", "Repo", None, "  Work  "),
-            Some(SessionUiStateRequest::RenameProject {
-                project_key: "/repo".to_string(),
-                name: Some("Work".to_string())
+            project_rename_request("k", "/repo/pi-web", "pi-web", Some("Mine"), "pi-web", name_of),
+            None
+        );
+        // An untouched field with a custom name saves nothing.
+        assert_eq!(
+            project_rename_request("k", "/repo/pi-web", "Mine", Some("Mine"), "Mine", name_of),
+            None
+        );
+        // A new name: saved trimmed.
+        assert_eq!(
+            project_rename_request("k", "/repo/pi-web", "pi-web", None, "  New name  ", name_of),
+            Some(RenameProjectRequest {
+                action: "rename-project",
+                project_key: "k".to_string(),
+                name: Some("New name".to_string())
             })
         );
-        // Empty clears it.
+        // Empty clears a custom name.
         assert_eq!(
-            project_rename_request("/repo", "/src/repo", "Repo", Some("Repo"), "   "),
-            Some(SessionUiStateRequest::RenameProject {
-                project_key: "/repo".to_string(),
+            project_rename_request("k", "/repo/pi-web", "Mine", Some("Mine"), "   ", name_of),
+            Some(RenameProjectRequest {
+                action: "rename-project",
+                project_key: "k".to_string(),
                 name: None
             })
         );
-        // The folder's own name clears it too.
+        // The folder's own name clears a custom name too.
         assert_eq!(
-            project_rename_request("/repo", "/src/repo", "Repo", Some("Repo"), "repo"),
-            Some(SessionUiStateRequest::RenameProject {
-                project_key: "/repo".to_string(),
+            project_rename_request("k", "/repo/pi-web", "Mine", Some("Mine"), "pi-web", name_of),
+            Some(RenameProjectRequest {
+                action: "rename-project",
+                project_key: "k".to_string(),
                 name: None
             })
         );
-        // Nothing to clear: no request.
-        assert_eq!(project_rename_request("/repo", "/src/repo", "Repo", None, ""), None);
-    }
-
-    #[test]
-    fn a_refused_fork_says_why_or_shows_the_error() {
+        // Clearing with no custom name: nothing to save.
         assert_eq!(
-            fork_failure_message(Some("not_found"), "x"),
-            ToastMessage::Key("sidebar.forkNotFound")
-        );
-        assert_eq!(
-            fork_failure_message(Some("unsaved"), "x"),
-            ToastMessage::Key("sidebar.forkUnsaved")
-        );
-        assert_eq!(
-            fork_failure_message(Some("empty"), "x"),
-            ToastMessage::Key("sidebar.forkEmpty")
-        );
-        assert_eq!(
-            fork_failure_message(Some("subagent"), "x"),
-            ToastMessage::Key("sidebar.forkUnavailable")
-        );
-        assert_eq!(
-            fork_failure_message(Some("request-denied"), "x"),
-            ToastMessage::Key("sidebar.forkUnavailable")
-        );
-        assert_eq!(
-            fork_failure_message(None, "boom"),
-            ToastMessage::WithError("sidebar.forkFailed", "boom".to_string())
-        );
-        assert_eq!(
-            fork_failure_message(Some("other"), "boom"),
-            ToastMessage::WithError("sidebar.forkFailed", "boom".to_string())
+            project_rename_request("k", "/repo/pi-web", "pi-web", None, "pi-web", name_of),
+            None
         );
     }
 
     #[test]
-    fn a_refused_worktree_names_its_branch_or_shows_the_error() {
-        let in_use = WorktreeCreateFailureData {
-            code: Some("branch_in_use".to_string()),
-            branch: Some("feature".to_string()),
-            worktree_path: Some("/src/wt".to_string()),
-            ..Default::default()
+    fn the_fork_failure_messages_match_source() {
+        assert_eq!(
+            fork_failure_message(Some("not_found"), "x").key,
+            "sidebar.forkNotFound"
+        );
+        assert_eq!(
+            fork_failure_message(Some("unsaved"), "x").key,
+            "sidebar.forkUnsaved"
+        );
+        assert_eq!(
+            fork_failure_message(Some("empty"), "x").key,
+            "sidebar.forkEmpty"
+        );
+        assert_eq!(
+            fork_failure_message(Some("subagent"), "x").key,
+            "sidebar.forkUnavailable"
+        );
+        assert_eq!(
+            fork_failure_message(Some("request-denied"), "x").key,
+            "sidebar.forkUnavailable"
+        );
+        let other = fork_failure_message(None, "boom");
+        assert_eq!(other.key, "sidebar.forkFailed");
+        assert_eq!(other.error.as_deref(), Some("boom"));
+    }
+
+    #[test]
+    fn the_worktree_failure_matches_source() {
+        // A branch another worktree has checked out: the message names it.
+        let data = WorktreeErrorBody {
+            code: Some("branch_in_use".into()),
+            branch: Some("feature".into()),
+            worktree_path: Some("/repo-wt".into()),
+            error: Some("in use".into()),
         };
         assert_eq!(
-            worktree_create_failure(&in_use, 409),
+            worktree_create_failure(&data, 409),
             WorktreeCreateFailure::Message {
                 key: "sidebar.worktreeBranchInUse",
-                branch: "feature".to_string(),
-                path: "/src/wt".to_string()
+                branch: "feature".into(),
+                path: "/repo-wt".into()
             }
         );
-        let missing = WorktreeCreateFailureData {
-            code: Some("branch_worktree_missing".to_string()),
-            branch: Some("feature".to_string()),
-            worktree_path: Some("/src/wt".to_string()),
-            ..Default::default()
+        // A missing worktree folder.
+        let data = WorktreeErrorBody {
+            code: Some("branch_worktree_missing".into()),
+            branch: Some("feature".into()),
+            worktree_path: Some("/repo-wt".into()),
+            error: None,
         };
         assert_eq!(
-            worktree_create_failure(&missing, 409),
+            worktree_create_failure(&data, 409),
             WorktreeCreateFailure::Message {
                 key: "sidebar.worktreeBranchMissing",
-                branch: "feature".to_string(),
-                path: "/src/wt".to_string()
+                branch: "feature".into(),
+                path: "/repo-wt".into()
             }
         );
-        // The code alone names nothing: the server's error shows.
+        // A code without the fields: the server's error.
+        let data = WorktreeErrorBody {
+            code: Some("branch_in_use".into()),
+            branch: Some("feature".into()),
+            worktree_path: None,
+            error: Some("boom".into()),
+        };
         assert_eq!(
-            worktree_create_failure(&in_use_without_branch(), 500),
-            WorktreeCreateFailure::Error("HTTP 500".to_string())
+            worktree_create_failure(&data, 409),
+            WorktreeCreateFailure::Error("boom".into())
         );
+        // No error text: the HTTP status.
+        let data = WorktreeErrorBody::default();
         assert_eq!(
-            worktree_create_failure(
-                &WorktreeCreateFailureData {
-                    error: Some("nope".to_string()),
-                    ..Default::default()
-                },
-                500
-            ),
-            WorktreeCreateFailure::Error("nope".to_string())
-        );
-    }
-
-    fn in_use_without_branch() -> WorktreeCreateFailureData {
-        WorktreeCreateFailureData {
-            code: Some("branch_in_use".to_string()),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn a_family_delete_is_one_request_and_its_drafts_follow() {
-        assert_eq!(
-            delete_family_url("550e8400-e29b-41d4-a716-446655440000"),
-            "/api/sessions/550e8400-e29b-41d4-a716-446655440000"
-        );
-        assert_eq!(encode_uri_component("a b/c"), "a%20b%2Fc");
-        assert_eq!(encode_uri_component("a-b_c.d~e"), "a-b_c.d~e");
-        assert_eq!(
-            cleared_draft_ids("root", &["child".to_string()]),
-            vec!["root".to_string(), "child".to_string()]
+            worktree_create_failure(&data, 500),
+            WorktreeCreateFailure::Error("HTTP 500".into())
         );
     }
 
     #[test]
-    fn a_project_delete_is_sent_in_parts() {
-        let ids: Vec<String> = (0..PROJECT_DELETE_IDS_PER_REQUEST + 2)
-            .map(|index| format!("id{}", index))
-            .collect();
-        let parts = delete_project_parts(&ids);
-        assert_eq!(parts.len(), 2);
-        assert_eq!(parts[0].len(), PROJECT_DELETE_IDS_PER_REQUEST);
-        assert_eq!(parts[1].len(), 2);
-        assert_eq!(
-            delete_project_body(&["a".to_string(), "b".to_string()]),
-            "{\"ids\":[\"a\",\"b\"]}"
+    fn deleting_a_family_clears_drafts_only_on_success() {
+        let family = SessionFamily {
+            root_id: "root".into(),
+            subagent_ids: vec!["sub1".into(), "sub2".into()],
+        };
+        // Success: every draft is cleared, onDeleted hears the root.
+        let mut cleared: Vec<String> = Vec::new();
+        let mut deleted: Vec<String> = Vec::new();
+        let mut url_called = String::new();
+        delete_session_family(
+            &family,
+            |url| {
+                url_called = url.to_string();
+                true
+            },
+            |id| cleared.push(id.to_string()),
+            |id| deleted.push(id.to_string()),
         );
+        assert_eq!(url_called, "/api/sessions/root");
+        assert_eq!(cleared, vec!["root", "sub1", "sub2"]);
+        assert_eq!(deleted, vec!["root"]);
+
+        // Failure: no drafts cleared, onDeleted still hears the root.
+        let mut cleared: Vec<String> = Vec::new();
+        let mut deleted: Vec<String> = Vec::new();
+        delete_session_family(
+            &family,
+            |_| false,
+            |id| cleared.push(id.to_string()),
+            |id| deleted.push(id.to_string()),
+        );
+        assert!(cleared.is_empty());
+        assert_eq!(deleted, vec!["root"]);
     }
 
     #[test]
-    fn a_refused_part_ends_the_run_with_the_error() {
-        let mut outcome = ProjectSessionsDeleteOutcome::default();
-        let part = vec!["a".to_string(), "b".to_string()];
-        let data = JsonValue::Object(vec![
-            (
-                "deleted".to_string(),
-                JsonValue::Array(vec![JsonValue::Text("a".to_string())]),
-            ),
-            (
-                "running".to_string(),
-                JsonValue::Array(vec![JsonValue::Text("b".to_string())]),
-            ),
-        ]);
-        assert!(absorb_delete_project_response(
-            &mut outcome,
-            &part,
-            true,
-            200,
-            Some(&data),
-            None
-        ));
-        assert_eq!(outcome.deleted, vec!["a".to_string()]);
-        assert_eq!(outcome.deleted_roots, vec!["a".to_string()]);
-        assert_eq!(outcome.running, vec!["b".to_string()]);
+    fn the_project_delete_batches_by_500() {
+        let ids: Vec<String> = (0..1200).map(|i| format!("s{i}")).collect();
+        let mut batches: Vec<usize> = Vec::new();
+        let outcome = delete_project_sessions(&ids, |part| {
+            batches.push(part.len());
+            Ok(DeleteSessionsResponse {
+                ok: true,
+                status: 200,
+                deleted: Some(part.to_vec()),
+                running: vec![],
+                error: None,
+            })
+        });
+        assert_eq!(batches, vec![500, 500, 200]);
+        assert_eq!(outcome.deleted.len(), 1200);
+        assert_eq!(outcome.deleted_roots.len(), 1200);
         assert_eq!(outcome.error, None);
+    }
 
-        // A refused part: the error is reported, the run ends.
-        let mut refused = ProjectSessionsDeleteOutcome::default();
-        let error_body = JsonValue::Object(vec![(
-            "error".to_string(),
-            JsonValue::Text("boom".to_string()),
-        )]);
-        assert!(!absorb_delete_project_response(
-            &mut refused,
-            &part,
-            false,
-            500,
-            Some(&error_body),
-            None
-        ));
-        assert_eq!(refused.error.as_deref(), Some("boom"));
-        // No body: `HTTP <status>`.
-        assert!(!absorb_delete_project_response(
-            &mut refused,
-            &part,
-            false,
-            500,
-            None,
-            None
-        ));
-        assert_eq!(refused.error.as_deref(), Some("HTTP 500"));
-        // A caught error is the message.
-        assert!(!absorb_delete_project_response(
-            &mut refused,
-            &part,
-            true,
-            200,
-            None,
-            Some("offline")
-        ));
-        assert_eq!(refused.error.as_deref(), Some("offline"));
-        // ok but no `deleted` array is refused as well.
-        let mut odd = ProjectSessionsDeleteOutcome::default();
-        assert!(!absorb_delete_project_response(
-            &mut odd,
-            &part,
-            true,
-            200,
-            Some(&JsonValue::Object(Vec::new())),
-            None
-        ));
-        assert_eq!(odd.error.as_deref(), Some("HTTP 200"));
+    #[test]
+    fn a_refused_part_keeps_what_was_deleted_and_reports() {
+        let ids: Vec<String> = (0..700).map(|i| format!("s{i}")).collect();
+        let mut calls = 0;
+        let outcome = delete_project_sessions(&ids, |part| {
+            calls += 1;
+            if calls == 1 {
+                // Only some of the roots were deleted; one is still running.
+                Ok(DeleteSessionsResponse {
+                    ok: true,
+                    status: 200,
+                    deleted: Some(vec![part[0].clone(), "sub".to_string()]),
+                    running: vec![part[1].clone()],
+                    error: None,
+                })
+            } else {
+                Ok(DeleteSessionsResponse {
+                    ok: false,
+                    status: 500,
+                    deleted: None,
+                    running: vec![],
+                    error: Some("server down".into()),
+                })
+            }
+        });
+        // The second part failed: the run ended there.
+        assert_eq!(calls, 2);
+        assert_eq!(outcome.deleted, vec!["s0", "sub"]);
+        assert_eq!(outcome.deleted_roots, vec!["s0"]);
+        assert_eq!(outcome.running, vec!["s1"]);
+        assert_eq!(outcome.error.as_deref(), Some("server down"));
+    }
+
+    #[test]
+    fn a_thrown_fetch_reports_the_error_message() {
+        let ids: Vec<String> = vec!["s0".into()];
+        let outcome = delete_project_sessions(&ids, |_| Err("network down".into()));
+        assert_eq!(outcome.error.as_deref(), Some("network down"));
+        assert!(outcome.deleted.is_empty());
+        // A failed status with no error text shows the HTTP status.
+        let outcome = delete_project_sessions(&ids, |_| {
+            Ok(DeleteSessionsResponse {
+                ok: false,
+                status: 503,
+                deleted: Some(vec!["s0".into()]),
+                running: vec![],
+                error: None,
+            })
+        });
+        assert_eq!(outcome.error.as_deref(), Some("HTTP 503"));
+        assert!(outcome.deleted.is_empty());
     }
 }

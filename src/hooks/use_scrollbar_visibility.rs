@@ -1,50 +1,227 @@
-//! Translated from pi-web hooks/useScrollbarVisibility.ts (timing core).
+//! Translated from pi-web hooks/useScrollbarVisibility.ts, function by
+//! function: `HIDE_DELAY_MS = 500`, and `useScrollbarVisibility(ref, enabled =
+//! true)`'s one effect: an early return when `!enabled`; the element and the
+//! `attachFrame`/`disposed`/`hideTimer` slots; `clearHideTimer` (clears and
+//! nulls the timer), `show` (`classList.add("scrollbar-visible")`),
+//! `hideSoon` (clear the timer and re-arm it for `HIDE_DELAY_MS`, then remove
+//! the class and null the timer), `onScroll` (`show(); hideSoon()`), and
+//! `attach` — when `ref.current` is still null it re-arms itself with
+//! `requestAnimationFrame` until the element exists, then adds
+//! `pointerenter → show`, `pointerleave → hideSoon`, `scroll → onScroll`.
+//! The cleanup sets `disposed`, cancels a pending attach frame, removes the
+//! three listeners, clears the timer and removes the class.
+//!
+//! TODO(untranslated): `classList`, `addEventListener`/`removeEventListener`,
+//! `requestAnimationFrame`/`cancelAnimationFrame` and the `setTimeout` — DOM/
+//! timers; the timer/dispose rules, the class name and the delay are below.
+//! TODO(untranslated): `useEffect` and `RefObject` — React; the state is
+//! `ScrollbarVisibilityState`.
 
+pub const MODULE: &str = "hooks/useScrollbarVisibility.ts";
+
+/// `HIDE_DELAY_MS`.
 pub const HIDE_DELAY_MS: u64 = 500;
+/// The class the effect adds and removes.
+pub const SCROLLBAR_VISIBLE_CLASS: &str = "scrollbar-visible";
+/// The three listeners `attach` registers.
+pub const SCROLLBAR_SHOW_EVENT: &str = "pointerenter";
+pub const SCROLLBAR_HIDE_EVENT: &str = "pointerleave";
+pub const SCROLLBAR_SCROLL_EVENT: &str = "scroll";
+
+/// One timer slot as the effect manages it: `Some(ms)` while armed.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct HideTimer {
+    pub armed_for_ms: Option<u64>,
+}
+
+impl HideTimer {
+    /// `clearHideTimer`: clears only an armed timer.
+    pub fn clear(&mut self) -> bool {
+        let was = self.armed_for_ms.is_some();
+        self.armed_for_ms = None;
+        was
+    }
+
+    /// `hideSoon`: clear the old timer and arm one for `HIDE_DELAY_MS`.
+    pub fn arm(&mut self) {
+        self.armed_for_ms = Some(HIDE_DELAY_MS);
+    }
+
+    /// The callback firing: nulls the slot before removing the class. Returns
+    /// whether it should remove the class (only when a timer was armed).
+    pub fn fired(&mut self) -> bool {
+        let was = self.armed_for_ms.is_some();
+        self.armed_for_ms = None;
+        was
+    }
+}
+
+/// The class list as the effect touches it: the last operation wins, and the
+/// cleanup's remove is what leaves the element clean.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ScrollbarVisibilityState {
+    pub visible_class: bool,
+    pub timer: HideTimer,
+    pub attached: bool,
+    pub disposed: bool,
+    pub attach_frame_pending: bool,
+}
+
+impl ScrollbarVisibilityState {
+    /// `attach()`: a missing element keeps a frame pending; a present one
+    /// attaches the three listeners once.
+    pub fn attach(&mut self, element_present: bool) {
+        if self.disposed {
+            return;
+        }
+        if !element_present {
+            self.attach_frame_pending = true;
+            return;
+        }
+        self.attach_frame_pending = false;
+        self.attached = true;
+    }
+
+    /// `show()`: no element, no class change.
+    pub fn show(&mut self, element_present: bool) {
+        if !element_present {
+            return;
+        }
+        self.timer.clear();
+        self.visible_class = true;
+    }
+
+    /// `hideSoon()`: no element, no timer.
+    pub fn hide_soon(&mut self, element_present: bool) {
+        if !element_present {
+            return;
+        }
+        self.timer.arm();
+    }
+
+    /// `onScroll()`: `show(); hideSoon()` — a scroll shows the bar at once and
+    /// starts a fresh hide countdown, so a burst of scroll events keeps it up.
+    pub fn on_scroll(&mut self, element_present: bool) {
+        self.show(element_present);
+        self.hide_soon(element_present);
+    }
+
+    /// The hide timer callback.
+    pub fn hide_timer_fired(&mut self) {
+        if self.timer.fired() {
+            self.visible_class = false;
+        }
+    }
+
+    /// The cleanup: dispose, cancel the pending frame, and clear the class
+    /// even if the timer was armed.
+    pub fn cleanup(&mut self) {
+        self.disposed = true;
+        self.attach_frame_pending = false;
+        self.timer.clear();
+        self.attached = false;
+        self.visible_class = false;
+    }
+}
+
+/// The effect's guard: `if (!enabled) return;`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollbarEffectPlan {
+    pub runs: bool,
+}
+
+pub fn scrollbar_effect_plan(enabled: bool) -> ScrollbarEffectPlan {
+    ScrollbarEffectPlan { runs: enabled }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn scrollbar_visibility_matches_source() {
+    fn constants_match_source() {
         assert_eq!(HIDE_DELAY_MS, 500);
+        assert_eq!(SCROLLBAR_VISIBLE_CLASS, "scrollbar-visible");
+        assert_eq!(SCROLLBAR_SHOW_EVENT, "pointerenter");
+        assert_eq!(SCROLLBAR_HIDE_EVENT, "pointerleave");
+        assert_eq!(SCROLLBAR_SCROLL_EVENT, "scroll");
+        assert!(!scrollbar_effect_plan(false).runs);
+        assert!(scrollbar_effect_plan(true).runs);
     }
 }
 
-pub const SCROLLBAR_VISIBLE_CLASS: &str = "scrollbar-visible";
-#[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum ScrollbarEvent { PointerEnter, PointerLeave, Scroll, Dispose }
-#[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub struct ScrollbarVisibilityState {
-    pub visible: bool,
-    pub hide_timer_pending: bool,
-    pub disposed: bool,
-}
-impl Default for ScrollbarVisibilityState {
-    fn default()->Self{ Self{visible:false,hide_timer_pending:false,disposed:false} }
-}
-pub fn scrollbar_visibility_transition(state:ScrollbarVisibilityState,event:ScrollbarEvent)->ScrollbarVisibilityState{
-    let mut next=state;
-    match event {
-        ScrollbarEvent::PointerEnter=>{ next.visible=true; next.hide_timer_pending=false; }
-        ScrollbarEvent::PointerLeave=>{ next.hide_timer_pending=true; }
-        ScrollbarEvent::Scroll=>{ next.visible=true; next.hide_timer_pending=true; }
-        ScrollbarEvent::Dispose=>{ next.disposed=true; next.hide_timer_pending=false; next.visible=false; }
-    }
-    next
-}
-pub fn scrollbar_hide_due(state:ScrollbarVisibilityState)->ScrollbarVisibilityState{
-    ScrollbarVisibilityState{visible:false,hide_timer_pending:false,..state}
-}
 #[cfg(test)]
 mod use_scrollbar_visibility_extra_tests {
     use super::*;
+
     #[test]
-    fn show_hide_transitions_match_source() {
-        let state=scrollbar_visibility_transition(ScrollbarVisibilityState::default(),ScrollbarEvent::Scroll);
-        assert!(state.visible && state.hide_timer_pending);
-        let hidden=scrollbar_hide_due(state);
-        assert!(!hidden.visible);
-        assert_eq!(HIDE_DELAY_MS,500);
+    fn hovering_shows_and_leaving_hides() {
+        let mut state = ScrollbarVisibilityState::default();
+        state.attach(true);
+        assert!(state.attached);
+        state.show(true);
+        assert!(state.visible_class);
+        state.hide_soon(true);
+        assert_eq!(state.timer.armed_for_ms, Some(500));
+        state.hide_timer_fired();
+        assert!(!state.visible_class);
+        assert_eq!(state.timer.armed_for_ms, None);
+    }
+
+    #[test]
+    fn a_scroll_shows_at_once_and_rearms_the_hide() {
+        let mut state = ScrollbarVisibilityState::default();
+        state.on_scroll(true);
+        assert!(state.visible_class);
+        assert_eq!(state.timer.armed_for_ms, Some(500));
+        // A second scroll while the timer is armed keeps it visible and
+        // re-arms (clear then set, never two timers).
+        state.on_scroll(true);
+        assert!(state.visible_class);
+        assert_eq!(state.timer.armed_for_ms, Some(500));
+    }
+
+    #[test]
+    fn a_missing_element_defers_the_attach() {
+        let mut state = ScrollbarVisibilityState::default();
+        state.attach(false);
+        assert!(!state.attached);
+        assert!(state.attach_frame_pending);
+        state.attach(true);
+        assert!(state.attached);
+        assert!(!state.attach_frame_pending);
+        // Without an element show and hideSoon do nothing.
+        let mut missing = ScrollbarVisibilityState::default();
+        missing.show(false);
+        missing.hide_soon(false);
+        assert!(!missing.visible_class);
+        assert_eq!(missing.timer.armed_for_ms, None);
+    }
+
+    #[test]
+    fn the_cleanup_clears_the_class_and_timer() {
+        let mut state = ScrollbarVisibilityState::default();
+        state.attach(true);
+        state.on_scroll(true);
+        state.cleanup();
+        assert!(state.disposed);
+        assert!(!state.visible_class);
+        assert_eq!(state.timer.armed_for_ms, None);
+        assert!(!state.attached);
+        // A disposed effect does not attach again.
+        state.attach(true);
+        assert!(!state.attached);
+    }
+
+    #[test]
+    fn the_timer_slot_reports_whether_it_was_armed() {
+        let mut timer = HideTimer::default();
+        assert!(!timer.clear());
+        timer.arm();
+        assert_eq!(timer.armed_for_ms, Some(500));
+        assert!(timer.clear());
+        timer.arm();
+        assert!(timer.fired());
+        assert!(!timer.fired());
     }
 }

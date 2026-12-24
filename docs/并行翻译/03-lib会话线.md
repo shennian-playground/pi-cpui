@@ -85,3 +85,42 @@
 - src/lib/subagent_skills.rs
 - src/lib/subagents.rs
 - src/lib/tab_session.rs
+
+## 进展（深译，逐个模块函数级对照源）
+
+本清单 65 个模块均已完成函数级深译并带对照源码的测试，`cargo test --lib` = 1683 passed。
+
+### 本轮补完（按提交）
+
+- `session_tree.rs`：行模型与 `buildSessionTree`、分组/折叠/`show more`、最近分组、归档行、拖拽与幽灵行、可见行、reveal 定位。
+- `session_list_scanner.rs`：行解析、指纹（size/mtime/ino）、恢复点、索引读写、并发扫描上限、成员检查。
+- `subagent_runtime.rs`：运行表、未结运行族、调试快照、报告/结果消费、父通知消息、模型引用、只读拒绝。
+- `session_reader.rs`：目录首消息、列表合并、`SessionEntry` 活动分支切片、分支设置、历史图片延迟、
+  `SM_CACHE_LIMITS` 与 LRU 淘汰、路径围栏；以及上下文层 `entryToUiMessage`、签名剥离、重复 details 去除、
+  思考预览延迟、空白交换、回合锚点、`buildSessionContext`、`readEntryId`/`readLatestSessionEntryId`。
+- `agent_events.rs` / `agent_event_wire.rs`：事件集合（omitted / rewritten / pi-web）、嵌套调用、codemode 快照截断、
+  并行批次、`liveToolExecutionEvent`、`toolResultFromExecutionEnd`、`toClientAgentEvent`、快照去重。
+- `agent_event_stream.rs` / `agent_event_connection.rs`：背压三态决策、丢弃可重建事件、tool update 合并、
+  快照前后事件动作、SSE 帧、握手与看门狗/重连/租约（`sessionLeaseShowsActivity`/`canReleaseHiddenEventStream`）。
+- `session_fuzzy.rs` 校订：`#` 令牌按源码正则语义、UTF-16 码元索引、项目优先排序。
+- `subagents.rs`：内置画像、前端解析（工具白名单/deny/别名）、保存用的 frontmatter 合并、子会话资源快照校验、
+  `subagentToolOptions` 三个分支、扩展候选名与最长匹配选择、`scopeSubagentExtensions`、`readSubagentRun`、画像列表。
+- `agent_session_wrapper.rs`：命令表（`COMMAND_RULES`）、空闲/关闭时限解析、`resolveActiveToolNames`、
+  bash 输出尾巴、拒绝/提示文案。
+
+### 未译边界（源码里属宿主，均以 `TODO(untranslated)` 标注）
+
+- 文件系统与 YAML：`readBoundedLines`、`openSessionManager` 与各级缓存、`readSessionHeader`、
+  `scanSessionEntry`、`listSessionSummaries`、`findSessionPathById`、`parseFrontmatter`/`js-yaml`、
+  `writePrivateFileAtomicSync`、`getProjectTrustStatus`、`DefaultPackageManager`。
+- 运行时与管道：`ReadableStream`/`EventSource`/定时器、`globalThis` 注册表、`ToolOutputEncoder`/`Decoder`、
+  `AgentSessionWrapper` 的 SDK 会话与扩展绑定、React store 订阅（`StreamingStore` 已译，订阅由宿主接线）。
+- 依赖类型化消息层：`normalizeToolCalls`（由 `normalize.rs` 在展示层应用）。
+
+### 源里被保留的行为细节
+
+- `getSessionSettings` 的 `leafId` 三态（未给 / 显式 null / 具名叶子）。
+- 空回复与空白用户消息成对剔除，且 `sliceActiveBranch` 不在此处分页。
+- `subagentToolOptions`：`allExtensionTools` 时 `noTools: "builtin"` + `+name` 列表。
+- 扩展选择：同名候选被多个来源声明即不可寻址；同源多文件共享名字算一个单元；包根取最深。
+- `with_subagent_candidates` 保留最新一条的 description。

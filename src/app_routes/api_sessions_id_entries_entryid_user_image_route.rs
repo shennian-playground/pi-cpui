@@ -1,22 +1,40 @@
-//! Translated from pi-web app/api/sessions/[id]/entries/[entryId]/user-image/route.ts (route core).
+//! Translated from pi-web
+//! app/api/sessions/[id]
+//! /entries/[entryId]
+//! /user-image/route.ts
+//! (route core).
+//!
+//! GET one user message's
+//! image: the shared
+//! history-image response,
+//! for the "user" role.
 
-pub const ROUTE: &str = "app/api/sessions/[id]/entries/[entryId]/user-image/route.ts";
+/// `ROUTE` mirrors the file's source path.
+pub const ROUTE: &str =
+    "app/api/sessions/[id]/entries/[entryId]/user-image/route.ts";
+
+/// The block role
+/// `historyImageResponse(req,
+/// await params, "user")`
+/// reads.
+pub const USER_IMAGE_ROLE: &str = "user";
+
+/// The role the shared
+/// helper is called with.
+pub fn user_image_role() -> &'static str {
+    USER_IMAGE_ROLE
+}
+
+// TODO(untranslated): historyImageResponse
+// from lib/history-image-response.ts
+// (another line's file), and
+// the response itself.
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn route_matches_source() { assert!(ROUTE.starts_with("app/")); }
-}
-
-pub fn user_image_kind()->&'static str{
-    "user"
-}
-#[cfg(test)]
-mod api_user_image_extra_tests {
-    use super::*;
     #[test]
-    fn kind_rules_match_source() {
-        assert_eq!(user_image_kind(),"user");
-    }
+    fn role() { assert_eq!(user_image_role(), "user"); }
 }

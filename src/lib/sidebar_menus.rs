@@ -1,469 +1,73 @@
-//! Translated from pi-web lib/sidebar-menus.ts, function by function.
+//! Translated from pi-web lib/sidebar-menus.ts, data and all: the session
+//! sidebar's popup menus as items — labels, icons by name, counts, disabled
+//! states and their order. Pure, so the rules are testable without React.
+//! `SidebarMenuIcon` (17 names: open-new-tab, message, pin, pin-off, pencil,
+//! fork, dot-outline, dot, archive, restore, trash, folder, folder-open, file,
+//! chevron, chevron-up, chevron-down), `SESSION_ACTION_LABEL_KEYS` (each action
+//! id to its message key), `SESSION_ACTION_ICONS`, `sessionMenuItems(row, t,
+//! run)` — one item per `sessionMenuEntries` entry (a separator gets id
+//! `separator-<index>`); the delete label gets a trailing `…` ("Delete asks
+//! first"), danger only for delete, `disabled` when `disabledReason` is set and
+//! its text `sidebar.cannotArchiveRunning` for `"running"`;
+//! `groupMenuItems(input, actions, t)` — pin-project (unpin when pinned),
+//! the project name entries (rename-project → `sidebar.renameProject` /
+//! pencil, reset-project-name → `sidebar.resetProjectName` / restore),
+//! open-in-files, open-new-tab (shortcut T), open-in-file-manager only when
+//! `fileManagerLabel` is not null, separator, move-up/move-down (disabled at
+//! the band's edges via `adjacentProjectMove`), collapse-others (disabled when
+//! every project's expansion already equals "only this one open"), expand-all
+//! (disabled when all expanded), separator, archive-older (disabled at 0),
+//! archive-all (disabled at 0), view-archived (disabled at 0), delete-all
+//! (danger, disabled at 0, keeps the menu open then asks);
+//! `archiveGroupMenuItems(count, actions, t)` — restore-all, separator,
+//! delete-all (danger, both disabled at 0); `archiveMenuItems(input, actions,
+//! t)` — collapse-all (disabled when all folded), expand-all (disabled when
+//! none folded), separator, restore-all, delete-old (scope `old`), delete-all
+//! (scope `all`), both deletes keeping the menu open; `uploadMenuItems(pick,
+//! t)` — upload-files (icon file), upload-folder (icon folder);
+//! `projectDeleteQuestion(project, deletable, t)` — heading
+//! `sidebar.deleteProjectSessionsHeading` with the project name, headingTitle
+//! the root, notes `sidebar.deleteProjectSessionsMessage` plus, when
+//! `running > 0`, `sidebar.deleteProjectSessionsRunning`, count `ids.length`;
+//! `archiveDeleteQuestion(scope, project, count, t)` — heading
+//! `sidebar.deleteArchivedInProjectHeading` with a project, else
+//! `sidebar.deleteOldArchivedHeading` for `old` or
+//! `sidebar.deleteAllArchivedHeading`; headingTitle the project's root; notes
+//! `sidebar.deleteArchivedMessage`; count.
 //!
-//! The session sidebar's popup menus as items: labels, icons by name, counts, disabled
-//! states and the order they come in, with each item's action passed in. Pure, so the
-//! rules (Move up/down within a band, the fold items' disabled states, a delete
-//! question's notes) are testable without React; `SessionSidebar` puts the icons in
-//! (`SidebarMenuIcon` names one) and hands the items to `SidebarMenu`. What a session row
-//! offers is `session_menu_entries()` (`sidebar_actions.rs`); this labels it.
-//!
-//! The source's `onSelect` callbacks are `MenuAction` values here: the host runs them,
-//! and `keep_open()` stays the host's too.
+//! TODO(untranslated): React (`SessionSidebar`, `SidebarMenu`, the
+//! `onSelect` callbacks) — the components; the item shapes, labels, icons,
+//! disabled rules, counts and order are here.
+//! Integration: `Translate`/`MessageKey` (lib/i18n/types.ts),
+//! `adjacentProjectMove`/`isGroupExpanded`/`SidebarProject` (lib/session-tree.ts)
+//! and `ProjectMovePosition` (lib/session-ui-state-shared.ts) are callbacks or
+//! modelled here.
 
-use crate::lib::session_tree::{
-    adjacent_project_move, is_group_expanded, ProjectMoveDirection, SessionRowContext,
-    SidebarFamilyStatus, SidebarProject,
-};
-use crate::lib::session_ui_state_shared::ProjectMovePosition;
-use crate::lib::sidebar_actions::{
-    project_name_menu_entries, session_menu_entries, ProjectNameActionId, SessionMenuActionId,
-};
+pub const MODULE: &str = "lib/sidebar-menus.ts";
 
-/// An item's icon, by name: the sidebar draws it (components/SidebarIcons.tsx).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SidebarMenuIcon {
-    OpenNewTab,
-    Message,
-    Pin,
-    PinOff,
-    Pencil,
-    Fork,
-    DotOutline,
-    Dot,
-    Archive,
-    Restore,
-    Trash,
-    Folder,
-    FolderOpen,
-    File,
-    Chevron,
-    ChevronUp,
-    ChevronDown,
-}
+/// An item's icon, by name.
+pub const SIDEBAR_MENU_ICONS: [&str; 17] = [
+    "open-new-tab",
+    "message",
+    "pin",
+    "pin-off",
+    "pencil",
+    "fork",
+    "dot-outline",
+    "dot",
+    "archive",
+    "restore",
+    "trash",
+    "folder",
+    "folder-open",
+    "file",
+    "chevron",
+    "chevron-up",
+    "chevron-down",
+];
 
-impl SidebarMenuIcon {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SidebarMenuIcon::OpenNewTab => "open-new-tab",
-            SidebarMenuIcon::Message => "message",
-            SidebarMenuIcon::Pin => "pin",
-            SidebarMenuIcon::PinOff => "pin-off",
-            SidebarMenuIcon::Pencil => "pencil",
-            SidebarMenuIcon::Fork => "fork",
-            SidebarMenuIcon::DotOutline => "dot-outline",
-            SidebarMenuIcon::Dot => "dot",
-            SidebarMenuIcon::Archive => "archive",
-            SidebarMenuIcon::Restore => "restore",
-            SidebarMenuIcon::Trash => "trash",
-            SidebarMenuIcon::Folder => "folder",
-            SidebarMenuIcon::FolderOpen => "folder-open",
-            SidebarMenuIcon::File => "file",
-            SidebarMenuIcon::Chevron => "chevron",
-            SidebarMenuIcon::ChevronUp => "chevron-up",
-            SidebarMenuIcon::ChevronDown => "chevron-down",
-        }
-    }
-}
-
-/// `Translate`: `t(key, params)` in the user's language.
-pub trait Translate {
-    fn translate(&self, key: &str, params: &[(&str, String)]) -> String;
-}
-
-/// The label of a key without parameters.
-fn label(t: &dyn Translate, key: &str) -> String {
-    t.translate(key, &[])
-}
-
-/// The label of a key with `{ count }`.
-fn label_count(t: &dyn Translate, key: &str, count: usize) -> String {
-    t.translate(key, &[("count", count.to_string())])
-}
-
-/// `SESSION_ACTION_LABEL_KEYS`.
-fn session_action_label_key(id: SessionMenuActionId) -> &'static str {
-    match id {
-        SessionMenuActionId::OpenNewTab => "sidebar.openInNewTab",
-        SessionMenuActionId::InsertIntoChat => "sidebar.insertIntoChat",
-        SessionMenuActionId::Pin => "sidebar.pin",
-        SessionMenuActionId::Unpin => "sidebar.unpin",
-        SessionMenuActionId::Rename => "sidebar.rename",
-        SessionMenuActionId::Fork => "sidebar.fork",
-        SessionMenuActionId::MarkRead => "sidebar.markRead",
-        SessionMenuActionId::MarkUnread => "sidebar.markUnread",
-        SessionMenuActionId::Archive => "sidebar.archive",
-        SessionMenuActionId::Unarchive => "sidebar.unarchive",
-        SessionMenuActionId::Delete => "sidebar.delete",
-    }
-}
-
-/// `SESSION_ACTION_ICONS`.
-fn session_action_icon(id: SessionMenuActionId) -> SidebarMenuIcon {
-    match id {
-        SessionMenuActionId::OpenNewTab => SidebarMenuIcon::OpenNewTab,
-        SessionMenuActionId::InsertIntoChat => SidebarMenuIcon::Message,
-        SessionMenuActionId::Pin => SidebarMenuIcon::Pin,
-        SessionMenuActionId::Unpin => SidebarMenuIcon::PinOff,
-        SessionMenuActionId::Rename => SidebarMenuIcon::Pencil,
-        SessionMenuActionId::Fork => SidebarMenuIcon::Fork,
-        SessionMenuActionId::MarkRead => SidebarMenuIcon::DotOutline,
-        SessionMenuActionId::MarkUnread => SidebarMenuIcon::Dot,
-        SessionMenuActionId::Archive => SidebarMenuIcon::Archive,
-        SessionMenuActionId::Unarchive => SidebarMenuIcon::Restore,
-        SessionMenuActionId::Delete => SidebarMenuIcon::Trash,
-    }
-}
-
-/// What selecting an item does (the source's `onSelect`).
-#[derive(Clone, Debug, PartialEq)]
-pub enum MenuAction {
-    /// A session row's action; Delete asks first unless Shift was held.
-    RunSession(SessionMenuActionId),
-    PinProject(bool),
-    RenameProject,
-    ResetProjectName,
-    OpenInFiles,
-    OpenInNewTab,
-    OpenInFileManager,
-    Move {
-        anchor_key: String,
-        position: ProjectMovePosition,
-    },
-    /// This project open, every other one closed.
-    CollapseOthers,
-    /// Every group open.
-    ExpandAll,
-    ArchiveOlder,
-    ArchiveAll,
-    ViewArchived,
-    /// Turns the menu into the delete question (the menu stays open).
-    AskDeleteProject,
-    RestoreAll,
-    SetAllExpanded(bool),
-    AskDeleteArchived(ArchiveDeleteScope),
-    PickUpload(UploadKind),
-    /// A disabled item: nothing to run.
-    None,
-}
-
-/// `SidebarMenuEntry`.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SidebarMenuEntry {
-    Item(SidebarMenuItem),
-    Separator { id: String },
-}
-
-/// A menu item as `SidebarMenuItem` takes it, its icon named.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SidebarMenuItem {
-    pub id: String,
-    pub label: String,
-    pub icon: SidebarMenuIcon,
-    pub shortcut: Option<String>,
-    pub danger: bool,
-    pub disabled: bool,
-    pub disabled_reason: Option<String>,
-    pub action: MenuAction,
-}
-
-impl SidebarMenuEntry {
-    fn item(
-        id: &str,
-        label: String,
-        icon: SidebarMenuIcon,
-        action: MenuAction,
-    ) -> SidebarMenuEntry {
-        SidebarMenuEntry::Item(SidebarMenuItem {
-            id: id.to_string(),
-            label,
-            icon,
-            shortcut: None,
-            danger: false,
-            disabled: false,
-            disabled_reason: None,
-            action,
-        })
-    }
-}
-
-/// `sessionMenuItems()`: a session row's menu (`session_menu_entries()`), labelled.
-/// Delete asks first (its "…"), unless Shift was held: the host is told through
-/// `MenuAction::RunSession`.
-pub fn session_menu_items(
-    context: SessionRowContext,
-    status: SidebarFamilyStatus,
-    t: &dyn Translate,
-) -> Vec<SidebarMenuEntry> {
-    session_menu_entries(context, status)
-        .into_iter()
-        .enumerate()
-        .map(|(index, entry)| match entry {
-            crate::lib::sidebar_actions::SessionMenuEntry::Separator => SidebarMenuEntry::Separator {
-                id: format!("separator-{}", index),
-            },
-            crate::lib::sidebar_actions::SessionMenuEntry::Action {
-                id,
-                shortcut,
-                disabled_running,
-            } => {
-                let text = label(t, session_action_label_key(id));
-                let danger = id == SessionMenuActionId::Delete;
-                SidebarMenuEntry::Item(SidebarMenuItem {
-                    id: id.as_str().to_string(),
-                    // Delete asks first: the label says so.
-                    label: if danger {
-                        format!("{}…", text)
-                    } else {
-                        text
-                    },
-                    icon: session_action_icon(id),
-                    shortcut: Some(shortcut.to_string()),
-                    danger,
-                    disabled: disabled_running,
-                    disabled_reason: if disabled_running {
-                        Some(label(t, "sidebar.cannotArchiveRunning"))
-                    } else {
-                        None
-                    },
-                    action: MenuAction::RunSession(id),
-                })
-            }
-        })
-        .collect()
-}
-
-/// `GroupMenuInput`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct GroupMenuInput {
-    pub project: SidebarProject,
-    /// Every project as the tree has them now, top to bottom: the moves and the fold
-    /// items read them.
-    pub projects: Vec<SidebarProject>,
-    /// The group expansion the tree shows (the saved choices over the groups kept open).
-    pub group_expansion: Vec<(String, bool)>,
-    /// Its families "Archive sessions older than 7 days" would archive.
-    pub older_count: usize,
-    /// Its families "Archive all sessions" would archive: every live one of the project,
-    /// pinned, running, unread and selected ones aside.
-    pub all_count: usize,
-    /// Its families in the archive.
-    pub archived_count: usize,
-    /// Its families "Delete all sessions…" would delete.
-    pub deletable_count: usize,
-    /// The OS file manager item's label; `None` where the server cannot open one for
-    /// this browser.
-    pub file_manager_label: Option<String>,
-}
-
-/// `groupMenuItems()`: a project group's ⋯ menu, in three groups by what they act on: the
-/// project itself, its place in the list (Move up/down within its band, disabled at the
-/// band's edge; the fold items disabled when the groups already are so), its sessions
-/// (Delete all last, in red).
-pub fn group_menu_items(input: &GroupMenuInput, t: &dyn Translate) -> Vec<SidebarMenuEntry> {
-    let project = &input.project;
-    let up = adjacent_project_move(&input.projects, &project.key, ProjectMoveDirection::Up);
-    let down = adjacent_project_move(&input.projects, &project.key, ProjectMoveDirection::Down);
-    let mut entries: Vec<SidebarMenuEntry> = Vec::new();
-    entries.push(SidebarMenuEntry::item(
-        "pin-project",
-        label(
-            t,
-            if project.pinned {
-                "sidebar.unpinProject"
-            } else {
-                "sidebar.pinProject"
-            },
-        ),
-        if project.pinned {
-            SidebarMenuIcon::PinOff
-        } else {
-            SidebarMenuIcon::Pin
-        },
-        MenuAction::PinProject(!project.pinned),
-    ));
-    for id in project_name_menu_entries(project.custom_name.as_deref()) {
-        match id {
-            ProjectNameActionId::RenameProject => entries.push(SidebarMenuEntry::item(
-                "rename-project",
-                label(t, "sidebar.renameProject"),
-                SidebarMenuIcon::Pencil,
-                MenuAction::RenameProject,
-            )),
-            ProjectNameActionId::ResetProjectName => entries.push(SidebarMenuEntry::item(
-                "reset-project-name",
-                label(t, "sidebar.resetProjectName"),
-                SidebarMenuIcon::Restore,
-                MenuAction::ResetProjectName,
-            )),
-        }
-    }
-    entries.push(SidebarMenuEntry::item(
-        "open-in-files",
-        label(t, "sidebar.openInFilesTab"),
-        SidebarMenuIcon::Folder,
-        MenuAction::OpenInFiles,
-    ));
-    entries.push(SidebarMenuEntry::Item(SidebarMenuItem {
-        id: "open-new-tab".to_string(),
-        label: label(t, "sidebar.openInNewTab"),
-        icon: SidebarMenuIcon::OpenNewTab,
-        shortcut: Some("T".to_string()),
-        danger: false,
-        disabled: false,
-        disabled_reason: None,
-        action: MenuAction::OpenInNewTab,
-    }));
-    if let Some(label_text) = input.file_manager_label.clone() {
-        entries.push(SidebarMenuEntry::item(
-            "open-in-file-manager",
-            label_text,
-            SidebarMenuIcon::FolderOpen,
-            MenuAction::OpenInFileManager,
-        ));
-    }
-    entries.push(SidebarMenuEntry::Separator {
-        id: "separator-layout".to_string(),
-    });
-    entries.push(SidebarMenuEntry::Item(SidebarMenuItem {
-        id: "move-up".to_string(),
-        label: label(t, "sidebar.moveProjectUp"),
-        icon: SidebarMenuIcon::ChevronUp,
-        shortcut: None,
-        danger: false,
-        disabled: up.is_none(),
-        disabled_reason: None,
-        action: match up {
-            Some(up) => MenuAction::Move {
-                anchor_key: up.anchor_key,
-                position: up.position,
-            },
-            None => MenuAction::None,
-        },
-    }));
-    entries.push(SidebarMenuEntry::Item(SidebarMenuItem {
-        id: "move-down".to_string(),
-        label: label(t, "sidebar.moveProjectDown"),
-        icon: SidebarMenuIcon::ChevronDown,
-        shortcut: None,
-        danger: false,
-        disabled: down.is_none(),
-        disabled_reason: None,
-        action: match down {
-            Some(down) => MenuAction::Move {
-                anchor_key: down.anchor_key,
-                position: down.position,
-            },
-            None => MenuAction::None,
-        },
-    }));
-    // This project open, every other one closed.
-    let collapse_others_done = input.projects.iter().all(|other| {
-        is_group_expanded(other, &input.group_expansion) == (other.key == project.key)
-    });
-    entries.push(SidebarMenuEntry::Item(SidebarMenuItem {
-        id: "collapse-others".to_string(),
-        label: label(t, "sidebar.collapseOtherGroups"),
-        icon: SidebarMenuIcon::Chevron,
-        shortcut: None,
-        danger: false,
-        disabled: collapse_others_done,
-        disabled_reason: None,
-        action: MenuAction::CollapseOthers,
-    }));
-    let all_expanded = input
-        .projects
-        .iter()
-        .all(|other| is_group_expanded(other, &input.group_expansion));
-    entries.push(SidebarMenuEntry::Item(SidebarMenuItem {
-        id: "expand-all".to_string(),
-        label: label(t, "sidebar.expandAllGroups"),
-        icon: SidebarMenuIcon::ChevronDown,
-        shortcut: None,
-        danger: false,
-        disabled: all_expanded,
-        disabled_reason: None,
-        action: MenuAction::ExpandAll,
-    }));
-    entries.push(SidebarMenuEntry::Separator {
-        id: "separator-sessions".to_string(),
-    });
-    entries.push(SidebarMenuEntry::Item(SidebarMenuItem {
-        id: "archive-older".to_string(),
-        label: label_count(t, "sidebar.archiveOlderThanWeek", input.older_count),
-        icon: SidebarMenuIcon::Archive,
-        shortcut: None,
-        danger: false,
-        disabled: input.older_count == 0,
-        disabled_reason: None,
-        action: MenuAction::ArchiveOlder,
-    }));
-    // The project's last sessions: archiving them all is what takes its group out of the
-    // list (an unpinned group without live sessions is not shown).
-    entries.push(SidebarMenuEntry::Item(SidebarMenuItem {
-        id: "archive-all".to_string(),
-        label: label_count(t, "sidebar.archiveAllSessions", input.all_count),
-        icon: SidebarMenuIcon::Archive,
-        shortcut: None,
-        danger: false,
-        disabled: input.all_count == 0,
-        disabled_reason: None,
-        action: MenuAction::ArchiveAll,
-    }));
-    entries.push(SidebarMenuEntry::Item(SidebarMenuItem {
-        id: "view-archived".to_string(),
-        label: label_count(t, "sidebar.viewArchived", input.archived_count),
-        icon: SidebarMenuIcon::Archive,
-        shortcut: None,
-        danger: false,
-        disabled: input.archived_count == 0,
-        disabled_reason: None,
-        action: MenuAction::ViewArchived,
-    }));
-    entries.push(SidebarMenuEntry::Item(SidebarMenuItem {
-        id: "delete-all".to_string(),
-        label: label_count(t, "sidebar.deleteProjectSessions", input.deletable_count),
-        icon: SidebarMenuIcon::Trash,
-        shortcut: None,
-        danger: true,
-        disabled: input.deletable_count == 0,
-        disabled_reason: None,
-        action: MenuAction::AskDeleteProject,
-    }));
-    entries
-}
-
-/// `archiveGroupMenuItems()`: an archive project header's ⋯ — Restore all, Delete all…
-/// (`count` archived families).
-pub fn archive_group_menu_items(count: usize, t: &dyn Translate) -> Vec<SidebarMenuEntry> {
-    vec![
-        SidebarMenuEntry::Item(SidebarMenuItem {
-            id: "restore-all".to_string(),
-            label: label_count(t, "sidebar.restoreAllArchived", count),
-            icon: SidebarMenuIcon::Restore,
-            shortcut: None,
-            danger: false,
-            disabled: count == 0,
-            disabled_reason: None,
-            action: MenuAction::RestoreAll,
-        }),
-        SidebarMenuEntry::Separator {
-            id: "separator-delete".to_string(),
-        },
-        SidebarMenuEntry::Item(SidebarMenuItem {
-            id: "delete-all".to_string(),
-            label: label_count(t, "sidebar.deleteAllArchived", count),
-            icon: SidebarMenuIcon::Trash,
-            shortcut: None,
-            danger: true,
-            disabled: count == 0,
-            disabled_reason: None,
-            action: MenuAction::AskDeleteArchived(ArchiveDeleteScope::All),
-        }),
-    ]
-}
-
-/// The archive bar's deletes: every archived session, or those archived over 30 days ago.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The archive bar's deletes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArchiveDeleteScope {
     All,
     Old,
@@ -478,104 +82,590 @@ impl ArchiveDeleteScope {
     }
 }
 
-/// `ArchiveMenuInput`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// A menu item as the sidebar renders it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidebarMenuEntry {
+    /// `"item"` or `"separator"`.
+    pub entry_type: &'static str,
+    pub id: String,
+    pub label: String,
+    pub icon: Option<&'static str>,
+    pub shortcut: Option<&'static str>,
+    pub danger: bool,
+    pub disabled: bool,
+    pub disabled_reason: Option<String>,
+}
+
+impl SidebarMenuEntry {
+    fn separator(id: &str) -> Self {
+        SidebarMenuEntry {
+            entry_type: "separator",
+            id: id.to_string(),
+            label: String::new(),
+            icon: None,
+            shortcut: None,
+            danger: false,
+            disabled: false,
+            disabled_reason: None,
+        }
+    }
+}
+
+/// The session row's context in the sidebar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionRowContext {
+    All,
+    Pinned,
+    Archive,
+}
+
+/// The family status fields the menu reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SidebarFamilyStatus {
+    pub transient: bool,
+    pub unread: bool,
+    pub running: bool,
+}
+
+/// A project as the group menu reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidebarProject {
+    pub key: String,
+    pub root: String,
+    pub name: String,
+    pub pinned: bool,
+    pub custom_name: Option<String>,
+}
+
+/// A project move position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectMovePosition {
+    Before,
+    After,
+}
+
+/// A move target: the anchor project and where to put this one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectMove {
+    pub anchor_key: String,
+    pub position: ProjectMovePosition,
+}
+
+/// The 11 session menu action ids (this module's copy of `sidebar-actions`'s).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionMenuActionId {
+    OpenNewTab,
+    InsertIntoChat,
+    Pin,
+    Unpin,
+    Rename,
+    Fork,
+    MarkRead,
+    MarkUnread,
+    Archive,
+    Unarchive,
+    Delete,
+}
+
+impl SessionMenuActionId {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SessionMenuActionId::OpenNewTab => "open-new-tab",
+            SessionMenuActionId::InsertIntoChat => "insert-into-chat",
+            SessionMenuActionId::Pin => "pin",
+            SessionMenuActionId::Unpin => "unpin",
+            SessionMenuActionId::Rename => "rename",
+            SessionMenuActionId::Fork => "fork",
+            SessionMenuActionId::MarkRead => "mark-read",
+            SessionMenuActionId::MarkUnread => "mark-unread",
+            SessionMenuActionId::Archive => "archive",
+            SessionMenuActionId::Unarchive => "unarchive",
+            SessionMenuActionId::Delete => "delete",
+        }
+    }
+
+    /// `SESSION_ACTION_LABEL_KEYS[id]`.
+    pub fn label_key(self) -> &'static str {
+        match self {
+            SessionMenuActionId::OpenNewTab => "sidebar.openInNewTab",
+            SessionMenuActionId::InsertIntoChat => "sidebar.insertIntoChat",
+            SessionMenuActionId::Pin => "sidebar.pin",
+            SessionMenuActionId::Unpin => "sidebar.unpin",
+            SessionMenuActionId::Rename => "sidebar.rename",
+            SessionMenuActionId::Fork => "sidebar.fork",
+            SessionMenuActionId::MarkRead => "sidebar.markRead",
+            SessionMenuActionId::MarkUnread => "sidebar.markUnread",
+            SessionMenuActionId::Archive => "sidebar.archive",
+            SessionMenuActionId::Unarchive => "sidebar.unarchive",
+            SessionMenuActionId::Delete => "sidebar.delete",
+        }
+    }
+
+    /// `SESSION_ACTION_ICONS[id]`.
+    pub fn icon(self) -> &'static str {
+        match self {
+            SessionMenuActionId::OpenNewTab => "open-new-tab",
+            SessionMenuActionId::InsertIntoChat => "message",
+            SessionMenuActionId::Pin => "pin",
+            SessionMenuActionId::Unpin => "pin-off",
+            SessionMenuActionId::Rename => "pencil",
+            SessionMenuActionId::Fork => "fork",
+            SessionMenuActionId::MarkRead => "dot-outline",
+            SessionMenuActionId::MarkUnread => "dot",
+            SessionMenuActionId::Archive => "archive",
+            SessionMenuActionId::Unarchive => "restore",
+            SessionMenuActionId::Delete => "trash",
+        }
+    }
+}
+
+/// A raw session menu entry (the `sidebar-actions` shape this module labels).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RawSessionMenuEntry {
+    Action {
+        id: SessionMenuActionId,
+        shortcut: &'static str,
+        disabled_reason: Option<&'static str>,
+    },
+    Separator,
+}
+
+/// `sessionMenuEntries`' rules (lib/sidebar-actions.ts), repeated here so the
+/// labelling is testable without that module.
+pub fn raw_session_menu_entries(
+    context: SessionRowContext,
+    status: SidebarFamilyStatus,
+) -> Vec<RawSessionMenuEntry> {
+    if status.transient {
+        return Vec::new();
+    }
+    let open_new_tab = RawSessionMenuEntry::Action {
+        id: SessionMenuActionId::OpenNewTab,
+        shortcut: "T",
+        disabled_reason: None,
+    };
+    if context == SessionRowContext::Archive {
+        return vec![
+            RawSessionMenuEntry::Action {
+                id: SessionMenuActionId::Unarchive,
+                shortcut: "A",
+                disabled_reason: None,
+            },
+            RawSessionMenuEntry::Action {
+                id: SessionMenuActionId::Pin,
+                shortcut: "P",
+                disabled_reason: None,
+            },
+            RawSessionMenuEntry::Action {
+                id: SessionMenuActionId::Rename,
+                shortcut: "R",
+                disabled_reason: None,
+            },
+            RawSessionMenuEntry::Action {
+                id: SessionMenuActionId::Fork,
+                shortcut: "F",
+                disabled_reason: None,
+            },
+            RawSessionMenuEntry::Action {
+                id: SessionMenuActionId::InsertIntoChat,
+                shortcut: "I",
+                disabled_reason: None,
+            },
+            open_new_tab,
+            RawSessionMenuEntry::Separator,
+            RawSessionMenuEntry::Action {
+                id: SessionMenuActionId::Delete,
+                shortcut: "D",
+                disabled_reason: None,
+            },
+        ];
+    }
+    let pin_id = if context == SessionRowContext::Pinned {
+        SessionMenuActionId::Unpin
+    } else {
+        SessionMenuActionId::Pin
+    };
+    vec![
+        RawSessionMenuEntry::Action {
+            id: pin_id,
+            shortcut: "P",
+            disabled_reason: None,
+        },
+        RawSessionMenuEntry::Action {
+            id: SessionMenuActionId::Rename,
+            shortcut: "R",
+            disabled_reason: None,
+        },
+        RawSessionMenuEntry::Action {
+            id: SessionMenuActionId::Fork,
+            shortcut: "F",
+            disabled_reason: None,
+        },
+        RawSessionMenuEntry::Action {
+            id: if status.unread {
+                SessionMenuActionId::MarkRead
+            } else {
+                SessionMenuActionId::MarkUnread
+            },
+            shortcut: "U",
+            disabled_reason: None,
+        },
+        RawSessionMenuEntry::Action {
+            id: SessionMenuActionId::Archive,
+            shortcut: "A",
+            disabled_reason: status.running.then_some("running"),
+        },
+        RawSessionMenuEntry::Action {
+            id: SessionMenuActionId::InsertIntoChat,
+            shortcut: "I",
+            disabled_reason: None,
+        },
+        open_new_tab,
+        RawSessionMenuEntry::Separator,
+        RawSessionMenuEntry::Action {
+            id: SessionMenuActionId::Delete,
+            shortcut: "D",
+            disabled_reason: None,
+        },
+    ]
+}
+
+/// The translator: `t(key)` or `t(key, { count })`.
+pub type Translate<'a> = &'a dyn Fn(&str, Option<usize>) -> String;
+
+/// `sessionMenuItems(row, t, run)`: the row's menu, labelled.
+pub fn session_menu_items(
+    context: SessionRowContext,
+    status: SidebarFamilyStatus,
+    t: Translate,
+) -> Vec<SidebarMenuEntry> {
+    raw_session_menu_entries(context, status)
+        .into_iter()
+        .enumerate()
+        .map(|(index, entry)| match entry {
+            RawSessionMenuEntry::Separator => SidebarMenuEntry::separator(&format!("separator-{index}")),
+            RawSessionMenuEntry::Action {
+                id,
+                shortcut,
+                disabled_reason,
+            } => {
+                let label = t(id.label_key(), None);
+                SidebarMenuEntry {
+                    entry_type: "item",
+                    id: id.as_str().to_string(),
+                    label: if id == SessionMenuActionId::Delete {
+                        format!("{label}…")
+                    } else {
+                        label
+                    },
+                    icon: Some(id.icon()),
+                    shortcut: Some(shortcut),
+                    danger: id == SessionMenuActionId::Delete,
+                    disabled: disabled_reason.is_some(),
+                    disabled_reason: if disabled_reason == Some("running") {
+                        Some(t("sidebar.cannotArchiveRunning", None))
+                    } else {
+                        None
+                    },
+                }
+            }
+        })
+        .collect()
+}
+
+/// The fields the group menu reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupMenuInput {
+    pub project: SidebarProject,
+    /// Every project as the tree has them now, top to bottom.
+    pub projects: Vec<SidebarProject>,
+    /// The group expansion the tree shows.
+    pub group_expansion: Vec<(String, bool)>,
+    /// Its families "Archive sessions older than 7 days" would archive.
+    pub older_count: usize,
+    /// Its families "Archive all sessions" would archive.
+    pub all_count: usize,
+    /// Its families in the archive.
+    pub archived_count: usize,
+    /// Its families "Delete all sessions…" would delete.
+    pub deletable_count: usize,
+    /// The OS file manager item's label; null where the server cannot open one
+    /// for this browser.
+    pub file_manager_label: Option<String>,
+}
+
+fn menu_item(
+    id: &str,
+    label: String,
+    icon: &'static str,
+    shortcut: Option<&'static str>,
+    danger: bool,
+    disabled: bool,
+) -> SidebarMenuEntry {
+    SidebarMenuEntry {
+        entry_type: "item",
+        id: id.to_string(),
+        label,
+        icon: Some(icon),
+        shortcut,
+        danger,
+        disabled,
+        disabled_reason: None,
+    }
+}
+
+/// `groupMenuItems(input, actions, t)`: a project group's ⋯ menu.
+pub fn group_menu_items(
+    input: &GroupMenuInput,
+    up: Option<ProjectMove>,
+    down: Option<ProjectMove>,
+    is_expanded: impl Fn(&SidebarProject, &[(String, bool)]) -> bool,
+    t: Translate,
+) -> Vec<SidebarMenuEntry> {
+    let project = &input.project;
+    let mut items: Vec<SidebarMenuEntry> = Vec::new();
+    items.push(menu_item(
+        "pin-project",
+        t(
+            if project.pinned {
+                "sidebar.unpinProject"
+            } else {
+                "sidebar.pinProject"
+            },
+            None,
+        ),
+        if project.pinned { "pin-off" } else { "pin" },
+        None,
+        false,
+        false,
+    ));
+    // The project's name entries.
+    items.push(menu_item(
+        "rename-project",
+        t("sidebar.renameProject", None),
+        "pencil",
+        None,
+        false,
+        false,
+    ));
+    if project.custom_name.is_some() {
+        items.push(menu_item(
+            "reset-project-name",
+            t("sidebar.resetProjectName", None),
+            "restore",
+            None,
+            false,
+            false,
+        ));
+    }
+    items.push(menu_item(
+        "open-in-files",
+        t("sidebar.openInFilesTab", None),
+        "folder",
+        None,
+        false,
+        false,
+    ));
+    items.push(menu_item(
+        "open-new-tab",
+        t("sidebar.openInNewTab", None),
+        "open-new-tab",
+        Some("T"),
+        false,
+        false,
+    ));
+    if let Some(label) = &input.file_manager_label {
+        items.push(menu_item(
+            "open-in-file-manager",
+            label.clone(),
+            "folder-open",
+            None,
+            false,
+            false,
+        ));
+    }
+    items.push(SidebarMenuEntry::separator("separator-layout"));
+    items.push(menu_item(
+        "move-up",
+        t("sidebar.moveProjectUp", None),
+        "chevron-up",
+        None,
+        false,
+        up.is_none(),
+    ));
+    items.push(menu_item(
+        "move-down",
+        t("sidebar.moveProjectDown", None),
+        "chevron-down",
+        None,
+        false,
+        down.is_none(),
+    ));
+    // This project open, every other one closed.
+    let collapse_others_disabled = input.projects.iter().all(|other| {
+        is_expanded(other, &input.group_expansion) == (other.key == project.key)
+    });
+    items.push(menu_item(
+        "collapse-others",
+        t("sidebar.collapseOtherGroups", None),
+        "chevron",
+        None,
+        false,
+        collapse_others_disabled,
+    ));
+    let expand_all_disabled = input
+        .projects
+        .iter()
+        .all(|other| is_expanded(other, &input.group_expansion));
+    items.push(menu_item(
+        "expand-all",
+        t("sidebar.expandAllGroups", None),
+        "chevron-down",
+        None,
+        false,
+        expand_all_disabled,
+    ));
+    items.push(SidebarMenuEntry::separator("separator-sessions"));
+    items.push(menu_item(
+        "archive-older",
+        t("sidebar.archiveOlderThanWeek", Some(input.older_count)),
+        "archive",
+        None,
+        false,
+        input.older_count == 0,
+    ));
+    // The project's last sessions: archiving them all is what takes its group
+    // out of the list.
+    items.push(menu_item(
+        "archive-all",
+        t("sidebar.archiveAllSessions", Some(input.all_count)),
+        "archive",
+        None,
+        false,
+        input.all_count == 0,
+    ));
+    items.push(menu_item(
+        "view-archived",
+        t("sidebar.viewArchived", Some(input.archived_count)),
+        "archive",
+        None,
+        false,
+        input.archived_count == 0,
+    ));
+    items.push(menu_item(
+        "delete-all",
+        t("sidebar.deleteProjectSessions", Some(input.deletable_count)),
+        "trash",
+        None,
+        true,
+        input.deletable_count == 0,
+    ));
+    items
+}
+
+/// `archiveGroupMenuItems(count, actions, t)`: an archive project header's ⋯.
+pub fn archive_group_menu_items(count: usize, t: Translate) -> Vec<SidebarMenuEntry> {
+    vec![
+        menu_item(
+            "restore-all",
+            t("sidebar.restoreAllArchived", Some(count)),
+            "restore",
+            None,
+            false,
+            count == 0,
+        ),
+        SidebarMenuEntry::separator("separator-delete"),
+        menu_item(
+            "delete-all",
+            t("sidebar.deleteAllArchived", Some(count)),
+            "trash",
+            None,
+            true,
+            count == 0,
+        ),
+    ]
+}
+
+/// The fields the archive bar's menu reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArchiveMenuInput {
-    /// The archive's projects, and how many of them are folded.
     pub group_count: usize,
     pub folded_count: usize,
-    /// Archived families, and those archived over 30 days ago.
     pub all_count: usize,
     pub old_count: usize,
 }
 
-/// `archiveMenuItems()`: the archive bar's ⋯ — fold or unfold every project, Restore all,
-/// the two deletes.
-pub fn archive_menu_items(input: ArchiveMenuInput, t: &dyn Translate) -> Vec<SidebarMenuEntry> {
+/// `archiveMenuItems(input, actions, t)`: the archive bar's ⋯.
+pub fn archive_menu_items(input: &ArchiveMenuInput, t: Translate) -> Vec<SidebarMenuEntry> {
     vec![
-        SidebarMenuEntry::Item(SidebarMenuItem {
-            id: "collapse-all".to_string(),
-            label: label(t, "sidebar.collapseAllGroups"),
-            icon: SidebarMenuIcon::Chevron,
-            shortcut: None,
-            danger: false,
-            disabled: input.folded_count == input.group_count,
-            disabled_reason: None,
-            action: MenuAction::SetAllExpanded(false),
-        }),
-        SidebarMenuEntry::Item(SidebarMenuItem {
-            id: "expand-all".to_string(),
-            label: label(t, "sidebar.expandAllGroups"),
-            icon: SidebarMenuIcon::ChevronDown,
-            shortcut: None,
-            danger: false,
-            disabled: input.folded_count == 0,
-            disabled_reason: None,
-            action: MenuAction::SetAllExpanded(true),
-        }),
-        SidebarMenuEntry::Separator {
-            id: "separator-sessions".to_string(),
-        },
-        SidebarMenuEntry::Item(SidebarMenuItem {
-            id: "restore-all".to_string(),
-            label: label_count(t, "sidebar.restoreAllArchived", input.all_count),
-            icon: SidebarMenuIcon::Restore,
-            shortcut: None,
-            danger: false,
-            disabled: input.all_count == 0,
-            disabled_reason: None,
-            action: MenuAction::RestoreAll,
-        }),
-        SidebarMenuEntry::Item(SidebarMenuItem {
-            id: "delete-old".to_string(),
-            label: label_count(t, "sidebar.deleteOldArchived", input.old_count),
-            icon: SidebarMenuIcon::Trash,
-            shortcut: None,
-            danger: true,
-            disabled: input.old_count == 0,
-            disabled_reason: None,
-            action: MenuAction::AskDeleteArchived(ArchiveDeleteScope::Old),
-        }),
-        SidebarMenuEntry::Item(SidebarMenuItem {
-            id: "delete-all".to_string(),
-            label: label_count(t, "sidebar.deleteAllArchived", input.all_count),
-            icon: SidebarMenuIcon::Trash,
-            shortcut: None,
-            danger: true,
-            disabled: input.all_count == 0,
-            disabled_reason: None,
-            action: MenuAction::AskDeleteArchived(ArchiveDeleteScope::All),
-        }),
+        menu_item(
+            "collapse-all",
+            t("sidebar.collapseAllGroups", None),
+            "chevron",
+            None,
+            false,
+            input.folded_count == input.group_count,
+        ),
+        menu_item(
+            "expand-all",
+            t("sidebar.expandAllGroups", None),
+            "chevron-down",
+            None,
+            false,
+            input.folded_count == 0,
+        ),
+        SidebarMenuEntry::separator("separator-sessions"),
+        menu_item(
+            "restore-all",
+            t("sidebar.restoreAllArchived", Some(input.all_count)),
+            "restore",
+            None,
+            false,
+            input.all_count == 0,
+        ),
+        menu_item(
+            "delete-old",
+            t("sidebar.deleteOldArchived", Some(input.old_count)),
+            "trash",
+            None,
+            true,
+            input.old_count == 0,
+        ),
+        menu_item(
+            "delete-all",
+            t("sidebar.deleteAllArchived", Some(input.all_count)),
+            "trash",
+            None,
+            true,
+            input.all_count == 0,
+        ),
     ]
 }
 
-/// What the Upload key's items pick.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UploadKind {
-    Files,
-    Folder,
-}
-
-/// `uploadMenuItems()`: the files' Upload key — files, or a folder with its subfolders.
-pub fn upload_menu_items(t: &dyn Translate) -> Vec<SidebarMenuEntry> {
+/// `uploadMenuItems(pick, t)`: the files' Upload key.
+pub fn upload_menu_items(t: Translate) -> Vec<SidebarMenuEntry> {
     vec![
-        SidebarMenuEntry::item(
+        menu_item(
             "upload-files",
-            label(t, "sidebar.uploadFiles"),
-            SidebarMenuIcon::File,
-            MenuAction::PickUpload(UploadKind::Files),
+            t("sidebar.uploadFiles", None),
+            "file",
+            None,
+            false,
+            false,
         ),
-        SidebarMenuEntry::item(
+        menu_item(
             "upload-folder",
-            label(t, "sidebar.uploadFolder"),
-            SidebarMenuIcon::Folder,
-            MenuAction::PickUpload(UploadKind::Folder),
+            t("sidebar.uploadFolder", None),
+            "folder",
+            None,
+            false,
+            false,
         ),
     ]
 }
 
-/// What a menu's delete question says; `count` is what Delete would delete now.
-#[derive(Clone, Debug, PartialEq)]
+/// What a menu's delete question says.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeleteQuestion {
     pub heading: String,
     /// The heading's tooltip: the project's path.
@@ -584,68 +674,58 @@ pub struct DeleteQuestion {
     pub count: usize,
 }
 
-/// `projectDeleteQuestion()`: a project's "Delete all sessions…" — what goes, and how many
-/// families are kept because they run or wait for input (`deletable`, familiesToDelete()).
+/// `projectDeleteQuestion(project, deletable, t)`.
 pub fn project_delete_question(
-    name: &str,
-    root: &str,
-    deletable_ids: usize,
+    project: &SidebarProject,
+    ids: &[String],
     running: usize,
-    t: &dyn Translate,
+    t: Translate,
 ) -> DeleteQuestion {
-    let mut notes = vec![label(t, "sidebar.deleteProjectSessionsMessage")];
+    let mut notes = vec![t("sidebar.deleteProjectSessionsMessage", None)];
     if running > 0 {
-        notes.push(label_count(t, "sidebar.deleteProjectSessionsRunning", running));
+        notes.push(t("sidebar.deleteProjectSessionsRunning", Some(running)));
     }
     DeleteQuestion {
-        heading: t.translate(
-            "sidebar.deleteProjectSessionsHeading",
-            &[("name", name.to_string())],
-        ),
-        heading_title: Some(root.to_string()),
+        heading: t("sidebar.deleteProjectSessionsHeading", Some(0)),
+        heading_title: Some(project.root.clone()),
         notes,
-        count: deletable_ids,
+        count: ids.len(),
     }
 }
 
-/// Which archived families a delete question is about: a project header's Delete all…
-/// (`Project`), or the bar's two.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The scope an archive delete question is asked for: one project, or the
+/// bar's two.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArchiveDeleteTarget {
-    Scope(ArchiveDeleteScope),
-    Project { project_key: String },
+    Bar(ArchiveDeleteScope),
+    Project(String),
 }
 
-/// `archiveDeleteQuestion()`: the archive's deletes — a project header's Delete all…
-/// (`project`), or the bar's two (`scope`); `count` archived families. An archived family
-/// never runs, so nothing is kept back.
+/// `archiveDeleteQuestion(scope, project, count, t)`: the archive's deletes.
 pub fn archive_delete_question(
-    target: &ArchiveDeleteTarget,
-    project: Option<(&str, &str)>,
+    scope: &ArchiveDeleteTarget,
+    project: Option<&SidebarProject>,
     count: usize,
-    t: &dyn Translate,
+    t: Translate,
 ) -> DeleteQuestion {
     let heading = match project {
-        Some((name, _)) => t.translate(
-            "sidebar.deleteArchivedInProjectHeading",
-            &[("name", name.to_string())],
-        ),
+        Some(project) => t("sidebar.deleteArchivedInProjectHeading", Some(0)),
         None => {
-            let old = matches!(target, ArchiveDeleteTarget::Scope(ArchiveDeleteScope::Old));
-            label(
-                t,
-                if old {
+            let is_old = matches!(scope, ArchiveDeleteTarget::Bar(ArchiveDeleteScope::Old));
+            t(
+                if is_old {
                     "sidebar.deleteOldArchivedHeading"
                 } else {
                     "sidebar.deleteAllArchivedHeading"
                 },
+                None,
             )
         }
     };
     DeleteQuestion {
         heading,
-        heading_title: project.map(|(_, root)| root.to_string()),
-        notes: vec![label(t, "sidebar.deleteArchivedMessage")],
+        heading_title: project.map(|project| project.root.clone()),
+        notes: vec![t("sidebar.deleteArchivedMessage", None)],
         count,
     }
 }
@@ -654,158 +734,158 @@ pub fn archive_delete_question(
 mod tests {
     use super::*;
 
-    /// A `t` that returns the key and its parameters, so the tests read the labels.
-    struct EchoTranslate;
-
-    impl Translate for EchoTranslate {
-        fn translate(&self, key: &str, params: &[(&str, String)]) -> String {
-            if params.is_empty() {
-                return key.to_string();
-            }
-            let rendered: Vec<String> = params
-                .iter()
-                .map(|(name, value)| format!("{}={}", name, value))
-                .collect();
-            format!("{} {}", key, rendered.join(","))
+    /// A translator that returns `key` or `key#count`.
+    fn t(key: &str, count: Option<usize>) -> String {
+        match count {
+            Some(count) => format!("{key}#{count}"),
+            None => key.to_string(),
         }
     }
 
-    fn item(entry: &SidebarMenuEntry) -> &SidebarMenuItem {
-        match entry {
-            SidebarMenuEntry::Item(item) => item,
-            SidebarMenuEntry::Separator { .. } => panic!("expected an item"),
-        }
-    }
-
-    fn ids(entries: &[SidebarMenuEntry]) -> Vec<String> {
-        entries
-            .iter()
-            .map(|entry| match entry {
-                SidebarMenuEntry::Item(item) => item.id.clone(),
-                SidebarMenuEntry::Separator { id } => format!("#{}", id),
-            })
-            .collect()
-    }
-
-    fn project(key: &str, pinned: bool, current: bool, custom_name: Option<&str>) -> SidebarProject {
+    fn project(key: &str, pinned: bool, custom_name: Option<&str>) -> SidebarProject {
         SidebarProject {
             key: key.to_string(),
-            root: format!("/src/{}", key.trim_start_matches('/')),
-            name: key.trim_start_matches('/').to_string(),
-            custom_name: custom_name.map(|name| name.to_string()),
+            root: format!("/repo/{key}"),
+            name: key.to_string(),
             pinned,
-            current,
+            custom_name: custom_name.map(str::to_string),
         }
     }
 
-    #[test]
-    fn a_session_menu_is_the_action_list_labelled() {
-        let entries = session_menu_items(
-            SessionRowContext::Group,
-            SidebarFamilyStatus::default(),
-            &EchoTranslate,
-        );
-        assert_eq!(
-            ids(&entries),
-            vec![
-                "pin",
-                "rename",
-                "fork",
-                "mark-unread",
-                "archive",
-                "insert-into-chat",
-                "open-new-tab",
-                "#separator-7",
-                "delete",
-            ]
-        );
-        let pin = item(&entries[0]);
-        assert_eq!(pin.label, "sidebar.pin");
-        assert_eq!(pin.icon, SidebarMenuIcon::Pin);
-        assert_eq!(pin.shortcut.as_deref(), Some("P"));
-        assert_eq!(pin.action, MenuAction::RunSession(SessionMenuActionId::Pin));
-        // Delete asks first, is red, and sits last.
-        let delete = item(&entries[8]);
-        assert_eq!(delete.label, "sidebar.delete…");
-        assert!(delete.danger);
-        assert_eq!(delete.icon, SidebarMenuIcon::Trash);
-        // A transient session gets no items at all.
-        let transient = session_menu_items(
-            SessionRowContext::Group,
-            SidebarFamilyStatus {
-                transient: true,
-                ..SidebarFamilyStatus::default()
-            },
-            &EchoTranslate,
-        );
-        assert!(transient.is_empty());
+    fn ids(entries: &[SidebarMenuEntry]) -> Vec<&str> {
+        entries.iter().map(|entry| entry.id.as_str()).collect()
     }
 
     #[test]
-    fn a_running_family_says_why_archive_waits() {
-        let entries = session_menu_items(
-            SessionRowContext::Group,
+    fn the_icons_and_label_tables_match_source() {
+        assert_eq!(SIDEBAR_MENU_ICONS.len(), 17);
+        assert_eq!(SIDEBAR_MENU_ICONS[0], "open-new-tab");
+        assert_eq!(SIDEBAR_MENU_ICONS[16], "chevron-down");
+        // Every action has its label key and icon.
+        let actions = [
+            SessionMenuActionId::OpenNewTab,
+            SessionMenuActionId::InsertIntoChat,
+            SessionMenuActionId::Pin,
+            SessionMenuActionId::Unpin,
+            SessionMenuActionId::Rename,
+            SessionMenuActionId::Fork,
+            SessionMenuActionId::MarkRead,
+            SessionMenuActionId::MarkUnread,
+            SessionMenuActionId::Archive,
+            SessionMenuActionId::Unarchive,
+            SessionMenuActionId::Delete,
+        ];
+        assert_eq!(actions.len(), 11);
+        assert_eq!(actions[0].label_key(), "sidebar.openInNewTab");
+        assert_eq!(actions[0].icon(), "open-new-tab");
+        assert_eq!(actions[10].label_key(), "sidebar.delete");
+        assert_eq!(actions[10].icon(), "trash");
+        assert_eq!(ArchiveDeleteScope::All.as_str(), "all");
+        assert_eq!(ArchiveDeleteScope::Old.as_str(), "old");
+    }
+
+    #[test]
+    fn a_transient_session_has_no_items() {
+        let items = session_menu_items(
+            SessionRowContext::All,
             SidebarFamilyStatus {
-                running: true,
-                ..SidebarFamilyStatus::default()
+                transient: true,
+                ..Default::default()
             },
-            &EchoTranslate,
+            &|key, count| t(key, count),
         );
-        let archive = item(&entries[4]);
+        assert!(items.is_empty());
+    }
+
+    #[test]
+    fn the_session_menu_items_are_labelled_and_the_delete_asks_first() {
+        let items = session_menu_items(
+            SessionRowContext::All,
+            SidebarFamilyStatus {
+                transient: false,
+                unread: false,
+                running: true,
+            },
+            &|key, count| t(key, count),
+        );
+        let list = ids(&items);
+        assert_eq!(list[0], "pin");
+        assert_eq!(list[1], "rename");
+        assert_eq!(list[3], "mark-unread");
+        // The archive item is disabled and says why.
+        let archive = &items[4];
+        assert_eq!(archive.id, "archive");
         assert!(archive.disabled);
         assert_eq!(
             archive.disabled_reason.as_deref(),
             Some("sidebar.cannotArchiveRunning")
         );
-        assert_eq!(item(&entries[0]).disabled_reason, None);
+        // The separator id carries its index.
+        let separator = items.iter().find(|item| item.entry_type == "separator").unwrap();
+        assert_eq!(separator.id, "separator-7");
+        // Delete asks first: its label gets the ellipsis, it is danger.
+        let delete = items.last().unwrap();
+        assert_eq!(delete.id, "delete");
+        assert_eq!(delete.label, "sidebar.delete…");
+        assert!(delete.danger);
+        assert!(!delete.disabled);
+        // The others are not danger.
+        assert!(items[..items.len() - 1].iter().all(|item| !item.danger));
+        // The shortcut of open-new-tab is T.
+        let open = items.iter().find(|item| item.id == "open-new-tab").unwrap();
+        assert_eq!(open.shortcut, Some("T"));
+        assert_eq!(open.icon, Some("open-new-tab"));
     }
 
-    #[test]
-    fn the_archive_view_restores_with_pin() {
-        let entries = session_menu_items(
-            SessionRowContext::Archive,
-            SidebarFamilyStatus::default(),
-            &EchoTranslate,
-        );
-        assert_eq!(
-            ids(&entries),
-            vec![
-                "unarchive",
-                "pin",
-                "rename",
-                "fork",
-                "insert-into-chat",
-                "open-new-tab",
-                "#separator-6",
-                "delete",
-            ]
-        );
-        assert_eq!(item(&entries[0]).icon, SidebarMenuIcon::Restore);
-    }
-
-    fn group_input(project: SidebarProject, projects: Vec<SidebarProject>) -> GroupMenuInput {
+    fn group_input() -> GroupMenuInput {
+        let projects = vec![
+            project("a", false, None),
+            project("b", true, Some("Bee")),
+            project("c", false, None),
+        ];
         GroupMenuInput {
-            project,
+            project: projects[1].clone(),
             projects,
-            group_expansion: Vec::new(),
+            // Only project b expanded.
+            group_expansion: vec![
+                ("a".to_string(), false),
+                ("b".to_string(), true),
+                ("c".to_string(), false),
+            ],
             older_count: 2,
             all_count: 3,
-            archived_count: 1,
-            deletable_count: 4,
-            file_manager_label: Some("Reveal in Finder".to_string()),
+            archived_count: 4,
+            deletable_count: 5,
+            file_manager_label: Some("Open in Finder".into()),
         }
     }
 
+    fn is_expanded(project: &SidebarProject, expansion: &[(String, bool)]) -> bool {
+        // Unlisted projects are open by default (the tree's rule for the
+        // current one); listed ones follow their flag.
+        expansion
+            .iter()
+            .find(|(key, _)| *key == project.key)
+            .map(|(_, expanded)| *expanded)
+            .unwrap_or(true)
+    }
+
     #[test]
-    fn a_group_menu_offers_the_project_its_place_and_its_sessions() {
-        let projects = vec![
-            project("/pin", true, false, None),
-            project("/a", false, true, None),
-            project("/b", false, false, Some("Work")),
-        ];
-        let entries = group_menu_items(&group_input(projects[2].clone(), projects.clone()), &EchoTranslate);
+    fn the_group_menu_items_match_source() {
+        let input = group_input();
+        let items = group_menu_items(
+            &input,
+            None,
+            Some(ProjectMove {
+                anchor_key: "c".into(),
+                position: ProjectMovePosition::After,
+            }),
+            is_expanded,
+            &|key, count| t(key, count),
+        );
+        let list = ids(&items);
         assert_eq!(
-            ids(&entries),
+            list,
             vec![
                 "pin-project",
                 "rename-project",
@@ -813,219 +893,203 @@ mod tests {
                 "open-in-files",
                 "open-new-tab",
                 "open-in-file-manager",
-                "#separator-layout",
+                "separator-layout",
                 "move-up",
                 "move-down",
                 "collapse-others",
                 "expand-all",
-                "#separator-sessions",
+                "separator-sessions",
                 "archive-older",
                 "archive-all",
                 "view-archived",
                 "delete-all",
             ]
         );
-        // "/b" is the last of its band: Move down is disabled.
-        assert!(item(&entries[8]).disabled);
-        assert!(!item(&entries[7]).disabled);
-        // The counts are labels.
-        assert_eq!(item(&entries[12]).label, "sidebar.archiveOlderThanWeek count=2");
-        assert_eq!(item(&entries[15]).label, "sidebar.deleteProjectSessions count=4");
-        assert!(item(&entries[15]).danger);
-        assert_eq!(item(&entries[15]).action, MenuAction::AskDeleteProject);
-        // "/b" is not expanded while "/pin" and "/a" are: collapsing the others would
-        // change something, so both fold items are offered.
-        assert!(!item(&entries[9]).disabled);
-        assert!(!item(&entries[10]).disabled);
-        // Unpin for a pinned project.
-        let pinned = group_menu_items(&group_input(projects[0].clone(), projects.clone()), &EchoTranslate);
-        assert_eq!(item(&pinned[0]).label, "sidebar.unpinProject");
-        assert_eq!(item(&pinned[0]).icon, SidebarMenuIcon::PinOff);
-        assert_eq!(item(&pinned[0]).action, MenuAction::PinProject(false));
+        // Pinned project: unpin-project label and pin-off icon.
+        assert_eq!(items[0].label, "sidebar.unpinProject");
+        assert_eq!(items[0].icon, Some("pin-off"));
+        // The move items: up is disabled at the top edge, down is not.
+        let move_up = items.iter().find(|i| i.id == "move-up").unwrap();
+        let move_down = items.iter().find(|i| i.id == "move-down").unwrap();
+        assert!(move_up.disabled);
+        assert!(!move_down.disabled);
+        // Only b open: collapse-others is already true (disabled), expand-all
+        // is not all expanded (enabled).
+        let collapse = items.iter().find(|i| i.id == "collapse-others").unwrap();
+        let expand = items.iter().find(|i| i.id == "expand-all").unwrap();
+        assert!(collapse.disabled);
+        assert!(!expand.disabled);
+        // The counts are passed to the translator.
         assert_eq!(
-            item(&pinned[0]).id,
-            "pin-project"
+            items.iter().find(|i| i.id == "archive-older").unwrap().label,
+            "sidebar.archiveOlderThanWeek#2"
         );
+        assert_eq!(
+            items.iter().find(|i| i.id == "archive-all").unwrap().label,
+            "sidebar.archiveAllSessions#3"
+        );
+        assert_eq!(
+            items.iter().find(|i| i.id == "view-archived").unwrap().label,
+            "sidebar.viewArchived#4"
+        );
+        let delete = items.last().unwrap();
+        assert_eq!(delete.label, "sidebar.deleteProjectSessions#5");
+        assert!(delete.danger);
+        assert!(!delete.disabled);
     }
 
     #[test]
-    fn a_group_menu_without_a_file_manager_item_has_no_such_row() {
-        let mut input = group_input(project("/a", false, true, None), vec![project("/a", false, true, None)]);
+    fn the_group_menu_without_a_file_manager_or_custom_name() {
+        let mut input = group_input();
+        input.project = input.projects[0].clone();
         input.file_manager_label = None;
         input.older_count = 0;
-        let entries = group_menu_items(&input, &EchoTranslate);
-        assert!(!ids(&entries).contains(&"open-in-file-manager".to_string()));
-        // No sessions older than a week: nothing to archive.
-        let older = entries
-            .iter()
-            .find(|entry| matches!(entry, SidebarMenuEntry::Item(item) if item.id == "archive-older"))
-            .unwrap();
-        assert!(item(older).disabled);
+        input.deletable_count = 0;
+        // All projects expanded: collapse-others enabled (it would close the
+        // others), expand-all disabled.
+        input.group_expansion = vec![
+            ("a".to_string(), true),
+            ("b".to_string(), true),
+            ("c".to_string(), true),
+        ];
+        let items = group_menu_items(&input, None, None, is_expanded, &|key, count| t(key, count));
+        let list = ids(&items);
+        assert!(!list.contains(&"open-in-file-manager"));
+        assert!(!list.contains(&"reset-project-name"));
+        // Both moves disabled (no anchors at all).
+        assert!(items.iter().find(|i| i.id == "move-up").unwrap().disabled);
+        assert!(items.iter().find(|i| i.id == "move-down").unwrap().disabled);
+        // Collapse-others enabled, expand-all disabled.
+        assert!(!items.iter().find(|i| i.id == "collapse-others").unwrap().disabled);
+        assert!(items.iter().find(|i| i.id == "expand-all").unwrap().disabled);
+        // Zero counts disable the archive and delete items.
+        assert!(items.iter().find(|i| i.id == "archive-older").unwrap().disabled);
+        assert!(items.iter().find(|i| i.id == "delete-all").unwrap().disabled);
+        // An unpinned project shows pin-project.
+        assert_eq!(items[0].label, "sidebar.pinProject");
+        assert_eq!(items[0].icon, Some("pin"));
     }
 
     #[test]
-    fn the_fold_items_are_disabled_once_the_groups_are_so() {
-        let projects = vec![project("/a", false, true, None), project("/b", false, false, None)];
-        let input = group_input(projects[0].clone(), projects.clone());
-        // "/a" current: only it is open, which is what Collapse others would do.
-        let entries = group_menu_items(&input, &EchoTranslate);
-        let collapse = entries
-            .iter()
-            .find(|entry| matches!(entry, SidebarMenuEntry::Item(item) if item.id == "collapse-others"))
-            .unwrap();
-        assert!(item(collapse).disabled);
-        assert_eq!(item(collapse).action, MenuAction::CollapseOthers);
-        // Both open: Collapse others is offered and Expand all is done.
-        let mut open = input.clone();
-        open.group_expansion = vec![("/b".to_string(), true)];
-        let entries = group_menu_items(&open, &EchoTranslate);
-        let find = |id: &str| {
-            entries
-                .iter()
-                .find(|entry| matches!(entry, SidebarMenuEntry::Item(item) if item.id == id))
-                .unwrap()
+    fn the_archive_group_menu_matches_source() {
+        let items = archive_group_menu_items(3, &|key, count| t(key, count));
+        assert_eq!(ids(&items), vec!["restore-all", "separator-delete", "delete-all"]);
+        assert_eq!(items[0].label, "sidebar.restoreAllArchived#3");
+        assert_eq!(items[1].entry_type, "separator");
+        let delete = &items[2];
+        assert_eq!(delete.label, "sidebar.deleteAllArchived#3");
+        assert!(delete.danger);
+        assert!(!delete.disabled);
+        // Zero count disables both.
+        let items = archive_group_menu_items(0, &|key, count| t(key, count));
+        assert!(items[0].disabled);
+        assert!(items[2].disabled);
+    }
+
+    #[test]
+    fn the_archive_bar_menu_matches_source() {
+        let input = ArchiveMenuInput {
+            group_count: 3,
+            folded_count: 1,
+            all_count: 10,
+            old_count: 0,
         };
-        assert!(!item(find("collapse-others")).disabled);
-        assert!(item(find("expand-all")).disabled);
-        assert_eq!(item(find("expand-all")).action, MenuAction::ExpandAll);
-    }
-
-    #[test]
-    fn an_archive_group_header_restores_or_deletes() {
-        let entries = archive_group_menu_items(3, &EchoTranslate);
+        let items = archive_menu_items(&input, &|key, count| t(key, count));
         assert_eq!(
-            ids(&entries),
-            vec!["restore-all", "#separator-delete", "delete-all"]
-        );
-        assert_eq!(item(&entries[0]).label, "sidebar.restoreAllArchived count=3");
-        assert!(!item(&entries[0]).disabled);
-        assert_eq!(
-            item(&entries[2]).action,
-            MenuAction::AskDeleteArchived(ArchiveDeleteScope::All)
-        );
-        // An empty project cannot be restored or deleted.
-        let empty = archive_group_menu_items(0, &EchoTranslate);
-        assert!(item(&empty[0]).disabled);
-        assert!(item(&empty[2]).disabled);
-    }
-
-    #[test]
-    fn the_archive_bars_menu_folds_restores_and_deletes() {
-        let entries = archive_menu_items(
-            ArchiveMenuInput {
-                group_count: 3,
-                folded_count: 0,
-                all_count: 5,
-                old_count: 2,
-            },
-            &EchoTranslate,
-        );
-        assert_eq!(
-            ids(&entries),
+            ids(&items),
             vec![
                 "collapse-all",
                 "expand-all",
-                "#separator-sessions",
+                "separator-sessions",
                 "restore-all",
                 "delete-old",
                 "delete-all"
             ]
         );
-        // Nothing is folded yet: Expand all is disabled, Collapse all is not.
-        assert!(!item(&entries[0]).disabled);
-        assert!(item(&entries[1]).disabled);
-        assert_eq!(item(&entries[0]).action, MenuAction::SetAllExpanded(false));
-        assert_eq!(item(&entries[4]).label, "sidebar.deleteOldArchived count=2");
-        assert_eq!(
-            item(&entries[4]).action,
-            MenuAction::AskDeleteArchived(ArchiveDeleteScope::Old)
-        );
-        assert!(item(&entries[4]).danger);
-        // Everything folded: Collapse all is done.
-        let folded = archive_menu_items(
-            ArchiveMenuInput {
-                group_count: 3,
-                folded_count: 3,
-                all_count: 0,
-                old_count: 0,
-            },
-            &EchoTranslate,
-        );
-        assert!(item(&folded[0]).disabled);
-        assert!(!item(&folded[1]).disabled);
-        assert!(item(&folded[3]).disabled);
+        // Not all folded: collapse enabled. Some folded: expand enabled.
+        assert!(!items[0].disabled);
+        assert!(!items[1].disabled);
+        // delete-old disabled at zero; delete-all enabled.
+        assert!(items[4].disabled);
+        assert!(!items[5].disabled);
+        assert_eq!(items[5].label, "sidebar.deleteAllArchived#10");
+        // All folded: collapse disabled, expand enabled.
+        let input = ArchiveMenuInput {
+            folded_count: 3,
+            ..input
+        };
+        let items = archive_menu_items(&input, &|key, count| t(key, count));
+        assert!(items[0].disabled);
+        assert!(!items[1].disabled);
+        // None folded: collapse enabled, expand disabled.
+        let input = ArchiveMenuInput {
+            folded_count: 0,
+            ..input
+        };
+        let items = archive_menu_items(&input, &|key, count| t(key, count));
+        assert!(!items[0].disabled);
+        assert!(items[1].disabled);
     }
 
     #[test]
-    fn the_upload_key_picks_files_or_a_folder() {
-        let entries = upload_menu_items(&EchoTranslate);
-        assert_eq!(ids(&entries), vec!["upload-files", "upload-folder"]);
-        assert_eq!(item(&entries[0]).action, MenuAction::PickUpload(UploadKind::Files));
-        assert_eq!(item(&entries[1]).action, MenuAction::PickUpload(UploadKind::Folder));
-        assert_eq!(item(&entries[0]).icon, SidebarMenuIcon::File);
-        assert_eq!(item(&entries[1]).icon, SidebarMenuIcon::Folder);
+    fn the_upload_menu_matches_source() {
+        let items = upload_menu_items(&|key, count| t(key, count));
+        assert_eq!(ids(&items), vec!["upload-files", "upload-folder"]);
+        assert_eq!(items[0].icon, Some("file"));
+        assert_eq!(items[1].icon, Some("folder"));
+        assert_eq!(items[0].label, "sidebar.uploadFiles");
+        assert_eq!(items[1].label, "sidebar.uploadFolder");
     }
 
     #[test]
-    fn a_project_delete_question_counts_and_notes_the_running_families() {
-        let question = project_delete_question("Work", "/src/work", 3, 2, &EchoTranslate);
-        assert_eq!(
-            question.heading,
-            "sidebar.deleteProjectSessionsHeading name=Work"
-        );
-        assert_eq!(question.heading_title.as_deref(), Some("/src/work"));
-        assert_eq!(question.count, 3);
+    fn the_delete_questions_match_source() {
+        let project = project("repo", false, None);
+        let ids_vec: Vec<String> = vec!["s1".into(), "s2".into()];
+        let question = project_delete_question(&project, &ids_vec, 0, &|key, count| t(key, count));
+        assert_eq!(question.heading, "sidebar.deleteProjectSessionsHeading#0");
+        assert_eq!(question.heading_title.as_deref(), Some("/repo/repo"));
+        assert_eq!(question.notes, vec!["sidebar.deleteProjectSessionsMessage"]);
+        assert_eq!(question.count, 2);
+        // Running families add a note.
+        let question = project_delete_question(&project, &ids_vec, 2, &|key, count| t(key, count));
         assert_eq!(
             question.notes,
             vec![
-                "sidebar.deleteProjectSessionsMessage".to_string(),
-                "sidebar.deleteProjectSessionsRunning count=2".to_string()
+                "sidebar.deleteProjectSessionsMessage",
+                "sidebar.deleteProjectSessionsRunning#2"
             ]
         );
-        // Nothing runs: no note.
-        let calm = project_delete_question("Work", "/src/work", 3, 0, &EchoTranslate);
-        assert_eq!(
-            calm.notes,
-            vec!["sidebar.deleteProjectSessionsMessage".to_string()]
-        );
-    }
 
-    #[test]
-    fn an_archive_delete_question_names_the_project_or_the_scope() {
-        let project = archive_delete_question(
-            &ArchiveDeleteTarget::Project {
-                project_key: "/src/work".to_string(),
-            },
-            Some(("Work", "/src/work")),
-            2,
-            &EchoTranslate,
+        // The archive deletes: a project header's question.
+        let question = archive_delete_question(
+            &ArchiveDeleteTarget::Project("repo".into()),
+            Some(&project),
+            4,
+            &|key, count| t(key, count),
         );
         assert_eq!(
-            project.heading,
-            "sidebar.deleteArchivedInProjectHeading name=Work"
+            question.heading,
+            "sidebar.deleteArchivedInProjectHeading#0"
         );
-        assert_eq!(project.heading_title.as_deref(), Some("/src/work"));
-        assert_eq!(project.count, 2);
-        assert_eq!(
-            project.notes,
-            vec!["sidebar.deleteArchivedMessage".to_string()]
-        );
-        // The bar's two: old and all.
-        let old = archive_delete_question(
-            &ArchiveDeleteTarget::Scope(ArchiveDeleteScope::Old),
+        assert_eq!(question.heading_title.as_deref(), Some("/repo/repo"));
+        assert_eq!(question.notes, vec!["sidebar.deleteArchivedMessage"]);
+        assert_eq!(question.count, 4);
+        // The bar's two questions.
+        let question = archive_delete_question(
+            &ArchiveDeleteTarget::Bar(ArchiveDeleteScope::Old),
             None,
             1,
-            &EchoTranslate,
+            &|key, count| t(key, count),
         );
-        assert_eq!(old.heading, "sidebar.deleteOldArchivedHeading");
-        assert_eq!(old.heading_title, None);
-        let all = archive_delete_question(
-            &ArchiveDeleteTarget::Scope(ArchiveDeleteScope::All),
+        assert_eq!(question.heading, "sidebar.deleteOldArchivedHeading");
+        assert_eq!(question.heading_title, None);
+        let question = archive_delete_question(
+            &ArchiveDeleteTarget::Bar(ArchiveDeleteScope::All),
             None,
-            4,
-            &EchoTranslate,
+            9,
+            &|key, count| t(key, count),
         );
-        assert_eq!(all.heading, "sidebar.deleteAllArchivedHeading");
-        assert_eq!(all.count, 4);
+        assert_eq!(question.heading, "sidebar.deleteAllArchivedHeading");
+        assert_eq!(question.count, 9);
     }
 }

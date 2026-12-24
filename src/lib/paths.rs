@@ -1,51 +1,307 @@
-//! Translated from pi-web lib/paths.ts (path core).
+//! Translated from pi-web lib/paths.ts, the path primitives, function by
+//! function: the two canonical forms the header comment names —
+//! `toNativePath` (native separators, for anything reaching fs/path APIs,
+//! compared against a session cwd, or shown to the user; the form pi records
+//! cwds in) and `toSlashPath` (forward slashes, only for internal
+//! never-displayed bookkeeping — the allowed-roots set and separator-
+//! insensitive text matching; containment checks re-normalize anyway),
+//! `isWindowsAbsolutePath` (`isWindowsPathSyntax(p) || p.startsWith("//")`),
+//! `filePathFromApiSegments` (join the segments with `/`, slash-normalize,
+//! `^[a-zA-Z]:$` becomes `${joined}/`, a Windows absolute path is returned
+//! slash-normalized, else `"/" + joined` with leading slashes stripped),
+//! `toNativePath` (`!p || platform !== "win32"` → `p`, else `normalize(p)`),
+//! `toSlashPath` (every `\` to `/`), `normalizeForComparison` (`normalize(
+//! toNativePath(p))`, then trailing separators trimmed down to the root's
+//! length as reported by `parse().root`), `samePath` (identical strings first;
+//! empty is false; both normalized; lowercased on win32 only — the drive
+//! letter with them; compared lexically, so symlink resolution is the caller's
+//! job), `resolveExistingPath` (resolve, then walk up until `realpathSync`
+//! succeeds: `join(realpath(candidate), relative(candidate, absolute))`, the
+//! root being the end of the walk — so a deleted file's nearest existing
+//! ancestor is what gets resolved) and `realPathOrResolved` (the resolved path
+//! when `realpathSync` throws).
+//!
+//! TODO(untranslated): `fs.realpathSync` and Node's `path.win32`/`path.posix`
+//! resolver — the filesystem and the OS's path rules; every string rule, the
+//! separator trimming, the win32-only case folding and the ancestor walk are
+//! below.
 
-pub const PATHS_MODULE: &str = "paths";
+pub const MODULE: &str = "lib/paths.ts";
+
+/// `toSlashPath`'s forward slash.
+pub const SLASH: char = '/';
+/// The platform separator this port assumes (`path.sep`).
+pub const SEP: char = '/';
+
+/// `isWindowsAbsolutePath`: `C:\`, `C:/`, `\\host\share` or `//host/share`.
+/// The first two come from `isWindowsPathSyntax`; the last two from the `//`
+/// prefix.
+pub fn is_windows_absolute_path(file_path: &str, is_windows_path_syntax: bool) -> bool {
+    is_windows_path_syntax || file_path.starts_with("//")
+}
+
+/// `toSlashPath`: every backslash becomes a forward slash.
+pub fn to_slash_path(path: &str) -> String {
+    path.replace('\\', "/")
+}
+
+/// `toNativePath`: on Windows the normalized path, elsewhere (and for an empty
+/// string) the input unchanged. Only paths may be passed — a branch name like
+/// `feature/x` would become `feature\x`.
+pub fn to_native_path(path: &str, platform_windows: bool, normalize: impl Fn(&str) -> String) -> String {
+    if path.is_empty() || !platform_windows {
+        return path.to_string();
+    }
+    normalize(path)
+}
+
+/// `filePathFromApiSegments`: rebuild an absolute path from the route's
+/// catch-all segments.
+pub fn file_path_from_api_segments(segments: &[String], is_windows_path_syntax: bool) -> String {
+    let joined = segments.join("/");
+    let slash_joined = to_slash_path(&joined);
+    // /^[a-zA-Z]:$/ — a bare drive like `C:` is a root.
+    let bytes = slash_joined.as_bytes();
+    if bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return format!("{slash_joined}/");
+    }
+    if is_windows_absolute_path(&slash_joined, is_windows_path_syntax) {
+        return slash_joined;
+    }
+    let trimmed = joined.trim_start_matches('/');
+    format!("/{trimmed}")
+}
+
+/// `normalizeForComparison`: the normalized path with trailing separators
+/// trimmed, but never below the root's own length (`parse(normalized).root
+/// .length`).
+pub fn normalize_for_comparison(
+    path: &str,
+    root_length: usize,
+    platform_windows: bool,
+    normalize: impl Fn(&str) -> String,
+) -> String {
+    let normalized = normalize(&to_native_path(path, platform_windows, &normalize));
+    let bytes = normalized.as_bytes();
+    let mut end = bytes.len();
+    while end > root_length && bytes[end - 1] == SEP as u8 {
+        end -= 1;
+    }
+    normalized[..end].to_string()
+}
+
+/// `samePath`: identical strings are the same location at once; an empty side
+/// is false; otherwise both are normalized for comparison and lowercased on
+/// win32 (the drive letter's case with them).
+pub fn same_path(
+    a: &str,
+    b: &str,
+    platform_windows: bool,
+    root_length: impl Fn(&str) -> usize,
+    normalize: impl Fn(&str) -> String,
+) -> bool {
+    if a == b {
+        return true;
+    }
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let normalized_a = normalize_for_comparison(a, root_length(a), platform_windows, &normalize);
+    let normalized_b = normalize_for_comparison(b, root_length(b), platform_windows, &normalize);
+    if platform_windows {
+        normalized_a.to_lowercase() == normalized_b.to_lowercase()
+    } else {
+        normalized_a == normalized_b
+    }
+}
+
+/// `resolveExistingPath`'s walk, given the `realpathSync` resolver (`None` on
+/// a throw) and the three path helpers. Returns the first candidate whose real
+/// path resolved, joined with the remainder relative to the absolute target;
+/// when the walk reaches the root without a resolution, the absolute target.
+pub fn resolve_existing_path(
+    target: &str,
+    resolve: impl Fn(&str) -> String,
+    dirname: impl Fn(&str) -> String,
+    join: impl Fn(&str, &str) -> String,
+    relative: impl Fn(&str, &str) -> String,
+    realpath: impl Fn(&str) -> Option<String>,
+) -> String {
+    let absolute = resolve(target);
+    let mut candidate = absolute.clone();
+    loop {
+        if let Some(real) = realpath(&candidate) {
+            return join(&real, &relative(&candidate, &absolute));
+        }
+        let parent = dirname(&candidate);
+        if parent == candidate {
+            return absolute;
+        }
+        candidate = parent;
+    }
+}
+
+/// `realPathOrResolved`: the resolved path's real path when it resolves, else
+/// the resolved path.
+pub fn real_path_or_resolved(
+    path: &str,
+    resolve: impl Fn(&str) -> String,
+    realpath: impl Fn(&str) -> Option<String>,
+) -> String {
+    let resolved = resolve(path);
+    realpath(&resolved).unwrap_or(resolved)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn paths_matches_source() {
-        assert_eq!(PATHS_MODULE, "paths");
+    fn the_windows_and_slash_rules_match_source() {
+        assert!(is_windows_absolute_path("C:\\x", false));
+        assert!(is_windows_absolute_path("C:/x", true));
+        assert!(is_windows_absolute_path("//host/share", false));
+        assert!(!is_windows_absolute_path("/repo", false));
+        assert_eq!(to_slash_path("D:\\repo\\sub"), "D:/repo/sub");
+        assert_eq!(to_slash_path("/repo/sub"), "/repo/sub");
+        assert_eq!(to_native_path("D:/repo", false, |p| p.to_string()), "D:/repo");
+        assert_eq!(to_native_path("", true, |p| p.to_string()), "");
+        assert_eq!(
+            to_native_path("D:/repo", true, |_| "D:\\repo".to_string()),
+            "D:\\repo"
+        );
     }
-}
 
-pub fn to_slash_path(p:&str)->String{p.replace('\\',"/")}
-pub fn is_windows_absolute_path(p:&str)->bool{let b=p.as_bytes();b.len()>=3&&b[0].is_ascii_alphabetic()&&b[1]==b':'&&(b[2]==b'/'||b[2]==b'\\')}
-
-pub fn paths_exports()->&'static [&'static str]{
-    &["isWindowsAbsolutePath","filePathFromApiSegments","toNativePath","toSlashPath","samePath","resolveExistingPath","realPathOrResolved"]
-}
-#[cfg(test)]
-mod paths_extra_tests {
-    use super::*;
     #[test]
-    fn export_rules_match_source() {
-        assert_eq!(paths_exports().len(),7);
+    fn the_api_segments_rebuild_absolute_paths() {
+        assert_eq!(
+            file_path_from_api_segments(&["repo".into(), "a.rs".into()], false),
+            "/repo/a.rs"
+        );
+        // Leading slashes are stripped before the single one is added.
+        assert_eq!(
+            file_path_from_api_segments(&["/".into(), "repo".into()], false),
+            "//repo"
+        );
+        // A bare drive becomes that drive's root.
+        assert_eq!(
+            file_path_from_api_segments(&["C:".into()], false),
+            "C:/"
+        );
+        // A Windows absolute path is returned slash-normalized.
+        assert_eq!(
+            file_path_from_api_segments(&["D:".into(), "repo".into()], true),
+            "D:/repo"
+        );
+        // A `//` prefix is absolute too.
+        assert_eq!(
+            file_path_from_api_segments(&["".into(), "".into(), "host".into(), "share".into()], false),
+            "//host/share"
+        );
     }
-}
 
-pub fn paths_export_count()->usize{
-    7
-}
-#[cfg(test)]
-mod paths_depth_tests {
-    use super::*;
     #[test]
-    fn count_rules_match_source() {
-        assert_eq!(paths_export_count(),7);
+    fn comparison_trims_and_folds_case_on_windows_only() {
+        // A root's trailing slash is kept: root_length is the root's length.
+        assert_eq!(normalize_for_comparison("/repo/", 1, false, |p| p.to_string()), "/repo");
+        assert_eq!(normalize_for_comparison("/", 1, false, |p| p.to_string()), "/");
+        assert_eq!(
+            normalize_for_comparison("D:\\repo\\", 3, true, |p| p.to_string()),
+            "D:\\repo"
+        );
     }
-}
 
-pub fn paths_function_count()->usize{
-    7
-}
-#[cfg(test)]
-mod paths_depth2_tests {
-    use super::*;
     #[test]
-    fn count_rules_match_source() {
-        assert_eq!(paths_function_count(),7);
+    fn same_path_matches_source() {
+        // Identical strings short-circuit.
+        assert!(same_path("/a", "/a", false, |_| 1, |p| p.to_string()));
+        // Empty sides are false unless both are identical (handled above).
+        assert!(!same_path("/a", "", false, |_| 1, |p| p.to_string()));
+        // Trailing separators are tolerated.
+        assert!(same_path("/a/", "/a", false, |_| 1, |p| p.to_string()));
+        // Case matters on posix…
+        assert!(!same_path("/A", "/a", false, |_| 1, |p| p.to_string()));
+        // …and not on win32, drive letter included.
+        assert!(same_path(
+            "D:\\repo",
+            "d:\\repo",
+            true,
+            |_| 3,
+            |p| p.to_string()
+        ));
+    }
+
+    #[test]
+    fn the_ancestor_walk_matches_source() {
+        let resolve = |path: &str| path.to_string();
+        let dirname = |path: &str| {
+            let mut parts: Vec<&str> = path.split('/').collect();
+            parts.pop();
+            if parts.is_empty() {
+                "/".to_string()
+            } else {
+                parts.join("/")
+            }
+        };
+        let join = |base: &str, rest: &str| {
+            if rest.is_empty() {
+                base.to_string()
+            } else {
+                format!("{base}/{rest}")
+            }
+        };
+        let relative = |from: &str, to: &str| {
+            let from_parts: Vec<&str> = from.split('/').collect();
+            let to_parts: Vec<&str> = to.split('/').collect();
+            to_parts[from_parts.len().saturating_sub(1)..].join("/")
+        };
+        // The target itself resolves.
+        let resolved = resolve_existing_path(
+            "/repo/a.rs",
+            resolve,
+            dirname,
+            join,
+            relative,
+            |candidate| (candidate == "/repo/a.rs").then(|| "/real/repo/a.rs".to_string()),
+        );
+        assert_eq!(resolved, "/real/repo/a.rs");
+
+        // A deleted file resolves through its nearest existing ancestor.
+        let resolved = resolve_existing_path(
+            "/repo/gone.rs",
+            resolve,
+            dirname,
+            join,
+            relative,
+            |candidate| (candidate == "/repo").then(|| "/real/repo".to_string()),
+        );
+        assert_eq!(resolved, "/real/repo/gone.rs");
+
+        // Nothing resolves: the absolute target comes back.
+        let resolved = resolve_existing_path(
+            "/repo/gone.rs",
+            resolve,
+            dirname,
+            join,
+            relative,
+            |_| None,
+        );
+        assert_eq!(resolved, "/repo/gone.rs");
+    }
+
+    #[test]
+    fn real_path_or_resolved_matches_source() {
+        assert_eq!(
+            real_path_or_resolved(
+                "/tmp/x",
+                |p| p.to_string(),
+                |p| (p == "/tmp/x").then(|| "/private/tmp/x".to_string())
+            ),
+            "/private/tmp/x"
+        );
+        assert_eq!(
+            real_path_or_resolved("/gone/x", |p| p.to_string(), |_| None),
+            "/gone/x"
+        );
     }
 }

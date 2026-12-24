@@ -922,7 +922,15 @@ mod tests {
 
     #[test]
     fn the_codemode_row_and_the_selection() {
-        let codemode = McpCodemodeInfo::default();
+        let codemode = McpCodemodeInfo {
+            preference: None,
+            preference_error: None,
+            sandbox_state: None,
+            builtin_disabled: false,
+            builtin_settings_path: None,
+            global_builtin_settings_path: None,
+            project_override: None,
+        };
         let row = mcp_codemode_row_view(&codemode);
         assert_eq!(row.title, "Code mode");
         assert_eq!(row.selection, "codemode");
@@ -934,5 +942,637 @@ mod tests {
         assert_eq!(selection_after_change(&[], None, false), None);
         assert_eq!(mcp_pane_kind(true), McpPaneKind::Add);
         assert_eq!(mcp_pane_kind(false), McpPaneKind::List);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// One server's detail: what it is, why its controls are off, and its status.
+
+/// `McpServerDetail`'s reading of one entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct McpDetailFlags {
+    /// A connected test that listed tools: it goes under the Tools row's
+    /// choice. A session's status lists nothing here.
+    pub listed: bool,
+    /// A refused entry never connects, so nothing in it runs or is sent.
+    pub connects: bool,
+    /// `transport === "http"`, or no transport and a url.
+    pub http: bool,
+    /// Neither http nor an explicit stdio: `transport === "stdio"` or a command.
+    pub stdio: bool,
+    /// The route never turns on an entry that references `PI_WEB_PASSWORD`;
+    /// turning one off still works.
+    pub password_keeps_off: bool,
+    /// An entry that is not an object has no `enabled` to write; Remove still
+    /// works.
+    pub switchless: bool,
+}
+
+/// The entry's fields the detail pane reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct McpDetailInput<'a> {
+    pub transport: Option<&'a str>,
+    pub url: Option<&'a str>,
+    pub command: Option<&'a str>,
+    pub enabled: bool,
+    pub web_password_field: Option<&'a str>,
+    pub not_an_object: bool,
+    pub invalid_error: Option<&'a str>,
+    pub status_is_test: bool,
+    pub status_connected: bool,
+    pub status_tool_count: usize,
+}
+
+pub fn mcp_detail_flags(entry: &McpDetailInput<'_>) -> McpDetailFlags {
+    let http = entry.transport == Some("http") || (entry.transport.is_none() && entry.url.is_some());
+    let stdio = !http && (entry.transport == Some("stdio") || entry.command.is_some());
+    McpDetailFlags {
+        listed: entry.status_is_test && entry.status_connected && entry.status_tool_count > 0,
+        connects: entry.invalid_error.is_none(),
+        http,
+        stdio,
+        password_keeps_off: !entry.enabled && entry.web_password_field.is_some(),
+        switchless: entry.not_an_object,
+    }
+}
+
+/// The note under the controls: why they cannot be used, or, under
+/// `-builtin:mcp`, that a change is written but no session connects its
+/// servers. A block the notice above the list already states is not repeated
+/// here; the controls point at that notice instead.
+pub fn mcp_controls_note_key(
+    block: Option<&str>,
+    block_notice_id: Option<&str>,
+    switchless: bool,
+    password_keeps_off: bool,
+    saved_while_off: bool,
+) -> Option<String> {
+    match block {
+        Some(block) => {
+            if block_notice_id.is_some() {
+                None
+            } else {
+                Some(format!("mcp.reason.{}", block))
+            }
+        }
+        None => {
+            if switchless {
+                Some("mcp.reason.entry-not-object".to_string())
+            } else if password_keeps_off {
+                Some("mcp.reason.web-password".to_string())
+            } else if saved_while_off {
+                Some("mcp.write.savedWhileOff".to_string())
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// `saidAbove`: a test, sign-in or sign-out block that is the write block is
+/// said by the notice above the list too.
+pub fn mcp_block_said_above(reason: Option<&str>, block: Option<&str>, block_notice_id: Option<&str>) -> bool {
+    reason.is_some() && reason == block && block_notice_id.is_some()
+}
+
+/// The detail header's three buttons.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpDetailButtons {
+    /// `i18n.remove` / `i18n.removing`.
+    pub remove_label_key: &'static str,
+    pub remove_disabled: bool,
+    pub switch_disabled: bool,
+    pub switch_loading: bool,
+    /// `mcp.server.switchOn` / `mcp.server.switchOff`.
+    pub switch_label_key: &'static str,
+    pub test_disabled: bool,
+    pub test_busy: bool,
+    /// `mcp.test.button` / `mcp.test.testing`.
+    pub test_label_key: &'static str,
+    /// Test points at the notice above the list when that notice already says
+    /// why it cannot be used, and at its own line otherwise.
+    pub test_described_by_notice: bool,
+}
+
+pub struct McpDetailButtonInput<'a> {
+    pub busy: Option<&'a str>,
+    pub key: &'a str,
+    pub controls_busy: bool,
+    pub blocked: bool,
+    pub switchless: bool,
+    pub password_keeps_off: bool,
+    pub enabled: bool,
+    pub test_running: bool,
+    pub test_blocked: bool,
+    pub test_block_said_above: bool,
+}
+
+pub fn mcp_detail_buttons(input: &McpDetailButtonInput<'_>) -> McpDetailButtons {
+    let busy = |action: &str| input.busy == Some(format!("{}:{}", action, input.key).as_str());
+    McpDetailButtons {
+        remove_label_key: if busy("remove") { "i18n.removing" } else { "i18n.remove" },
+        remove_disabled: input.controls_busy || input.blocked,
+        switch_disabled: input.controls_busy || input.blocked || input.switchless || input.password_keeps_off,
+        switch_loading: busy("switch"),
+        switch_label_key: if input.enabled { "mcp.server.switchOff" } else { "mcp.server.switchOn" },
+        test_disabled: input.test_running || input.test_blocked,
+        test_busy: input.test_running,
+        test_label_key: if input.test_running { "mcp.test.testing" } else { "mcp.test.button" },
+        test_described_by_notice: input.test_blocked && input.test_block_said_above,
+    }
+}
+
+/// `focusIfLost`'s trigger for Test: the button is disabled while its test
+/// runs, which drops focus to the page behind Settings; it gets it back once
+/// the answer is in, only from there.
+pub fn mcp_test_focus_return(was_running: bool, running: bool) -> bool {
+    was_running && !running
+}
+
+/// One line of the Status row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpStatusRowLine {
+    /// `mcp-config-state is-<tone>`, or one of the line classes.
+    pub class: String,
+    /// The line's text, when it has one of its own (the chips and the status
+    /// lines carry their own).
+    pub text: Option<String>,
+    pub role_alert: bool,
+    /// The line carries the id Test points at.
+    pub is_test_block_line: bool,
+}
+
+/// What the Status row reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpStatusRowInput {
+    /// The row's state, as `mcpServerRowState` named it.
+    pub state: String,
+    pub state_label_key: &'static str,
+    pub state_tone: McpStateTone,
+    pub invalid_error: Option<String>,
+    pub web_password_field: Option<String>,
+    /// Whether the status's own state word is left out, because the label has
+    /// just said it.
+    pub show_status_state: bool,
+    pub has_status: bool,
+    /// `mcpRowStateDetailKey()`: what to do about what the label says.
+    pub state_detail_key: Option<&'static str>,
+    pub test_queue_timed_out: bool,
+    pub test_error: Option<McpActionFailure>,
+    pub test_block: Option<McpTestBlock>,
+    /// A notice above the list already says why Test cannot be used.
+    pub test_block_said: bool,
+    /// The entry runs a shell command.
+    pub has_command_fields: bool,
+}
+
+/// `McpStatusRow`'s lines, in order: the state word, a refusal's own line and
+/// the web-password line (each carrying Test's id when it is what Test points
+/// at), the status lines, the "not tested yet" line when there is no status and
+/// Test is offered, the state detail, the test's own failures, why Test cannot
+/// be used, and that a command is run.
+pub fn mcp_status_row_lines(input: &McpStatusRowInput) -> Vec<McpStatusRowLine> {
+    let mut lines = Vec::new();
+    // The refusal's own line, when it already says why Test cannot be used.
+    let block_said_by = match (input.test_block, input.state.as_str()) {
+        (Some(McpTestBlock::Invalid), "invalid") => Some("state"),
+        (Some(McpTestBlock::WebPassword), _) if input.web_password_field.is_some() => Some("password"),
+        _ => None,
+    };
+    let block_said = block_said_by.is_some();
+    lines.push(McpStatusRowLine {
+        class: format!("mcp-config-state is-{}", input.state_tone.as_str()),
+        text: Some(input.state_label_key.to_string()),
+        role_alert: false,
+        is_test_block_line: false,
+    });
+    if input.state == "invalid" {
+        lines.push(McpStatusRowLine {
+            class: "mcp-config-line is-warning".to_string(),
+            text: Some(format!(
+                "{} {}",
+                message("mcp.server.invalid").unwrap_or("mcp.server.invalid"),
+                reveal_hidden_characters(input.invalid_error.as_deref().unwrap_or(""))
+            )),
+            role_alert: false,
+            is_test_block_line: block_said_by == Some("state"),
+        });
+    }
+    // Whatever the state: it is also why a web-password entry's state has no
+    // sentence of its own.
+    if input.web_password_field.is_some() {
+        lines.push(McpStatusRowLine {
+            class: "mcp-config-line is-warning".to_string(),
+            text: Some(message("mcp.server.webPassword").unwrap_or("mcp.server.webPassword").to_string()),
+            role_alert: false,
+            is_test_block_line: block_said_by == Some("password"),
+        });
+    }
+    if input.has_status {
+        // The status lines themselves are `mcp_test_status_lines`' and
+        // `mcp_session_status_lines`'; this line only says the row has them.
+        lines.push(McpStatusRowLine { class: "mcp-config-line".to_string(), text: None, role_alert: false, is_test_block_line: false });
+    } else if input.test_block.is_none() {
+        lines.push(McpStatusRowLine {
+            class: "mcp-config-line is-dim".to_string(),
+            text: Some(message("mcp.test.never").unwrap_or("mcp.test.never").to_string()),
+            role_alert: false,
+            is_test_block_line: false,
+        });
+    }
+    // After the status lines: what to expect or do about what they report.
+    if let Some(key) = input.state_detail_key {
+        lines.push(McpStatusRowLine {
+            class: "mcp-config-line".to_string(),
+            text: Some(message(key).unwrap_or(key).to_string()),
+            role_alert: false,
+            is_test_block_line: false,
+        });
+    }
+    if input.test_queue_timed_out {
+        lines.push(McpStatusRowLine {
+            class: "mcp-config-line is-error".to_string(),
+            text: Some(message("mcp.test.queueTimedOut").unwrap_or("mcp.test.queueTimedOut").to_string()),
+            role_alert: true,
+            is_test_block_line: false,
+        });
+    }
+    if let Some(error) = &input.test_error {
+        lines.push(McpStatusRowLine {
+            class: "mcp-config-line is-error".to_string(),
+            text: Some(format!(
+                "{} {}",
+                message("mcp.test.requestFailed").unwrap_or("mcp.test.requestFailed"),
+                test_failure_text(error)
+            )),
+            role_alert: true,
+            is_test_block_line: false,
+        });
+    }
+    if let Some(block) = input.test_block {
+        if !block_said && !input.test_block_said {
+            lines.push(McpStatusRowLine {
+                class: "mcp-config-line is-dim".to_string(),
+                text: Some(block.message_key().to_string()),
+                role_alert: false,
+                is_test_block_line: true,
+            });
+        }
+    }
+    // Its own line, so no locale has to join two sentences with a space.
+    if input.test_block.is_none() && input.has_command_fields {
+        lines.push(McpStatusRowLine {
+            class: "mcp-config-line is-dim".to_string(),
+            text: Some(super::mcp_config_helpers::MCP_TEST_SERIAL_KEY.to_string()),
+            role_alert: false,
+            is_test_block_line: false,
+        });
+    }
+    lines
+}
+
+#[cfg(test)]
+mod detail_tests {
+    use super::*;
+
+    #[test]
+    fn an_entrys_detail_flags() {
+        let http = McpDetailInput { transport: None, url: Some("https://x"), ..McpDetailInput::default() };
+        let flags = mcp_detail_flags(&http);
+        assert!(flags.http);
+        assert!(!flags.stdio);
+        assert!(flags.connects);
+
+        let stdio = McpDetailInput { transport: Some("stdio"), command: Some("npx x"), ..McpDetailInput::default() };
+        assert!(!mcp_detail_flags(&stdio).http);
+        assert!(mcp_detail_flags(&stdio).stdio);
+
+        // An explicit http transport needs no url to be http.
+        let explicit = McpDetailInput { transport: Some("http"), ..McpDetailInput::default() };
+        assert!(mcp_detail_flags(&explicit).http);
+        assert!(!mcp_detail_flags(&explicit).stdio);
+
+        // Only a connected test that listed tools shows them; a session does not.
+        let listed = McpDetailInput { status_is_test: true, status_connected: true, status_tool_count: 3, ..McpDetailInput::default() };
+        assert!(mcp_detail_flags(&listed).listed);
+        assert!(!mcp_detail_flags(&McpDetailInput { status_tool_count: 3, ..McpDetailInput::default() }).listed);
+        assert!(!mcp_detail_flags(&McpDetailInput { status_is_test: true, status_connected: false, status_tool_count: 3, ..McpDetailInput::default() }).listed);
+
+        // A refused entry connects nothing; a web-password entry stays off;
+        // an entry that is not an object has no switch.
+        assert!(!mcp_detail_flags(&McpDetailInput { invalid_error: Some("bad"), ..McpDetailInput::default() }).connects);
+        let password = McpDetailInput { enabled: false, web_password_field: Some("PI_WEB_PASSWORD"), ..McpDetailInput::default() };
+        assert!(mcp_detail_flags(&password).password_keeps_off);
+        // On, the route's refusal does not apply.
+        assert!(!mcp_detail_flags(&McpDetailInput { enabled: true, web_password_field: Some("PI_WEB_PASSWORD"), ..McpDetailInput::default() }).password_keeps_off);
+        assert!(mcp_detail_flags(&McpDetailInput { not_an_object: true, ..McpDetailInput::default() }).switchless);
+    }
+
+    #[test]
+    fn the_controls_note() {
+        // A block the notice above the list states is not repeated.
+        assert_eq!(mcp_controls_note_key(Some("mcp-off"), Some("notice-1"), false, false, false), None);
+        assert_eq!(mcp_controls_note_key(Some("mcp-off"), None, false, false, false).as_deref(), Some("mcp.reason.mcp-off"));
+        // The block wins over the rest.
+        assert_eq!(mcp_controls_note_key(Some("b"), None, true, true, true).as_deref(), Some("mcp.reason.b"));
+        assert_eq!(mcp_controls_note_key(None, None, true, true, true).as_deref(), Some("mcp.reason.entry-not-object"));
+        assert_eq!(mcp_controls_note_key(None, None, false, true, true).as_deref(), Some("mcp.reason.web-password"));
+        assert_eq!(mcp_controls_note_key(None, None, false, false, true).as_deref(), Some("mcp.write.savedWhileOff"));
+        assert_eq!(mcp_controls_note_key(None, None, false, false, false), None);
+        assert_eq!(message("mcp.reason.web-password"), Some("It references PI_WEB_PASSWORD, so Pi Web does not turn it on."));
+        assert_eq!(
+            message("mcp.write.savedWhileOff"),
+            Some("Changes are saved to the file, but no session connects these servers while builtin:mcp is off.")
+        );
+
+        assert!(mcp_block_said_above(Some("a"), Some("a"), Some("notice")));
+        assert!(!mcp_block_said_above(Some("a"), Some("a"), None));
+        assert!(!mcp_block_said_above(Some("a"), Some("b"), Some("notice")));
+        assert!(!mcp_block_said_above(None, None, Some("notice")));
+    }
+
+    #[test]
+    fn the_three_buttons() {
+        let base = McpDetailButtonInput {
+            busy: None,
+            key: "k",
+            controls_busy: false,
+            blocked: false,
+            switchless: false,
+            password_keeps_off: false,
+            enabled: false,
+            test_running: false,
+            test_blocked: false,
+            test_block_said_above: false,
+        };
+        let idle = mcp_detail_buttons(&base);
+        assert_eq!(idle.remove_label_key, "i18n.remove");
+        assert!(!idle.remove_disabled);
+        assert!(!idle.switch_disabled);
+        assert!(!idle.switch_loading);
+        assert_eq!(idle.switch_label_key, "mcp.server.switchOn");
+        assert_eq!(idle.test_label_key, "mcp.test.button");
+        assert!(!idle.test_disabled);
+        assert!(!idle.test_busy);
+
+        // Busy states name the entry.
+        let removing = McpDetailButtonInput { busy: Some("remove:k"), ..base };
+        assert_eq!(mcp_detail_buttons(&removing).remove_label_key, "i18n.removing");
+        assert_eq!(mcp_detail_buttons(&McpDetailButtonInput { busy: Some("remove:other"), ..base }).remove_label_key, "i18n.remove");
+        let switching = McpDetailButtonInput { busy: Some("switch:k"), enabled: true, ..base };
+        let view = mcp_detail_buttons(&switching);
+        assert!(view.switch_loading);
+        assert_eq!(view.switch_label_key, "mcp.server.switchOff");
+
+        // A blocked entry disables Remove and the switch; a switchless or
+        // web-password entry disables only the switch.
+        let blocked = mcp_detail_buttons(&McpDetailButtonInput { blocked: true, ..base });
+        assert!(blocked.remove_disabled && blocked.switch_disabled);
+        let password = mcp_detail_buttons(&McpDetailButtonInput { password_keeps_off: true, ..base });
+        assert!(!password.remove_disabled && password.switch_disabled);
+        let switchless = mcp_detail_buttons(&McpDetailButtonInput { switchless: true, controls_busy: true, ..base });
+        assert!(switchless.switch_disabled);
+        assert!(switchless.remove_disabled);
+
+        // A running test is busy and disabled, and points at its own line
+        // unless a notice above already says why it cannot be used.
+        let testing = mcp_detail_buttons(&McpDetailButtonInput { test_running: true, ..base });
+        assert!(testing.test_disabled && testing.test_busy);
+        assert_eq!(testing.test_label_key, "mcp.test.testing");
+        assert!(!testing.test_described_by_notice);
+        let said = mcp_detail_buttons(&McpDetailButtonInput { test_blocked: true, test_block_said_above: true, ..base });
+        assert!(said.test_disabled);
+        assert!(said.test_described_by_notice);
+        let unsaid = mcp_detail_buttons(&McpDetailButtonInput { test_blocked: true, ..base });
+        assert!(!unsaid.test_described_by_notice);
+
+        assert!(!mcp_test_focus_return(false, true));
+        assert!(mcp_test_focus_return(true, false));
+        assert!(!mcp_test_focus_return(true, true));
+    }
+
+    #[test]
+    fn the_status_rows_lines() {
+        let base = McpStatusRowInput {
+            state: "connected".to_string(),
+            state_label_key: "mcp.state.connected",
+            state_tone: McpStateTone::On,
+            invalid_error: None,
+            web_password_field: None,
+            show_status_state: false,
+            has_status: true,
+            state_detail_key: None,
+            test_queue_timed_out: false,
+            test_error: None,
+            test_block: None,
+            test_block_said: false,
+            has_command_fields: false,
+        };
+        let lines = mcp_status_row_lines(&base);
+        // The state word, then the status lines' own line.
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].text.as_deref(), Some("Connected when tested"));
+        assert!(lines[0].class.starts_with("mcp-config-state is-"));
+        assert_eq!(lines[1].text, None);
+
+        // No status and no test block: "not tested yet".
+        let never = McpStatusRowInput { has_status: false, state: "unknown".into(), ..base.clone() };
+        let lines = mcp_status_row_lines(&never);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[1].text.as_deref(), Some("Not tested yet."));
+        // With a test block, that line is the block's instead.
+        let blocked = McpStatusRowInput { has_status: false, test_block: Some(McpTestBlock::McpOff), ..never.clone() };
+        let lines = mcp_status_row_lines(&blocked);
+        assert_eq!(lines[1].text.as_deref(), Some(McpTestBlock::McpOff.message_key()));
+        assert!(lines[1].is_test_block_line);
+
+        // A refused entry: the refusal's line carries Test's id.
+        let invalid = McpStatusRowInput {
+            state: "invalid".into(),
+            invalid_error: Some("no command".into()),
+            has_status: false,
+            test_block: Some(McpTestBlock::Invalid),
+            ..base.clone()
+        };
+        let lines = mcp_status_row_lines(&invalid);
+        assert_eq!(lines.len(), 2);
+        assert!(lines[1].is_test_block_line);
+        assert!(lines[1].text.as_deref().unwrap().starts_with("Pi refuses this entry, so it never connects:"));
+
+        // The web-password line carries it instead.
+        let password = McpStatusRowInput {
+            web_password_field: Some("PI_WEB_PASSWORD".into()),
+            has_status: true,
+            test_block: Some(McpTestBlock::WebPassword),
+            ..base.clone()
+        };
+        let lines = mcp_status_row_lines(&password);
+        assert_eq!(lines.len(), 3);
+        assert!(lines[1].is_test_block_line);
+        assert!(!lines[2].is_test_block_line, "the status line does not carry Test's id");
+
+        // A notice above already says it: no extra line.
+        let said = McpStatusRowInput { has_status: false, test_block: Some(McpTestBlock::McpOff), test_block_said: true, ..never.clone() };
+        assert_eq!(mcp_status_row_lines(&said).len(), 1);
+
+        // The state detail comes after the status lines; the test's own
+        // failures are alerts.
+        let detail = McpStatusRowInput {
+            state_detail_key: Some("mcp.state.connected"),
+            test_queue_timed_out: true,
+            test_error: Some(McpActionFailure { error: "boom".into(), ..McpActionFailure::default() }),
+            ..base.clone()
+        };
+        let lines = mcp_status_row_lines(&detail);
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[2].text.as_deref(), Some("Connected when tested"));
+        assert_eq!(lines[3].text.as_deref(), Some("Another test of a server that runs a shell command did not finish in time, so this one did not start. Try again."));
+        assert!(lines[3].role_alert);
+        assert!(lines[4].role_alert);
+        assert!(lines[4].text.as_deref().unwrap().starts_with("Could not test the server:"));
+
+        // A command's own line, only when Test is offered.
+        let serial = McpStatusRowInput { has_command_fields: true, ..base.clone() };
+        let lines = mcp_status_row_lines(&serial);
+        assert_eq!(lines.last().unwrap().text.as_deref(), Some(message(super::super::mcp_config_helpers::MCP_TEST_SERIAL_KEY).unwrap()));
+        let serial_blocked = McpStatusRowInput { has_command_fields: true, test_block: Some(McpTestBlock::McpOff), ..base };
+        assert!(mcp_status_row_lines(&serial_blocked).iter().all(|line| line.text.as_deref() != Some(message(super::super::mcp_config_helpers::MCP_TEST_SERIAL_KEY).unwrap())));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The Code mode choice row.
+
+/// `McpCodemodeDetail`'s Mode row: Automatic or Always on, and everything that
+/// can be said about the choice.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpCodemodeChoiceView {
+    /// A server change is on its way, so both options wait.
+    pub waiting: bool,
+    /// The preference could be read. When it could not, the row shows why.
+    pub shows_preference: bool,
+    pub preference: Option<super::mcp_config_helpers::McpCodemodePreference>,
+    pub automatic_label_key: &'static str,
+    pub always_label_key: &'static str,
+    /// Always on is unavailable: the sandbox cannot run, or a setting turns it
+    /// off.
+    pub always_disabled: bool,
+    /// The reason, as the option's description.
+    pub always_disabled_reason: Option<McpNoticeText>,
+    pub automatic_disabled: bool,
+    /// The choice's own save, when the save is the choice's.
+    pub choice_saving: bool,
+    pub choice_error: Option<McpLoadFailure>,
+    /// `mcp.codemode.automaticDescription` / `mcp.codemode.alwaysDescription`.
+    pub description_key: &'static str,
+    pub preference_error: Option<String>,
+    /// A trusted project's own `defaultTools` decides it there, and whether
+    /// automatic turns it on for the server that connects.
+    pub notices: Vec<McpNoticeText>,
+}
+
+pub fn mcp_codemode_choice_view(
+    codemode: &McpCodemodeInfo,
+    auto_enable: super::mcp_config_helpers::McpAutoEnableCodemode,
+    save: &McpCodemodeSaveState,
+    server_busy: bool,
+) -> McpCodemodeChoiceView {
+    let waiting = save.saving || server_busy;
+    // A save shows its progress and failure in the row it was made from.
+    let choice_is_target = save.target.is_none() || save.target == Some(McpCodemodeSaveTarget::Preference);
+    let choice = if choice_is_target { save } else { &McpCodemodeSaveState { saving: false, error: None, target: None } };
+    let preference = super::mcp_config_helpers::mcp_effective_codemode_preference(codemode);
+    let always_unavailable = super::mcp_config_helpers::mcp_codemode_always_unavailable_notice(codemode);
+    let mut notices = Vec::new();
+    if let Some(notice) = super::mcp_config_helpers::mcp_codemode_project_override_notice(codemode) {
+        notices.push(notice);
+    }
+    if let Some(notice) = super::mcp_config_helpers::mcp_codemode_automatic_notice(codemode, auto_enable) {
+        notices.push(notice);
+    }
+    McpCodemodeChoiceView {
+        waiting,
+        shows_preference: preference.is_some(),
+        preference,
+        automatic_label_key: mcp_codemode_state_key(super::mcp_config_helpers::McpCodemodeRowState::Automatic),
+        always_label_key: mcp_codemode_state_key(super::mcp_config_helpers::McpCodemodeRowState::Always),
+        always_disabled: waiting || always_unavailable.is_some(),
+        always_disabled_reason: always_unavailable,
+        automatic_disabled: waiting,
+        choice_saving: choice.saving,
+        choice_error: choice.error.clone(),
+        description_key: match preference {
+            Some(super::mcp_config_helpers::McpCodemodePreference::Always) => "mcp.codemode.alwaysDescription",
+            _ => "mcp.codemode.automaticDescription",
+        },
+        preference_error: codemode.preference_error.clone(),
+        notices,
+    }
+}
+
+#[cfg(test)]
+mod codemode_choice_tests {
+    use super::*;
+
+    fn codemode(preference: Option<super::mcp_config_helpers::McpCodemodePreference>, error: Option<&str>) -> McpCodemodeInfo {
+        McpCodemodeInfo {
+            preference,
+            preference_error: error.map(str::to_string),
+            sandbox_state: None,
+            builtin_disabled: false,
+            builtin_settings_path: None,
+            global_builtin_settings_path: None,
+            project_override: None,
+        }
+    }
+
+    fn auto() -> super::mcp_config_helpers::McpAutoEnableCodemode {
+        super::mcp_config_helpers::McpAutoEnableCodemode::False { path: String::new() }
+    }
+
+    #[test]
+    fn the_choice_rows_options() {
+        let automatic = codemode(Some(super::mcp_config_helpers::McpCodemodePreference::Automatic), None);
+        let save = McpCodemodeSaveState { saving: false, error: None, target: None };
+        let view = mcp_codemode_choice_view(&automatic, auto(), &save, false);
+        assert!(view.shows_preference);
+        assert_eq!(view.preference, Some(super::mcp_config_helpers::McpCodemodePreference::Automatic));
+        assert_eq!(view.description_key, "mcp.codemode.automaticDescription");
+        assert_eq!(message(view.description_key), Some("Turns on when an MCP server that uses code mode connects."));
+        assert!(!view.automatic_disabled);
+        assert_eq!(message(view.automatic_label_key).is_some(), true);
+
+        // Always on names its own description.
+        let always = codemode(Some(super::mcp_config_helpers::McpCodemodePreference::Always), None);
+        let view = mcp_codemode_choice_view(&always, auto(), &save, false);
+        assert_eq!(view.description_key, "mcp.codemode.alwaysDescription");
+        assert_eq!(message(view.description_key), Some("Sessions start with Code mode on."));
+
+        // A server change on its way makes both options wait.
+        let busy = mcp_codemode_choice_view(&always, auto(), &save, true);
+        assert!(busy.waiting);
+        assert!(busy.automatic_disabled);
+        assert!(busy.always_disabled);
+
+        // A save for another row does not show here.
+        let other = McpCodemodeSaveState { saving: true, error: None, target: Some(McpCodemodeSaveTarget::Mode) };
+        assert!(!mcp_codemode_choice_view(&automatic, auto(), &other, false).choice_saving);
+        let own = McpCodemodeSaveState { saving: true, error: None, target: Some(McpCodemodeSaveTarget::Preference) };
+        assert!(mcp_codemode_choice_view(&automatic, auto(), &own, false).choice_saving);
+        // A save without a target is the choice's.
+        let untargeted = McpCodemodeSaveState { saving: true, error: None, target: None };
+        assert!(mcp_codemode_choice_view(&automatic, auto(), &untargeted, false).choice_saving);
+    }
+
+    #[test]
+    fn an_unreadable_preference_says_why() {
+        let unreadable = codemode(None, Some("bad json"));
+        let save = McpCodemodeSaveState { saving: false, error: None, target: None };
+        let view = mcp_codemode_choice_view(&unreadable, auto(), &save, false);
+        assert!(!view.shows_preference);
+        assert_eq!(view.preference_error.as_deref(), Some("bad json"));
+        assert_eq!(message("mcp.codemode.preferenceError"), Some("Cannot read the global settings file:"));
+        assert_eq!(message("mcp.codemode.saveFailed"), Some("Could not save the choice:"));
+        assert_eq!(message("i18n.saving"), Some("Saving…"));
     }
 }

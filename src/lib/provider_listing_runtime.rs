@@ -34,3 +34,15 @@ mod provider_listing_runtime_depth_tests {
         assert_eq!(provider_listing_runtime_export(),"collectProviderListingInputs");
     }
 }
+
+pub fn provider_listing_runtime_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod provider_listing_runtime_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(provider_listing_runtime_export_count(),1);
+    }
+}

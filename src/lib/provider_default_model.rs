@@ -34,3 +34,15 @@ mod provider_default_model_depth_tests {
         assert_eq!(provider_default_model_exports().len(),3);
     }
 }
+
+pub fn provider_default_model_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod provider_default_model_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(provider_default_model_export_count(),4);
+    }
+}

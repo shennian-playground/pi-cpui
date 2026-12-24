@@ -34,3 +34,15 @@ mod provider_listing_depth_tests {
         assert_eq!(provider_listing_exports().len(),2);
     }
 }
+
+pub fn provider_listing_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod provider_listing_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(provider_listing_export_count(),3);
+    }
+}

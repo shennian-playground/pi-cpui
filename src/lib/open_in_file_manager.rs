@@ -10,3 +10,16 @@ mod tests {
         assert_eq!(OPEN_IN_FILE_MANAGER_MODULE, "open-in-file-manager");
     }
 }
+
+pub fn is_file_manager_supported(platform:&str)->bool{
+    ["win32","darwin","linux"].contains(&platform)
+}
+#[cfg(test)]
+mod open_in_file_manager_extra_tests {
+    use super::*;
+    #[test]
+    fn supported_rules_match_source() {
+        assert!(is_file_manager_supported("linux"));
+        assert!(!is_file_manager_supported("freebsd"));
+    }
+}

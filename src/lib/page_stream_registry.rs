@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PAGE_STREAM_REGISTRY_MODULE, "page-stream-registry");
     }
 }
+
+pub fn page_stream_kinds()->&'static [&'static str]{
+    &["terminal","file-watch"]
+}
+#[cfg(test)]
+mod page_stream_registry_extra_tests {
+    use super::*;
+    #[test]
+    fn kind_rules_match_source() {
+        assert_eq!(page_stream_kinds().len(),2);
+    }
+}

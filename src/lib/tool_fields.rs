@@ -18,6 +18,12 @@ pub struct ToolField {
     pub multiline: bool,
 }
 
+impl Default for JsonValue {
+    fn default() -> Self {
+        JsonValue::Null
+    }
+}
+
 pub const EMPTY_FIELD_VALUE: &str = "(empty)";
 
 pub fn tool_fields_of_input(input: &JsonValue) -> Option<Vec<ToolField>> {

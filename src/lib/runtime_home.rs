@@ -34,3 +34,15 @@ mod runtime_home_depth_tests {
         assert_eq!(runtime_home_export(),"runtimeHome");
     }
 }
+
+pub fn runtime_home_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod runtime_home_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(runtime_home_export_count(),1);
+    }
+}

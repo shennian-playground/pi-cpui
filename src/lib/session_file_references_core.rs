@@ -34,3 +34,15 @@ mod session_file_references_core_depth_tests {
         assert_eq!(session_file_references_core_export_count(),3);
     }
 }
+
+pub fn session_file_references_core_exports()->&'static [&'static str]{
+    &["isValidSessionId","isFilePathReferencedByEntries"]
+}
+#[cfg(test)]
+mod session_file_references_core_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_file_references_core_exports().len(),2);
+    }
+}

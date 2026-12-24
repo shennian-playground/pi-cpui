@@ -206,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn .git_and_ds_store_are_always_hidden() {
+    fn git_and_ds_store_are_always_hidden() {
         assert!(is_always_hidden_entry(".git"));
         assert!(is_always_hidden_entry(".DS_Store"));
         assert!(!is_always_hidden_entry("build"));

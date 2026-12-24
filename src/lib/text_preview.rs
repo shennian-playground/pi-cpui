@@ -190,14 +190,15 @@ pub fn read_text_preview_chunk(
             next_offset: 0,
             truncated: false,
             binary: true,
+            edit: None,
         };
     }
     let encoding = encoding_from_header(header);
     let mut end = bytes_read.min(TEXT_PREVIEW_MAX_BYTES);
     let utf16 = matches!(encoding, TextEncoding::Utf16Le | TextEncoding::Utf16Be);
-    if utf16 && offset + end as u64 < file_size {
+    if utf16 && (offset + end as u64) < file_size {
         end = trim_utf16_end(buffer, end, encoding);
-    } else if !utf16 && offset + end as u64 < file_size {
+    } else if !utf16 && (offset + end as u64) < file_size {
         end = trim_utf8_end(buffer, end);
     }
     let next_offset = offset + end as u64;

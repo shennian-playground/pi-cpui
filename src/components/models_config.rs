@@ -551,7 +551,7 @@ pub fn thinking_level_label_struck(state: &ThinkingLevelState) -> bool {
 }
 
 pub fn thinking_level_field_border(state: &ThinkingLevelState) -> &'static str {
-    if *state == ThinkingLevelState::Text(_) {
+    if matches!(state, ThinkingLevelState::Text(_)) {
         "var(--accent)"
     } else {
         "var(--border)"
@@ -559,7 +559,7 @@ pub fn thinking_level_field_border(state: &ThinkingLevelState) -> &'static str {
 }
 
 pub fn thinking_level_input_background(state: &ThinkingLevelState) -> &'static str {
-    if *state == ThinkingLevelState::Text(_) {
+    if matches!(state, ThinkingLevelState::Text(_)) {
         "var(--bg)"
     } else {
         "var(--bg-panel)"

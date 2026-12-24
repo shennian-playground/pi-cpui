@@ -13,3 +13,15 @@ mod tests {
 }
 
 pub fn is_mcp_override_entry(has_command:bool,has_url:bool,has_type:bool)->bool{!has_command&&!has_url&&!has_type}
+
+pub fn mcp_override_keys()->&'static [&'static str]{
+    &["enabled","exposure","toolExposure"]
+}
+#[cfg(test)]
+mod mcp_override_extra_tests {
+    use super::*;
+    #[test]
+    fn key_rules_match_source() {
+        assert_eq!(mcp_override_keys().len(),3);
+    }
+}

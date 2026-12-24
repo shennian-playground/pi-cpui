@@ -13,3 +13,15 @@ mod tests {
 
 pub fn frame_ancestor_sources(value:Option<&str>)->Vec<String>{ value.unwrap_or("").split(',').map(|e|e.trim()).filter(|e|!e.is_empty()&&!e.contains([';',' '])).map(|e|e.to_string()).collect() }
 pub fn frame_ancestors_directive(value:Option<&str>)->String{ let mut p=vec!["frame-ancestors".to_string(),"'self'".into()]; p.extend(frame_ancestor_sources(value)); p.join(" ") }
+
+pub fn frame_ancestors_env()->&'static str{
+    "PI_WEB_FRAME_ANCESTORS"
+}
+#[cfg(test)]
+mod frame_ancestors_extra_tests {
+    use super::*;
+    #[test]
+    fn env_rules_match_source() {
+        assert_eq!(frame_ancestors_env(),"PI_WEB_FRAME_ANCESTORS");
+    }
+}

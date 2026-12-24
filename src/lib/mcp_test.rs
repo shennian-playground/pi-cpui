@@ -13,3 +13,15 @@ mod tests {
         assert_eq!(MCP_TEST_MAX_TOOLS, 500);
     }
 }
+
+pub fn mcp_test_request_timeout_ms()->u64{
+    15_000
+}
+#[cfg(test)]
+mod mcp_test_extra_tests {
+    use super::*;
+    #[test]
+    fn timeout_rules_match_source() {
+        assert_eq!(mcp_test_request_timeout_ms(),15_000);
+    }
+}

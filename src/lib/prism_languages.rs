@@ -10,3 +10,16 @@ mod tests {
         assert_eq!(PRISM_LANGUAGES_MODULE, "prism-languages");
     }
 }
+
+pub fn prism_plain_language_ready(lang:Option<&str>)->bool{
+    lang.is_none_or(|value|value.is_empty())
+}
+#[cfg(test)]
+mod prism_languages_extra_tests {
+    use super::*;
+    #[test]
+    fn ready_rules_match_source() {
+        assert!(prism_plain_language_ready(None));
+        assert!(!prism_plain_language_ready(Some("rust")));
+    }
+}

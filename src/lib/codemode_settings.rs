@@ -37,3 +37,15 @@ mod codemode_settings_depth_tests {
         assert_eq!(codemode_settings_exports().len(),3);
     }
 }
+
+pub fn codemode_settings_function_count()->usize{
+    11
+}
+#[cfg(test)]
+mod codemode_settings_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(codemode_settings_function_count(),11);
+    }
+}

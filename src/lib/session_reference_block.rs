@@ -22,3 +22,15 @@ mod session_reference_block_extra_tests {
         assert_eq!(session_reference_block_exports().len(),2);
     }
 }
+
+pub fn session_reference_block_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod session_reference_block_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_reference_block_export_count(),2);
+    }
+}

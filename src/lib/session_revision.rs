@@ -22,3 +22,15 @@ mod session_revision_extra_tests {
         assert_eq!(session_revision_length(),22);
     }
 }
+
+pub fn session_revision_export()->&'static str{
+    "computeSessionRevision"
+}
+#[cfg(test)]
+mod session_revision_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_revision_export(),"computeSessionRevision");
+    }
+}

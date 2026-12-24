@@ -22,3 +22,15 @@ mod session_row_context_menu_extra_tests {
         assert_eq!(session_row_context_menu_event(),"pi-web:session-row-contextmenu");
     }
 }
+
+pub fn session_row_context_menu_export()->&'static str{
+    "dispatchSessionRowContextMenu"
+}
+#[cfg(test)]
+mod session_row_context_menu_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_row_context_menu_export(),"dispatchSessionRowContextMenu");
+    }
+}

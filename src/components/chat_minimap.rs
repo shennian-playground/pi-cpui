@@ -725,3 +725,85 @@ mod tests {
         assert!(preview_heading_props(2, Some(1), false).disabled);
     }
 }
+
+#[cfg(test)]
+mod chat_minimap_depth_tests {
+    use super::*;
+
+    #[test]
+    fn keys_attributes_and_constants_match_the_source() {
+        assert_eq!(
+            CHAT_MINIMAP_KEYS,
+            [
+                "chatMinimap.earlierTurns",
+                "chatMinimap.extensionTurn",
+                "chatMinimap.toolCalls",
+                "chatMinimap.locateAssistant",
+                "chatMinimap.lockPreview",
+                "chatMinimap.unlockPreview",
+                "chat.entryLabel",
+                "chat.modelOnboardingAll",
+            ]
+        );
+        assert_eq!(NODE_INDEX_ATTRIBUTE, "data-minimap-node-index");
+        assert_eq!(PREVIEW_BOX_ATTRIBUTE, "data-minimap-preview-box");
+        assert_eq!(TURN_INDEX_ATTRIBUTE, "data-turn-index");
+        assert_eq!(PREVIEW_HEADING_INDEX_ATTRIBUTE, "data-preview-heading-index");
+        assert_eq!(NODE_SIZE, 8.0);
+        assert_eq!(RAIL_WIDTH, 1.0);
+    }
+
+    #[test]
+    fn one_node_and_empty_layout_keep_the_sources_defaults() {
+        let single = layout_nodes(&[7], 600.0);
+        assert_eq!(single.nodes.len(), 1);
+        assert_eq!(single.nodes[0].index, 7);
+        assert_eq!(single.gap, MAX_NODE_GAP);
+        assert!(!single.fills_height);
+        assert_eq!(rail_height(&single.nodes, 600.0), 1.0);
+        assert_eq!(
+            find_nearest_node(&single, 600.0, 0.5),
+            Some(7)
+        );
+        assert_eq!(
+            minimap_press(&layout_nodes(&[], 600.0), 600.0, 0.5, 0, 1),
+            MinimapPress::ScrollToTop
+        );
+    }
+
+    #[test]
+    fn node_paint_switches_with_labelled_active_idle() {
+        assert_eq!(node_paint(true, true), NodePaint::Labelled);
+        assert_eq!(node_paint(false, true), NodePaint::Active);
+        assert_eq!(node_paint(false, false), NodePaint::Idle);
+        assert_eq!(NodePaint::Active.background(), "rgba(128,128,128,0.42)");
+        assert_eq!(NodePaint::Active.border(), "rgba(128,128,128,0.95)");
+        assert_eq!(NodePaint::Idle.background(), "rgba(128,128,128,0.16)");
+        assert_eq!(node_scale(false), "scale(1)");
+    }
+
+    #[test]
+    fn lock_titles_and_numbering_follow_source_keys() {
+        assert_eq!(tool_badge_text(99), Some("99".to_string()));
+        assert_eq!(tool_badge_text(100), Some("99+".to_string()));
+        assert_eq!(tool_badge_title(1), "Tool calls this turn: 1");
+        assert_eq!(earlier_turns_label(1), "Earlier turns not loaded: 1. Click to load");
+        assert_eq!(extension_turn_label("foo"), "Started by an extension (foo)");
+        assert_eq!(lock_title(false), "Lock: don't open the preview on hover");
+        assert_eq!(lock_title(true), "Unlock the hover preview");
+        assert_eq!(preview_scroll_top(0.0, 300.0, 100.0), 0.0);
+        assert_eq!(preview_scroll_top(150.0, 300.0, 100.0), 50.0);
+    }
+
+    #[test]
+    fn preview_heading_props_and_indexes_are_consistent() {
+        assert_eq!(preview_heading_index(Some("0")), Some(0));
+        assert_eq!(preview_heading_index(Some("-1")), None);
+        assert_eq!(preview_heading_index(Some("12a")), None);
+        assert_eq!(count_raw_headings("<h1>x</h1><H3>y</H3><h4>z</h4>"), 2);
+        let props = preview_heading_props(3, Some(4), true);
+        assert_eq!(props.level, 3);
+        assert_eq!(props.dir, "auto");
+        assert!(!props.disabled);
+    }
+}

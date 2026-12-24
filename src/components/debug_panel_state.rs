@@ -1201,6 +1201,7 @@ impl DebugPollerState {
     }
 }
 
+
 // ── Tones and labels ──
 
 /// How a mark is drawn: the theme's text, dim and accent colors, or the
@@ -3845,5 +3846,185 @@ mod tests {
                 number.parse().ok().map(JsonValue::Number)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod debug_panel_state_depth_tests {
+    use super::*;
+
+    fn en(key: &str, params: &[(&str, &str)]) -> String {
+        let message = crate::lib::lib_i18n_messages_en::message(key).unwrap_or(key);
+        crate::lib::lib_i18n_format::interpolate_message(message, params)
+    }
+
+    fn t() -> Translate<'static> {
+        &|key, params| en(key, params)
+    }
+
+    #[test]
+    fn line_parts_and_holder_labels() {
+        assert_eq!(
+            join_parts(&[
+                Some("a".into()),
+                None,
+                Some(String::new()),
+                Some("b".into()),
+            ]),
+            "a · b"
+        );
+        assert_eq!(join_parts(&[]), "");
+        assert_eq!(debug_holder_tone(None, Some("p")), DebugTone::Dim);
+        assert_eq!(debug_holder_tone(Some("p"), Some("p")), DebugTone::Accent);
+        assert_eq!(debug_holder_tone(Some("q"), Some("p")), DebugTone::Muted);
+        assert_eq!(debug_holder_label(None, None, t()), "no page id");
+        assert_eq!(debug_holder_label(Some("3fa2c1d9ab"), Some("3fa2c1d9ab"), t()), "this page 3fa2c1d9");
+        assert_eq!(debug_holder_label(Some("9e8d7c6b00"), Some("3fa2c1d9ab"), t()), "other page 9e8d7c6b");
+        assert_eq!(
+            holder_group_label("SSE", &[Some("p"), None, Some("q"), Some("p")], Some("p"), t()),
+            "SSE: 4 (this page 2, other page 2)"
+        );
+    }
+
+    #[test]
+    fn this_page_entries_keep_their_relative_order() {
+        let items = [
+            (1, None),
+            (2, Some("q")),
+            (3, Some("p")),
+            (4, Some("p")),
+            (5, Some("r")),
+        ];
+        let ordered = this_page_first(&items, &|item| item.1.map(str::to_string), Some("p"));
+        assert_eq!(
+            ordered.iter().map(|item| item.0).collect::<Vec<_>>(),
+            vec![3, 4, 1, 2, 5]
+        );
+        let ordered = this_page_first(&items, &|item| item.1.map(str::to_string), None);
+        assert_eq!(ordered.iter().map(|item| item.0).collect::<Vec<_>>(), vec![1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn status_keys_and_project_names_follow_the_source() {
+        assert_eq!(
+            debug_status_state(true, true, DebugSessionState::Alive),
+            DebugStatusState::Awaiting
+        );
+        assert_eq!(
+            debug_status_state(false, true, DebugSessionState::Closing),
+            DebugStatusState::Running
+        );
+        assert_eq!(
+            debug_status_state(false, false, DebugSessionState::None),
+            DebugStatusState::None
+        );
+        for (state_name, key) in DEBUG_STATUS_KEYS {
+            let state = match state_name {
+                "running" => DebugStatusState::Running,
+                "awaiting" => DebugStatusState::Awaiting,
+                "alive" => DebugStatusState::Alive,
+                "closing" => DebugStatusState::Closing,
+                "none" => DebugStatusState::None,
+                _ => DebugStatusState::Starting,
+            };
+            assert_eq!(debug_status_state_key(state), key);
+        }
+        assert_eq!(project_name_of("/home/me/project/"), "project");
+        assert_eq!(project_name_of("C:\\work\\tree\\"), "tree");
+        assert_eq!(project_name_of("/"), "/");
+        assert_eq!(project_name_of("solo"), "solo");
+    }
+
+    #[test]
+    fn source_labels_and_title_lookup() {
+        let title = |id: &str| (id == "known").then(|| "My Session".to_string());
+        assert_eq!(
+            source_display_label("agent", Some("known"), Some(&title)),
+            "My Session"
+        );
+        assert_eq!(
+            source_display_label("agent", Some("1234567890abcdef"), Some(&title)),
+            "12345678"
+        );
+        assert_eq!(
+            source_display_label("terminal", Some("/tmp/folder"), Some(&title)),
+            "folder"
+        );
+        assert_eq!(source_display_label("agent", None, Some(&title)), "—");
+    }
+
+    #[test]
+    fn scales_tone_thresholds_and_freshness() {
+        assert_eq!(bar_fraction(5.0, 10.0), Some(0.5));
+        assert_eq!(bar_fraction(20.0, 10.0), Some(1.0));
+        assert_eq!(bar_fraction(-20.0, 10.0), Some(0.0));
+        assert_eq!(bar_fraction(1.0, 0.0), None);
+        assert_eq!(bar_fraction(1.0, -5.0), None);
+        let nan = f64::NAN;
+        assert_eq!(bar_fraction(nan, 10.0), Some(0.0));
+        assert_eq!(freshness_tone(0.0, 0.0), DebugTone::Dim);
+        assert_eq!(freshness_tone(9.0, 20.0), DebugTone::Dim);
+        assert_eq!(freshness_tone(10.0, 20.0), DebugTone::Warning);
+        assert_eq!(freshness_tone(20.0, 20.0), DebugTone::Error);
+        let connection = DebugEventConnectionSnapshot {
+            session_id: None,
+            state: DebugStreamState::Connected,
+            ready_state: None,
+            opened_at: None,
+            connected_at: None,
+            last_seen_at: Some(1_000.0),
+            last_heartbeat_at: None,
+            events: 0,
+            opens: 0,
+            retries: 0,
+            retry_due_at: None,
+            watchdog_armed: true,
+            stale_after_ms: Some(30_000.0),
+            last_error: None,
+            last_close: None,
+        };
+        let fresh = stream_freshness(Some(&connection), 5_000.0).expect("fresh");
+        assert_eq!(fresh.age_ms, 4_000.0);
+        assert_eq!(fresh.stale_after_ms, 30_000.0);
+        // A clock that stepped back never makes the age negative.
+        assert_eq!(stream_freshness(Some(&connection), 500.0).unwrap().age_ms, 0.0);
+        let mut disarmed = connection.clone();
+        disarmed.watchdog_armed = false;
+        assert_eq!(stream_freshness(Some(&disarmed), 5_000.0), None);
+        assert_eq!(stream_freshness(None, 5_000.0), None);
+    }
+
+    #[test]
+    fn session_title_joins_every_flag_in_source_order() {
+        let summary = DebugSessionSummary {
+            session_id: "1234567890abcdef".into(),
+            state: DebugSessionState::Alive,
+            running: true,
+            awaiting_input: true,
+            subagent: true,
+            event_streams: 2,
+            providers: 3,
+            next_idle_check_at: None,
+            forced_by_stop: true,
+            starts: 2,
+        };
+        let title = debug_session_title(&summary, Some(65_000.0), t());
+        assert_eq!(
+            title,
+            "12345678 (subagent) · alive · running · awaiting input · 2 event streams · 3 providers · closes in 1m 05s · started 2×"
+        );
+        let quiet = DebugSessionSummary {
+            session_id: "abcdef1234567890".into(),
+            state: DebugSessionState::None,
+            running: false,
+            awaiting_input: false,
+            subagent: false,
+            event_streams: 0,
+            providers: 0,
+            next_idle_check_at: None,
+            forced_by_stop: false,
+            starts: 1,
+        };
+        assert_eq!(debug_session_title(&quiet, None, t()), "abcdef12 · none");
     }
 }

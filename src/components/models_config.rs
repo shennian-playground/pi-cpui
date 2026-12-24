@@ -1877,3 +1877,166 @@ mod draft_edit_tests {
         assert!(!provider_deleted(&["x".to_string()], "y", Some("z")).clears_name_draft);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Picking models inside a provider.
+
+/// The provider's models being picked, and where a Shift-click extends from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelSelectionState {
+    pub provider_name: String,
+    pub indices: Vec<usize>,
+    pub anchor: Option<usize>,
+}
+
+/// `startModelSelection`: entering closes the model detail (the provider is
+/// selected instead) and leaves no drag state behind.
+pub fn start_model_selection(provider_name: &str, indices: Vec<usize>, anchor: Option<usize>) -> ModelSelectionState {
+    let mut indices = indices;
+    indices.sort_unstable();
+    indices.dedup();
+    ModelSelectionState { provider_name: provider_name.to_string(), indices, anchor }
+}
+
+/// `exitModelSelection`.
+pub fn exit_model_selection() -> Option<ModelSelectionState> {
+    None
+}
+
+/// `toggleSelectedModel`: with Shift and an anchor, the range from the anchor
+/// to the row joins the selection; otherwise the row toggles and becomes the
+/// anchor. A row of another provider does nothing.
+pub fn toggle_selected_model(
+    selection: &ModelSelectionState,
+    provider_name: &str,
+    index: usize,
+    shift: bool,
+) -> Option<ModelSelectionState> {
+    if selection.provider_name != provider_name {
+        return None;
+    }
+    if shift {
+        if let Some(anchor) = selection.anchor {
+            return Some(ModelSelectionState {
+                provider_name: provider_name.to_string(),
+                indices: crate::components::models_config_helpers::extend_model_selection(&selection.indices, anchor, index),
+                anchor: selection.anchor,
+            });
+        }
+    }
+    Some(ModelSelectionState {
+        provider_name: provider_name.to_string(),
+        indices: crate::components::models_config_helpers::toggle_model_selection(&selection.indices, index),
+        anchor: Some(index),
+    })
+}
+
+/// `selectAllModels`: every row of the provider.
+pub fn select_all_models(provider_name: &str, count: usize) -> ModelSelectionState {
+    ModelSelectionState { provider_name: provider_name.to_string(), indices: (0..count).collect(), anchor: None }
+}
+
+/// `clearModelSelection`: the mode stays, with nothing picked.
+pub fn clear_model_selection(selection: &ModelSelectionState) -> ModelSelectionState {
+    ModelSelectionState { provider_name: selection.provider_name.clone(), indices: Vec::new(), anchor: None }
+}
+
+/// `deleteSelectedModels` needs rows picked, this provider's, and no save
+/// running or unreadable file.
+pub fn delete_selected_models_allowed(saving: bool, load_error: bool, selection: Option<&ModelSelectionState>, provider_name: &str) -> bool {
+    !saving && !load_error && matches!(selection, Some(state) if state.provider_name == provider_name)
+}
+
+/// After a delete the picked set is empty and the anchor is gone; focus goes to
+/// Select all, which the Delete button may have just left behind.
+pub fn after_delete_selected(provider_name: &str) -> ModelSelectionState {
+    ModelSelectionState { provider_name: provider_name.to_string(), indices: Vec::new(), anchor: None }
+}
+
+/// `removeModel`: the row goes, and a provider left with no models drops the
+/// list altogether rather than keeping an empty one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelRemoved {
+    /// `None` when the provider now has no models.
+    pub models: Option<Vec<usize>>,
+    /// The pane selects the provider, and the phone goes back to the list.
+    pub selection: Selection,
+    pub close_detail: bool,
+}
+
+pub fn remove_model(provider_name: &str, models: &[usize], index: usize) -> ModelRemoved {
+    let mut remaining: Vec<usize> = models.to_vec();
+    if index < remaining.len() {
+        remaining.remove(index);
+    }
+    ModelRemoved {
+        models: if remaining.is_empty() { None } else { Some(remaining) },
+        selection: Selection::Provider { name: provider_name.to_string() },
+        close_detail: true,
+    }
+}
+
+#[cfg(test)]
+mod model_selection_tests {
+    use super::*;
+
+    #[test]
+    fn entering_and_leaving_selection_mode() {
+        let state = start_model_selection("p", vec![2, 1, 2], None);
+        assert_eq!(state.indices, vec![1, 2]);
+        assert_eq!(state.anchor, None);
+        assert_eq!(exit_model_selection(), None);
+        assert_eq!(select_all_models("p", 3).indices, vec![0, 1, 2]);
+        assert_eq!(select_all_models("p", 3).anchor, None);
+        let cleared = clear_model_selection(&start_model_selection("p", vec![1], Some(1)));
+        assert_eq!(cleared, ModelSelectionState { provider_name: "p".into(), indices: vec![], anchor: None });
+    }
+
+    #[test]
+    fn clicking_and_shift_clicking_rows() {
+        let state = start_model_selection("p", vec![3], Some(1));
+        // Shift: the range from the anchor joins.
+        let next = toggle_selected_model(&state, "p", 3, true).unwrap();
+        assert_eq!(next.indices, vec![1, 2, 3]);
+        // The anchor stays for a longer range.
+        assert_eq!(next.anchor, Some(1));
+        // A plain click toggles and moves the anchor.
+        let plain = toggle_selected_model(&start_model_selection("p", vec![1], Some(1)), "p", 2, false).unwrap();
+        assert_eq!(plain.indices, vec![1, 2]);
+        assert_eq!(plain.anchor, Some(2));
+        let off = toggle_selected_model(&start_model_selection("p", vec![2], Some(2)), "p", 2, false).unwrap();
+        assert!(off.indices.is_empty());
+        assert_eq!(off.anchor, Some(2));
+        // Shift with no anchor behaves like a plain click.
+        let no_anchor = toggle_selected_model(&start_model_selection("p", vec![], None), "p", 4, true).unwrap();
+        assert_eq!(no_anchor.indices, vec![4]);
+        assert_eq!(no_anchor.anchor, Some(4));
+        // Another provider's rows do nothing.
+        assert_eq!(toggle_selected_model(&state, "q", 0, false), None);
+    }
+
+    #[test]
+    fn deleting_the_picked_rows() {
+        let state = start_model_selection("p", vec![0], Some(0));
+        assert!(delete_selected_models_allowed(false, false, Some(&state), "p"));
+        assert!(!delete_selected_models_allowed(true, false, Some(&state), "p"));
+        assert!(!delete_selected_models_allowed(false, true, Some(&state), "p"));
+        assert!(!delete_selected_models_allowed(false, false, None, "p"));
+        assert!(!delete_selected_models_allowed(false, false, Some(&state), "q"));
+        assert_eq!(after_delete_selected("p"), ModelSelectionState { provider_name: "p".into(), indices: vec![], anchor: None });
+    }
+
+    #[test]
+    fn removing_one_model() {
+        let removed = remove_model("p", &[0, 1, 2], 1);
+        assert_eq!(removed.models, Some(vec![0, 2]));
+        assert_eq!(removed.selection, Selection::Provider { name: "p".into() });
+        assert!(removed.close_detail);
+        // The last model: no list left behind.
+        assert_eq!(remove_model("p", &[0], 0).models, None);
+        // An index past the end removes nothing, and the list still shows the
+        // rows it had (empty only when there were none).
+        assert_eq!(remove_model("p", &[0, 1], 9).models, Some(vec![0, 1]));
+        assert_eq!(remove_model("p", &[], 0).models, None);
+    }
+}

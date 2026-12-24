@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(MAX_SUBAGENT_MAX_CONCURRENT, 32);
     }
 }
+
+pub fn default_subagent_max_concurrent()->usize{
+    10
+}
+#[cfg(test)]
+mod subagent_settings_extra_tests {
+    use super::*;
+    #[test]
+    fn default_rules_match_source() {
+        assert_eq!(default_subagent_max_concurrent(),10);
+    }
+}

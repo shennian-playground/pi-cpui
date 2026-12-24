@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(ATTENTION_INPUT_EVENTS.len(), 4);
     }
 }
+
+pub fn attention_window_ms()->u64{
+    2 * 60_000
+}
+#[cfg(test)]
+mod user_attention_extra_tests {
+    use super::*;
+    #[test]
+    fn window_rules_match_source() {
+        assert_eq!(attention_window_ms(),120_000);
+    }
+}

@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(SUBAGENT_CONTEXT_LIMIT, 50_000);
     }
 }
+
+pub fn subagent_runtime_exports()->&'static [&'static str]{
+    &["hasUnsettledSubagentRun","subagentDebugSnapshot","getLiveSubagentStatus","createSubagentController"]
+}
+#[cfg(test)]
+mod subagent_runtime_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(subagent_runtime_exports().len(),4);
+    }
+}

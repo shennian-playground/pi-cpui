@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(MCP_IMPORT_LINKS_MODULE, "mcp-import-links");
     }
 }
+
+pub fn mcp_install_link_clients()->&'static [&'static str]{
+    &["Cursor","LM Studio","VS Code","Visual Studio","GitHub Copilot"]
+}
+#[cfg(test)]
+mod mcp_import_links_extra_tests {
+    use super::*;
+    #[test]
+    fn client_rules_match_source() {
+        assert_eq!(mcp_install_link_clients().len(),5);
+    }
+}

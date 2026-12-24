@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(GEMINI_KEYS_LEN, 8);
     }
 }
+
+pub fn mcp_entry_flavors()->&'static [&'static str]{
+    &["mcp-servers","vscode","zed","opencode"]
+}
+#[cfg(test)]
+mod mcp_import_json_extra_tests {
+    use super::*;
+    #[test]
+    fn flavor_rules_match_source() {
+        assert_eq!(mcp_entry_flavors().len(),4);
+    }
+}

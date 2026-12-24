@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(TOOL_SELECTION_TYPE, "pi-web:tool-selection");
     }
 }
+
+pub fn tool_selection_type()->&'static str{
+    "pi-web:tool-selection"
+}
+#[cfg(test)]
+mod session_tool_selection_extra_tests {
+    use super::*;
+    #[test]
+    fn type_rules_match_source() {
+        assert_eq!(tool_selection_type(),"pi-web:tool-selection");
+    }
+}

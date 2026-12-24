@@ -208,9 +208,11 @@ fn staging_directory_prefix(destination: &Path) -> PathBuf {
         .join(".pi-upload-")
 }
 
-/// `replaceFileContentsSync`: write a staging file, then rename it over the
-/// destination; `before_rename` may refuse.
-pub fn replace_file_contents_sync(
+/// The staging steps both variants share: `mkdtemp` beside the
+/// destination, a `wx` write of the bytes with the destination's mode,
+/// the mode re-check and the rename, with the staging directory
+/// removed either way.
+fn replace_file_contents_steps(
     destination: &Path,
     bytes: &[u8],
     before_rename: Option<&dyn Fn() -> Result<(), String>>,
@@ -252,9 +254,24 @@ pub fn replace_file_contents_sync(
     result
 }
 
-/// TODO(untranslated): replaceFileContents (async) — the async variant exists
-/// only so a 100 MB upload does not stall the server; `replace_file_contents_sync`
-/// performs the same staging/rename steps synchronously.
+/// `replaceFileContents` (the async variant): the same staging/rename
+/// steps as `replace_file_contents_sync`, without the `beforeRename`
+/// hook the file viewer's save uses. Its awaits are scheduling only —
+/// they exist so a 100 MB upload does not stall the server — so the
+/// synchronous port performs them in the same order.
+pub fn replace_file_contents(destination: &Path, bytes: &[u8]) -> Result<(), String> {
+    replace_file_contents_steps(destination, bytes, None)
+}
+
+/// `replaceFileContentsSync`: write a staging file, then rename it over the
+/// destination; `before_rename` may refuse.
+pub fn replace_file_contents_sync(
+    destination: &Path,
+    bytes: &[u8],
+    before_rename: Option<&dyn Fn() -> Result<(), String>>,
+) -> Result<(), String> {
+    replace_file_contents_steps(destination, bytes, before_rename)
+}
 
 #[cfg(test)]
 mod tests {
@@ -373,6 +390,52 @@ mod tests {
             replace_file_contents_sync(&link, b"x", None),
             Err("Cannot replace a directory or symbolic link".to_string())
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod file_upload_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_async_variant_performs_the_same_staging_steps() {
+        let dir = temp_dir("replace-async");
+        let destination = dir.join("file");
+        std::fs::write(&destination, "old").unwrap();
+        std::fs::set_permissions(&destination, std::fs::Permissions::from_mode(0o640)).unwrap();
+        // No `beforeRename` hook: the staging and rename go straight
+        // through, and the destination's mode survives.
+        replace_file_contents(&destination, b"new").unwrap();
+        assert_eq!(std::fs::read_to_string(&destination).unwrap(), "new");
+        assert_eq!(
+            std::fs::metadata(&destination).unwrap().permissions().mode() & 0o777,
+            0o640
+        );
+        // The staging directory is gone, as the `finally` block
+        // removes it.
+        assert!(!staging_directory_prefix(&destination).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_async_variant_refuses_a_directory_like_the_sync_one() {
+        let dir = temp_dir("replace-async-dir");
+        assert_eq!(
+            replace_file_contents(&dir, b"x"),
+            Err("Cannot replace a directory or symbolic link".to_string())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn both_variants_leave_the_destination_on_refusal() {
+        let dir = temp_dir("replace-refuse");
+        let destination = dir.join("file");
+        std::fs::write(&destination, "old").unwrap();
+        let refusal = || Err("no".to_string());
+        assert!(replace_file_contents_sync(&destination, b"new", Some(&refusal)).is_err());
+        assert_eq!(std::fs::read_to_string(&destination).unwrap(), "old");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

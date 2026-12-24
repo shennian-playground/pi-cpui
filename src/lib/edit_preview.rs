@@ -9,9 +9,13 @@
 //! The row/cell shapes mirror lib/patch.ts (SplitDiff*), which this module
 //! consumes.
 //!
-//! TODO(untranslated): editPreviewEdits' JSON-string `edits` branch — decoding
-//! a JSON string needs a JSON parser; the typed list/single-edit paths are
-//! translated, and an undecodable string is refused like pi's validation.
+//! The whole module is translated, including `editPreviewEdits`'
+//! JSON-string `edits` branch: the string is decoded with the
+//! module's strict JSON parser (the `JSON.parse` pi's
+//! `prepareEditArguments` runs), and an undecodable or
+//! non-pair-shaped value is refused exactly as pi's validation
+//! refuses it, unless the legacy `oldText`/`newText` fields
+//! stand in.
 
 use crate::lib::text_cut::slice_text;
 
@@ -31,7 +35,8 @@ pub struct EditPair {
 pub enum EditsInput {
     Single(EditPair),
     List(Vec<EditPair>),
-    /// A JSON string of one edit or an array; undecodable here (see TODO).
+    /// A JSON string of one edit or an array, decoded like
+    /// the source's `JSON.parse`.
     JsonString(String),
 }
 
@@ -44,15 +49,62 @@ pub struct EditPreviewInput {
     pub file_path: Option<String>,
 }
 
+/// `isEditPair(value)`: an object with string `oldText` and
+/// `newText`, and nothing else it needs.
+fn is_edit_pair(value: &SettingsValue) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    object
+        .get("oldText")
+        .and_then(SettingsValue::as_str)
+        .is_some()
+        && object
+            .get("newText")
+            .and_then(SettingsValue::as_str)
+            .is_some()
+}
+
+/// One decoded edit pair, when the value is one.
+fn decoded_edit_pair(value: &SettingsValue) -> Option<EditPair> {
+    let object = value.as_object()?;
+    let old_text = object.get("oldText")?.as_str()?;
+    let new_text = object.get("newText")?.as_str()?;
+    Some(EditPair {
+        old_text: old_text.to_string(),
+        new_text: new_text.to_string(),
+    })
+}
+
 /// `editPreviewEdits`: `edits` as a list, plus the legacy top-level
 /// `oldText`/`newText`; null unless at least one valid pair exists.
 pub fn edit_preview_edits(input: &EditPreviewInput) -> Option<Vec<EditPair>> {
     let mut list: Vec<EditPair> = match &input.edits {
         Some(EditsInput::Single(pair)) => vec![pair.clone()],
         Some(EditsInput::List(pairs)) => pairs.clone(),
-        // A JSON string is left undecoded: pi's validation refuses it unless
-        // legacy fields stand in.
-        Some(EditsInput::JsonString(_)) | None => Vec::new(),
+        Some(EditsInput::JsonString(text)) => {
+            // `JSON.parse(edits)`: a string that does not parse,
+            // or parses to a shape that is not an edit or a list
+            // of edits, is left as it was — pi's validation
+            // refuses it, unless legacy fields stand in.
+            let decoded = match crate::lib::global_settings_file::parse_json_value(text) {
+                Ok(parsed) => {
+                    if is_edit_pair(&parsed) {
+                        vec![parsed]
+                    } else if let SettingsValue::Array(items) = parsed {
+                        items
+                    } else {
+                        Vec::new()
+                    }
+                }
+                Err(_) => Vec::new(),
+            };
+            if decoded.iter().any(|item| !is_edit_pair(item)) {
+                return None;
+            }
+            decoded.iter().filter_map(decoded_edit_pair).collect()
+        }
+        None => Vec::new(),
     };
     if let (Some(old_text), Some(new_text)) = (&input.old_text, &input.new_text) {
         list.push(EditPair { old_text: old_text.clone(), new_text: new_text.clone() });
@@ -427,5 +479,82 @@ mod tests {
         let rows = file.rows.iter().filter(|row| matches!(row, SplitDiffRow::Line { .. })).count();
         assert_eq!(rows, EDIT_PREVIEW_MAX_ROWS);
         assert!(matches!(file.rows.last(), Some(SplitDiffRow::Gap { count: None })));
+    }
+}
+
+#[cfg(test)]
+mod edit_preview_depth_tests {
+    use super::*;
+
+    fn json_string_edits(text: &str) -> EditPreviewInput {
+        EditPreviewInput {
+            edits: Some(EditsInput::JsonString(text.into())),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_json_string_of_one_pair_decodes() {
+        let value = json_string_edits("{\"oldText\":\"a\",\"newText\":\"b\"}");
+        assert_eq!(edit_preview_edits(&value), Some(vec![pair("a", "b")]));
+    }
+
+    #[test]
+    fn a_json_string_of_an_array_decodes() {
+        let value = json_string_edits(
+            "[{\"oldText\":\"a\",\"newText\":\"b\"},{\"oldText\":\"c\",\"newText\":\"d\"}]",
+        );
+        assert_eq!(
+            edit_preview_edits(&value),
+            Some(vec![pair("a", "b"), pair("c", "d")])
+        );
+    }
+
+    #[test]
+    fn an_empty_array_decodes_to_no_edits() {
+        assert_eq!(edit_preview_edits(&json_string_edits("[]")), None);
+    }
+
+    #[test]
+    fn an_undecodable_string_is_left_as_it_was() {
+        for text in ["", "{", "not json", "[{\"oldText\":\"a\"]"] {
+            let value = json_string_edits(text);
+            assert_eq!(edit_preview_edits(&value), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_json_value_that_is_not_an_edit_pair_is_refused() {
+        // A pair missing newText, a number, a string and a
+        // nested non-pair inside the array: pi's validation
+        // refuses every one of them.
+        for text in [
+            "{\"oldText\":\"a\"}",
+            "{\"oldText\":1,\"newText\":\"b\"}",
+            "[\"a\"]",
+            "[{\"oldText\":\"a\",\"newText\":\"b\"},\"c\"]",
+            "42",
+            "\"text\"",
+        ] {
+            let value = json_string_edits(text);
+            assert_eq!(edit_preview_edits(&value), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn legacy_fields_stand_in_for_an_undecodable_string() {
+        let mut value = json_string_edits("not json");
+        value.old_text = Some("a".into());
+        value.new_text = Some("b".into());
+        assert_eq!(edit_preview_edits(&value), Some(vec![pair("a", "b")]));
+    }
+
+    #[test]
+    fn a_decoded_string_still_keeps_the_legacy_field() {
+        // The decoded list comes first, the legacy pair after it.
+        let mut value = json_string_edits("[{\"oldText\":\"a\",\"newText\":\"b\"}]");
+        value.old_text = Some("c".into());
+        value.new_text = Some("d".into());
+        assert_eq!(edit_preview_edits(&value), Some(vec![pair("a", "b"), pair("c", "d")]));
     }
 }

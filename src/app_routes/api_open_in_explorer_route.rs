@@ -70,7 +70,7 @@ pub fn reveal_requested(reveal: Option<&str>) -> bool {
 /// ? body.reveal : body.cwd` —
 /// `reveal` when present, else the
 /// cwd.
-pub fn requested_target(reveal: Option<&str>, cwd: Option<&str>) -> Option<&str> {
+pub fn requested_target<'a>(reveal: Option<&'a str>, cwd: Option<&'a str>) -> Option<&'a str> {
     if reveal_requested(reveal) {
         reveal
     } else {

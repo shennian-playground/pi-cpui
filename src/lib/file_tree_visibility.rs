@@ -158,7 +158,7 @@ pub fn read_git_ignored_names(directory: &str, names: &[String]) -> Option<HashS
 pub fn get_file_tree_hidden_reasons(
     directory: &str,
     names: &[String],
-) -> Box<dyn Fn(&str) -> Option<FileTreeHiddenReason> + '_> {
+) -> Box<dyn Fn(&str) -> Option<FileTreeHiddenReason>> {
     let candidates: Vec<String> = names
         .iter()
         .filter(|name| !is_always_hidden_entry(name))
@@ -181,7 +181,7 @@ pub fn get_file_tree_hidden_reasons(
 }
 
 /// `getFileTreeVisibility`: whether each name is listed.
-pub fn get_file_tree_visibility(directory: &str, names: &[String]) -> Box<dyn Fn(&str) -> bool + '_> {
+pub fn get_file_tree_visibility(directory: &str, names: &[String]) -> Box<dyn Fn(&str) -> bool> {
     let hidden_reason = get_file_tree_hidden_reasons(directory, names);
     Box::new(move |name: &str| hidden_reason(name).is_none())
 }

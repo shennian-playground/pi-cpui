@@ -83,10 +83,10 @@ pub fn html_page_branch(content_type: &str, size: usize, max_bytes: usize) -> bo
 /// TODO(untranslated): streamFile itself
 /// (lib/file-stream-response.ts, another
 /// line's file).
-pub fn html_preview_stream(
+pub fn html_preview_stream<'a>(
     content_type: &str,
-    range: Option<&str>,
-) -> (String, Option<&str>) {
+    range: Option<&'a str>,
+) -> (String, Option<&'a str>) {
     (content_type.to_string(), range)
 }
 

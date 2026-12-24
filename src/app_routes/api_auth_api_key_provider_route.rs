@@ -110,7 +110,7 @@ pub fn api_key_prompt_decision(
 
 /// The select prompt's chosen option id: the api-key or
 /// bearer-token option, whichever comes first.
-pub fn key_option_id(options: &[&str]) -> Option<&str> {
+pub fn key_option_id<'a>(options: &[&'a str]) -> Option<&'a str> {
     options
         .iter()
         .find(|option| **option == "api-key" || **option == "bearer-token")

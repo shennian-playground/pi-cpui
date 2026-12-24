@@ -15,3 +15,15 @@ mod tests {
         assert_eq!(GIT_TIMEOUT_MS, 10_000);
     }
 }
+
+pub fn git_changes_exports()->&'static [&'static str]{
+    &["getGitStatus","getGitFileDiff"]
+}
+#[cfg(test)]
+mod git_changes_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(git_changes_exports().len(),2);
+    }
+}

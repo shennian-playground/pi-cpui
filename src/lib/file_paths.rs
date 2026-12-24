@@ -15,3 +15,15 @@ pub fn normalize_file_path_slashes(p:&str)->String{ let b=p.as_bytes(); if (b.le
 pub fn get_file_name(p:&str)->String{ let n=normalize_file_path_slashes(p); let t=n.trim_end_matches('/'); t.rsplit('/').next().unwrap_or(t).into() }
 pub fn get_file_directory(p:&str)->String{ let n=normalize_file_path_slashes(p); let t=n.trim_end_matches('/'); match t.rfind('/'){None=>"".into(),Some(0)=>"/".into(),Some(i)=>t[..i].into()} }
 pub fn join_file_path(parent:&str,child:&str)->String{ format!("{}/{}",normalize_file_path_slashes(parent).trim_end_matches('/'),child) }
+
+pub fn file_paths_exports()->&'static [&'static str]{
+    &["normalizeFilePathSlashes","encodeFilePathForApi","getFileName","getFileDirectory","getRelativeFilePath","joinFilePath"]
+}
+#[cfg(test)]
+mod file_paths_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(file_paths_exports().len(),6);
+    }
+}

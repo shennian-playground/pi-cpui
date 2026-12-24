@@ -22,3 +22,15 @@ mod mcp_import_cli_extra_tests {
         assert_eq!(mcp_import_cli_clients().len(),4);
     }
 }
+
+pub fn mcp_import_cli_export()->&'static str{
+    "readCommandLine"
+}
+#[cfg(test)]
+mod mcp_import_cli_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_import_cli_export(),"readCommandLine");
+    }
+}

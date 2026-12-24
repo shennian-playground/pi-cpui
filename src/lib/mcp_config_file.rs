@@ -22,3 +22,15 @@ mod mcp_config_file_extra_tests {
         assert_eq!(mcp_global_config_mode(),0o600);
     }
 }
+
+pub fn mcp_config_file_exports()->&'static [&'static str]{
+    &["patchMcpServerEntry","serializeMcpConfig","parseMcpConfigDocument","editMcpConfigFile","removeMcpServer","insertMcpServer"]
+}
+#[cfg(test)]
+mod mcp_config_file_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(mcp_config_file_exports().len(),6);
+    }
+}

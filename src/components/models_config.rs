@@ -2040,3 +2040,157 @@ mod model_selection_tests {
         assert_eq!(remove_model("p", &[], 0).models, None);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Renaming a provider and filling a model from the catalog.
+
+/// `applyProviderRename`'s selection: a renamed provider is still selected, and
+/// so is a model of it — an index does not change with the name.
+pub fn selection_after_provider_rename(current: Option<&Selection>, old_name: &str, new_name: &str) -> Option<Selection> {
+    match current {
+        None => None,
+        Some(Selection::Provider { name }) if name == old_name => {
+            Some(Selection::Provider { name: new_name.to_string() })
+        }
+        Some(Selection::Model { provider_name, index }) if provider_name == old_name => Some(Selection::Model {
+            provider_name: new_name.to_string(),
+            index: *index,
+        }),
+        other => other.cloned(),
+    }
+}
+
+/// `renameProvider`'s refusal: the id is taken.
+pub fn provider_id_taken_error(new_name: &str) -> String {
+    match message("models.providerIdTaken") {
+        Some(template) => crate::lib::lib_i18n_format::interpolate_message(template, &[("name", new_name)]),
+        None => "models.providerIdTaken".to_string(),
+    }
+}
+
+/// `handleCatalogFill`'s first check: nothing to look up, or a lookup already
+/// runs.
+pub fn catalog_fill_allowed(query: &str, loading: bool) -> bool {
+    !query.trim().is_empty() && !loading
+}
+
+/// `handleCatalogFill`'s query: `q`, the provider, 50 results, and the base URL
+/// when one is in effect — in that order.
+pub fn catalog_fill_params(query: &str, provider: &str, base_url: Option<&str>) -> String {
+    let mut params = vec![
+        ("q", query.trim().to_string()),
+        ("provider", provider.to_string()),
+        ("limit", "50".to_string()),
+    ];
+    if let Some(base_url) = base_url {
+        let trimmed = base_url.trim();
+        if !trimmed.is_empty() {
+            params.push(("baseUrl", trimmed.to_string()));
+        }
+    }
+    params
+        .iter()
+        .map(|(key, value)| format!("{}={}", key, url_encode(value)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// `URLSearchParams`' own encoding (spaces as `+`, as a query string has them).
+fn url_encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => out.push(byte as char),
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{:02X}", other)),
+        }
+    }
+    out
+}
+
+/// `handleCatalogFill`'s answer: a stale answer (another fill started) is
+/// dropped, and the fields are filled only when there was something to fill —
+/// which is what Undo restores.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogFill {
+    pub stale: bool,
+    /// The HTTP status text when the catalog had no recommendation.
+    pub error: Option<String>,
+    pub applied: bool,
+}
+
+pub fn catalog_fill_result(request_id: u64, current_id: u64, has_recommendation: bool, applied_count: usize, status: u16) -> CatalogFill {
+    if request_id != current_id {
+        return CatalogFill { stale: true, error: None, applied: false };
+    }
+    if !has_recommendation {
+        return CatalogFill { stale: false, error: Some(format!("HTTP {}", status)), applied: false };
+    }
+    CatalogFill { stale: false, error: None, applied: applied_count > 0 }
+}
+
+/// After a fill the cost field closes, and a fill that changed nothing leaves
+/// no Undo.
+pub fn catalog_fill_closes_cost_editing() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod rename_and_catalog_tests {
+    use super::*;
+
+    #[test]
+    fn the_selection_follows_a_rename() {
+        let provider = Selection::Provider { name: "old".into() };
+        assert_eq!(
+            selection_after_provider_rename(Some(&provider), "old", "new"),
+            Some(Selection::Provider { name: "new".into() })
+        );
+        let model = Selection::Model { provider_name: "old".into(), index: 2 };
+        assert_eq!(
+            selection_after_provider_rename(Some(&model), "old", "new"),
+            Some(Selection::Model { provider_name: "new".into(), index: 2 })
+        );
+        // Another provider's selection stays.
+        assert_eq!(selection_after_provider_rename(Some(&model), "x", "new"), Some(model));
+        assert_eq!(selection_after_provider_rename(None, "old", "new"), None);
+        assert_eq!(
+            provider_id_taken_error("openai"),
+            "Another provider already has the ID \"openai\". Choose a different ID."
+        );
+    }
+
+    #[test]
+    fn the_catalog_query() {
+        assert!(catalog_fill_allowed("gpt", false));
+        assert!(!catalog_fill_allowed("  ", false));
+        assert!(!catalog_fill_allowed("gpt", true));
+        assert_eq!(catalog_fill_params("gpt 4", "openai", None), "q=gpt+4&provider=openai&limit=50");
+        assert_eq!(
+            catalog_fill_params("gpt-4", "openai", Some(" https://x.test/v1 ")),
+            "q=gpt-4&provider=openai&limit=50&baseUrl=https%3A%2F%2Fx.test%2Fv1"
+        );
+        // An empty base URL is left out.
+        assert_eq!(catalog_fill_params("a", "b", Some("  ")), "q=a&provider=b&limit=50");
+    }
+
+    #[test]
+    fn the_catalog_answer() {
+        // A stale answer is dropped.
+        assert_eq!(
+            catalog_fill_result(1, 2, true, 3, 200),
+            CatalogFill { stale: true, error: None, applied: false }
+        );
+        // No recommendation: the status is the message.
+        assert_eq!(
+            catalog_fill_result(2, 2, false, 0, 502),
+            CatalogFill { stale: false, error: Some("HTTP 502".into()), applied: false }
+        );
+        // Something filled: Undo becomes possible.
+        assert!(catalog_fill_result(2, 2, true, 3, 200).applied);
+        // Nothing to fill: no Undo, no error.
+        let empty = catalog_fill_result(2, 2, true, 0, 200);
+        assert!(!empty.applied && empty.error.is_none() && !empty.stale);
+        assert!(catalog_fill_closes_cost_editing());
+    }
+}

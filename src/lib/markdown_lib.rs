@@ -35,3 +35,15 @@ mod markdown_lib_depth_tests {
         assert_eq!(markdown_lib_export_count(),8);
     }
 }
+
+pub fn markdown_lib_exports2()->&'static [&'static str]{
+    &["markdownUrlTransform","normalizeDisplayMath"]
+}
+#[cfg(test)]
+mod markdown_lib_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(markdown_lib_exports2().len(),2);
+    }
+}

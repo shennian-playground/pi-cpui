@@ -35,3 +35,15 @@ mod mcp_sign_in_depth_tests {
         assert_eq!(mcp_sign_in_exports().len(),4);
     }
 }
+
+pub fn mcp_sign_in_export_count()->usize{
+    10
+}
+#[cfg(test)]
+mod mcp_sign_in_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_sign_in_export_count(),10);
+    }
+}

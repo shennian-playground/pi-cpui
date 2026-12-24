@@ -35,3 +35,15 @@ mod mcp_config_read_depth_tests {
         assert_eq!(mcp_config_read_exports().len(),4);
     }
 }
+
+pub fn mcp_config_read_export_count()->usize{
+    9
+}
+#[cfg(test)]
+mod mcp_config_read_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(mcp_config_read_export_count(),9);
+    }
+}

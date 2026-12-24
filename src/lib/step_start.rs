@@ -357,3 +357,93 @@ mod tests {
         assert!(StepStartLayout::for_dates(&other_year, &now).include_year);
     }
 }
+
+#[cfg(test)]
+mod step_start_depth_tests {
+    use super::*;
+
+    fn call(id: &str) -> ContentBlock {
+        ContentBlock::ToolCall { tool_call_id: id.to_string() }
+    }
+
+    fn result(timestamp: Option<f64>, duration_ms: Option<f64>) -> StartToolResult {
+        StartToolResult { timestamp, duration_ms }
+    }
+
+    fn map(starts: &[(String, f64)]) -> std::collections::HashMap<String, f64> {
+        starts.iter().cloned().collect()
+    }
+
+    #[test]
+    fn three_parallel_calls_share_the_earliest_start_and_order_matches_calls() {
+        let message = StartMessage {
+            content: vec![call("a"), call("b"), call("c")],
+            timestamp: Some(0.0),
+        };
+        let results = vec![
+            ("a".to_string(), result(Some(3000.0), Some(1000.0))),
+            ("b".to_string(), result(Some(3000.0), Some(500.0))),
+            ("c".to_string(), result(Some(3000.0), Some(2000.0))),
+        ];
+        let starts = tool_call_start_times(&message, Some(&results));
+        assert_eq!(
+            starts.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+            vec!["a", "b", "c"]
+        );
+        let values = map(&starts);
+        assert_eq!(values["a"], 2000.0);
+        assert_eq!(values["b"], 2000.0);
+        assert_eq!(values["c"], 2000.0);
+    }
+
+    #[test]
+    fn a_gap_smaller_than_duration_joins_the_previous_batch() {
+        // First ends 1000 after 400 (start 600). Second ends 1200 after 300:
+        // 1200 - 1000 = 200 < 300, so it is part of the batch and shares 600.
+        let message = StartMessage {
+            content: vec![call("one"), call("two")],
+            timestamp: Some(0.0),
+        };
+        let results = vec![
+            ("one".to_string(), result(Some(1000.0), Some(400.0))),
+            ("two".to_string(), result(Some(1200.0), Some(300.0))),
+        ];
+        let values = map(&tool_call_start_times(&message, Some(&results)));
+        assert_eq!(values["one"], 600.0);
+        assert_eq!(values["two"], 600.0);
+    }
+
+    #[test]
+    fn fallback_after_fallback_uses_message_start_and_resets_batch() {
+        let message = StartMessage {
+            content: vec![call("a"), call("b"), call("c")],
+            timestamp: Some(10.0),
+        };
+        let results = vec![
+            ("a".to_string(), result(None, None)),
+            ("b".to_string(), result(Some(500.0), Some(100.0))),
+            ("c".to_string(), result(Some(500.0), None)),
+        ];
+        let starts = tool_call_start_times(&message, Some(&results));
+        let values = map(&starts);
+        assert_eq!(values["a"], 10.0);
+        assert_eq!(values["b"], 400.0);
+        assert_eq!(values["c"], 10.0);
+    }
+
+    #[test]
+    fn format_step_start_month_table_and_layout_edges() {
+        let now = LocalDate { year: 2024, month: 12, day: 31, hour: 23, minute: 59, second: 59 };
+        let same = LocalDate { year: 2024, month: 12, day: 31, hour: 0, minute: 0, second: 0 };
+        assert_eq!(format_step_start(&same, &now), "00:00:00");
+        let earlier = LocalDate { year: 2024, month: 1, day: 1, hour: 1, minute: 2, second: 3 };
+        assert_eq!(format_step_start(&earlier, &now), "Jan 1 01:02:03");
+        let prior_year = LocalDate { year: 2023, month: 5, day: 6, hour: 7, minute: 8, second: 9 };
+        assert_eq!(format_step_start(&prior_year, &now), "May 6 2023 07:08:09");
+        assert_eq!(MONTH_ABBR[0], "Jan");
+        assert_eq!(MONTH_ABBR[11], "Dec");
+        let layout = StepStartLayout::for_dates(&earlier, &now);
+        assert!(!layout.same_day);
+        assert!(!layout.include_year);
+    }
+}

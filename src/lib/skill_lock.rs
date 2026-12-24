@@ -265,8 +265,16 @@ pub fn get_install_info(
     if source.is_empty() {
         return None;
     }
-    let skill_path = entry.skill_path.clone();
-    let reference = entry.reference.clone();
+    // `typeof entry.skillPath === "string" ? entry.skillPath : undefined` then
+    // `...(skillPath && { skillPath })`: an empty string is omitted too.
+    let skill_path = entry
+        .skill_path
+        .clone()
+        .filter(|value| !value.is_empty());
+    let reference = entry
+        .reference
+        .clone()
+        .filter(|value| !value.is_empty());
     let raw_version_hash = match scope {
         SkillInstallScope::Global => entry.skill_folder_hash.clone(),
         SkillInstallScope::Project => entry.computed_hash.clone(),
@@ -589,5 +597,100 @@ mod tests {
         assert!(!is_github_repo_shape("noslash"));
         assert!(!is_github_repo_shape("/repo"));
         assert!(!is_github_repo_shape("a b/c"));
+    }
+}
+
+#[cfg(test)]
+mod skill_lock_depth_tests {
+    use super::*;
+
+    fn entries(pairs: &[(&str, SkillLockEntry)]) -> Vec<(String, SkillLockEntry)> {
+        pairs
+            .iter()
+            .map(|(name, entry)| ((*name).to_string(), entry.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn empty_skill_path_and_ref_are_omitted_and_block_updates() {
+        let list = entries(&[(
+            "deploy",
+            SkillLockEntry {
+                source: Some("agegr/pi-web".into()),
+                source_type: Some("github".into()),
+                skill_path: Some(String::new()),
+                reference: Some(String::new()),
+                skill_folder_hash: Some("abc".into()),
+                computed_hash: None,
+            },
+        )]);
+        let info = get_install_info(&list, "deploy", SkillInstallScope::Global).unwrap();
+        assert_eq!(info.skill_path, None);
+        assert_eq!(info.reference, None);
+        assert!(!info.can_check_for_updates);
+        // Project scope needs a ref to compare; empty ref was omitted.
+        let info = get_install_info(&list, "deploy", SkillInstallScope::Project).unwrap();
+        assert_eq!(info.version_hash, None);
+        assert!(!info.can_check_for_updates);
+    }
+
+    #[test]
+    fn path_resolution_and_within_match_posix_rules() {
+        assert_eq!(resolve_path("/a/b/../c"), "/a/c");
+        assert_eq!(resolve_path("a/b"), "/a/b");
+        assert_eq!(relative_path("/a", "/a/b/c"), "b/c");
+        assert_eq!(relative_path("/a/b", "/a/c"), "../c");
+        assert_eq!(relative_path("/", "/a"), "a");
+        assert!(is_within("/a/b", "/a"));
+        assert!(!is_within("/a", "/a"));
+        assert!(!is_within("/ab", "/a"));
+        assert!(!is_within("/a/../../b", "/a"));
+    }
+
+    #[test]
+    fn annotate_ignores_skill_outside_roots_and_picks_nested_roots() {
+        let options = AnnotateOptions::new("/repo", "/agent", "/home/me");
+        let global = entries(&[(
+            "deploy",
+            SkillLockEntry {
+                source: Some("agegr/pi-web".into()),
+                source_type: Some("github".into()),
+                skill_path: Some("skills/deploy".into()),
+                skill_folder_hash: Some("g".into()),
+                ..Default::default()
+            },
+        )]);
+        let project = entries(&[(
+            "deploy",
+            SkillLockEntry {
+                source: Some("agegr/other".into()),
+                source_type: Some("github".into()),
+                skill_path: Some("skills/deploy".into()),
+                computed_hash: Some("p".into()),
+                ..Default::default()
+            },
+        )]);
+        let skills = vec![
+            SkillInfo { name: "deploy".into(), file_path: "/agent/skills/d/SKILL.md".into(), install: None },
+            SkillInfo { name: "deploy".into(), file_path: "/home/me/.agents/skills/d/SKILL.md".into(), install: None },
+            SkillInfo { name: "deploy".into(), file_path: "/repo/.pi/skills/d/SKILL.md".into(), install: None },
+            SkillInfo { name: "deploy".into(), file_path: "/repo/.agents/skills/d/SKILL.md".into(), install: None },
+        ];
+        let out = annotate_skills_with_install_info(skills, &options, &global, &project, |_| true);
+        assert_eq!(out[0].install.as_ref().unwrap().scope, SkillInstallScope::Global);
+        assert_eq!(out[1].install.as_ref().unwrap().scope, SkillInstallScope::Global);
+        assert_eq!(out[2].install.as_ref().unwrap().scope, SkillInstallScope::Project);
+        assert_eq!(out[3].install.as_ref().unwrap().scope, SkillInstallScope::Project);
+    }
+
+    #[test]
+    fn source_normalization_strips_only_one_trailing_slash_and_github_prefix_order() {
+        assert_eq!(normalize_source("x//", None), "x/");
+        assert_eq!(normalize_source("http://github.com/a/b.git", Some("github")), "a/b");
+        assert_eq!(normalize_source("git+git@github.com:a/b.git/", Some("github")), "a/b.git");
+        assert_eq!(normalize_source("x/", Some("github")), "x");
+        assert!(is_github_repo_shape("a-b_c.d/e-f_g.h"));
+        assert!(!is_github_repo_shape("a/"));
+        assert!(!is_github_repo_shape("/b"));
     }
 }

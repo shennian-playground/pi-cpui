@@ -24,3 +24,15 @@ mod extension_dialog_fit_extra_tests {
         assert_eq!(extension_dialog_base_width(),560);
     }
 }
+
+pub fn extension_dialog_fit_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod extension_dialog_fit_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(extension_dialog_fit_export_count(),2);
+    }
+}

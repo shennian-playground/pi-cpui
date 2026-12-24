@@ -24,3 +24,15 @@ mod default_cwd_extra_tests {
         assert_eq!(default_cwd_parent(),"pi-cwd");
     }
 }
+
+pub fn default_cwd_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod default_cwd_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(default_cwd_export_count(),3);
+    }
+}

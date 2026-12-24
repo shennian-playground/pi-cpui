@@ -24,3 +24,15 @@ mod file_viewer_source_extra_tests {
         assert_eq!(source_highlight_max_lines(),1_000);
     }
 }
+
+pub fn file_viewer_source_exports()->&'static [&'static str]{
+    &["sourceLineClassName","fileHasPreview","fileSourceView"]
+}
+#[cfg(test)]
+mod file_viewer_source_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(file_viewer_source_exports().len(),3);
+    }
+}

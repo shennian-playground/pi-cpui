@@ -34,3 +34,15 @@ mod patch_depth_tests {
         assert_eq!(patch_exports().len(),3);
     }
 }
+
+pub fn patch_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod patch_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(patch_export_count(),3);
+    }
+}

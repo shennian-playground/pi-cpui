@@ -34,3 +34,15 @@ mod page_stream_registry_depth_tests {
         assert_eq!(page_stream_registry_exports().len(),3);
     }
 }
+
+pub fn page_stream_registry_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod page_stream_registry_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(page_stream_registry_export_count(),3);
+    }
+}

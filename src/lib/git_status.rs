@@ -1,67 +1,116 @@
-//! Translated from pi-web lib/git-status.ts (status core).
+//! Translated from pi-web lib/git-status.ts.
 
-pub const GIT_STATUS_MODULE: &str = "git-status";
+use crate::lib::git_types::{GitFileStatusKind, GitStatusCode};
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn git_status_matches_source() {
-        assert_eq!(GIT_STATUS_MODULE, "git-status");
-    }
-}
-
-#[derive(Debug,Clone,PartialEq,Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GitPorcelainEntry {
     pub path: String,
     pub original_path: Option<String>,
     pub index_status: String,
     pub worktree_status: String,
 }
-pub fn uses_rename_path(index_status:&str,worktree_status:&str)->bool{
-    matches!(index_status,"R"|"C") || matches!(worktree_status,"R"|"C")
+
+fn uses_rename_path(index_status: &str, worktree_status: &str) -> bool {
+    matches!(index_status, "R" | "C") || matches!(worktree_status, "R" | "C")
 }
-pub fn parse_git_porcelain_v1(output:&str)->Vec<GitPorcelainEntry>{
-    let records:Vec<&str>=output.split('\0').collect();
-    let mut entries=Vec::new();
-    let mut i=0;
-    while i<records.len() {
-        let record=records[i];
-        let chars:Vec<char>=record.chars().collect();
-        if record.is_empty() || chars.len()<4 || chars[2]!=' ' { i+=1; continue; }
-        let index_status=chars[0].to_string();
-        let worktree_status=chars[1].to_string();
-        let path:String=chars[3..].iter().collect();
-        let mut entry=GitPorcelainEntry{path,original_path:None,index_status:index_status.clone(),worktree_status:worktree_status.clone()};
-        if uses_rename_path(&index_status,&worktree_status) {
-            i+=1;
-            if i<records.len() && !records[i].is_empty() { entry.original_path=Some(records[i].to_string()); }
+
+/// `parseGitPorcelainV1`: NUL-separated records; a rename/copy reads the next
+/// record as its original path.
+pub fn parse_git_porcelain_v1(output: &str) -> Vec<GitPorcelainEntry> {
+    let records: Vec<&str> = output.split('\0').collect();
+    let mut entries = Vec::new();
+    let mut index = 0usize;
+    while index < records.len() {
+        let record = records[index];
+        if record.is_empty() || record.chars().count() < 4 || record.as_bytes().get(2) != Some(&b' ') {
+            index += 1;
+            continue;
+        }
+        let index_status = record[..1].to_string();
+        let worktree_status = record[1..2].to_string();
+        let mut entry = GitPorcelainEntry {
+            path: record[3..].to_string(),
+            original_path: None,
+            index_status: index_status.clone(),
+            worktree_status: worktree_status.clone(),
+        };
+        if uses_rename_path(&index_status, &worktree_status) {
+            index += 1;
+            entry.original_path = records.get(index).filter(|value| !value.is_empty()).map(|value| (*value).to_string());
         }
         entries.push(entry);
-        i+=1;
+        index += 1;
     }
     entries
 }
-pub const CONFLICT_STATUSES: [&str;7] = ["DD","AU","UD","UA","DU","AA","UU"];
-pub fn classify_git_status(index_status:&str,worktree_status:&str)->(&'static str,&'static str){
-    let pair=format!("{}{}",index_status,worktree_status);
-    if pair=="??" { return ("untracked","U"); }
-    if CONFLICT_STATUSES.contains(&pair.as_str()) || pair.contains('U') { return ("conflict","C"); }
-    if pair.contains('D') { return ("deleted","D"); }
-    if pair.contains('R') || pair.contains('C') { return ("renamed","R"); }
-    if pair.contains('A') { return ("added","A"); }
-    ("modified","M")
+
+pub const CONFLICT_STATUSES: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
+
+/// `classifyGitStatus`: untracked, conflict, deleted, renamed, added, else modified.
+pub fn classify_git_status(entry: &GitPorcelainEntry) -> (GitFileStatusKind, GitStatusCode) {
+    let pair = format!("{}{}", entry.index_status, entry.worktree_status);
+    if pair == "??" {
+        return (GitFileStatusKind::Untracked, GitStatusCode::U);
+    }
+    if CONFLICT_STATUSES.contains(&pair.as_str()) || pair.contains('U') {
+        return (GitFileStatusKind::Conflict, GitStatusCode::C);
+    }
+    if pair.contains('D') {
+        return (GitFileStatusKind::Deleted, GitStatusCode::D);
+    }
+    if pair.contains('R') || pair.contains('C') {
+        return (GitFileStatusKind::Renamed, GitStatusCode::R);
+    }
+    if pair.contains('A') {
+        return (GitFileStatusKind::Added, GitStatusCode::A);
+    }
+    (GitFileStatusKind::Modified, GitStatusCode::M)
 }
+
 #[cfg(test)]
-mod git_status_extra_tests {
+mod tests {
     use super::*;
+
+    fn entry(index: &str, worktree: &str) -> GitPorcelainEntry {
+        GitPorcelainEntry { path: "p".into(), original_path: None, index_status: index.into(), worktree_status: worktree.into() }
+    }
+
     #[test]
-    fn porcelain_parse_and_classify_match_source() {
-        let entries=parse_git_porcelain_v1(" M a.txt\0R  new.txt\0old.txt\0?? b.txt\0");
-        assert_eq!(entries.len(),3);
-        assert_eq!(entries[1].original_path,Some("old.txt".to_string()));
-        assert_eq!(classify_git_status("?","?"),("untracked","U"));
-        assert_eq!(classify_git_status("U","U"),("conflict","C"));
-        assert_eq!(classify_git_status(" ","M"),("modified","M"));
+    fn parses_space_separated_records() {
+        let entries = parse_git_porcelain_v1(" M src/a.ts\0?? new.ts\0");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].path, "src/a.ts");
+        assert_eq!(entries[0].index_status, " ");
+        assert_eq!(entries[0].worktree_status, "M");
+        assert_eq!(entries[1].index_status, "?");
+        assert_eq!(entries[1].path, "new.ts");
+    }
+
+    #[test]
+    fn rename_reads_the_original_path_record() {
+        let entries = parse_git_porcelain_v1("R  new.ts\0old.ts\0");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path, "new.ts");
+        assert_eq!(entries[0].original_path.as_deref(), Some("old.ts"));
+    }
+
+    #[test]
+    fn malformed_records_are_skipped() {
+        assert!(parse_git_porcelain_v1("").is_empty());
+        assert!(parse_git_porcelain_v1("abc\0").is_empty());
+        assert!(parse_git_porcelain_v1("ABxpath\0").is_empty());
+    }
+
+    #[test]
+    fn classification_matches_source() {
+        assert_eq!(classify_git_status(&entry("?", "?")), (GitFileStatusKind::Untracked, GitStatusCode::U));
+        assert_eq!(classify_git_status(&entry("U", "U")), (GitFileStatusKind::Conflict, GitStatusCode::C));
+        assert_eq!(classify_git_status(&entry("A", "U")), (GitFileStatusKind::Conflict, GitStatusCode::C));
+        assert_eq!(classify_git_status(&entry(" ", "D")), (GitFileStatusKind::Deleted, GitStatusCode::D));
+        assert_eq!(classify_git_status(&entry("R", " ")), (GitFileStatusKind::Renamed, GitStatusCode::R));
+        assert_eq!(classify_git_status(&entry("C", " ")), (GitFileStatusKind::Renamed, GitStatusCode::R));
+        assert_eq!(classify_git_status(&entry("A", " ")), (GitFileStatusKind::Added, GitStatusCode::A));
+        assert_eq!(classify_git_status(&entry("M", " ")), (GitFileStatusKind::Modified, GitStatusCode::M));
+        assert_eq!(classify_git_status(&entry(" ", "M")), (GitFileStatusKind::Modified, GitStatusCode::M));
     }
 }

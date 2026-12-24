@@ -10,7 +10,7 @@ mod tests {
 }
 
 pub const MESSAGE_COUNT: usize = 1917;
-pub const MESSAGES: [(&str, &str); 1917] = [
+pub static MESSAGES: [(&'static str, &'static str); 1917] = [
     ("common.ok", "ОК"),
     ("common.language", "Язык"),
     ("common.models", "Модели"),
@@ -1931,4 +1931,29 @@ pub const MESSAGES: [(&str, &str); 1917] = [
 ];
 pub fn message(key: &str) -> Option<&'static str> {
     MESSAGES.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
+/// The source's `*Locale` plugin: id, menu label and the full key set.
+pub static LOCALE: crate::lib::lib_i18n_types::LocalePlugin = crate::lib::lib_i18n_types::LocalePlugin {
+    id: "ru",
+    label: "Русский",
+    messages: &MESSAGES,
+};
+
+pub fn messages() -> &'static [(&'static str, &'static str)] {
+    &MESSAGES
+}
+
+#[cfg(test)]
+mod locale_metadata_tests {
+    use super::*;
+    #[test]
+    fn locale_metadata_matches_source() {
+        assert_eq!(LOCALE.id, "ru");
+        assert_eq!(LOCALE.label, "Русский");
+        assert_eq!(LOCALE.messages.len(), MESSAGE_COUNT);
+        assert_eq!(MESSAGE_COUNT, 1917);
+        assert_eq!(LOCALE.messages[0].0, "common.ok");
+        assert_eq!(LOCALE.messages[LOCALE.messages.len() - 1].0, "i18n.extensionInputNeeded");
+    }
 }

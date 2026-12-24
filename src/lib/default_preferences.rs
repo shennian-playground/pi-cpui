@@ -1,54 +1,167 @@
-//! Translated from pi-web lib/default-preferences.ts (preferences core).
+//! Translated from pi-web lib/default-preferences.ts.
+//!
+//! What the model and reasoning selectors' "save as default" action writes.
+//!
+//! TODO(untranslated): writeDefaultPreferences — `SettingsManager`
+//! (`drainErrors`, `setDefaultModelAndProvider`, `setDefaultThinkingLevel`,
+//! `flush`) is the pi SDK host dependency. The shadowing checks and the write
+//! ordering are translated as pure decisions.
 
-pub const DEFAULT_PREFERENCES_MODULE: &str = "default-preferences";
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DefaultModel {
+    pub provider: String,
+    pub model_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DefaultPreferencesEdit {
+    pub model: Option<DefaultModel>,
+    pub thinking_level: Option<String>,
+}
+
+/// The project settings keys this module reads; only their presence matters.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProjectSettings {
+    pub default_provider: Option<String>,
+    pub default_model: Option<String>,
+    pub default_thinking_level: Option<String>,
+}
+
+/// `shadowingProjectKeys`: a project value wins over the global write, so the
+/// route refuses and names these keys instead.
+pub fn shadowing_project_keys(project: &ProjectSettings, edit: &DefaultPreferencesEdit) -> Vec<&'static str> {
+    let mut keys = Vec::new();
+    if edit.model.is_some() {
+        if project.default_provider.is_some() {
+            keys.push("defaultProvider");
+        }
+        if project.default_model.is_some() {
+            keys.push("defaultModel");
+        }
+    }
+    if edit.thinking_level.is_some() && project.default_thinking_level.is_some() {
+        keys.push("defaultThinkingLevel");
+    }
+    keys
+}
+
+/// `projectSettingsPath(cwd)`: the display form of `.pi/settings.json`.
+pub fn project_settings_path(cwd: &str) -> String {
+    let joined = format!("{}/.pi/settings.json", cwd.trim_end_matches('/'));
+    crate::lib::display_path::shorten_path(&joined)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingsLoadError {
+    pub scope: String,
+    pub error: String,
+}
+
+/// The pre-write check: a global settings load error must be thrown, never
+/// silently followed by a write `SettingsManager` would skip.
+pub fn global_load_error(errors: &[SettingsLoadError]) -> Option<&SettingsLoadError> {
+    errors.iter().find(|entry| entry.scope == "global")
+}
+
+/// The post-flush check: any drained error is thrown (the first one).
+pub fn first_drained_error(errors: &[SettingsLoadError]) -> Option<&SettingsLoadError> {
+    errors.first()
+}
+
+/// The write order `writeDefaultPreferences` uses once loading succeeded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PreferenceWrite {
+    Model { provider: String, model_id: String },
+    ThinkingLevel { level: String },
+}
+
+pub fn preference_writes(edit: &DefaultPreferencesEdit) -> Vec<PreferenceWrite> {
+    let mut writes = Vec::new();
+    if let Some(model) = &edit.model {
+        writes.push(PreferenceWrite::Model {
+            provider: model.provider.clone(),
+            model_id: model.model_id.clone(),
+        });
+    }
+    if let Some(level) = &edit.thinking_level {
+        writes.push(PreferenceWrite::ThinkingLevel { level: level.clone() });
+    }
+    writes
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn default_preferences_matches_source() {
-        assert_eq!(DEFAULT_PREFERENCES_MODULE, "default-preferences");
-    }
-}
 
-pub fn shadowing_project_keys(has_model:bool,has_thinking_level:bool,project_default_provider:bool,project_default_model:bool,project_default_thinking_level:bool)->Vec<&'static str>{
-    let mut keys=Vec::new();
-    if has_model {
-        if project_default_provider { keys.push("defaultProvider"); }
-        if project_default_model { keys.push("defaultModel"); }
+    fn model_edit() -> DefaultPreferencesEdit {
+        DefaultPreferencesEdit {
+            model: Some(DefaultModel { provider: "anthropic".into(), model_id: "claude".into() }),
+            thinking_level: None,
+        }
     }
-    if has_thinking_level && project_default_thinking_level { keys.push("defaultThinkingLevel"); }
-    keys
-}
-pub fn project_settings_path(cwd:&str)->String{
-    format!("{}/.pi/settings.json",cwd.trim_end_matches('/'))
-}
-pub fn default_preferences_write_steps(has_model:bool,has_thinking_level:bool)->Vec<&'static str>{
-    let mut steps=vec!["drainErrors:global"];
-    if has_model { steps.push("setDefaultModelAndProvider"); }
-    if has_thinking_level { steps.push("setDefaultThinkingLevel"); }
-    steps.push("flush");
-    steps.push("drainErrors:any");
-    steps
-}
-#[cfg(test)]
-mod default_preferences_extra_tests {
-    use super::*;
-    #[test]
-    fn shadowing_keys_match_source_order() {
-        assert_eq!(shadowing_project_keys(true,true,true,false,true),vec!["defaultProvider","defaultThinkingLevel"]);
-        assert_eq!(project_settings_path("/tmp/proj/"),"/tmp/proj/.pi/settings.json");
-    }
-}
 
-pub fn default_preferences_export_count()->usize{
-    4
-}
-#[cfg(test)]
-mod default_preferences_depth2_tests {
-    use super::*;
     #[test]
-    fn count_rules_match_source() {
-        assert_eq!(default_preferences_export_count(),4);
+    fn model_edit_is_shadowed_by_either_project_model_key() {
+        let mut project = ProjectSettings::default();
+        assert!(shadowing_project_keys(&project, &model_edit()).is_empty());
+        project.default_provider = Some("x".into());
+        assert_eq!(shadowing_project_keys(&project, &model_edit()), vec!["defaultProvider"]);
+        project.default_model = Some("y".into());
+        assert_eq!(
+            shadowing_project_keys(&project, &model_edit()),
+            vec!["defaultProvider", "defaultModel"]
+        );
+    }
+
+    #[test]
+    fn thinking_edit_is_shadowed_only_by_its_project_key() {
+        let edit = DefaultPreferencesEdit { model: None, thinking_level: Some("high".into()) };
+        let mut project = ProjectSettings::default();
+        assert!(shadowing_project_keys(&project, &edit).is_empty());
+        project.default_provider = Some("x".into());
+        project.default_model = Some("y".into());
+        assert!(shadowing_project_keys(&project, &edit).is_empty());
+        project.default_thinking_level = Some("low".into());
+        assert_eq!(shadowing_project_keys(&project, &edit), vec!["defaultThinkingLevel"]);
+    }
+
+    #[test]
+    fn project_settings_path_is_display_shortened() {
+        assert_eq!(project_settings_path("/home/me/work"), "~/work/.pi/settings.json");
+        assert_eq!(project_settings_path("/repo"), "/repo/.pi/settings.json");
+    }
+
+    #[test]
+    fn load_errors_only_throw_for_the_global_scope() {
+        let errors = vec![SettingsLoadError { scope: "project".into(), error: "p".into() }];
+        assert!(global_load_error(&errors).is_none());
+        let errors = vec![
+            SettingsLoadError { scope: "project".into(), error: "p".into() },
+            SettingsLoadError { scope: "global".into(), error: "g".into() },
+        ];
+        assert_eq!(global_load_error(&errors).unwrap().error, "g");
+    }
+
+    #[test]
+    fn post_flush_throws_the_first_error() {
+        assert!(first_drained_error(&[]).is_none());
+        let errors = vec![
+            SettingsLoadError { scope: "global".into(), error: "a".into() },
+            SettingsLoadError { scope: "global".into(), error: "b".into() },
+        ];
+        assert_eq!(first_drained_error(&errors).unwrap().error, "a");
+    }
+
+    #[test]
+    fn writes_follow_model_then_thinking_order() {
+        let edit = DefaultPreferencesEdit {
+            model: Some(DefaultModel { provider: "p".into(), model_id: "m".into() }),
+            thinking_level: Some("high".into()),
+        };
+        assert_eq!(preference_writes(&edit), vec![
+            PreferenceWrite::Model { provider: "p".into(), model_id: "m".into() },
+            PreferenceWrite::ThinkingLevel { level: "high".into() },
+        ]);
+        assert!(preference_writes(&DefaultPreferencesEdit { model: None, thinking_level: None }).is_empty());
     }
 }

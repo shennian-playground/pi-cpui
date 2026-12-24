@@ -1,4 +1,26 @@
-//! Translated from pi-web lib/frontmatter.ts (block extraction core).
+//! Translated from pi-web lib/frontmatter.ts.
+//!
+//! A leading `---` block as metadata. The YAML parser is an SDK/host
+//! dependency, so it is injected:
+//!
+//! TODO(untranslated): parseFrontmatter's `js-yaml` load — the YAML parser is a
+//! host dependency; `parse_frontmatter_with` keeps the surrounding control flow.
+
+use std::collections::HashSet;
+
+use crate::lib::codemode_settings::{json_stringify, SettingsValue};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FrontmatterResult {
+    pub data: Option<SettingsValue>,
+    pub rest: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MarkdownMetadataSplit {
+    pub data: Option<SettingsValue>,
+    pub body: String,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrontmatterBlock {
@@ -6,88 +28,245 @@ pub struct FrontmatterBlock {
     pub rest: String,
 }
 
-pub fn extract_frontmatter(markdown: &str) -> Option<FrontmatterBlock> {
-    let text = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
-    let mut lines = text.split_inclusive('\n');
-    let first = lines.next()?;
-    if first.trim_end_matches(['\r', '\n']).trim_end() != "---" {
+fn line_ending_len(text: &str, index: usize) -> Option<usize> {
+    if text[index..].starts_with("\r\n") {
+        Some(2)
+    } else if text[index..].starts_with('\n') || text[index..].starts_with('\r') {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+fn closing_line_len(text: &str, index: usize) -> Option<usize> {
+    let rest = &text[index..];
+    if !rest.starts_with("---") {
         return None;
     }
-    let mut yaml = String::new();
-    for line in lines {
-        if line.trim_end_matches(['\r', '\n']).trim_end() == "---" {
-            let consumed = first.len() + yaml.len() + line.len();
-            return Some(FrontmatterBlock {
-                yaml: yaml.trim_end_matches(['\r', '\n']).to_string(),
-                rest: text[consumed..].to_string(),
-            });
+    let mut cursor = 3;
+    let bytes = rest.as_bytes();
+    while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t') {
+        cursor += 1;
+    }
+    if cursor == bytes.len() {
+        return Some(cursor);
+    }
+    line_ending_len(rest, cursor).map(|length| cursor + length)
+}
+
+/// `extractFrontmatter`: the YAML block and the text after the closing line.
+pub fn extract_frontmatter(markdown: &str) -> Option<FrontmatterBlock> {
+    let text = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
+    let bom_len = markdown.len() - text.len();
+    if !text.starts_with("---") {
+        return None;
+    }
+    let mut cursor = 3usize;
+    let bytes = text.as_bytes();
+    while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t') {
+        cursor += 1;
+    }
+    let opening_len = line_ending_len(text, cursor)?;
+    let opening_end = cursor + opening_len;
+    let mut line_start = opening_end;
+    loop {
+        if line_start > text.len() {
+            return None;
         }
-        yaml.push_str(line);
+        if let Some(closing_len) = closing_line_len(text, line_start) {
+            let yaml = text[opening_end..line_start].trim_end_matches(['\r', '\n']).to_string();
+            let rest = text[line_start + closing_len..].to_string();
+            return Some(FrontmatterBlock { yaml, rest });
+        }
+        let relative = text[line_start..].find(['\n', '\r'])?;
+        let newline = line_start + relative;
+        line_start = newline + line_ending_len(text, newline).unwrap_or(1);
     }
     None
+}
+
+/// `parseFrontmatter` with the YAML parser injected; a parsed non-object is
+/// treated as no data.
+pub fn parse_frontmatter_with(
+    markdown: &str,
+    parse_yaml: impl FnOnce(&str) -> Option<SettingsValue>,
+) -> FrontmatterResult {
+    let Some(block) = extract_frontmatter(markdown) else {
+        return FrontmatterResult { data: None, rest: markdown.to_string() };
+    };
+    if let Some(parsed) = parse_yaml(&block.yaml) {
+        if matches!(parsed, SettingsValue::Object(_)) {
+            return FrontmatterResult { data: Some(parsed), rest: block.rest };
+        }
+    }
+    FrontmatterResult { data: None, rest: block.rest }
+}
+
+/// `splitMarkdownMetadata`: a `---` block is metadata only when it holds a YAML
+/// mapping (or nothing); any other block stays the document's own text.
+pub fn split_markdown_metadata(
+    markdown: &str,
+    parse_yaml: impl FnOnce(&str) -> Option<SettingsValue>,
+) -> MarkdownMetadataSplit {
+    let Some(block) = extract_frontmatter(markdown) else {
+        return MarkdownMetadataSplit { data: None, body: markdown.to_string() };
+    };
+    if block.yaml.trim().is_empty() {
+        return MarkdownMetadataSplit { data: None, body: block.rest };
+    }
+    let parsed = parse_yaml(&block.yaml);
+    match parsed {
+        Some(data @ SettingsValue::Object(_)) => MarkdownMetadataSplit { data: Some(data), body: block.rest },
+        _ => MarkdownMetadataSplit { data: None, body: markdown.to_string() },
+    }
+}
+
+/// `formatFrontmatterValue`.
+pub fn format_frontmatter_value(value: &SettingsValue) -> String {
+    format_value(value, &mut HashSet::new())
+}
+
+fn format_value(value: &SettingsValue, ancestors: &mut HashSet<usize>) -> String {
+    match value {
+        SettingsValue::Undefined | SettingsValue::Null => String::new(),
+        SettingsValue::String(value) => value.clone(),
+        SettingsValue::Number(number) => {
+            let text = json_stringify(value);
+            let _ = number;
+            text
+        }
+        SettingsValue::Bool(value) => value.to_string(),
+        SettingsValue::Array(items) => {
+            let pointer = items.as_ptr() as usize;
+            if !ancestors.insert(pointer) {
+                return "[Circular]".to_string();
+            }
+            let text = items
+                .iter()
+                .map(|item| format_value(item, ancestors))
+                .filter(|text| !text.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ");
+            ancestors.remove(&pointer);
+            text
+        }
+        SettingsValue::Object(_) => {
+            let text = json_stringify(value);
+            if text.is_empty() { "[object Object]".to_string() } else { text }
+        }
+    }
+}
+
+/// `getFrontmatterTitle`: a trimmed non-empty string, or a number/boolean's
+/// string form.
+pub fn get_frontmatter_title(value: &SettingsValue) -> Option<String> {
+    match value {
+        SettingsValue::String(value) => {
+            let trimmed = value.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        }
+        SettingsValue::Number(_) | SettingsValue::Bool(_) => Some(json_stringify(value)),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn frontmatter_matches_source() {
-        let block = extract_frontmatter("---\ntitle: Hi\n---\nBody").unwrap();
-        assert_eq!(block.yaml, "title: Hi");
-        assert_eq!(block.rest, "Body");
-    }
-}
+    use std::collections::BTreeMap;
 
-#[derive(Debug,Clone,PartialEq)]
-pub enum FrontmatterValue {
-    Null,
-    Text(String),
-    Number(f64),
-    Bool(bool),
-    Array(Vec<FrontmatterValue>),
-    Json(String),
-}
-pub fn format_frontmatter_value(value:&FrontmatterValue)->String{
-    match value {
-        FrontmatterValue::Null=>"".to_string(),
-        FrontmatterValue::Text(text)=>text.clone(),
-        FrontmatterValue::Number(number)=>{
-            if number.fract()==0.0 { format!("{}",*number as i64) } else { number.to_string() }
+    fn object(entries: &[(&str, SettingsValue)]) -> SettingsValue {
+        SettingsValue::Object(entries.iter().map(|(key, value)| (key.to_string(), value.clone())).collect::<BTreeMap<_, _>>())
+    }
+
+    fn yaml_flat(yaml: &str) -> Option<SettingsValue> {
+        let mut map = BTreeMap::new();
+        for line in yaml.lines() {
+            let (key, value) = line.split_once(':')?;
+            map.insert(key.trim().to_string(), SettingsValue::String(value.trim().to_string()));
         }
-        FrontmatterValue::Bool(value)=>value.to_string(),
-        FrontmatterValue::Array(items)=>items.iter().map(format_frontmatter_value).filter(|item|!item.is_empty()).collect::<Vec<_>>().join(", "),
-        FrontmatterValue::Json(json)=>json.clone(),
+        Some(SettingsValue::Object(map))
     }
-}
-pub fn get_frontmatter_title(value:&FrontmatterValue)->Option<String>{
-    match value {
-        FrontmatterValue::Text(text)=>{
-            let trimmed=text.trim();
-            if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
-        }
-        FrontmatterValue::Number(_)|FrontmatterValue::Bool(_)=>Some(format_frontmatter_value(value)),
-        _=>None,
-    }
-}
-#[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum MarkdownMetadataDecision { NoBlock, EmptyBlock, Mapping, NotMapping }
-pub fn split_markdown_metadata_decision(markdown:&str,parsed_is_mapping:bool)->MarkdownMetadataDecision{
-    match extract_frontmatter(markdown) {
-        None=>MarkdownMetadataDecision::NoBlock,
-        Some(block) if block.yaml.trim().is_empty()=>MarkdownMetadataDecision::EmptyBlock,
-        Some(_) if parsed_is_mapping=>MarkdownMetadataDecision::Mapping,
-        Some(_)=>MarkdownMetadataDecision::NotMapping,
-    }
-}
-#[cfg(test)]
-mod frontmatter_extra_tests {
-    use super::*;
+
     #[test]
-    fn format_and_title_match_source() {
-        assert_eq!(format_frontmatter_value(&FrontmatterValue::Array(vec![
-            FrontmatterValue::Text("a".into()),FrontmatterValue::Null,FrontmatterValue::Number(2.0)])),"a, 2");
-        assert_eq!(get_frontmatter_title(&FrontmatterValue::Text("  Hi ".into())),Some("Hi".into()));
-        assert_eq!(get_frontmatter_title(&FrontmatterValue::Text(" ".into())),None);
-        assert_eq!(split_markdown_metadata_decision("---\n---\nBody",false),MarkdownMetadataDecision::EmptyBlock);
+    fn extracts_a_leading_block_and_the_rest() {
+        let block = extract_frontmatter("---\ntitle: x\n---\nbody\n").unwrap();
+        assert_eq!(block.yaml, "title: x");
+        assert_eq!(block.rest, "body\n");
+    }
+
+    #[test]
+    fn accepts_bom_crlf_and_trailing_space_on_the_marker() {
+        let block = extract_frontmatter("\u{feff}---  \r\nkey: v\r\n---\t\r\nrest").unwrap();
+        assert_eq!(block.yaml, "key: v");
+        assert_eq!(block.rest, "rest");
+    }
+
+    #[test]
+    fn requires_a_closing_line() {
+        assert_eq!(extract_frontmatter("---\ntitle: x\n"), None);
+        assert_eq!(extract_frontmatter("no markers"), None);
+        assert_eq!(extract_frontmatter("---"), None);
+        assert_eq!(extract_frontmatter("---\ntitle: x\n----\nrest").unwrap().rest, "rest");
+    }
+
+    #[test]
+    fn parsed_mapping_is_data() {
+        let result = parse_frontmatter_with("---\ntitle: x\n---\nbody", yaml_flat);
+        assert_eq!(result.data, yaml_flat("title: x"));
+        assert_eq!(result.rest, "body");
+        let none = parse_frontmatter_with("body", yaml_flat);
+        assert_eq!(none.data, None);
+        assert_eq!(none.rest, "body");
+        // A non-object parse leaves no data but still strips the block.
+        let non_object = parse_frontmatter_with("---\nx\n---\nbody", |_| Some(SettingsValue::String("x".into())));
+        assert_eq!(non_object.data, None);
+        assert_eq!(non_object.rest, "body");
+    }
+
+    #[test]
+    fn split_metadata_keeps_non_metadata_blocks_as_text() {
+        let split = split_markdown_metadata("---\ntitle: x\n---\nbody", yaml_flat);
+        assert!(split.data.is_some());
+        assert_eq!(split.body, "body");
+
+        let split = split_markdown_metadata("---\n\n---\nbody", yaml_flat);
+        assert!(split.data.is_none());
+        assert_eq!(split.body, "body");
+
+        let invalid = "---\nnot yaml at all\n---\nbody";
+        let split = split_markdown_metadata(invalid, |_| None);
+        assert!(split.data.is_none());
+        assert_eq!(split.body, invalid);
+    }
+
+    #[test]
+    fn formats_values_like_the_source() {
+        assert_eq!(format_frontmatter_value(&SettingsValue::Null), "");
+        assert_eq!(format_frontmatter_value(&SettingsValue::String("x".into())), "x");
+        assert_eq!(format_frontmatter_value(&SettingsValue::Number(2.0)), "2");
+        assert_eq!(format_frontmatter_value(&SettingsValue::Bool(false)), "false");
+        assert_eq!(
+            format_frontmatter_value(&SettingsValue::Array(vec![
+                SettingsValue::String("a".into()),
+                SettingsValue::Null,
+                SettingsValue::String("b".into()),
+            ])),
+            "a, b"
+        );
+        assert_eq!(
+            format_frontmatter_value(&object(&[("a", SettingsValue::Number(1.0))])),
+            "{\"a\":1}"
+        );
+    }
+
+    #[test]
+    fn titles_accept_strings_numbers_and_booleans() {
+        assert_eq!(get_frontmatter_title(&SettingsValue::String("  x  ".into())).as_deref(), Some("x"));
+        assert_eq!(get_frontmatter_title(&SettingsValue::String("   ".into())), None);
+        assert_eq!(get_frontmatter_title(&SettingsValue::Number(4.0)).as_deref(), Some("4"));
+        assert_eq!(get_frontmatter_title(&SettingsValue::Bool(true)).as_deref(), Some("true"));
+        assert_eq!(get_frontmatter_title(&SettingsValue::Null), None);
+        assert_eq!(get_frontmatter_title(&SettingsValue::Array(vec![])), None);
     }
 }

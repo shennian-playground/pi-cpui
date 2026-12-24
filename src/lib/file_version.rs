@@ -1,48 +1,61 @@
-//! Translated from pi-web lib/file-version.ts (version core).
+//! Translated from pi-web lib/file-version.ts.
+//!
+//! A watched file's version (size and modification time), so a viewer that
+//! reconnects its watch does not reload an unchanged image, recording or PDF.
 
+/// How often a file watch sends a `ping` event.
 pub const FILE_WATCH_HEARTBEAT_MS: u64 = 30_000;
+
+/// The `{ size, mtime }` meta fields the version is made from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileVersionMeta {
+    pub size: Option<u64>,
+    pub mtime: Option<String>,
+}
+
+/// `fileVersion(meta)`: `"<size>:<mtime>"`, or None when either part is missing.
+pub fn file_version(meta: Option<&FileVersionMeta>) -> Option<String> {
+    let meta = meta?;
+    let size = meta.size?;
+    let mtime = meta.mtime.as_ref()?;
+    Some(format!("{size}:{mtime}"))
+}
+
+/// `fileVersionChanged(shown, next)`: a null on either side counts as a change.
+pub fn file_version_changed(shown: Option<&str>, next: Option<&str>) -> bool {
+    match (shown, next) {
+        (Some(shown), Some(next)) => shown != next,
+        _ => true,
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn meta(size: Option<u64>, mtime: Option<&str>) -> FileVersionMeta {
+        FileVersionMeta { size, mtime: mtime.map(str::to_string) }
+    }
+
     #[test]
-    fn file_version_matches_source() {
+    fn heartbeat_matches_source() {
         assert_eq!(FILE_WATCH_HEARTBEAT_MS, 30_000);
     }
-}
 
-pub fn file_version(size:Option<f64>,mtime:Option<&str>)->Option<String>{
-    match (size,mtime) {
-        (Some(size),Some(mtime))=>{
-            if size.fract()==0.0 { Some(format!("{}:{}",size as i64,mtime)) }
-            else { Some(format!("{}:{}",size,mtime)) }
-        }
-        _=>None,
-    }
-}
-pub fn file_version_changed(shown:Option<&str>,next:Option<&str>)->bool{
-    shown.is_none() || next.is_none() || shown!=next
-}
-#[cfg(test)]
-mod file_version_extra_tests {
-    use super::*;
     #[test]
-    fn file_version_rules_match_source() {
-        assert_eq!(file_version(Some(12.0),Some("t")),Some("12:t".to_string()));
-        assert_eq!(file_version(None,Some("t")),None);
-        assert!(file_version_changed(None,Some("12:t")));
-        assert!(!file_version_changed(Some("12:t"),Some("12:t")));
+    fn version_requires_both_parts() {
+        assert_eq!(file_version(Some(&meta(Some(5), Some("t")))).as_deref(), Some("5:t"));
+        assert_eq!(file_version(Some(&meta(None, Some("t")))), None);
+        assert_eq!(file_version(Some(&meta(Some(5), None))), None);
+        assert_eq!(file_version(None), None);
     }
-}
 
-pub fn file_version_export_count()->usize{
-    3
-}
-#[cfg(test)]
-mod file_version_depth_tests {
-    use super::*;
     #[test]
-    fn count_rules_match_source() {
-        assert_eq!(file_version_export_count(),3);
+    fn change_requires_two_equal_strings() {
+        assert!(!file_version_changed(Some("1:a"), Some("1:a")));
+        assert!(file_version_changed(Some("1:a"), Some("2:a")));
+        assert!(file_version_changed(None, Some("1:a")));
+        assert!(file_version_changed(Some("1:a"), None));
+        assert!(file_version_changed(None, None));
     }
 }

@@ -853,3 +853,154 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod new_session_context_depth_tests {
+    use super::*;
+
+    fn choice(key: &str, root: &str) -> ProjectChoice {
+        ProjectChoice {
+            key: key.into(),
+            root: root.into(),
+            alias: None,
+        }
+    }
+
+    fn context(cwd: &str, project: ProjectChoice) -> NewSessionContext {
+        NewSessionContext {
+            cwd: cwd.into(),
+            project,
+            worktrees: None,
+            current_worktree_path: None,
+            projects: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_removed_cwd_falls_back_to_the_project_root_when_there_is_one() {
+        // `cwd === removedCwd && projectRoot ? projectRoot : cwd`.
+        assert_eq!(
+            new_session_cwd_of(Some("/gone"), Some("/gone"), Some("/repo")),
+            Some("/repo".into())
+        );
+        assert_eq!(
+            new_session_cwd_of(Some("/gone"), Some("/gone"), None),
+            Some("/gone".into())
+        );
+        assert_eq!(
+            new_session_cwd_of(Some("/gone"), Some("/gone"), Some("")),
+            Some("/gone".into())
+        );
+        assert_eq!(
+            new_session_cwd_of(Some("/x"), Some("/gone"), Some("/repo")),
+            Some("/x".into())
+        );
+        assert_eq!(new_session_cwd_of(None, Some("/gone"), Some("/repo")), None);
+        // Gone means the fallback is itself the removed folder: only when the
+        // project root is empty or equal to it.
+        assert!(!new_session_cwd_is_gone(Some("/x"), Some("/gone"), Some("/repo")));
+        assert!(new_session_cwd_is_gone(Some("/gone"), Some("/gone"), Some("")));
+        assert!(new_session_cwd_is_gone(Some("/gone"), Some("/gone"), Some("/gone")));
+    }
+
+    #[test]
+    fn a_new_target_uses_the_selected_cwd_only_for_the_current_project() {
+        let target = new_session_target_for_project("k", "/repo", true, Some("/repo/wt"));
+        assert_eq!(target.cwd, "/repo/wt");
+        assert_eq!(target.project_key.as_deref(), Some("k"));
+        assert_eq!(target.project_root.as_deref(), Some("/repo"));
+        assert_eq!(
+            new_session_target_for_project("k", "/repo", false, Some("/repo/wt")).cwd,
+            "/repo"
+        );
+        assert_eq!(
+            new_session_target_for_project("k", "/repo", true, None).cwd,
+            "/repo"
+        );
+    }
+
+    #[test]
+    fn the_current_project_goes_first_only_when_the_list_lacks_it() {
+        let project = choice("a", "/a");
+        let listed = ProjectWorktreeContext {
+            project: Some(project.clone()),
+            worktrees: None,
+            current_worktree_path: None,
+            projects: vec![project.clone(), choice("b", "/b")],
+        };
+        assert_eq!(project_choices(&listed), vec![project.clone(), choice("b", "/b")]);
+        let unlisted = ProjectWorktreeContext {
+            project: Some(project.clone()),
+            projects: vec![choice("b", "/b")],
+            worktrees: None,
+            current_worktree_path: None,
+        };
+        assert_eq!(project_choices(&unlisted), vec![project, choice("b", "/b")]);
+        let none = ProjectWorktreeContext {
+            project: None,
+            projects: vec![choice("b", "/b")],
+            worktrees: None,
+            current_worktree_path: None,
+        };
+        assert_eq!(project_choices(&none), vec![choice("b", "/b")]);
+    }
+
+    #[test]
+    fn merge_keeps_the_first_by_key_and_applies_display_names() {
+        let names = vec![("a".to_string(), "Alpha".to_string())];
+        let merged = merge_project_choices(
+            &[choice("a", "/a"), choice("b", "/b")],
+            &[choice("a", "/a2"), choice("c", "/c")],
+            Some(&names),
+        );
+        assert_eq!(merged.len(), 3);
+        assert_eq!(merged[0].root, "/a");
+        assert_eq!(merged[0].alias.as_deref(), Some("Alpha"));
+        assert_eq!(merged[1].alias, None);
+        assert_eq!(merged[2].key, "c");
+        // `withProjectAlias` drops an alias the names map does not hold.
+        let mut aliased = choice("b", "/b");
+        aliased.alias = Some("Old".into());
+        assert_eq!(with_project_alias(&aliased, None), choice("b", "/b"));
+    }
+
+    #[test]
+    fn a_shared_folder_name_gets_its_parent_as_a_note() {
+        let described = describe_project_choices(&[
+            choice("1", "/one/src"),
+            choice("2", "/two/src"),
+            choice("3", "/two/other"),
+            choice("4", "/two/src2"),
+        ]);
+        assert_eq!(described[0].name, "src");
+        assert_eq!(described[0].note.as_deref(), Some("one"));
+        assert_eq!(described[1].name, "src");
+        assert_eq!(described[1].note.as_deref(), Some("two"));
+        assert_eq!(described[2].name, "other");
+        assert_eq!(described[2].note, None);
+        // A user-given name never needs the parent note.
+        let mut named = choice("5", "/three/src");
+        named.alias = Some("Mine".into());
+        let described = describe_project_choices(&[choice("1", "/one/src"), named]);
+        assert_eq!(described[1].name, "Mine");
+        assert_eq!(described[1].note, None);
+    }
+
+    #[test]
+    fn the_context_key_is_a_json_array_in_the_sources_order() {
+        assert_eq!(new_session_context_key(None), "");
+        let mut ctx = context("/repo", choice("k", "/repo"));
+        ctx.current_worktree_path = Some("/repo".into());
+        assert_eq!(
+            new_session_context_key(Some(&ctx)),
+            "[\"/repo\",\"k\",\"/repo\",null,\"/repo\",null,[]]"
+        );
+        ctx.worktrees = Some(vec![WorktreeChoice {
+            path: "/repo/wt".into(),
+            branch: None,
+            is_main: false,
+        }]);
+        assert!(new_session_context_key(Some(&ctx))
+            .contains("[[\"/repo/wt\",null,false]]"));
+    }
+}

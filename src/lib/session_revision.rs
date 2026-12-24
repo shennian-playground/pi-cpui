@@ -303,3 +303,61 @@ mod tests {
         assert_eq!(json_escape("\u{1}"), "\\u0001");
     }
 }
+
+#[cfg(test)]
+mod session_revision_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_fingerprint_is_size_colon_mtime_colon_ctime() {
+        // `${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`.
+        assert_eq!(
+            file_fingerprint(FileFingerprint::Present {
+                size: 0,
+                mtime_ms: 0.0,
+                ctime_ms: 1_700_000_000_000.5,
+            }),
+            "0:0:1700000000000.5"
+        );
+        assert_eq!(
+            file_fingerprint(FileFingerprint::Present {
+                size: u64::MAX,
+                mtime_ms: 1_700_000_000_001.0,
+                ctime_ms: 1_700_000_000_002.0,
+            }),
+            format!("{}:1700000000001:1700000000002", u64::MAX)
+        );
+    }
+
+    #[test]
+    fn a_null_latest_or_leaf_is_json_null_and_escaped_strings_stay_quoted() {
+        let mut parts = parts();
+        parts.latest_entry_id = None;
+        parts.leaf_id = Some("a\"b".into());
+        assert_eq!(
+            revision_json(&parts, PRESENT),
+            "{\"fp\":\"12:1700000000000:1700000000000\",\"source\":\"runtime:x\",\"entries\":3,\"latest\":null,\"leaf\":\"a\\\"b\"}"
+        );
+    }
+
+    #[test]
+    fn a_one_char_source_still_hashes_and_slices_to_twenty_two() {
+        let mut parts = parts();
+        parts.source_id = String::new();
+        parts.entry_count = 0;
+        parts.latest_entry_id = None;
+        let revision = compute_session_revision(&parts, FileFingerprint::Missing);
+        assert_eq!(revision.len(), 22);
+        assert!(revision
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'));
+    }
+
+    #[test]
+    fn sha1_of_the_million_a_vector_is_known() {
+        // FIPS 180-1's long vector, exercising multiple 64-byte blocks.
+        let data = vec![b'a'; 1_000_000];
+        let hex: String = sha1(&data).iter().map(|byte| format!("{:02x}", byte)).collect();
+        assert_eq!(hex, "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+    }
+}

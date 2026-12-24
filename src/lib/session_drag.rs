@@ -163,3 +163,71 @@ mod tests {
         assert_eq!(read.modified, None);
     }
 }
+
+#[cfg(test)]
+mod session_drag_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_mime_type_comes_from_the_source_constant() {
+        assert_eq!(SESSION_DRAG_MIME, "application/x-pi-web-session");
+    }
+
+    #[test]
+    fn a_non_record_payload_reads_as_not_ours() {
+        // `JSON.parse("null")`, `"[]"` and `"3"` fail `isRecord()`.
+        for payload in [
+            SessionDragPayload {
+                is_record: false,
+                id: Some("a".into()),
+                ..Default::default()
+            },
+            SessionDragPayload {
+                is_record: false,
+                ..Default::default()
+            },
+        ] {
+            assert_eq!(read_session_drag(true, payload), None);
+        }
+    }
+
+    #[test]
+    fn only_an_empty_id_is_rejected_and_whitespace_is_a_value() {
+        let read = read_session_drag(
+            true,
+            SessionDragPayload::record(Some("  "), Some(""), Some(" "), Some("  ")),
+        )
+        .unwrap();
+        assert_eq!(read.id, "  ");
+        assert_eq!(read.title, "");
+        assert_eq!(read.cwd.as_deref(), Some(" "));
+        assert_eq!(read.modified.as_deref(), Some("  "));
+    }
+
+    #[test]
+    fn the_payload_round_trips_through_the_source_fields() {
+        let original = SessionReferenceTarget {
+            id: "id-1".into(),
+            title: "Line\nbreak\tand \\ slash".into(),
+            cwd: None,
+            modified: None,
+        };
+        let json = session_drag_data(&original);
+        assert!(json.starts_with("{\"id\":\"id-1\",\"title\":\"Line\\nbreak\\tand \\\\ slash\""));
+        // The host parses that JSON back into these four fields.
+        let restored = read_session_drag(
+            true,
+            SessionDragPayload::record(
+                Some("id-1"),
+                Some("Line\nbreak\tand \\ slash"),
+                Some(""),
+                Some(""),
+            ),
+        )
+        .unwrap();
+        assert_eq!(restored.id, original.id);
+        assert_eq!(restored.title, original.title);
+        assert_eq!(restored.cwd, None);
+        assert_eq!(restored.modified, None);
+    }
+}

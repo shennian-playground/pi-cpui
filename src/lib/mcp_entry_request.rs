@@ -735,7 +735,7 @@ mod tests {
                         decision_error: None,
                     })
                 }),
-                entry: Box::new(|_, name, _| McpServerEntryRead::Ok {
+                entry: Box::new(|_, _name, _| McpServerEntryRead::Ok {
                     value: ConfigValue::object(vec![("command", text("npx"))]),
                     source_path: "/agent/mcp.json".to_string(),
                 }),

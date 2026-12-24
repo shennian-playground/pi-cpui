@@ -57,7 +57,6 @@ fn list_item_fence(line: &str) -> Option<(usize, char, usize)> {
     let chars: Vec<char> = line.chars().collect();
     let mut cursor = 0usize;
     loop {
-        let start = cursor;
         let mut spaces = 0usize;
         while cursor < chars.len() && chars[cursor] == ' ' && spaces < 3 {
             cursor += 1;
@@ -89,7 +88,6 @@ fn list_item_fence(line: &str) -> Option<(usize, char, usize)> {
         }
         if cursor == spacing_start {
             // Not a list marker: backtrack to the start of this attempt.
-            cursor = start;
             break;
         }
         // Look for a fence right here; else another marker may follow.

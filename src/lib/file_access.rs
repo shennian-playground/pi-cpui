@@ -4,7 +4,7 @@
 //! list/read request re-scans every pi session on disk just to check access.
 //! 5 s is short enough that newly-created cwds appear promptly.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
 pub use crate::lib::allowed_roots::{allow_file_root, normalize_slashes};

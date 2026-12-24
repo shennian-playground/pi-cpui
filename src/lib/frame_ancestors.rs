@@ -10,9 +10,6 @@ fn is_scheme(text: &str) -> bool {
         && bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'))
 }
 
-fn is_host_char(character: u8) -> bool {
-    character.is_ascii_alphanumeric() || character == b'-' || character == b'.'
-}
 
 /// One CSP source expression: `*`, a scheme (`https:`), or a host with an
 /// optional scheme, wildcard subdomain and port.

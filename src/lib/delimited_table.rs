@@ -84,11 +84,10 @@ pub fn parse_delimited_records(
 
     while index < length && records.len() < max_records {
         let mut value = String::new();
-        let mut quoted_open = false;
         if chars[index] == '"' {
             record_was_quoted = true;
             index += 1;
-            quoted_open = true;
+            let mut quoted_open = true;
             let mut segment = index;
             while index < length {
                 let quote = match chars[index..].iter().position(|character| *character == '"') {

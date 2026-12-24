@@ -140,12 +140,6 @@ pub fn stored_choice_server_snapshot(fallback: &str) -> String {
 mod tests {
     use super::*;
 
-    fn parse(raw: Option<&str>) -> Option<String> {
-        match raw {
-            Some("a") | Some("b") => Some(raw.unwrap().to_string()),
-            _ => None,
-        }
-    }
 
     #[test]
     fn constants_match_source() {

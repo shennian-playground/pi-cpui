@@ -150,12 +150,6 @@ pub struct DisplayOptions {
     pub is_streaming: bool,
 }
 
-fn content_blocks(message: &TurnAnchorMessage) -> Option<&[ContentBlock]> {
-    match &message.content {
-        MessageContent::Blocks(blocks) => Some(blocks),
-        _ => None,
-    }
-}
 
 /// `isHiddenCustomMessage`: a custom message without `display`.
 pub fn is_hidden_custom_message(message: &TurnAnchorMessage) -> bool {

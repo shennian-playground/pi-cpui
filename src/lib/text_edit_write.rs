@@ -97,7 +97,7 @@ pub fn editable_entry(
 /// `resolveEditableFile(target, allowedRoots)`: the path of the managed
 /// regular file a save may replace.
 pub fn resolve_editable_file(
-    mut resolve: impl FnMut() -> Result<ManagedEntry, TextEditError>,
+    resolve: impl FnMut() -> Result<ManagedEntry, TextEditError>,
 ) -> Result<String, TextEditError> {
     editable_entry(resolve).map(|entry| entry.path)
 }

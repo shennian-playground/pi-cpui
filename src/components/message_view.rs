@@ -36,10 +36,9 @@ use crate::lib::edit_preview::{
     clip_line, same_line, text_lines, TextLines, EDIT_PREVIEW_CONTEXT_LINES,
     EDIT_PREVIEW_MAX_LINE_CHARS, EDIT_PREVIEW_MAX_ROWS,
 };
-use crate::lib::mcp_tool_display::{mcp_tool_label, pretty_json_candidate, McpToolLabel};
+use crate::lib::mcp_tool_display::{pretty_json_candidate, McpToolLabel};
 use crate::lib::message_display::{
-    assistant_error_message, is_assistant_aborted, is_assistant_truncated, split_thinking_pieces,
-    thinking_preview,
+    assistant_error_message, split_thinking_pieces, thinking_preview,
 };
 use crate::lib::session_stats_format::format_compact_count;
 use crate::lib::text_cut::slice_text;

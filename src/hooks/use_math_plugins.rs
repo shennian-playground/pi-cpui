@@ -126,7 +126,7 @@ mod use_math_plugins_extra_tests {
     #[test]
     fn markdown_without_math_still_renders_the_same_list() {
         let list = vec![RehypePlugin::Other("rehypeRaw".into())];
-        let mut state = MathPluginsState::default();
+        let state = MathPluginsState::default();
         assert_eq!(state.plugins(&list), list);
         assert!(!state.loaded);
     }

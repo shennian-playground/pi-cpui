@@ -1752,7 +1752,7 @@ impl ExtensionUiHost {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lib::extension_frame::{FrameComponent, FrameEffect};
+    use crate::lib::extension_frame::FrameComponent;
     use crate::lib::extension_widgets::{ExtensionWidgetItem, WidgetPlacement};
 
     struct TestCustom {
@@ -1893,7 +1893,7 @@ mod tests {
     fn the_blocked_message_is_the_title_or_the_custom_ui_option() {
         let mut host = host();
         let request = select_request();
-        let (id, _) = host
+        let (_, _) = host
             .request_extension_ui(request.clone(), None, false, 0)
             .unwrap();
         let mut titled = request.clone();

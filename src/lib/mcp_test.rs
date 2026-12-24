@@ -215,7 +215,7 @@ impl TestRedactor {
         parse: ParseJsonc<'_>,
     ) -> Self {
         let mut replacements: Vec<Replacement> = Vec::new();
-        let mut add = |raw: &str, shown: &str, word: bool, replacements: &mut Vec<Replacement>| {
+        let add = |raw: &str, shown: &str, word: bool, replacements: &mut Vec<Replacement>| {
             match replacements.iter_mut().find(|existing| existing.raw == raw) {
                 // A text found both ways is replaced everywhere.
                 Some(existing) => {

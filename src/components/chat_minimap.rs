@@ -563,12 +563,12 @@ mod tests {
     fn pointer_finds_the_nearest_node() {
         let layout = layout_nodes(&[0, 1, 2], 600.0);
         assert_eq!(find_nearest_node(&layout, 600.0, 0.0), Some(0));
-        assert_eq!(find_nearest_node(&layout, 600.0, (62.0 / 600.0)), Some(1));
+        assert_eq!(find_nearest_node(&layout, 600.0, 62.0 / 600.0), Some(1));
         assert_eq!(find_nearest_node(&layout, 600.0, 1.0), Some(2));
         // Far from the nearest node (12px) with a 25px hit radius: still found.
-        assert_eq!(find_nearest_node(&layout, 600.0, (30.0 / 600.0)), Some(0));
+        assert_eq!(find_nearest_node(&layout, 600.0, 30.0 / 600.0), Some(0));
         // Beyond the radius and not filling the rail: nothing.
-        assert_eq!(find_nearest_node(&layout, 600.0, (45.0 / 600.0)), None);
+        assert_eq!(find_nearest_node(&layout, 600.0, 45.0 / 600.0), None);
         assert_eq!(find_nearest_node(&layout, 0.0, 0.5), None);
         assert_eq!(find_nearest_node(&NodeLayout { nodes: Vec::new(), gap: 50.0, fills_height: false }, 600.0, 0.5), None);
 
@@ -587,7 +587,7 @@ mod tests {
         assert_eq!(minimap_press(&layout, 600.0, 0.0, 0, 3), MinimapPress::ScrollToTop);
         assert_eq!(minimap_press(&layout, 600.0, 0.0, 0, 0), MinimapPress::Nothing);
         assert_eq!(minimap_press(&layout, 600.0, 0.0, 2, 0), MinimapPress::JumpToNode(0));
-        assert_eq!(minimap_press(&layout, 600.0, (400.0 / 600.0), 2, 0), MinimapPress::Nothing);
+        assert_eq!(minimap_press(&layout, 600.0, 400.0 / 600.0, 2, 0), MinimapPress::Nothing);
         assert!(minimap_has_rows(0, 2));
         assert!(minimap_has_rows(2, 0));
         assert!(!minimap_has_rows(0, 0));

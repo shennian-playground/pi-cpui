@@ -37,9 +37,6 @@ pub struct ListItemPrefix {
     pub length: usize,
 }
 
-fn is_blank_or_spaces(line: &str) -> bool {
-    line.chars().all(|character| character == ' ' || character == '\t')
-}
 
 fn thematic_break(line: &str) -> bool {
     let trimmed = line.trim_start_matches([' ', '\t']);
@@ -217,15 +214,6 @@ fn advance_fence(open_fence: Option<Fence>, line: &str) -> Option<Fence> {
     }
 }
 
-fn fenced_code_lines(lines: &[&str]) -> Vec<bool> {
-    let mut inside = Vec::with_capacity(lines.len());
-    let mut open: Option<Fence> = None;
-    for line in lines {
-        inside.push(open.is_some());
-        open = advance_fence(open, line);
-    }
-    inside
-}
 
 fn is_inside_fenced_code(text_before_line: &str) -> bool {
     let mut open: Option<Fence> = None;

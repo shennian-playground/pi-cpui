@@ -765,7 +765,6 @@ pub fn parse_value(value: &str, grammar: ValueGrammar, resolved: bool) -> Vec<Se
                 last = start + 1;
                 continue;
             }
-            _ => None,
         };
         let before: String = chars[last..start].iter().collect();
         push_text(&mut segments, &before);

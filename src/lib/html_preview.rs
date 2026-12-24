@@ -207,7 +207,6 @@ pub fn header_charset(label: &str) -> String {
 /// `http-equiv="content-type"` with a charset in `content`.
 pub fn declared_charset(head: &str) -> Option<String> {
     let lower = head.to_lowercase();
-    let chars: Vec<char> = lower.chars().collect();
     let mut index = 0usize;
     while let Some(offset) = lower[index..].find("<meta") {
         let start = index + offset;

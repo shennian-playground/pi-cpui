@@ -577,7 +577,7 @@ mod use_resizable_panel_extra_tests {
 
     #[test]
     fn keyboard_steps_follow_the_axis_and_direction() {
-        let mut state = panel();
+        let state = panel();
         // Grow right: ArrowRight grows by 12, Shift by 32.
         assert_eq!(
             state.key_target(KEY_GROW_HORIZONTAL, false, PanelAxis::Horizontal, GrowthDirection::Right),

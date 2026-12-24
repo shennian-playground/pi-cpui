@@ -307,12 +307,6 @@ mod tests {
         ScopeModel::new(provider, id)
     }
 
-    fn scoped(provider: &str, id: &str, level: Option<&str>) -> ScopedModel {
-        ScopedModel {
-            model: model(provider, id),
-            thinking_level: level.map(|level| level.to_string()),
-        }
-    }
 
     /// A resolver that matches `provider/modelId` and `provider/*` exactly, pinning `:level`.
     fn resolve(

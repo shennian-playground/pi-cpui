@@ -14,7 +14,7 @@ use crate::lib::session_family::SIDE_SESSION_NAME;
 use crate::lib::session_fork_name::{fork_session_name, session_display_title};
 use crate::lib::session_tool_selection::read_session_tool_selection;
 use crate::lib::session_file_references_core::SessionEntryRecord;
-use crate::lib::side_session::{read_side_relation, side_executable_tool_names};
+use crate::lib::side_session::side_executable_tool_names;
 
 /// `SessionForkRefusal`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

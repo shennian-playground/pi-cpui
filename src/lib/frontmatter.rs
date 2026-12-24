@@ -57,7 +57,6 @@ fn closing_line_len(text: &str, index: usize) -> Option<usize> {
 /// `extractFrontmatter`: the YAML block and the text after the closing line.
 pub fn extract_frontmatter(markdown: &str) -> Option<FrontmatterBlock> {
     let text = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
-    let bom_len = markdown.len() - text.len();
     if !text.starts_with("---") {
         return None;
     }
@@ -82,7 +81,6 @@ pub fn extract_frontmatter(markdown: &str) -> Option<FrontmatterBlock> {
         let newline = line_start + relative;
         line_start = newline + line_ending_len(text, newline).unwrap_or(1);
     }
-    None
 }
 
 /// `parseFrontmatter` with the YAML parser injected; a parsed non-object is

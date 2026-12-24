@@ -4,7 +4,6 @@
 //! request it is asked with, and the cleanup of what comes back. The model call
 //! itself (`streamFunction`, the `AbortController` and its timeout) is the host's.
 
-use crate::lib::message_display::is_hidden_custom_message;
 use crate::lib::tool_fields::JsonValue;
 use crate::lib::types::AssistantMessage;
 

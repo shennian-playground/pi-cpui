@@ -43,6 +43,7 @@ fn with_entry(
     entries
 }
 
+#[cfg(test)]
 fn nested<'a>(model: &'a ConfigValue, path: [&str; 2]) -> Option<&'a ConfigValue> {
     let mut current = model;
     for key in path {

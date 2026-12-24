@@ -100,7 +100,7 @@ pub fn display_path(path: &str, home_dir: Option<&str>) -> String {
 }
 
 /// `worktreeLabel(worktree)`: `worktree.branch ?? projectNameOf(worktree.path)`.
-pub fn worktree_label(branch: Option<&str>, path: &str, folder_name: &str) -> String {
+pub fn worktree_label(branch: Option<&str>, _path: &str, folder_name: &str) -> String {
     match branch {
         Some(branch) => branch.to_string(),
         None => folder_name.to_string(),

@@ -28,7 +28,6 @@ use crate::lib::notice_text::{split_notice_links, split_notice_text};
 use crate::lib::panel_layout::layout;
 use crate::lib::session_family::SIDE_BOUNDARY_MESSAGE_TYPE;
 use crate::lib::stream_token_rate::stream_rate_key;
-use crate::lib::transcript_notices::summarize_cache_misses;
 use crate::lib::turn_duration::format_turn_duration;
 
 pub const MODULE: &str = "components/ChatWindow.tsx";

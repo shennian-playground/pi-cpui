@@ -497,9 +497,6 @@ fn ids_has(ids: &[String], id: &str) -> bool {
     ids.iter().any(|other| other == id)
 }
 
-fn opt_ids_has(ids: Option<&Vec<String>>, id: &str) -> bool {
-    ids.is_some_and(|ids| ids_has(ids, id))
-}
 
 /// `Object.hasOwn(state.sessions, rootId)`: a session id such as "constructor" must not
 /// resolve to a prototype member (here: an id never matches another id).

@@ -247,6 +247,7 @@ impl ToolOutputDecoder {
     }
 }
 
+#[cfg(test)]
 fn text_update(id: &str, text: &str) -> WireEvent {
     WireEvent {
         kind: "tool_execution_update".to_string(),

@@ -17,7 +17,7 @@ fn is_block_element(character: char) -> bool {
 /// break around a run stays in prose. Joining the parts returns the message.
 pub fn split_notice_text(message: &str) -> Vec<NoticeTextPart> {
     let mut parts: Vec<NoticeTextPart> = Vec::new();
-    let mut push = |kind: &'static str, text: &str, parts: &mut Vec<NoticeTextPart>| {
+    let push = |kind: &'static str, text: &str, parts: &mut Vec<NoticeTextPart>| {
         if text.is_empty() {
             return;
         }

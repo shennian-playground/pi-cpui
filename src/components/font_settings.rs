@@ -10,7 +10,6 @@
 //! constants, ids, class names and slider/label decisions are translated.
 
 use crate::lib::font_preferences::{FONT_FAMILY_MAX_LENGTH, FONT_WEIGHT_DEFAULT, FONT_WEIGHT_OPTIONS};
-use crate::lib::lib_i18n_format::interpolate_message;
 use crate::lib::lib_i18n_messages_en::message;
 
 /// Reset icon: `width/height 14`, `viewBox 0 0 24 24`, `strokeWidth 1.8`.

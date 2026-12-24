@@ -2,8 +2,11 @@
 //! The binary is a thin runner; examples/shot.rs renders offscreen
 //! for quantitative comparison against pi-web captures.
 
+#![allow(special_module_name)]
+
 pub mod app;
 pub mod components;
+#[allow(special_module_name)]
 pub mod lib;
 pub mod markdown;
 pub mod model;

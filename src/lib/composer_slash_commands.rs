@@ -4,8 +4,10 @@
 //! filtering, grouping and ordering of every command it offers.
 
 use crate::lib::mcp_command::{
-    is_bare_mcp_command, is_builtin_mcp_command, McpCommandCandidate, MCP_EXTENSION_PATH,
+    is_bare_mcp_command, is_builtin_mcp_command, McpCommandCandidate,
 };
+#[cfg(test)]
+use crate::lib::mcp_command::MCP_EXTENSION_PATH;
 
 /// `Intl.Collator(undefined, { numeric: true, sensitivity: "base" })`: case-
 /// insensitive comparison that orders digit runs numerically.

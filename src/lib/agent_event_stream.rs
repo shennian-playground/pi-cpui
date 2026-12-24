@@ -6,7 +6,9 @@
 //! and what the session's own events do before and after the snapshot went out. The stream
 //! itself (`ReadableStream`, the encoder, timers, `globalThis` registries) is the host's.
 
-use crate::lib::agent_event_wire::{is_event_included_in_snapshot, AGENT_EVENT_HEARTBEAT_MS};
+use crate::lib::agent_event_wire::is_event_included_in_snapshot;
+#[cfg(test)]
+use crate::lib::agent_event_wire::AGENT_EVENT_HEARTBEAT_MS;
 use crate::lib::tool_fields::JsonValue;
 
 /// Backpressure for one SSE connection. The client is often a phone: when it stops reading

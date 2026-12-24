@@ -612,7 +612,7 @@ mod tests {
         store.flush(1.0);
         store.set_draft("s", ChatDraft { value: String::new(), images: vec![image("aGVsbG8=", "image/png")], references: None });
         store.flush(2.0);
-        let mut fresh = DraftStore::new(store.storage.take());
+        let fresh = DraftStore::new(store.storage.take());
         assert!(!fresh.drafts.contains_key("s"));
     }
 

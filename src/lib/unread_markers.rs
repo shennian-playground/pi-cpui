@@ -372,7 +372,7 @@ pub fn without_read_marks(
         return marks.clone();
     }
     let mut next: Option<UnreadMarks> = None;
-    for (id, at) in marks {
+    for id in marks.keys() {
         if read_at.get(id).is_none() {
             continue;
         }

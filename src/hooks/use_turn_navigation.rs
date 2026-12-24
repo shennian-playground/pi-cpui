@@ -352,8 +352,8 @@ pub fn assistant_jump(
     node: &NodeInfo,
     assistant_index: usize,
     assistant_element_scroll_top: Option<f64>,
-    container_top: f64,
-    scroll_top: f64,
+    _container_top: f64,
+    _scroll_top: f64,
     client_height: f64,
 ) -> JumpDecision {
     match node

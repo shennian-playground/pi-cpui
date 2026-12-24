@@ -709,7 +709,7 @@ pub fn archive_delete_question(
     t: Translate,
 ) -> DeleteQuestion {
     let heading = match project {
-        Some(project) => t("sidebar.deleteArchivedInProjectHeading", Some(0)),
+        Some(_) => t("sidebar.deleteArchivedInProjectHeading", Some(0)),
         None => {
             let is_old = matches!(scope, ArchiveDeleteTarget::Bar(ArchiveDeleteScope::Old));
             t(

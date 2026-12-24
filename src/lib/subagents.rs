@@ -305,6 +305,7 @@ fn object_with(value: &JsonValue, key: &str, replacement: JsonValue) -> JsonValu
     JsonValue::Object(fields)
 }
 
+#[cfg(test)]
 fn object(pairs: Vec<(&str, JsonValue)>) -> JsonValue {
     JsonValue::Object(
         pairs

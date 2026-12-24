@@ -1,6 +1,6 @@
 //! Translated from pi-web lib/file-tree-expansion.ts.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 /// How many folders' open directories the file tree keeps in page memory.
 pub const EXPANDED_PATHS_MEMORY_LIMIT: usize = 20;

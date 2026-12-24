@@ -4,7 +4,7 @@
 //! server-listing narrowing, the TUI's scoreEntry ranking ladder, and the
 //! insertion texts.
 
-use crate::lib::at_path::{split_at_path, AtPathPrefix};
+use crate::lib::at_path::split_at_path;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AtFolderContext {

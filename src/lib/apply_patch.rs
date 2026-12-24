@@ -252,7 +252,7 @@ fn attach_rows(patch_text: &str, mut files: Vec<SplitDiffFile>) -> Vec<SplitDiff
     let mut sink: Option<RowSink> = None;
     let mut operation: Option<PatchOperation> = None;
     let mut move_path: Option<String> = None;
-    let mut flush = |index: usize, sink: &mut Option<RowSink>, files: &mut Vec<SplitDiffFile>, move_path: &mut Option<String>| {
+    let flush = |index: usize, sink: &mut Option<RowSink>, files: &mut Vec<SplitDiffFile>, move_path: &mut Option<String>| {
         if let Some(mut sink) = sink.take() {
             sink.finish();
             if index < files.len() {

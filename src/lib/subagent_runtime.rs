@@ -377,11 +377,6 @@ pub fn subagent_family(session_id: &str, runs: &[(String, String)]) -> Vec<Strin
     }
 }
 
-fn run_pairs(runs: &[(String, StoredRun)]) -> Vec<(String, String)> {
-    runs.iter()
-        .map(|(id, stored)| (id.clone(), stored.run.session_id.clone()))
-        .collect()
-}
 
 /// `hasUnsettledSubagentRun()`: whether a subagent run under this session, at any depth, is
 /// still unsettled — its end can start a turn there.

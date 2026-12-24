@@ -260,7 +260,7 @@ impl ChatToolbarFeed {
         }
     }
 
-    pub fn debug_snapshot_reader(&self) -> Option<&(dyn Fn() -> DebugClientSession)> {
+    pub fn debug_snapshot_reader(&self) -> Option<&dyn Fn() -> DebugClientSession> {
         self.actions.read_debug_snapshot.as_deref()
     }
 

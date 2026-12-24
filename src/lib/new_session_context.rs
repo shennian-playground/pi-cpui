@@ -461,16 +461,6 @@ fn json_optional(value: Option<&str>) -> String {
     }
 }
 
-fn json_string_array(values: &[String]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|value| json_string(value))
-            .collect::<Vec<String>>()
-            .join(",")
-    )
-}
 
 fn json_boolean(value: bool) -> String {
     if value {

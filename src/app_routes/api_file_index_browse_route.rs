@@ -66,7 +66,7 @@ pub enum FileIndexBrowseDecision {
 }
 
 pub fn file_index_browse_decision(
-    cwd: &str,
+    _cwd: &str,
     cwd_absolute: bool,
     path_present: bool,
     path_too_long: bool,

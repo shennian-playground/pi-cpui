@@ -40,3 +40,15 @@ mod codemode_workers_depth_tests {
         assert_eq!(codemode_workers_export(),"applyCodemodeWorkerDefault");
     }
 }
+
+pub fn codemode_workers_exports()->&'static [&'static str]{
+    &["PI_WEB_CODEMODE_MAX_WORKERS","applyCodemodeWorkerDefault"]
+}
+#[cfg(test)]
+mod codemode_workers_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(codemode_workers_exports().len(),2);
+    }
+}

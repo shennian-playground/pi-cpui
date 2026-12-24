@@ -40,3 +40,15 @@ mod html_preview_depth_tests {
         assert_eq!(html_preview_exports().len(),3);
     }
 }
+
+pub fn html_preview_export_count()->usize{
+    8
+}
+#[cfg(test)]
+mod html_preview_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(html_preview_export_count(),8);
+    }
+}

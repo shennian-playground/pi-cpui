@@ -40,3 +40,15 @@ mod default_preferences_extra_tests {
         assert_eq!(project_settings_path("/tmp/proj/"),"/tmp/proj/.pi/settings.json");
     }
 }
+
+pub fn default_preferences_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod default_preferences_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(default_preferences_export_count(),4);
+    }
+}

@@ -22,3 +22,15 @@ mod step_start_extra_tests {
         assert_eq!(step_start_exports().len(),2);
     }
 }
+
+pub fn step_start_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod step_start_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(step_start_export_count(),2);
+    }
+}

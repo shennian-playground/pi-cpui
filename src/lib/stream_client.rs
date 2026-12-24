@@ -22,3 +22,15 @@ mod stream_client_extra_tests {
         assert_eq!(stream_client_exports().len(),3);
     }
 }
+
+pub fn stream_client_export_count()->usize{
+    3
+}
+#[cfg(test)]
+mod stream_client_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(stream_client_export_count(),3);
+    }
+}

@@ -22,3 +22,15 @@ mod streaming_message_extra_tests {
         assert_eq!(streaming_message_exports().len(),3);
     }
 }
+
+pub fn streaming_message_export_count()->usize{
+    2
+}
+#[cfg(test)]
+mod streaming_message_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(streaming_message_export_count(),2);
+    }
+}

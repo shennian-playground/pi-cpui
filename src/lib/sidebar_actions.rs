@@ -75,22 +75,8 @@ impl SessionMenuEntry {
     }
 }
 
-/// `SidebarFamilyStatus` (the parts a menu reads).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SidebarFamilyStatus {
-    /// A session with no file yet.
-    pub transient: bool,
-    pub running: bool,
-    pub unread: bool,
-}
-
-/// `SidebarRow["context"]` for a session row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SessionRowContext {
-    Active,
-    Pinned,
-    Archive,
-}
+// The row's context and its family's flags are `session-tree.ts`'s.
+pub use crate::lib::session_tree::{SessionRowContext, SidebarFamilyStatus};
 
 /// `sessionMenuEntries()`: a session row's built-in menu. A transient session has no file
 /// yet, so it gets none: pin, archive, rename, fork and delete would all act on a missing
@@ -411,22 +397,17 @@ mod tests {
     fn a_transient_session_has_no_menu() {
         let status = SidebarFamilyStatus {
             transient: true,
-            running: false,
-            unread: false,
+            ..SidebarFamilyStatus::default()
         };
-        assert!(session_menu_entries(SessionRowContext::Active, status).is_empty());
+        assert!(session_menu_entries(SessionRowContext::Group, status).is_empty());
         assert!(session_menu_entries(SessionRowContext::Archive, status).is_empty());
     }
 
     #[test]
     fn an_active_row_offers_the_whole_set() {
         let entries = session_menu_entries(
-            SessionRowContext::Active,
-            SidebarFamilyStatus {
-                transient: false,
-                running: false,
-                unread: false,
-            },
+            SessionRowContext::Group,
+            SidebarFamilyStatus::default(),
         );
         assert_eq!(
             ids(&entries),
@@ -455,9 +436,8 @@ mod tests {
         let pinned = session_menu_entries(
             SessionRowContext::Pinned,
             SidebarFamilyStatus {
-                transient: false,
-                running: false,
                 unread: true,
+                ..SidebarFamilyStatus::default()
             },
         );
         assert_eq!(pinned[0].clone(), SessionMenuEntry::action(SessionMenuActionId::Unpin, "P"));
@@ -467,11 +447,10 @@ mod tests {
     #[test]
     fn a_running_family_cannot_be_archived_yet() {
         let entries = session_menu_entries(
-            SessionRowContext::Active,
+            SessionRowContext::Group,
             SidebarFamilyStatus {
-                transient: false,
                 running: true,
-                unread: false,
+                ..SidebarFamilyStatus::default()
             },
         );
         assert_eq!(
@@ -489,9 +468,9 @@ mod tests {
         let entries = session_menu_entries(
             SessionRowContext::Archive,
             SidebarFamilyStatus {
-                transient: false,
                 running: true,
                 unread: true,
+                ..SidebarFamilyStatus::default()
             },
         );
         assert_eq!(

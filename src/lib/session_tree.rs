@@ -122,3 +122,152 @@ impl SidebarListMode {
         }
     }
 }
+
+/// `SidebarProject`: a project as the sidebar shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SidebarProject {
+    pub key: String,
+    pub root: String,
+    pub name: String,
+    pub custom_name: Option<String>,
+    pub pinned: bool,
+    pub current: bool,
+}
+
+/// `SidebarFamilyStatus`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SidebarFamilyStatus {
+    pub running: bool,
+    pub awaiting: bool,
+    pub unread: bool,
+    pub selected: bool,
+    pub transient: bool,
+}
+
+/// Where a session row is: the pinned section, its project's group, the recent list, the
+/// archive view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionRowContext {
+    Pinned,
+    Group,
+    Recent,
+    Archive,
+}
+
+/// `isGroupExpanded()`: an explicit choice wins; otherwise a group is open while its
+/// project is current or pinned.
+pub fn is_group_expanded(project: &SidebarProject, group_expansion: &[(String, bool)]) -> bool {
+    if let Some((_, choice)) = group_expansion.iter().find(|(key, _)| *key == project.key) {
+        return *choice;
+    }
+    project.current || project.pinned
+}
+
+/// A group menu's Move up / Move down: which key to move next to, and on which side.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectMove {
+    pub anchor_key: String,
+    pub position: crate::lib::session_ui_state_shared::ProjectMovePosition,
+}
+
+/// `adjacentProjectMove()`: Move up / Move down in a group's menu — the move that swaps
+/// `key` with its neighbour in its band (`projects` in group order). `None` at the band's
+/// edge.
+pub fn adjacent_project_move(
+    projects: &[SidebarProject],
+    key: &str,
+    direction: ProjectMoveDirection,
+) -> Option<ProjectMove> {
+    use crate::lib::session_ui_state_shared::ProjectMovePosition;
+    let project = projects.iter().find(|item| item.key == key)?;
+    let band: Vec<&SidebarProject> = projects
+        .iter()
+        .filter(|item| item.pinned == project.pinned)
+        .collect();
+    let index = band.iter().position(|item| item.key == key)?;
+    let neighbour = match direction {
+        ProjectMoveDirection::Up => index.checked_sub(1).and_then(|index| band.get(index)),
+        ProjectMoveDirection::Down => band.get(index + 1),
+    }?;
+    Some(ProjectMove {
+        anchor_key: neighbour.key.clone(),
+        position: match direction {
+            ProjectMoveDirection::Up => ProjectMovePosition::Before,
+            ProjectMoveDirection::Down => ProjectMovePosition::After,
+        },
+    })
+}
+
+/// The direction of a group menu's move item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProjectMoveDirection {
+    Up,
+    Down,
+}
+
+#[cfg(test)]
+mod tree_project_tests {
+    use super::*;
+
+    fn project(key: &str, pinned: bool, current: bool) -> SidebarProject {
+        SidebarProject {
+            key: key.to_string(),
+            root: key.to_string(),
+            name: key.to_string(),
+            custom_name: None,
+            pinned,
+            current,
+        }
+    }
+
+    #[test]
+    fn a_group_is_open_by_default_when_current_or_pinned() {
+        let saved: Vec<(String, bool)> = Vec::new();
+        assert!(is_group_expanded(&project("/cur", false, true), &saved));
+        assert!(is_group_expanded(&project("/pin", true, false), &saved));
+        assert!(!is_group_expanded(&project("/other", false, false), &saved));
+        // An explicit choice wins, both ways.
+        let choices = vec![("/cur".to_string(), false), ("/other".to_string(), true)];
+        assert!(!is_group_expanded(&project("/cur", false, true), &choices));
+        assert!(is_group_expanded(&project("/other", false, false), &choices));
+    }
+
+    #[test]
+    fn a_move_swaps_within_the_band_only() {
+        let projects = vec![
+            project("/pin1", true, false),
+            project("/pin2", true, false),
+            project("/a", false, true),
+            project("/b", false, false),
+        ];
+        // Up from the second pinned project goes before the first.
+        let up = adjacent_project_move(&projects, "/pin2", ProjectMoveDirection::Up).unwrap();
+        assert_eq!(up.anchor_key, "/pin1");
+        assert_eq!(
+            up.position,
+            crate::lib::session_ui_state_shared::ProjectMovePosition::Before
+        );
+        // Down from the first unpinned goes after the second.
+        let down = adjacent_project_move(&projects, "/a", ProjectMoveDirection::Down).unwrap();
+        assert_eq!(down.anchor_key, "/b");
+        assert_eq!(
+            down.position,
+            crate::lib::session_ui_state_shared::ProjectMovePosition::After
+        );
+        // The band's edges have no move, and a key never crosses bands.
+        assert!(adjacent_project_move(&projects, "/pin1", ProjectMoveDirection::Up).is_none());
+        assert!(adjacent_project_move(&projects, "/b", ProjectMoveDirection::Down).is_none());
+        assert!(adjacent_project_move(&projects, "/pin2", ProjectMoveDirection::Down).is_none());
+        assert!(adjacent_project_move(&projects, "/nope", ProjectMoveDirection::Up).is_none());
+        assert!(adjacent_project_move(&[], "/a", ProjectMoveDirection::Up).is_none());
+    }
+
+    #[test]
+    fn the_recent_sections_have_their_source_names() {
+        assert_eq!(RECENT_SECTIONS.len(), 4);
+        assert_eq!(RecentSection::Today.as_str(), "today");
+        assert_eq!(RecentSection::from_str("earlier"), Some(RecentSection::Earlier));
+        assert_eq!(RecentSection::from_str("later"), None);
+        assert_eq!(SidebarListMode::Recent.as_str(), "recent");
+    }
+}

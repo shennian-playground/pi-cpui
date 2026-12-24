@@ -1034,6 +1034,32 @@ pub fn build_session_context(
     }
 }
 
+/// `readEntryId()`: an entry line's id, or none — a `session` header line, a torn line and a
+/// line without an id all read as none.
+pub fn read_entry_id(line: &str, parse: &dyn Fn(&str) -> Option<JsonValue>) -> Option<String> {
+    let entry = crate::lib::session_list_scanner::parse_line(line, parse)?;
+    if json_text(&entry, "type") == Some("session") {
+        return None;
+    }
+    json_text(&entry, "id")
+        .filter(|id| !id.is_empty())
+        .map(|id| id.to_string())
+}
+
+/// `readLatestSessionEntryId()` over the tail's lines: the newest entry id recorded on disk.
+/// Walked backwards so a torn trailing line falls back to the previous entry.
+pub fn read_latest_session_entry_id(
+    lines: &[String],
+    parse: &dyn Fn(&str) -> Option<JsonValue>,
+) -> Option<String> {
+    for line in lines.iter().rev() {
+        if let Some(entry_id) = read_entry_id(line, parse) {
+            return Some(entry_id);
+        }
+    }
+    None
+}
+
 // TODO(untranslated): the file system — `readBoundedLines()`/`readBoundedTailLines()`,
 // `openSessionManager()` and the `SM_CACHE`/path caches, `readSessionHeader()`,
 // `getSessionEntries()`, `scanSessionEntry()` (the 1 MB window), `listSessionSummaries()` /
@@ -1064,6 +1090,22 @@ mod tests {
             fields.push(("parentId", text(parent)));
         }
         SessionEntry::from_json(&object(fields)).unwrap()
+    }
+
+    /// A one-level JSON object of string fields, enough for the entry lines below.
+    fn parse_fields(line: &str) -> Option<JsonValue> {
+        let trimmed = line.trim();
+        let body = trimmed.strip_prefix('{')?.strip_suffix('}')?;
+        let mut fields: Vec<(String, JsonValue)> = Vec::new();
+        for part in body.split(',') {
+            let (key, value) = part.split_once(':')?;
+            let value = value.trim().trim_matches('"');
+            if value.is_empty() {
+                return None;
+            }
+            fields.push((key.trim().trim_matches('"').to_string(), text(value)));
+        }
+        Some(JsonValue::Object(fields))
     }
 
     fn user_message(id: &str, parent: Option<&str>) -> SessionEntry {
@@ -1912,6 +1954,31 @@ mod tests {
         assert!(context.messages.is_empty());
         assert_eq!(context.oldest_entry_id, None);
         assert_eq!(context.thinking_level, "off");
+    }
+
+    #[test]
+    fn the_newest_entry_id_comes_from_the_tail() {
+        let parse = parse_fields;
+        let lines = vec![
+            "{\"type\":\"session\",\"id\":\"header\"}".to_string(),
+            "{\"type\":\"message\",\"id\":\"e1\"}".to_string(),
+            "{\"type\":\"message\",\"id\":\"e2\"}".to_string(),
+            // A torn line falls back to the previous entry.
+            "{\"type\":\"message\",\"id\":\"e3\"".to_string(),
+        ];
+        assert_eq!(read_latest_session_entry_id(&lines, &parse).as_deref(), Some("e2"));
+        // The header alone names no entry, and so does an empty file.
+        assert_eq!(
+            read_latest_session_entry_id(&lines[..1], &parse),
+            None
+        );
+        assert_eq!(read_latest_session_entry_id(&[], &parse), None);
+        // An entry without an id names none.
+        assert_eq!(
+            read_entry_id("{\"type\":\"message\"}", &parse),
+            None
+        );
+        assert_eq!(read_entry_id("{}", &parse), None);
     }
 
     #[test]

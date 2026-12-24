@@ -1544,6 +1544,171 @@ pub fn scope_subagent_extensions(
     }
 }
 
+/// `SubagentRunInfo`: one run of a subagent session, as the debug panel and the catalogue read
+/// it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SubagentRunInfo {
+    pub session_id: String,
+    pub session_path: String,
+    pub parent_session_id: String,
+    pub parent_tool_call_id: String,
+    pub profile: String,
+    pub description: String,
+    pub task: String,
+    pub run_in_background: bool,
+    pub status: SubagentStatus,
+    pub created_at: String,
+    pub completed_at: Option<String>,
+    pub result: Option<String>,
+    pub error: Option<String>,
+    pub worktree_path: Option<String>,
+    pub worktree_branch: Option<String>,
+    pub worktree_cleanup_error: Option<String>,
+    /// Set once the run's result is recorded.
+    pub worktree_exists: Option<bool>,
+    /// Set on a run started by `resume`, which reuses the session ID of an earlier run. Not
+    /// persisted.
+    pub resumed: bool,
+}
+
+/// A persisted status string as the status it names.
+fn status_from_str(status: &str) -> Option<SubagentStatus> {
+    match status {
+        "queued" => Some(SubagentStatus::Queued),
+        "starting" => Some(SubagentStatus::Starting),
+        "running" => Some(SubagentStatus::Running),
+        "completed" => Some(SubagentStatus::Completed),
+        "failed" => Some(SubagentStatus::Failed),
+        "aborted" => Some(SubagentStatus::Aborted),
+        "interrupted" => Some(SubagentStatus::Interrupted),
+        _ => None,
+    }
+}
+
+/// `readSubagentRun()`: the run a subagent session records — its metadata entry, and the newest
+/// lifecycle entry that says how far it got. Without a status it is `interrupted`: the session
+/// stopped before its end was recorded.
+pub fn read_subagent_run(
+    entries: &[SessionEntry],
+    session_id: &str,
+    session_path: &str,
+) -> Option<SubagentRunInfo> {
+    let data = subagent_metadata_data(entries)?;
+    let lifecycle = entries.iter().rev().find(|entry| {
+        entry.kind() == Some("custom")
+            && matches!(
+                json_text(&entry.entry, "customType"),
+                Some(SUBAGENT_RESULT_TYPE) | Some(SUBAGENT_STATUS_TYPE)
+            )
+    });
+    let entry_data = |entry: &SessionEntry| -> Option<JsonValue> {
+        match json_field(&entry.entry, "data") {
+            Some(data @ JsonValue::Object(_)) => Some(data.clone()),
+            _ => None,
+        }
+    };
+    let result = lifecycle
+        .filter(|entry| json_text(&entry.entry, "customType") == Some(SUBAGENT_RESULT_TYPE))
+        .and_then(entry_data);
+    let status_data = lifecycle
+        .filter(|entry| json_text(&entry.entry, "customType") == Some(SUBAGENT_STATUS_TYPE))
+        .and_then(entry_data);
+    let persisted_status = result
+        .as_ref()
+        .and_then(|result| json_text(result, "status"))
+        .filter(|status| matches!(*status, "completed" | "failed" | "aborted"))
+        .and_then(status_from_str)
+        .or_else(|| {
+            let status_data = status_data.as_ref()?;
+            if json_field(status_data, "version") != Some(&JsonValue::Number(1.0)) {
+                return None;
+            }
+            match json_text(status_data, "status") {
+                Some("queued") => Some(SubagentStatus::Queued),
+                Some("running") => Some(SubagentStatus::Running),
+                _ => None,
+            }
+        })
+        .unwrap_or(SubagentStatus::Interrupted);
+    let string_of = |value: Option<&JsonValue>, fallback: &str| -> String {
+        match value {
+            Some(JsonValue::Text(text)) => text.clone(),
+            _ => fallback.to_string(),
+        }
+    };
+    Some(SubagentRunInfo {
+        session_id: session_id.to_string(),
+        session_path: session_path.to_string(),
+        parent_session_id: json_text(&data, "parentSessionId")
+            .unwrap_or("")
+            .to_string(),
+        parent_tool_call_id: string_of(json_field(&data, "parentToolCallId"), ""),
+        profile: string_of(json_field(&data, "profile"), "general-purpose"),
+        description: string_of(json_field(&data, "description"), "Subagent"),
+        task: string_of(json_field(&data, "task"), ""),
+        run_in_background: json_field(&data, "runInBackground") == Some(&JsonValue::Bool(true)),
+        status: persisted_status,
+        created_at: string_of(json_field(&data, "createdAt"), ""),
+        completed_at: result
+            .as_ref()
+            .and_then(|result| json_text(result, "completedAt"))
+            .map(|value| value.to_string()),
+        result: result
+            .as_ref()
+            .and_then(|result| json_text(result, "result"))
+            .map(|value| value.to_string()),
+        error: result
+            .as_ref()
+            .and_then(|result| json_text(result, "error"))
+            .map(|value| value.to_string()),
+        worktree_path: json_text(&data, "worktreePath").map(|value| value.to_string()),
+        worktree_branch: json_text(&data, "worktreeBranch").map(|value| value.to_string()),
+        worktree_cleanup_error: result
+            .as_ref()
+            .and_then(|result| json_text(result, "worktreeCleanupError"))
+            .map(|value| value.to_string()),
+        worktree_exists: match result
+            .as_ref()
+            .and_then(|result| json_field(result, "worktreeExists"))
+        {
+            Some(JsonValue::Bool(value)) => Some(*value),
+            _ => None,
+        },
+        resumed: false,
+    })
+}
+
+/// `listSubagentProfileSources()`: every configured source, including profiles shadowed by a
+/// higher-precedence scope, by display name.
+pub fn list_subagent_profile_sources(
+    builtin: &[SubagentProfile],
+    on_disk: &[SubagentProfile],
+) -> Vec<SubagentProfile> {
+    let mut profiles = builtin.to_vec();
+    profiles.extend(on_disk.iter().cloned());
+    profiles.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+    profiles
+}
+
+/// `listSubagentProfiles()`: the profile of each name, a same-name file replacing the built-in
+/// outright, its own `enabled` included; by display name.
+pub fn list_subagent_profiles(
+    builtin: &[SubagentProfile],
+    on_disk: &[SubagentProfile],
+) -> Vec<SubagentProfile> {
+    let mut by_name: Vec<(String, SubagentProfile)> = Vec::new();
+    for profile in builtin.iter().chain(on_disk.iter()) {
+        let key = profile.name.to_lowercase();
+        match by_name.iter_mut().find(|(name, _)| *name == key) {
+            Some((_, existing)) => *existing = profile.clone(),
+            None => by_name.push((key, profile.clone())),
+        }
+    }
+    let mut profiles: Vec<SubagentProfile> = by_name.into_iter().map(|(_, profile)| profile).collect();
+    profiles.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+    profiles
+}
+
 // TODO(untranslated): the file system and YAML — `readFileSync`/`parseFrontmatter()` in
 // `readStoredFrontmatter()`/`parseProfileFile()` (`parse_profile_data()` takes the parsed
 // frontmatter), `readdirSync()` in `readProfileDirectory()`, `writePrivateFileAtomicSync()` and
@@ -2341,6 +2506,120 @@ mod tests {
         assert_eq!(scoped.extensions[0].tool_names, names(&["inner"]));
         assert!(is_within("/agent/packages/pkg", "/agent/packages/pkg/index.ts"));
         assert!(!is_within("/agent/packages/pkg", "/agent/packages/other/index.ts"));
+    }
+
+    fn run_metadata(extra: Vec<(&str, JsonValue)>) -> JsonValue {
+        let mut pairs = vec![
+            ("version", JsonValue::Number(1.0)),
+            ("parentSessionId", text("parent")),
+            ("parentSessionPath", text("/sessions/parent.jsonl")),
+            ("parentToolCallId", text("call-1")),
+            ("profile", text("explore")),
+            ("description", text("Look around")),
+            ("task", text("Find the thing")),
+            ("runInBackground", JsonValue::Bool(true)),
+            ("createdAt", text("2026-01-01T00:00:00.000Z")),
+        ];
+        pairs.extend(extra);
+        fm(pairs)
+    }
+
+    #[test]
+    fn a_childs_run_says_how_far_it_got() {
+        // No lifecycle entry: the session stopped before its end was recorded.
+        let entries = vec![entry("m", SUBAGENT_META_TYPE, run_metadata(vec![]))];
+        let run = read_subagent_run(&entries, "child", "/sessions/child.jsonl").unwrap();
+        assert_eq!(run.session_id, "child");
+        assert_eq!(run.session_path, "/sessions/child.jsonl");
+        assert_eq!(run.parent_session_id, "parent");
+        assert_eq!(run.parent_tool_call_id, "call-1");
+        assert_eq!(run.profile, "explore");
+        assert_eq!(run.description, "Look around");
+        assert_eq!(run.task, "Find the thing");
+        assert!(run.run_in_background);
+        assert_eq!(run.status, SubagentStatus::Interrupted);
+        assert_eq!(run.created_at, "2026-01-01T00:00:00.000Z");
+        assert!(!run.resumed);
+
+        // A running status entry.
+        let entries = vec![
+            entry("m", SUBAGENT_META_TYPE, run_metadata(vec![])),
+            entry(
+                "s",
+                SUBAGENT_STATUS_TYPE,
+                fm(vec![("version", JsonValue::Number(1.0)), ("status", text("running"))]),
+            ),
+        ];
+        assert_eq!(
+            read_subagent_run(&entries, "child", "/p").unwrap().status,
+            SubagentStatus::Running
+        );
+        // A result entry wins, with what it recorded.
+        let entries = vec![
+            entry("m", SUBAGENT_META_TYPE, run_metadata(vec![])),
+            entry(
+                "s",
+                SUBAGENT_STATUS_TYPE,
+                fm(vec![("version", JsonValue::Number(1.0)), ("status", text("running"))]),
+            ),
+            entry(
+                "r",
+                SUBAGENT_RESULT_TYPE,
+                fm(vec![
+                    ("version", JsonValue::Number(1.0)),
+                    ("status", text("completed")),
+                    ("completedAt", text("2026-01-01T01:00:00.000Z")),
+                    ("result", text("Found it.")),
+                    ("worktreeExists", JsonValue::Bool(false)),
+                ]),
+            ),
+        ];
+        let run = read_subagent_run(&entries, "child", "/p").unwrap();
+        assert_eq!(run.status, SubagentStatus::Completed);
+        assert_eq!(run.completed_at.as_deref(), Some("2026-01-01T01:00:00.000Z"));
+        assert_eq!(run.result.as_deref(), Some("Found it."));
+        assert_eq!(run.worktree_exists, Some(false));
+        // A failure names its error.
+        let failed = vec![
+            entry("m", SUBAGENT_META_TYPE, run_metadata(vec![])),
+            entry(
+                "r",
+                SUBAGENT_RESULT_TYPE,
+                fm(vec![
+                    ("version", JsonValue::Number(1.0)),
+                    ("status", text("failed")),
+                    ("error", text("boom")),
+                ]),
+            ),
+        ];
+        let run = read_subagent_run(&failed, "child", "/p").unwrap();
+        assert_eq!(run.status, SubagentStatus::Failed);
+        assert_eq!(run.error.as_deref(), Some("boom"));
+        // A metadata entry of another type is no run, and so is a missing one.
+        assert_eq!(
+            read_subagent_run(&[entry("m", "pi-web:other", run_metadata(vec![]))], "c", "/p"),
+            None
+        );
+        assert_eq!(read_subagent_run(&[], "c", "/p"), None);
+    }
+
+    #[test]
+    fn a_file_replaces_the_built_in_it_names() {
+        let mut shadow = built_in_profiles(&[])[1].clone();
+        shadow.description = "Mine".to_string();
+        shadow.enabled = false;
+        let listed = list_subagent_profiles(&built_in_profiles(&[]), &[shadow.clone()]);
+        // The file wins outright, its own `enabled` included.
+        let explore = listed.iter().find(|profile| profile.name == "explore").unwrap();
+        assert_eq!(explore.description, "Mine");
+        assert!(!explore.enabled);
+        assert_eq!(listed.len(), 3);
+        // By display name.
+        let names: Vec<String> = listed.iter().map(|profile| profile.display_name.clone()).collect();
+        assert_eq!(names, vec!["Explore", "General purpose", "Plan"]);
+        // Every source lists what it has, shadows included.
+        let sources = list_subagent_profile_sources(&built_in_profiles(&[]), &[shadow]);
+        assert_eq!(sources.len(), 4);
     }
 
     #[test]

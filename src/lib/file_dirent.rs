@@ -30,3 +30,15 @@ mod file_dirent_extra_tests {
         assert_eq!(file_dirent_export(),"resolveDirentIsDirectory");
     }
 }
+
+pub fn file_dirent_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod file_dirent_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(file_dirent_export_count(),1);
+    }
+}

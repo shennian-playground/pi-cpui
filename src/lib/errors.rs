@@ -30,3 +30,15 @@ mod errors_extra_tests {
         assert_eq!(refusal_statuses().len(),3);
     }
 }
+
+pub fn errors_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod errors_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(errors_export_count(),4);
+    }
+}

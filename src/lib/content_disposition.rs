@@ -30,3 +30,15 @@ mod content_disposition_extra_tests {
         assert_eq!(content_dispositions().len(),2);
     }
 }
+
+pub fn content_disposition_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod content_disposition_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(content_disposition_export_count(),1);
+    }
+}

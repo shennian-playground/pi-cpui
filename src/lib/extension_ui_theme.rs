@@ -364,3 +364,64 @@ mod tests {
         assert_eq!(Appearance::Dark.as_str(), "dark");
     }
 }
+
+
+#[cfg(test)]
+mod extension_ui_theme_depth_tests {
+    use super::*;
+
+    fn generated() -> SystemThemeColors {
+        SystemThemeColors {
+            colors: vec![
+                ("text".to_string(), "\u{1b}[39m".to_string()),
+                ("muted".to_string(), "\u{1b}[90m".to_string()),
+                ("selectedBg".to_string(), "\u{1b}[49m".to_string()),
+            ],
+            dim: vec!["dim".to_string(), "dimText".to_string(), "muted".to_string()],
+            appearance: Some(Appearance::Light),
+        }
+    }
+
+    #[test]
+    fn a_generated_palette_splits_foreground_and_background_tokens() {
+        let (fg, bg) = split_palette_colors(&generated().colors);
+        assert_eq!(fg.len(), 2);
+        assert_eq!(bg, vec![("selectedBg".to_string(), "\u{1b}[49m".to_string())]);
+    }
+
+    #[test]
+    fn the_palette_preserves_dim_tokens_and_unknown_colors() {
+        let theme = PaletteTheme::from_generated(&generated());
+        assert_eq!(theme.appearance, Some(Appearance::Light));
+        assert!(theme.is_dim("dimText"));
+        assert!(!theme.is_dim("text"));
+        assert_eq!(theme.fg("missing", "value"), "value");
+        assert_eq!(theme.bg("text", "value"), "value");
+    }
+
+    #[test]
+    fn plain_text_theme_preserves_every_token() {
+        let theme = extension_ui_theme(None);
+        assert_eq!(theme.fg("text", "hello"), "hello");
+        assert_eq!(theme.bg("selectedBg", "hello"), "hello");
+        assert_eq!(PLAIN_TEXT_THEME.get_fg_ansi(), "");
+        assert_eq!(PLAIN_TEXT_THEME.get_bg_ansi(), "");
+    }
+
+    #[test]
+    fn the_loaded_theme_wins_over_the_plain_fallback() {
+        let palette = PaletteTheme::from_generated(&generated());
+        let theme = extension_ui_theme(Some(&palette));
+        assert_eq!(theme.fg("text", "x"), "\u{1b}[39mx");
+        assert_eq!(theme.bg("selectedBg", "x"), "\u{1b}[49mx");
+        assert_eq!(theme.fg("selectedBg", "x"), "x");
+    }
+
+    #[test]
+    fn the_theme_module_path_and_warning_are_the_sources() {
+        assert_eq!(DIM_TOKENS, ["dim", "dimText", "muted"]);
+        assert_eq!(THEME_COLOR_MODE, "truecolor");
+        assert_eq!(missing_generator_message("x"), "x has no generateSystemThemeColors");
+        assert_eq!(load_failure_warning("x"), "[pi-web] Extension UI stays plain text: x");
+    }
+}

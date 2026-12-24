@@ -2668,7 +2668,7 @@ mod mcp_config_helpers_depth_tests {
         assert_eq!(mcp_status_dot(McpStateTone::Error), McpStatusDot::Color("var(--danger)"));
         assert_eq!(mcp_row_state_tone(McpServerRowState::Connected), McpStateTone::On);
         assert_eq!(mcp_row_state_tone(McpServerRowState::Failed), McpStateTone::Error);
-        assert_eq!(mcp_row_state_tone(McpServerRowState::Connecting), McpStateTone::Warning);
+        assert_eq!(mcp_row_state_tone(McpServerRowState::NeedsAuth), McpStateTone::Warning);
         assert_eq!(mcp_row_state_label_key_for(McpServerRowState::On), "mcp.state.on");
         assert_eq!(mcp_row_state_label_key_for(McpServerRowState::McpOff), "mcp.state.mcp-off");
         assert_eq!(mcp_row_state_detail_key(McpServerRowState::On), None);

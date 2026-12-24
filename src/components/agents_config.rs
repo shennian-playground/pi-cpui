@@ -2479,7 +2479,7 @@ mod agents_config_depth_tests {
         assert_eq!(with_tool(&tools, "read", false), Vec::<String>::new());
         assert_eq!(
             tool_options(&["read".into(), "powershell".into(), "powershell".into()]),
-            [TOOL_OPTIONS.to_vec(), vec!["powershell".to_string(), "powershell".to_string()]].concat()
+            TOOL_OPTIONS.iter().map(|tool| tool.to_string()).chain(vec!["powershell".to_string(), "powershell".to_string()]).collect::<Vec<String>>()
         );
         assert!(!mcp_toggle_disabled(false, false, "off"));
         assert!(mcp_toggle_disabled(true, false, "on"));

@@ -973,7 +973,7 @@ mod mcp_sign_in_comp_depth_tests {
         assert_eq!(phase_key(McpSignInPhase::Connecting), Some("mcp.signIn.phase.connecting"));
         assert_eq!(phase_key(McpSignInPhase::Starting), Some("mcp.signIn.phase.starting"));
         assert_eq!(phase_key(McpSignInPhase::Authorize), None);
-        assert_eq!(phase_key(McpSignInPhase::Finishing), None);
+        assert_eq!(phase_key(McpSignInPhase::Finishing), Some("mcp.signIn.phase.finishing"));
         assert_eq!(phase_key(McpSignInPhase::Done), None);
         assert_eq!(phase_key(McpSignInPhase::Failed), None);
         assert_eq!(phase_key(McpSignInPhase::Cancelled), None);

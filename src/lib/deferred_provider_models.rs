@@ -573,3 +573,143 @@ mod tests {
         assert_eq!(MODULE, "lib/deferred-provider-models.ts");
     }
 }
+
+
+#[cfg(test)]
+mod deferred_provider_models_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_catalog_entry_invalidates_the_listing_once() {
+        let mut catalog = ProviderModelCatalog::default();
+        let models = vec![
+            AvailableModel::new("ext", "model-a", true, false),
+            AvailableModel::new("ext", "model-b", true, false),
+            AvailableModel::new(LLAMA_CPP_PROVIDER_ID, "llama", true, false),
+        ];
+        let providers = vec![
+            RuntimeProvider::new("ext", "  Extension  "),
+            RuntimeProvider::new("other", "Other"),
+        ];
+        let remembered = remember_provider_models(&mut catalog, &models, &["ext".to_string()], &providers);
+        assert!(remembered.invalidates_listing());
+        assert_eq!(remembered.added_providers, vec!["ext".to_string()]);
+        assert_eq!(remembered.names, vec![("ext".to_string(), "Extension".to_string())]);
+        assert_eq!(catalog.name_of("ext"), Some("Extension"));
+        assert_eq!(catalog.models_of("ext").unwrap().len(), 2);
+        assert!(catalog.models_of(LLAMA_CPP_PROVIDER_ID).is_none());
+
+        let remembered_again = remember_provider_models(&mut catalog, &models, &["ext".to_string()], &providers);
+        assert!(!remembered_again.invalidates_listing());
+        assert!(remembered_again.added_providers.is_empty());
+    }
+
+    #[test]
+    fn a_physical_model_without_registration_is_not_remembered() {
+        assert!(should_remember("ext", true, true, true));
+        assert!(should_remember("custom", false, true, false));
+        assert!(!should_remember("custom", false, true, true));
+        let mut catalog = ProviderModelCatalog::default();
+        let available = vec![
+            AvailableModel::new("custom", "virtual", true, false),
+            AvailableModel::new("custom", "physical", true, true),
+        ];
+        let remembered = remember_provider_models(&mut catalog, &available, &[], &[]);
+        assert_eq!(remembered.by_provider.len(), 1);
+        assert_eq!(remembered.by_provider[0].1, vec![RuntimeModel::new("custom", "virtual")]);
+    }
+
+    #[test]
+    fn deferred_models_are_filtered_by_the_requested_provider() {
+        let catalog = ProviderModelCatalog {
+            by_provider: vec![
+                ("deferred".to_string(), vec![RuntimeModel::new("deferred", "one")]),
+                ("registered".to_string(), vec![RuntimeModel::new("registered", "two")]),
+            ],
+            names: Vec::new(),
+        };
+        let registered = vec!["registered".to_string()];
+        let deferred = deferred_provider_models(&catalog, &registered);
+        assert_eq!(deferred, vec![RuntimeModel::new("deferred", "one")]);
+        let listed = available_with_deferred(
+            &[RuntimeModel::new("registered", "local")],
+            &deferred,
+            Some("deferred"),
+        );
+        assert_eq!(
+            listed,
+            vec![
+                RuntimeModel::new("registered", "local"),
+                RuntimeModel::new("deferred", "one")
+            ]
+        );
+        let none = available_with_deferred(
+            &[RuntimeModel::new("registered", "local")],
+            &deferred,
+            Some("other"),
+        );
+        assert_eq!(none, vec![RuntimeModel::new("registered", "local")]);
+    }
+
+    #[test]
+    fn local_provider_names_override_remembered_ones() {
+        let catalog = ProviderModelCatalog {
+            by_provider: Vec::new(),
+            names: vec![("p".to_string(), "Remembered".to_string())],
+        };
+        let providers = vec![
+            RuntimeProvider::new("p", "  Local  "),
+            RuntimeProvider::new("q", "   "),
+        ];
+        let names = provider_display_names(&catalog, &providers);
+        assert_eq!(names[0], ("p".to_string(), "Local".to_string()));
+        assert_eq!(names[1], ("q".to_string(), "q".to_string()));
+    }
+
+    #[test]
+    fn startup_pick_only_returns_deferred_models_and_keeps_the_pin() {
+        let catalog = ProviderModelCatalog {
+            by_provider: vec![(
+                "deferred".to_string(),
+                vec![RuntimeModel::new("deferred", "one")],
+            )],
+            names: Vec::new(),
+        };
+        let registered = vec!["registered".to_string()];
+        let options = InitialModelScopeOptions {
+            requested: Some(("deferred".to_string(), "one".to_string())),
+            default_model: None,
+        };
+        let pick = find_deferred_startup_model(
+            &catalog,
+            &registered,
+            None,
+            |_models, _enabled, _options| {
+                Ok(Some(InitialModelScopeSelection {
+                    provider: "deferred".to_string(),
+                    id: "one".to_string(),
+                    thinking_level: Some("high".to_string()),
+                }))
+            },
+            &options,
+        )
+        .unwrap();
+        assert_eq!(pick.model, RuntimeModel::new("deferred", "one"));
+        assert_eq!(pick.thinking_level_pin.as_deref(), Some("high"));
+
+        let missing = find_deferred_startup_model(
+            &catalog,
+            &registered,
+            None,
+            |_models, _enabled, _options| {
+                Ok(Some(InitialModelScopeSelection {
+                    provider: "registered".to_string(),
+                    id: "local".to_string(),
+                    thinking_level: None,
+                }))
+            },
+            &options,
+        );
+        assert!(missing.is_none());
+    }
+}

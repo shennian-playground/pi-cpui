@@ -798,3 +798,133 @@ mod tests {
         );
     }
 }
+
+
+#[cfg(test)]
+mod builtin_extensions_depth_tests {
+    use super::*;
+
+    struct GlobalOnly;
+
+    impl BuiltinSwitchResolver for GlobalOnly {
+        fn resolve(
+            &self,
+            lists: &[(SettingsScope, Option<Vec<String>>)],
+        ) -> Vec<ResolvedBuiltinResource> {
+            BUILTIN_EXTENSION_NAMES
+                .iter()
+                .map(|name| {
+                    let off_in = |scope: SettingsScope| {
+                        lists.iter().any(|(candidate, list)| {
+                            *candidate == scope
+                                && list.as_ref().is_some_and(|entries| {
+                                    entries.iter().any(|entry| entry == &format!("-builtin:{name}"))
+                                })
+                        })
+                    };
+                    let project_off = off_in(SettingsScope::Project);
+                    let global_off = off_in(SettingsScope::Global);
+                    ResolvedBuiltinResource {
+                        path: format!("builtin:{name}"),
+                        enabled: !(project_off || global_off),
+                        scope: if project_off {
+                            SettingsScope::Project
+                        } else {
+                            SettingsScope::Global
+                        },
+                    }
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn a_throwing_config_read_omits_the_codemode_flag() {
+        let config = load_mcp_extension_config_guarded(
+            "/repo/project",
+            |cwd| cwd == "/repo/project",
+            |cwd, trusted| {
+                assert_eq!(cwd, "/repo/project");
+                assert!(trusted);
+                None
+            },
+        );
+        assert_eq!(config, LoadedMcpConfig::default());
+    }
+
+    #[test]
+    fn the_guarded_loader_passes_the_fresh_trust_decision() {
+        let config = load_mcp_extension_config_guarded(
+            "/untrusted",
+            |_| false,
+            |_cwd, trusted| Some(trusted),
+        );
+        assert_eq!(config.auto_enable_codemode, Some(false));
+        assert!(config.servers.is_empty());
+        assert!(config.errors.is_empty());
+    }
+
+    #[test]
+    fn a_global_switch_is_reported_separately_from_a_project_override() {
+        let switches = read_builtin_extension_switches(
+            &GlobalOnly,
+            "/agent",
+            Some("/repo"),
+            true,
+            Some(vec!["-builtin:codemode".to_string()]),
+            Some(vec!["-builtin:mcp".to_string()]),
+        );
+        let mcp = &switches.iter().find(|(name, _)| *name == "mcp").unwrap().1;
+        assert!(!mcp.enabled);
+        assert_eq!(mcp.settings_path.as_deref(), Some("/repo/.pi/settings.json"));
+        assert_eq!(mcp.global.as_ref().map(|global| global.enabled), Some(true));
+
+        let codemode = &switches.iter().find(|(name, _)| *name == "codemode").unwrap().1;
+        assert!(!codemode.enabled);
+        assert_eq!(codemode.global, None);
+    }
+
+    #[test]
+    fn an_untrusted_project_does_not_contribute_its_extension_list() {
+        let switches = read_builtin_extension_switches(
+            &GlobalOnly,
+            "/agent",
+            Some("/repo"),
+            false,
+            Some(vec!["-builtin:codemode".to_string()]),
+            Some(vec!["-builtin:mcp".to_string()]),
+        );
+        let mcp = &switches.iter().find(|(name, _)| *name == "mcp").unwrap().1;
+        assert!(mcp.enabled);
+        assert_eq!(mcp.global, None);
+        let codemode = &switches.iter().find(|(name, _)| *name == "codemode").unwrap().1;
+        assert!(!codemode.enabled);
+        assert_eq!(codemode.settings_path.as_deref(), Some("/agent/settings.json"));
+    }
+
+    #[test]
+    fn the_self_test_verdict_joins_multiple_text_blocks() {
+        let status = self_test_status(
+            false,
+            &[
+                ("text".to_string(), Some("41".to_string())),
+                ("image".to_string(), Some("42".to_string())),
+            ],
+        );
+        assert_eq!(
+            status,
+            BuiltinFeatureStatus::Unavailable {
+                reason: "the self-test script returned \"41\"".to_string()
+            }
+        );
+        assert_eq!(
+            self_test_status(
+                true,
+                &[("text".to_string(), Some("boom".to_string()))]
+            ),
+            BuiltinFeatureStatus::Unavailable {
+                reason: "the self-test script failed: boom".to_string()
+            }
+        );
+    }
+}

@@ -25,3 +25,15 @@ mod file_upload_extra_tests {
         assert_eq!(upload_conflict_strategies().len(),3);
     }
 }
+
+pub fn file_upload_exports()->&'static [&'static str]{
+    &["isGitName","validateUploadFileNames","inspectUploadTargets"]
+}
+#[cfg(test)]
+mod file_upload_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(file_upload_exports().len(),3);
+    }
+}

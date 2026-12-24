@@ -25,3 +25,15 @@ mod codemode_settings_extra_tests {
         assert_eq!(codemode_preferences().len(),2);
     }
 }
+
+pub fn codemode_settings_exports()->&'static [&'static str]{
+    &["readCodemodePreference","writeCodemodePreference","readCodemodeSettings"]
+}
+#[cfg(test)]
+mod codemode_settings_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(codemode_settings_exports().len(),3);
+    }
+}

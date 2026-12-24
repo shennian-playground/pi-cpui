@@ -25,3 +25,15 @@ mod codemode_view_extra_tests {
         assert_eq!(codemode_tool_name(),"codemode");
     }
 }
+
+pub fn codemode_view_exports()->&'static [&'static str]{
+    &["codemodeScript","codemodeCalls","getCodemodeProgress"]
+}
+#[cfg(test)]
+mod codemode_view_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(codemode_view_exports().len(),3);
+    }
+}

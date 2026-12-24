@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PROVIDER_USAGE_MODULE, "provider-usage");
     }
 }
+
+pub fn provider_usage_units()->&'static [&'static str]{
+    &["percent","currency","count"]
+}
+#[cfg(test)]
+mod provider_usage_extra_tests {
+    use super::*;
+    #[test]
+    fn unit_rules_match_source() {
+        assert_eq!(provider_usage_units().len(),3);
+    }
+}

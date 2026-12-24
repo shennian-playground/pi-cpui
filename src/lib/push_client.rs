@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(PUSH_CLIENT_MODULE, "push-client");
     }
 }
+
+pub fn push_supported_checks()->&'static [&'static str]{
+    &["serviceWorker","PushManager","Notification"]
+}
+#[cfg(test)]
+mod push_client_extra_tests {
+    use super::*;
+    #[test]
+    fn supported_rules_match_source() {
+        assert_eq!(push_supported_checks().len(),3);
+    }
+}

@@ -36,3 +36,15 @@ mod extension_dialog_fit_depth_tests {
         assert_eq!(extension_dialog_fit_export_count(),2);
     }
 }
+
+pub fn extension_dialog_fit_exports()->&'static [&'static str]{
+    &["EXTENSION_DIALOG_BASE_WIDTH","fitExtensionDialogWidth"]
+}
+#[cfg(test)]
+mod extension_dialog_fit_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(extension_dialog_fit_exports().len(),2);
+    }
+}

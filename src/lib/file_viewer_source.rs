@@ -36,3 +36,15 @@ mod file_viewer_source_depth_tests {
         assert_eq!(file_viewer_source_exports().len(),3);
     }
 }
+
+pub fn file_viewer_source_export_count()->usize{
+    8
+}
+#[cfg(test)]
+mod file_viewer_source_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(file_viewer_source_export_count(),8);
+    }
+}

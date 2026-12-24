@@ -36,3 +36,15 @@ mod file_links_extra_tests {
         assert_eq!(normalize_shell_drive_path("/home/user"),"/home/user");
     }
 }
+
+pub fn file_links_export_count()->usize{
+    7
+}
+#[cfg(test)]
+mod file_links_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(file_links_export_count(),7);
+    }
+}

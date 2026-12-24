@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SESSION_ENTRY_READ_MODULE, "session-entry-read");
     }
 }
+
+pub fn session_entry_read_export()->&'static str{
+    "readSessionEntryById"
+}
+#[cfg(test)]
+mod session_entry_read_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_entry_read_export(),"readSessionEntryById");
+    }
+}

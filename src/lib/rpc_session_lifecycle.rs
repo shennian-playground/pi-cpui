@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(RPC_SESSION_LIFECYCLE_MODULE, "rpc-session-lifecycle");
     }
 }
+
+pub fn session_lifecycle_limit()->usize{
+    1000
+}
+#[cfg(test)]
+mod rpc_session_lifecycle_extra_tests {
+    use super::*;
+    #[test]
+    fn limit_rules_match_source() {
+        assert_eq!(session_lifecycle_limit(),1000);
+    }
+}

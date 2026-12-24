@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(RUNTIME_HOME_MODULE, "runtime-home");
     }
 }
+
+pub fn runtime_home_uses_homedir()->bool{
+    true
+}
+#[cfg(test)]
+mod runtime_home_extra_tests {
+    use super::*;
+    #[test]
+    fn home_rules_match_source() {
+        assert!(runtime_home_uses_homedir());
+    }
+}

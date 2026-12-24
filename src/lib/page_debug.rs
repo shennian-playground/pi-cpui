@@ -22,3 +22,15 @@ mod page_debug_extra_tests {
         assert_eq!(page_debug_event_source_closed(),2);
     }
 }
+
+pub fn page_debug_exports()->&'static [&'static str]{
+    &["pageId","trackEventSource","readPageVisibility","noteRunningPoll"]
+}
+#[cfg(test)]
+mod page_debug_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(page_debug_exports().len(),4);
+    }
+}

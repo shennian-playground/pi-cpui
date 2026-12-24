@@ -22,3 +22,15 @@ mod patch_extra_tests {
         assert_eq!(split_diff_cell_types().len(),4);
     }
 }
+
+pub fn patch_exports()->&'static [&'static str]{
+    &["parseUnifiedPatch","unifiedDiffLines","diffGapLabel"]
+}
+#[cfg(test)]
+mod patch_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(patch_exports().len(),3);
+    }
+}

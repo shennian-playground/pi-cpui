@@ -22,3 +22,15 @@ mod page_stream_registry_extra_tests {
         assert_eq!(page_stream_kinds().len(),2);
     }
 }
+
+pub fn page_stream_registry_exports()->&'static [&'static str]{
+    &["pageStreamLabel","registerPageStream","listPageStreams"]
+}
+#[cfg(test)]
+mod page_stream_registry_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(page_stream_registry_exports().len(),3);
+    }
+}

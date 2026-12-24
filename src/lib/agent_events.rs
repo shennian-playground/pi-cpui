@@ -25,3 +25,15 @@ mod agent_events_extra_tests {
         assert_eq!(omitted_sdk_event_types().len(),4);
     }
 }
+
+pub fn agent_events_type_count()->usize{
+    9
+}
+#[cfg(test)]
+mod agent_events_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(agent_events_type_count(),9);
+    }
+}

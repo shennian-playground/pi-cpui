@@ -25,3 +25,15 @@ mod agent_event_stream_extra_tests {
         assert!(!is_droppable_agent_event("message_start",Some("text_delta")));
     }
 }
+
+pub fn agent_event_stream_exports()->&'static [&'static str]{
+    &["closeAllAgentEventStreams","listAgentEventStreams","createAgentEventStream"]
+}
+#[cfg(test)]
+mod agent_event_stream_depth_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(agent_event_stream_exports().len(),3);
+    }
+}

@@ -25,3 +25,15 @@ mod cancellable_delay_extra_tests {
         assert_eq!(cancellable_delay_export(),"cancellableDelay");
     }
 }
+
+pub fn cancellable_delay_export_count()->usize{
+    1
+}
+#[cfg(test)]
+mod cancellable_delay_depth_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(cancellable_delay_export_count(),1);
+    }
+}

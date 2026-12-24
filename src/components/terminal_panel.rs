@@ -10,3 +10,16 @@ mod tests {
         assert_eq!(TERMINAL_PANEL_ICON_SIZE, 14.0);
     }
 }
+
+pub fn terminal_should_autofocus(pointer_fine:bool)->bool{
+    pointer_fine
+}
+#[cfg(test)]
+mod terminal_panel_extra_tests {
+    use super::*;
+    #[test]
+    fn focus_rules_match_source() {
+        assert!(terminal_should_autofocus(true));
+        assert!(!terminal_should_autofocus(false));
+    }
+}

@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(TERMINAL_CLIENT_MODULE, "terminal-client");
     }
 }
+
+pub fn terminal_client_exports()->&'static [&'static str]{
+    &["terminalRequest","createTerminalWriter"]
+}
+#[cfg(test)]
+mod terminal_client_extra_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(terminal_client_exports().len(),2);
+    }
+}

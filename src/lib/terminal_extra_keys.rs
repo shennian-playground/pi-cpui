@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(TERMINAL_EXTRA_KEYS_MODULE, "terminal-extra-keys");
     }
 }
+
+pub fn terminal_modifiers()->&'static [&'static str]{
+    &["ctrl","alt"]
+}
+#[cfg(test)]
+mod terminal_extra_keys_extra_tests {
+    use super::*;
+    #[test]
+    fn modifier_rules_match_source() {
+        assert_eq!(terminal_modifiers().len(),2);
+    }
+}

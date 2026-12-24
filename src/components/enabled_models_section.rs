@@ -405,7 +405,6 @@ pub fn provider_switch_view(
     provider_id: &str,
     note_id: &str,
     t: &dyn Fn(&str) -> String,
-    t_params: &dyn Fn(&str, &[(&str, &str)]) -> String,
 ) -> ProviderSwitchView {
     if loading && view.is_none() {
         return ProviderSwitchView::Hidden;
@@ -805,6 +804,7 @@ mod tests {
 
     fn view(editable: bool, enabled_total: usize, models: Vec<EnabledModelsModelView>) -> EnabledModelsView {
         let enabled_count = models.iter().filter(|model| model.enabled).count();
+        let models_len = models.len();
         EnabledModelsView {
             editable,
             enabled_total,
@@ -812,10 +812,13 @@ mod tests {
             providers: vec![EnabledModelsProviderView {
                 id: "p".into(),
                 name: "Provider".into(),
+                kind: "builtin".into(),
                 enabled_count,
                 models,
             }],
             settings_path: "/home/a/.pi/settings.json".into(),
+            // `allEnabled: enabledTotal === availableTotal`.
+            all_enabled: enabled_total == models_len,
             ..Default::default()
         }
     }
@@ -1018,17 +1021,17 @@ mod tests {
     fn the_provider_switch_draws_three_ways() {
         // Loading with no view: nothing.
         assert_eq!(
-            provider_switch_view(None, true, None, None, "p", "note", &en, &en_params),
+            provider_switch_view(None, true, None, None, "p", "note", &en),
             ProviderSwitchView::Hidden
         );
         // Missing: the empty switch.
         let v = view(true, 1, vec![model("a", "A", true)]);
         assert_eq!(
-            provider_switch_view(Some(&v), false, None, None, "x", "note", &en, &en_params),
+            provider_switch_view(Some(&v), false, None, None, "x", "note", &en),
             ProviderSwitchView::Missing
         );
         // Shown: checked from the full count, disabled while pending.
-        let shown = provider_switch_view(Some(&v), false, None, None, "p", "note", &en, &en_params);
+        let shown = provider_switch_view(Some(&v), false, None, None, "p", "note", &en);
         match shown {
             ProviderSwitchView::Shown(shown) => {
                 assert!(shown.checked);
@@ -1041,13 +1044,14 @@ mod tests {
             }
             other => panic!("expected a shown switch, got {other:?}"),
         }
-        // Its own write shows the spinner and no note.
-        let shown = provider_switch_view(Some(&v), false, Some("provider:p"), None, "p", "note", &en, &en_params);
+        // Its own write shows the spinner; `describedBy` does not consult the
+        // pending write, so the note stays.
+        let shown = provider_switch_view(Some(&v), false, Some("provider:p"), None, "p", "note", &en);
         match shown {
             ProviderSwitchView::Shown(shown) => {
                 assert!(shown.loading);
                 assert!(shown.disabled);
-                assert!(shown.described_by.is_none());
+                assert_eq!(shown.described_by.as_deref(), Some("note"));
             }
             other => panic!("expected a shown switch, got {other:?}"),
         }
@@ -1056,7 +1060,7 @@ mod tests {
             message_key: Some("models.enabledLastModel"),
             message: None,
         };
-        let shown = provider_switch_view(Some(&v), false, None, Some(&failure), "p", "note", &en, &en_params);
+        let shown = provider_switch_view(Some(&v), false, None, Some(&failure), "p", "note", &en);
         match shown {
             ProviderSwitchView::Shown(shown) => {
                 assert_eq!(shown.error.as_deref(), Some(en("models.enabledLastModel").as_str()));

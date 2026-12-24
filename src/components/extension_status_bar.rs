@@ -168,7 +168,7 @@ pub fn is_blank_ansi_line(line: &str) -> bool {
     }
     visible_char_positions(&resolve_tui_cursor_markers(line))
         .iter()
-        .all(|(_, ch, painted)| !*painted && ch.trim().is_empty())
+        .all(|(_, ch, painted)| !*painted && ch.is_whitespace())
 }
 
 /// `visibleCharPositions`: every visible character of a terminal line, with
@@ -506,7 +506,8 @@ mod tests {
     #[test]
     fn a_blank_footer_draws_nothing() {
         assert_eq!(extension_footer_text(None), None);
-        assert_eq!(extension_footer_text(Some(&[])), Some(String::new()));
+        // `[].every(...)` is true, so an empty footer is no footer at all.
+        assert_eq!(extension_footer_text(Some(&[])), None);
         assert_eq!(
             extension_footer_text(Some(&["  ".to_string(), "\t".to_string()])),
             None
@@ -547,7 +548,8 @@ mod tests {
             view.classes,
             vec!["has-widgets", "has-status", "has-commands", "has-footer"]
         );
-        assert_eq!(view.plain_status_line, "Build Go");
+        // A custom footer leaves only the command buttons: `Build` is skipped.
+        assert_eq!(view.plain_status_line, "Go");
         // A status line without widgets: no `has-widgets`.
         let view = extension_status_bar_view(&[status("a", "Build")], 0, None).unwrap();
         assert_eq!(view.classes, vec!["has-status"]);
@@ -562,8 +564,13 @@ mod tests {
             None,
         )
         .unwrap();
+        // The cell keeps its escapes (it is drawn as ANSI); only the plain
+        // line is stripped.
         assert_eq!(view.plain_status_line, "Green");
-        assert_eq!(view.cells, vec![StatusCell::Text { text: "Green".into() }]);
+        assert_eq!(
+            view.cells,
+            vec![StatusCell::Text { text: "\u{1b}[32mGreen\u{1b}[0m".into() }]
+        );
     }
 
     #[test]

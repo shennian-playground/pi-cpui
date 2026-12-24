@@ -766,7 +766,7 @@ fn is_record_or_null(value: Option<&JsonValue>) -> bool {
     matches!(value, None | Some(JsonValue::Null)) || is_record(value)
 }
 
-fn every<T>(value: Option<&JsonValue>, test: impl Fn(Option<&JsonValue>) -> bool) -> bool {
+fn every(value: Option<&JsonValue>, test: impl Fn(Option<&JsonValue>) -> bool) -> bool {
     match value {
         Some(JsonValue::Array(items)) => items.iter().map(Some).all(test),
         _ => false,
@@ -2253,7 +2253,7 @@ pub fn group_debug_sessions(
     }
 
     let current_info = current_id.and_then(by_id);
-    let current_root_id = current_info.map(|info| root_of(&info).id);
+    let current_root_id = current_info.as_ref().map(|info| root_of(info).id);
 
     struct Project {
         key: String,
@@ -2960,6 +2960,7 @@ mod tests {
             tone: DebugTone::Dim,
             failed: false,
         };
+        assert_eq!(answered.ms, 100.0);
         let slow = answered_sample(2_500.0);
         assert_eq!(slow.tone, DebugTone::Warning);
         assert_eq!(answered_sample(2_000.0).tone, DebugTone::Warning);
@@ -3024,7 +3025,8 @@ mod tests {
             list = push_debug_sample(&list, sample, DEBUG_SAMPLE_COUNT);
         }
         assert_eq!(list.len(), 30);
-        assert_eq!(push_debug_sample(&list, sample, 0).len(), 1);
+        // `max` 0: `next.slice(next.length - 0)` is empty, not the last sample.
+        assert!(push_debug_sample(&list, sample, 0).is_empty());
     }
 
     #[test]
@@ -3106,13 +3108,14 @@ mod tests {
             title_of: None,
         });
         let ids: Vec<DebugIssueId> = issues.iter().map(|issue| issue.id).collect();
-        // The poll warning comes first (added first), then the reader error.
-        assert_eq!(ids[0], DebugIssueId::Poll);
-        assert_eq!(issues[0].tone, DebugTone::Warning);
-        assert_eq!(issues[1].id, DebugIssueId::Reader);
+        // Errors sort first, each tone keeping the order it was added in: the
+        // reader, then the pool; the poll's warning follows them.
+        assert_eq!(ids[0], DebugIssueId::Reader);
+        assert_eq!(issues[0].tone, DebugTone::Error);
+        assert_eq!(issues[1].id, DebugIssueId::Pool);
         assert_eq!(issues[1].tone, DebugTone::Error);
-        assert_eq!(issues[2].id, DebugIssueId::Pool);
-        assert_eq!(issues[2].tone, DebugTone::Error);
+        assert_eq!(issues[2].id, DebugIssueId::Poll);
+        assert_eq!(issues[2].tone, DebugTone::Warning);
         // Every error sorts before every warning.
         let first_warning = issues.iter().position(|issue| issue.tone != DebugTone::Error).unwrap();
         assert!(issues[first_warning..].iter().all(|issue| issue.tone != DebugTone::Error));
@@ -3358,7 +3361,11 @@ mod tests {
     #[test]
     fn session_title_reads_the_summary() {
         let mut summary = summary("a1b2c3d4e5");
-        assert_eq!(debug_session_title(&summary, None, t()), "a1b2c3d4 · alive");
+        // The helper starts with one event stream, so that line is already there.
+        assert_eq!(
+            debug_session_title(&summary, None, t()),
+            "a1b2c3d4 · alive · 1 event streams"
+        );
         summary.running = true;
         summary.awaiting_input = true;
         summary.event_streams = 2;
@@ -3366,15 +3373,16 @@ mod tests {
         summary.starts = 2;
         assert_eq!(
             debug_session_title(&summary, Some(485_000.0), t()),
-            "a1b2c3d4 · alive · running · awaiting input · 2 event streams · 1 liveness provider · idle check in 8m · started 2×"
+            "a1b2c3d4 · alive · running · awaiting input · 2 event streams · 1 liveness providers · reap countdown 8m · started 2×"
         );
         summary.forced_by_stop = true;
         assert_eq!(
             debug_session_title(&summary, Some(485_000.0), t()),
-            "a1b2c3d4 · alive · running · awaiting input · 2 event streams · 1 liveness provider · closes in 8m · started 2×"
+            "a1b2c3d4 · alive · running · awaiting input · 2 event streams · 1 liveness providers · closes in 8m (after Stop) · started 2×"
         );
         summary.subagent = true;
-        assert!(debug_session_title(&summary, None, t()).starts_with("subagent a1b2c3d4"));
+        // `{id} (subagent)`: the id first, the word after it.
+        assert!(debug_session_title(&summary, None, t()).starts_with("a1b2c3d4 (subagent)"));
     }
 
     // ── Helpers for the tests above ──

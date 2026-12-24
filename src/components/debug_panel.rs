@@ -728,7 +728,7 @@ pub fn lease_rows(
     t: Translate,
 ) -> Option<LeaseRows> {
     let client = page.client.as_ref()?;
-    let lease = client.lease.as_ref()?;
+    let lease = &client.lease;
     let page_id = client.page_id.clone();
     let last = lease.last.as_ref();
     let next = next_lease_renewal_at(lease.renew_started_at, lease.renew_interval_ms, now);
@@ -1920,7 +1920,7 @@ pub fn dispose_order() -> [&'static str; 4] {
 
 /// A request the panel would start: kept as a named shape for the integration
 /// step that wires `fetch`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PollCompletionRequest {
     pub session_id: Option<String>,
     pub started_at: f64,
@@ -2428,7 +2428,7 @@ mod tests {
         let page = page(Some(client()));
         let client = page.client.clone().unwrap();
         let line = stream_state_line(&client.connection.clone().unwrap(), &t);
-        assert!(line.starts_with(&en("debug.stream.connected")));
+        assert!(line.starts_with(&en("debug.stream.state.connected")));
         assert!(line.contains(&format!("{} 4", en("debug.stream.events"))));
         // No opens line while it never retried.
         assert!(!line.contains(&en("debug.stream.opens")));
@@ -2615,7 +2615,10 @@ mod tests {
         assert!(head.uptime_text.starts_with(&en("debug.global.uptime")));
         // The idle timer is disabled at zero.
         assert!(head.timers_title.contains(&en("debug.server.idleDisabled")));
-        assert!(head.timers_title.contains(&en("debug.global.wrappersValue")));
+        assert!(head.timers_title.contains(&en_params(
+            "debug.global.wrappersValue",
+            &[("alive", "2"), ("closing", "0"), ("starting", "6")]
+        )));
         // Six starting: four rings and +2.
         assert_eq!(head.starting_rings, 4);
         assert_eq!(head.starting_overflow, Some("+2".into()));
@@ -2689,7 +2692,7 @@ mod tests {
         assert_eq!(list.rows[1].holder_text, short_debug_id("other"));
         assert_eq!(list.rows[1].count, 2);
         assert!(list.title.starts_with(&en("debug.pages.title")));
-        assert!(list.total_text.contains(&en("debug.global.streamTotal")));
+        assert!(list.total_text.contains(&en_params("debug.global.streamTotal", &[("count", "4")])));
         // Nothing to list.
         assert!(page_list(None, None, &t).is_none());
     }
@@ -2964,7 +2967,10 @@ mod tests {
         assert!(card.runs[0].line.contains(&en("debug.server.background")));
         assert!(card.runs[0].abort_requested);
         assert_eq!(card.notifications.len(), 1);
-        assert!(card.notifications[0].contains(&en("debug.server.notifying")));
+        assert!(card.notifications[0].contains(&en_params(
+            "debug.server.notifying",
+            &[("parent", &short_debug_id("abcdefghijk"))]
+        )));
     }
 
     #[test]
@@ -3185,7 +3191,11 @@ mod tests {
             consecutive_failures: 0,
         };
         let clock = view_clock(Some(&page), &reading).unwrap();
-        assert!((clock.remaining(6000.0) - 5000.0).abs() < 1e-9);
+        // `since` is the page's clock minus the arrival: `remaining(at)` is
+        // `at - serverNow - since`, so 6000 - 1000 - 5000.
+        assert!((clock.remaining(6000.0)).abs() < 1e-9);
+        // `age(serverNow)` is exactly the time the browser counted: 5000.
+        assert!((clock.age(1000.0) - 5000.0).abs() < 1e-9);
         // The detail is only shown for the target session.
         let reply = reading.reply.as_ref().unwrap();
         assert!(view_detail(Some(reply), Some("s1")).is_some());

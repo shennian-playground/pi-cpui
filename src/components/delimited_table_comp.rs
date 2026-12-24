@@ -77,7 +77,7 @@ pub fn parse_delimited_records(text: &str, delimiter: char, options: ParseOption
     let mut record_was_quoted = false;
 
     // A blank line parses as one empty field.
-    let mut end_record = |records: &mut Vec<Vec<String>>,
+    let end_record = |records: &mut Vec<Vec<String>>,
                           lines: &mut Vec<usize>,
                           record: &mut Vec<String>,
                           record_was_quoted: &mut bool,
@@ -92,11 +92,10 @@ pub fn parse_delimited_records(text: &str, delimiter: char, options: ParseOption
 
     while index < length && records.len() < max_records {
         let mut value = String::new();
-        let mut quoted_open = false;
         if bytes[index] == '"' {
             record_was_quoted = true;
             index += 1;
-            quoted_open = true;
+            let mut quoted_open = true;
             let mut segment = index;
             while index < length {
                 let quote = match bytes[index..].iter().position(|ch| *ch == '"') {
@@ -368,7 +367,7 @@ pub fn total_width(column_widths: &[f64]) -> f64 {
 }
 
 /// One body row as the view draws it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TableRow {
     pub index: usize,
     pub top: f64,
@@ -551,8 +550,8 @@ mod tests {
     fn rows_are_rendered_around_the_viewport() {
         // The header sits above the first body row: scrollTop 26 puts row 0 at the top.
         assert_eq!(render_range(1000, 26.0, 260.0), (0, 30));
-        // Overscan of 20 each way.
-        assert_eq!(render_range(1000, 260.0, 260.0), (0, 40));
+        // Overscan of 20 each way: `ceil((234 + 260) / 26) + 20`.
+        assert_eq!(render_range(1000, 260.0, 260.0), (0, 39));
         // The end stops at the row count.
         assert_eq!(render_range(5, 0.0, 100.0), (0, 5));
         // No rows at all.

@@ -248,7 +248,9 @@ mod tests {
             alt_key: true,
             ..event("v")
         };
-        assert_eq!(to_terminal_key_data(&alt_paste).as_deref(), Some("\u{1b}v"));
+        // Ctrl+V with Alt is not the paste shortcut — and Ctrl+Alt is not a
+        // legacy control character either, so nothing is sent.
+        assert_eq!(to_terminal_key_data(&alt_paste), None);
     }
 
     #[test]
@@ -315,10 +317,11 @@ mod tests {
             as_bracketed_paste("a\u{1b}[201~b"),
             "\u{1b}[200~ab\u{1b}[201~"
         );
-        // Removing one can join the text into another.
+        // Removing one can join the text into another marker, which the next
+        // pass removes in turn: `\x1b[20` + `0~` is a start marker.
         assert_eq!(
             as_bracketed_paste("\u{1b}[20\u{1b}[201~0~"),
-            "\u{1b}[200~0~\u{1b}[201~"
+            "\u{1b}[200~\u{1b}[201~"
         );
     }
 

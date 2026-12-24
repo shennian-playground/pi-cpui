@@ -58,6 +58,7 @@ pub enum HastValue {
     Other,
 }
 
+#[allow(dead_code)]
 impl HastNode {
     fn element(tag_name: &str, children: Vec<HastNode>) -> Self {
         Self::Element {
@@ -116,6 +117,10 @@ pub fn markdown_direction_plugin(tree: &mut HastNode) {
 
 fn visit(children: &mut Vec<HastNode>) {
     for child in children.iter_mut() {
+        // Read before the mutable split below: `isBareUrlLink(child)` looks at
+        // the anchor's children, which the borrow checker cannot hand out while
+        // `properties` is borrowed.
+        let bare_url = is_bare_url_link(child);
         // `if (child.type !== "element") continue;`
         let HastNode::Element {
             tag_name,
@@ -142,7 +147,7 @@ fn visit(children: &mut Vec<HastNode>) {
         }
         let set_dir = if matches!(tag_name.as_str(), "ol" | "ul" | "blockquote" | "table") {
             Some("auto")
-        } else if is_bare_url_link(child) {
+        } else if bare_url {
             Some("ltr")
         } else {
             None
@@ -716,7 +721,8 @@ mod tests {
     fn ordered_list_digits_match_source() {
         assert_eq!(ol_marker_digits(None, 0), 1);
         assert_eq!(ol_marker_digits(Some(1), 1), 1);
-        assert_eq!(ol_marker_digits(Some(9), 2), 1);
+        // The last number decides: `9 + max(items, 1) - 1`.
+        assert_eq!(ol_marker_digits(Some(9), 2), 2);
         assert_eq!(ol_marker_digits(Some(9), 3), 2);
         assert_eq!(ol_marker_digits(Some(1), 10), 2);
         assert_eq!(ol_marker_digits(Some(1), 100), 3);

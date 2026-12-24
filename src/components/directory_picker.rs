@@ -613,6 +613,12 @@ mod tests {
         assert!(!state.can_select(false));
         state.loading = false;
         assert_eq!(state.path_input, "/home/a");
+        // The field still holds the initial path, while `currentPath` is only
+        // set once a listing answered: that is an uncommitted path.
+        assert!(state.has_uncommitted_path());
+        assert!(!state.can_create(false));
+        // Once the listing answered, the two agree.
+        state.current_path = "/home/a".into();
         assert!(!state.has_uncommitted_path());
         assert!(state.can_select(false));
         assert!(state.can_create(false));
@@ -760,6 +766,6 @@ mod tests {
         // The create dialog's backdrop has no busy guard.
         assert!(create_backdrop_click_closes(true, true));
         assert!(!create_backdrop_click_closes(true, false));
-        assert!(create_backdrop_stops_propagation());
+        assert!(create_dialog_stops_propagation());
     }
 }

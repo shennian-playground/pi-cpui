@@ -906,12 +906,13 @@ mod tests {
         let active = build_active_path(&tree, Some("b"));
         // The first split's children are the rows.
         let top = select_top_level_branches(&tree);
-        // "a" is on the path to b, so it is muted; "c" is not, so it is dim.
+        // "a" compresses to the leaf "b", which is the target: the row is both
+        // on the path and active (`isActive` tests the compressed node).
         let row = branch_row(&top[0], &active, false, &[], true, None);
         assert!(row.on_path);
-        assert!(!row.active);
-        assert_eq!(row.dot_background, BRANCH_ON_PATH_COLOR);
-        assert_eq!(row.label_color, BRANCH_LABEL_COLOR_ON_PATH);
+        assert!(row.active);
+        assert_eq!(row.dot_background, BRANCH_ACTIVE_COLOR);
+        assert_eq!(row.label_color, BRANCH_LABEL_COLOR_ACTIVE);
         assert_eq!(row.label, "first answer");
         assert_eq!(row.cursor, "pointer");
         let row = branch_row(&top[1], &active, true, &[], true, None);

@@ -982,7 +982,8 @@ mod tests {
         };
         let text = usage_tooltip(&usage, &en, &|value| value.to_string());
         let lines: Vec<&str> = text.split('\n').collect();
-        assert_eq!(lines[0], format!("{}: 1m 05s", en("session.totalActive")));
+        // `${m}m ${s}s`, seconds not zero-padded.
+        assert_eq!(lines[0], format!("{}: 1m 5s", en("session.totalActive")));
         assert_eq!(lines[1], format!("{}: 1200", en("session.input")));
         // No cache read line at zero; a cache write line at 40.
         assert!(!text.contains(&en("session.cacheRead")));
@@ -1059,9 +1060,11 @@ mod tests {
         let mut named = side("c");
         named.name = Some("Deploy check".into());
         assert_eq!(side_chat_title(&named, "Side chat", &family), "Deploy check");
-        // A chat still named "Side chat" gets its place.
+        // A chat still named "Side chat" gets its place, which is its index in
+        // the family ordered by `created`, then by id.
         let mut untitled = side("d");
         untitled.name = Some("Side chat".into());
+        let family = vec![side("a"), session("root"), side("b"), untitled.clone()];
         assert_eq!(side_chat_title(&untitled, "Side chat", &family), "Side chat 3");
         assert_eq!(side_chat_title(&side("a"), "Side chat", &family), "Side chat 1");
         // Not in the family: the untitled word alone.

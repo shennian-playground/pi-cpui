@@ -365,7 +365,7 @@ fn is_symbol(grapheme: &str) -> bool {
     };
     matches!(code, 0x00a2..=0x00a6 | 0x00a9 | 0x00ae | 0x00b0 | 0x00b1 | 0x00b6 | 0x00d7 | 0x00f7
         | 0x2044 | 0x2052 | 0x207a..=0x207c | 0x208a..=0x208c | 0x2100..=0x214f
-        | 0x2190..=0x2bff | 0x1f000..=0x1faff | 0x2600..=0x27bf | 0x2b00..=0x2bff)
+        | 0x2190..=0x2bff | 0x1f000..=0x1faff)
 }
 
 /// The cells a grapheme must be boxed in to keep its terminal columns, or 0 to
@@ -501,7 +501,9 @@ mod tests {
         // Inside: no background ("39"), the foreground 31 on the other plane (41).
         assert_eq!(runs[1].text, "\u{1b}[39;41mrev");
         assert!(!runs[2].reverse);
-        assert_eq!(runs[2].text, "\u{1b}[39;49mafter");
+        // Back on the normal plane the remembered foreground returns: `fg ?? 39`,
+        // `bg ?? 49` — 31 was never reset, only switched off.
+        assert_eq!(runs[2].text, "\u{1b}[31;49mafter");
     }
 
     #[test]

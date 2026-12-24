@@ -1754,3 +1754,126 @@ mod summary_tests {
         assert_eq!(no_match.text, "2 fields filled · No exact models.dev match");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Adding, moving and deleting in the draft.
+
+/// `addCustomProvider`'s name: "new-provider", then "new-provider-1",
+/// "new-provider-2", … — the first free one.
+pub fn new_provider_name(existing: &[String]) -> String {
+    let taken = |name: &str| existing.iter().any(|id| id == name);
+    let mut final_name = "new-provider".to_string();
+    let mut n = 1usize;
+    while taken(&final_name) {
+        final_name = format!("new-provider-{}", n);
+        n += 1;
+    }
+    final_name
+}
+
+/// A new provider starts on the OpenAI-compatible API.
+pub const NEW_PROVIDER_API: &str = "openai-completions";
+
+/// `addModel`: the empty model goes last, and the pane selects it.
+pub fn added_model_selection(provider_name: &str, models_after: usize) -> Selection {
+    Selection::Model { provider_name: provider_name.to_string(), index: models_after.saturating_sub(1) }
+}
+
+/// `applyModelOrder`'s selection: a moved model's row follows it.
+pub fn remap_selection_after_move(current: Option<&Selection>, provider_name: &str, order: &[usize]) -> Option<Selection> {
+    match current {
+        Some(Selection::Model { provider_name: current_provider, index }) if current_provider == provider_name => {
+            let index = order.iter().position(|moved| moved == index).unwrap_or(*index);
+            Some(Selection::Model { provider_name: current_provider.clone(), index })
+        }
+        other => other.cloned(),
+    }
+}
+
+/// `moveModel` does nothing while a save runs or the file could not be read.
+pub fn move_model_allowed(saving: bool, load_error: bool) -> bool {
+    !saving && !load_error
+}
+
+/// `deleteProvider`'s selection: the first remaining provider, or nothing; a
+/// phone goes back to the list rather than to another provider's detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderDeleted {
+    pub selection: Option<Selection>,
+    /// The typed rename of this provider is dropped too.
+    pub clears_name_draft: bool,
+    pub close_detail: bool,
+}
+
+pub fn provider_deleted(remaining: &[String], deleted_name: &str, name_draft_provider: Option<&str>) -> ProviderDeleted {
+    ProviderDeleted {
+        selection: remaining.first().map(|name| Selection::Provider { name: name.clone() }),
+        clears_name_draft: name_draft_provider == Some(deleted_name),
+        close_detail: true,
+    }
+}
+
+#[cfg(test)]
+mod draft_edit_tests {
+    use super::*;
+
+    #[test]
+    fn a_free_provider_name() {
+        assert_eq!(new_provider_name(&[]), "new-provider");
+        assert_eq!(new_provider_name(&["openai".to_string()]), "new-provider");
+        assert_eq!(new_provider_name(&["new-provider".to_string()]), "new-provider-1");
+        assert_eq!(
+            new_provider_name(&["new-provider".to_string(), "new-provider-1".to_string()]),
+            "new-provider-2"
+        );
+        assert_eq!(NEW_PROVIDER_API, "openai-completions");
+    }
+
+    #[test]
+    fn adding_a_model_selects_it() {
+        assert_eq!(
+            added_model_selection("openai", 3),
+            Selection::Model { provider_name: "openai".into(), index: 2 }
+        );
+        // A provider with no models at all still gets index 0.
+        assert_eq!(added_model_selection("x", 0), Selection::Model { provider_name: "x".into(), index: 0 });
+    }
+
+    #[test]
+    fn a_moved_model_keeps_its_selection() {
+        // The selection was index 1 and is now at position 2.
+        let current = Selection::Model { provider_name: "p".into(), index: 1 };
+        assert_eq!(
+            remap_selection_after_move(Some(&current), "p", &[0, 2, 1]),
+            Some(Selection::Model { provider_name: "p".into(), index: 2 })
+        );
+        // Another provider's selection is left alone.
+        assert_eq!(
+            remap_selection_after_move(Some(&current), "q", &[0, 2, 1]),
+            Some(current.clone())
+        );
+        // A provider selection is left alone, and so is nothing.
+        let provider = Selection::Provider { name: "p".into() };
+        assert_eq!(remap_selection_after_move(Some(&provider), "p", &[1, 0]), Some(provider));
+        assert_eq!(remap_selection_after_move(None, "p", &[1, 0]), None);
+
+        assert!(move_model_allowed(false, false));
+        assert!(!move_model_allowed(true, false));
+        assert!(!move_model_allowed(false, true));
+    }
+
+    #[test]
+    fn deleting_a_provider() {
+        let deleted = provider_deleted(&["openai".to_string(), "google".to_string()], "anthropic", Some("anthropic"));
+        assert_eq!(deleted.selection, Some(Selection::Provider { name: "openai".into() }));
+        assert!(deleted.clears_name_draft);
+        assert!(deleted.close_detail);
+
+        // The last provider: nothing selected.
+        let empty = provider_deleted(&[], "openai", None);
+        assert_eq!(empty.selection, None);
+        assert!(!empty.clears_name_draft);
+        // Another provider's draft stays.
+        assert!(!provider_deleted(&["x".to_string()], "y", Some("z")).clears_name_draft);
+    }
+}

@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(PUSH_OPTIONS_URGENCY, "high");
     }
 }
+
+pub fn push_ttl_seconds()->u64{
+    2_419_200
+}
+#[cfg(test)]
+mod web_push_extra_tests {
+    use super::*;
+    #[test]
+    fn ttl_rules_match_source() {
+        assert_eq!(push_ttl_seconds(),2_419_200);
+    }
+}

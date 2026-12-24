@@ -13,3 +13,15 @@ mod tests {
 
 pub const OMITTED_SDK_EVENT_TYPES: [&str;4] = ["turn_start","turn_end","entry_appended","bash_execution_update"];
 pub fn is_omitted_sdk_event_type(event_type:&str)->bool{ OMITTED_SDK_EVENT_TYPES.contains(&event_type) }
+
+pub fn omitted_sdk_event_types()->&'static [&'static str]{
+    &["turn_start","turn_end","entry_appended","bash_execution_update"]
+}
+#[cfg(test)]
+mod agent_events_extra_tests {
+    use super::*;
+    #[test]
+    fn omitted_rules_match_source() {
+        assert_eq!(omitted_sdk_event_types().len(),4);
+    }
+}

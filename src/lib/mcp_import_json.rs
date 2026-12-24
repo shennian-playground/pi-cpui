@@ -8,11 +8,10 @@
 
 use crate::lib::mcp_config_values::ConfigValue;
 use crate::lib::mcp_import_core::{
-    is_loopback_redirect_uri, is_mcp_exposure, name_from_package, parse_url, parse_value,
-    preview_text, resolve_mcp_exposure, set_literal_url, source_text, timeout_from_milliseconds,
-    timeout_from_seconds, timeout_guessing_unit, McpImportFormat, McpImportNote, Segment,
-    ServerDraft, ValueGrammar, VsCodeInput, GEMINI_GRAMMAR, LITERAL_GRAMMAR, OPENCODE_GRAMMAR,
-    UNION_GRAMMAR,
+    is_loopback_redirect_uri, name_from_package, parse_url, parse_value, resolve_mcp_exposure,
+    set_literal_url, source_text, timeout_from_milliseconds, timeout_from_seconds,
+    timeout_guessing_unit, McpImportFormat, McpImportNote, Segment, ServerDraft, ValueGrammar,
+    VsCodeInput, GEMINI_GRAMMAR, LITERAL_GRAMMAR, OPENCODE_GRAMMAR, UNION_GRAMMAR,
 };
 use crate::lib::mcp_secrets::is_secret_name;
 
@@ -1536,6 +1535,7 @@ fn read_registry_server(server: &ConfigValue) -> Vec<EntryOutcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lib::mcp_import_core::{is_mcp_exposure, preview_text};
 
     fn s(value: &str) -> ConfigValue {
         ConfigValue::String(value.to_string())
@@ -2027,10 +2027,7 @@ mod tests {
         let outcome = map_server_entry(Some("clock"), &entry, &pi);
         let draft = draft_of(&outcome);
         assert_eq!(draft.description.as_deref(), Some("a server"));
-        assert!(matches!(
-            draft.env[0].1[0],
-            Segment::Pi { .. }
-        ));
+        assert!(matches!(draft.env[0].1[0], Segment::Pi { .. }));
         let other = EntryContext::new(
             McpImportFormat::McpServersJson,
             EntryFlavor::McpServers,

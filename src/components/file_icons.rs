@@ -20,6 +20,8 @@ pub const CATPPUCCIN_ICONS_ROOT: &str = "/icons/catppuccin";
 pub const CATPPUCCIN_ICON_LIGHT_VAR: &str = "--catppuccin-icon-light";
 pub const CATPPUCCIN_ICON_DARK_VAR: &str = "--catppuccin-icon-dark";
 pub const CATPPUCCIN_ICON_CLASS: &str = "catppuccin-file-icon";
+/// The span hides the decorative icon from assistive tech.
+pub const CATPPUCCIN_ICON_ARIA_HIDDEN: bool = true;
 
 /// The flavour folders: Latte for the light scheme, Mocha for the dark one.
 pub const CATPPUCCIN_LIGHT_FLAVOUR: &str = "latte";
@@ -269,5 +271,52 @@ mod tests {
     fn the_size_reaches_the_icon() {
         assert_eq!(file_icon("main.rs", 12).size, 12);
         assert_eq!(file_icon("main.rs", 12).name, "rust");
+    }
+}
+
+#[cfg(test)]
+mod file_icons_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_span_carries_both_flavour_urls_and_the_default_size() {
+        let icon = file_icon("main.rs", FILE_ICON_DEFAULT_SIZE as u32);
+        assert_eq!(
+            icon.light_url,
+            "url(/icons/catppuccin/latte/rust.svg)"
+        );
+        assert_eq!(icon.dark_url, "url(/icons/catppuccin/mocha/rust.svg)");
+        assert_eq!(CATPPUCCIN_ICON_LIGHT_VAR, "--catppuccin-icon-light");
+        assert_eq!(CATPPUCCIN_ICON_DARK_VAR, "--catppuccin-icon-dark");
+        assert_eq!(CATPPUCCIN_ICON_CLASS, "catppuccin-file-icon");
+        assert!(CATPPUCCIN_ICON_ARIA_HIDDEN);
+    }
+
+    #[test]
+    fn folder_defaults_to_closed_and_generic_is_under_file() {
+        assert_eq!(folder_icon(14, false).name, "_folder");
+        assert_eq!(folder_icon(14, true).name, "_folder_open");
+        assert_eq!(folder_icon(14, true).light_url, "url(/icons/catppuccin/latte/_folder_open.svg)");
+        assert_eq!(generic_file_icon(14).name, "_file");
+        assert_eq!(generic_file_icon(14).dark_url, "url(/icons/catppuccin/mocha/_file.svg)");
+    }
+
+    #[test]
+    fn special_names_are_checked_after_lowercasing_in_file_icon() {
+        assert_eq!(file_icon_name("PACKAGE-LOCK.JSON"), "npm-lock");
+        assert_eq!(file_icon_name("Dockerfile"), "docker");
+        assert_eq!(file_icon_name(".ENV.local"), "env");
+        assert_eq!(file_icon_name("tsconfig.json"), "json");
+        assert_eq!(file_icon_name("next.config.MJS"), "next");
+        assert_eq!(file_icon_name("my.config.ts"), "config");
+        assert_eq!(file_icon_name("README"), "_file");
+    }
+
+    #[test]
+    fn every_extension_entry_maps_to_a_known_catppuccin_name() {
+        for (ext, icon) in EXTENSION_ICONS {
+            assert_eq!(extension_icon(ext), Some(icon));
+            assert!(catppuccin_icon(icon, 14).light_url.contains(&format!("/{icon}.svg")));
+        }
     }
 }

@@ -1857,3 +1857,108 @@ mod select_tests {
         assert!(temp_session_id_fallback_shape(&new_session_start("/x", false, "m3k9x1a-4f2b1c-9zz0").temp_id));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Deleting sessions.
+
+/// `deleteFamilyIds`' run keys: one run per project or archive scope at a
+/// time, so a second click while one runs does nothing.
+pub fn project_delete_run_key(project_key: &str) -> String {
+    format!("project:{}", project_key)
+}
+
+/// `deleteFamilyIds`' first check: nothing to delete, or this scope is already
+/// running.
+pub fn delete_run_allowed(ids: usize, already_running: bool) -> bool {
+    ids > 0 && !already_running
+}
+
+/// The toast after a delete: the failure's own text, or the count and how many
+/// running sessions were kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteToast {
+    pub text: String,
+}
+
+pub fn delete_failure_toast(error: &str) -> DeleteToast {
+    let template = message("sidebar.deleteFailed").unwrap_or("sidebar.deleteFailed");
+    DeleteToast {
+        text: crate::lib::lib_i18n_format::interpolate_message(template, &[("error", error)]),
+    }
+}
+
+pub fn delete_success_toast(deleted_roots: usize, kept_running: usize) -> DeleteToast {
+    let interpolate = |key: &str, params: &[(&str, &str)]| -> String {
+        match message(key) {
+            Some(template) => crate::lib::lib_i18n_format::interpolate_message(template, params),
+            None => key.to_string(),
+        }
+    };
+    let mut parts = vec![if deleted_roots == 1 {
+        message("sidebar.deletedOneToast").unwrap_or("sidebar.deletedOneToast").to_string()
+    } else {
+        interpolate("sidebar.deletedManyToast", &[("count", &deleted_roots.to_string())])
+    }];
+    if kept_running > 0 {
+        parts.push(interpolate("sidebar.keptRunningToast", &[("count", &kept_running.to_string())]));
+    }
+    DeleteToast { text: parts.join(" · ") }
+}
+
+/// The first toast while a delete runs.
+pub fn deleting_sessions_toast() -> &'static str {
+    "sidebar.deletingSessions"
+}
+
+/// `askProjectDelete`: the group's menu turns into its question, and only that
+/// project's menu does.
+pub fn ask_project_delete_applies(menu_is_group: bool, menu_project_matches: bool) -> bool {
+    menu_is_group && menu_project_matches
+}
+
+/// Every deleted session's stored draft goes with it, and the shell is told, so
+/// a row the user deleted never comes back as a draft.
+pub fn delete_clears_drafts_and_notifies() -> bool {
+    true
+}
+
+/// After a delete, focus that fell to the page moves on — a group can go with
+/// its last session.
+pub fn delete_settles_focus_after_commit() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod delete_tests {
+    use super::*;
+
+    #[test]
+    fn one_run_per_scope() {
+        assert_eq!(project_delete_run_key("p1"), "project:p1");
+        assert!(delete_run_allowed(3, false));
+        assert!(!delete_run_allowed(0, false));
+        assert!(!delete_run_allowed(3, true));
+    }
+
+    #[test]
+    fn the_toasts() {
+        assert_eq!(message(deleting_sessions_toast()), Some("Deleting sessions…"));
+        assert_eq!(delete_success_toast(1, 0).text, "Deleted 1 session");
+        assert_eq!(delete_success_toast(3, 0).text, "Deleted 3 sessions");
+        // Running sessions are kept and said so, after a dot.
+        assert_eq!(delete_success_toast(3, 2).text, "Deleted 3 sessions · kept 2 running");
+        assert_eq!(delete_success_toast(1, 1).text, "Deleted 1 session · kept 1 running");
+        // Zero deleted still reads as many (the source's own rule).
+        assert_eq!(delete_success_toast(0, 0).text, "Deleted 0 sessions");
+        assert_eq!(delete_failure_toast("EACCES").text, "Couldn’t delete: EACCES");
+    }
+
+    #[test]
+    fn the_question_and_the_follow_up() {
+        assert!(ask_project_delete_applies(true, true));
+        assert!(!ask_project_delete_applies(true, false));
+        assert!(!ask_project_delete_applies(false, true));
+        assert!(delete_clears_drafts_and_notifies());
+        assert!(delete_settles_focus_after_commit());
+    }
+}

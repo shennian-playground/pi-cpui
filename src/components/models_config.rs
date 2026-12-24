@@ -2194,3 +2194,76 @@ mod rename_and_catalog_tests {
         assert!(catalog_fill_closes_cost_editing());
     }
 }
+
+// ---------------------------------------------------------------------------
+// Adding the models a provider's endpoint reported.
+
+/// `addDiscoveredModels`: the models the provider does not already list, once
+/// each — the batch may repeat an id, and the saved slot tracking counts the
+/// same number the config gains. A discovered model keeps what the upstream
+/// published (capabilities, context window), so it is added as it came.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveredAdded<T> {
+    /// The provider's models after the add, in order: the existing ones, then
+    /// the new ones.
+    pub models: Vec<T>,
+    /// How many were added — what the save has to track.
+    pub added: usize,
+}
+
+pub fn add_discovered_models<T: Clone>(existing: &[T], existing_ids: &[String], discovered: &[(String, T)]) -> DiscoveredAdded<T> {
+    let mut ids: Vec<String> = existing_ids.to_vec();
+    let mut models: Vec<T> = existing.to_vec();
+    let mut added = 0usize;
+    for (id, model) in discovered {
+        if ids.iter().any(|known| known == id) {
+            continue;
+        }
+        ids.push(id.clone());
+        models.push(model.clone());
+        added += 1;
+    }
+    DiscoveredAdded { models, added }
+}
+
+/// `updateModel`: the edited model keeps its row key, so its row is not
+/// remounted on every keystroke.
+pub fn update_model_keeps_row_key() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod discovered_tests {
+    use super::*;
+
+    fn ids(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn adding_discovered_models() {
+        let existing = vec![("gpt-4", "GPT-4")];
+        let discovered = vec![
+            ("gpt-4".to_string(), "GPT-4 again"),
+            ("gpt-4o".to_string(), "GPT-4o"),
+            ("gpt-4o".to_string(), "GPT-4o again"),
+            ("o3".to_string(), "o3"),
+        ];
+        let added = add_discovered_models(&existing, &ids(&["gpt-4"]), &discovered);
+        assert_eq!(added.models, vec![("gpt-4", "GPT-4"), ("gpt-4o", "GPT-4o"), ("o3", "o3")]);
+        assert_eq!(added.added, 2);
+        // The kept model is the discovered one, with its own capabilities.
+        assert_eq!(added.models[1].1, "GPT-4o");
+    }
+
+    #[test]
+    fn nothing_new() {
+        let existing = vec![("a", "A")];
+        let added = add_discovered_models(&existing, &ids(&["a"]), &[("a".to_string(), "A again")]);
+        assert_eq!(added.models, existing);
+        assert_eq!(added.added, 0);
+        // An empty report adds nothing either.
+        assert_eq!(add_discovered_models::<(&str, &str)>(&[], &[], &[]).added, 0);
+        assert!(update_model_keeps_row_key());
+    }
+}

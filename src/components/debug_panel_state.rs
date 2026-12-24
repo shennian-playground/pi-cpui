@@ -766,7 +766,7 @@ fn is_record_or_null(value: Option<&JsonValue>) -> bool {
     matches!(value, None | Some(JsonValue::Null)) || is_record(value)
 }
 
-fn every<T>(value: Option<&JsonValue>, test: impl Fn(Option<&JsonValue>) -> bool) -> bool {
+fn every(value: Option<&JsonValue>, test: impl Fn(Option<&JsonValue>) -> bool) -> bool {
     match value {
         Some(JsonValue::Array(items)) => items.iter().map(Some).all(test),
         _ => false,
@@ -2253,7 +2253,7 @@ pub fn group_debug_sessions(
     }
 
     let current_info = current_id.and_then(by_id);
-    let current_root_id = current_info.map(|info| root_of(&info).id);
+    let current_root_id = current_info.as_ref().map(|info| root_of(info).id);
 
     struct Project {
         key: String,
@@ -2960,6 +2960,7 @@ mod tests {
             tone: DebugTone::Dim,
             failed: false,
         };
+        assert_eq!(answered.ms, 100.0);
         let slow = answered_sample(2_500.0);
         assert_eq!(slow.tone, DebugTone::Warning);
         assert_eq!(answered_sample(2_000.0).tone, DebugTone::Warning);

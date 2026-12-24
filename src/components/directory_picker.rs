@@ -760,6 +760,6 @@ mod tests {
         // The create dialog's backdrop has no busy guard.
         assert!(create_backdrop_click_closes(true, true));
         assert!(!create_backdrop_click_closes(true, false));
-        assert!(create_backdrop_stops_propagation());
+        assert!(create_dialog_stops_propagation());
     }
 }

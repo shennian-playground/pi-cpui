@@ -728,7 +728,7 @@ pub fn lease_rows(
     t: Translate,
 ) -> Option<LeaseRows> {
     let client = page.client.as_ref()?;
-    let lease = client.lease.as_ref()?;
+    let lease = &client.lease;
     let page_id = client.page_id.clone();
     let last = lease.last.as_ref();
     let next = next_lease_renewal_at(lease.renew_started_at, lease.renew_interval_ms, now);
@@ -1920,7 +1920,7 @@ pub fn dispose_order() -> [&'static str; 4] {
 
 /// A request the panel would start: kept as a named shape for the integration
 /// step that wires `fetch`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PollCompletionRequest {
     pub session_id: Option<String>,
     pub started_at: f64,

@@ -168,7 +168,7 @@ pub fn is_blank_ansi_line(line: &str) -> bool {
     }
     visible_char_positions(&resolve_tui_cursor_markers(line))
         .iter()
-        .all(|(_, ch, painted)| !*painted && ch.trim().is_empty())
+        .all(|(_, ch, painted)| !*painted && ch.is_whitespace())
 }
 
 /// `visibleCharPositions`: every visible character of a terminal line, with

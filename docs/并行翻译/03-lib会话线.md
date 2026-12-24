@@ -85,3 +85,13 @@
 - src/lib/subagent_skills.rs
 - src/lib/subagents.rs
 - src/lib/tab_session.rs
+
+## 进展（深译，逐个模块函数级对照源）
+
+- 已完成：上表全部模块均已有深译版本；本轮补完 `session_tree.rs`（行模型/分组/拖拽/幽灵/reveal）、
+  `session_list_scanner.rs`（行解析/指纹/恢复点/索引/成员检查）、`subagent_runtime.rs`
+  （运行表/未结运行族/报告与通知/模型引用/只读拒绝）、`session_reader.rs`
+  （目录首消息/合并列表/活动分支/分支设置/历史图片延迟/缓存预算与路径围栏）。
+- 未译部分按 `TODO(untranslated)` 标注：文件系统/定时器/fetch/DOM 管道，以及 `session_reader.rs`
+  中依赖类型化消息模型的 `buildSessionContext()`/`entryToUiMessage()`/`countTurnsBefore()`。
+- 测试：`cargo test --lib` 1635 passed（2026 年，commit 4132d98）。

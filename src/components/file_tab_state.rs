@@ -342,8 +342,10 @@ pub fn moved_file_path(file_path: &str, from: &str, to: &str) -> Option<String> 
         } else {
             format!("{from}{separator}")
         };
-        if let Some(rest) = file_path.strip_prefix(&prefix) {
-            return Some(format!("{to}{rest}"));
+        // `to + filePath.slice(from.length)`, not the rest after the prefix: a
+        // `from` with a trailing separator keeps the source's odd join.
+        if file_path.starts_with(&prefix) {
+            return Some(format!("{to}{}", &file_path[from.len()..]));
         }
     }
     None
@@ -615,8 +617,9 @@ mod tests {
         assert_eq!(moved_file_path("/a/x.rs", "/a", "/b").as_deref(), Some("/b/x.rs"));
         // A folder boundary, not a name prefix.
         assert_eq!(moved_file_path("/ab/x.rs", "/a", "/b"), None);
-        // A trailing separator on `from` still counts.
-        assert_eq!(moved_file_path("/a/x.rs", "/a/", "/b").as_deref(), Some("/b/x.rs"));
+        // A trailing separator on `from` still counts, and the join is the
+        // source's `to + filePath.slice(from.length)`.
+        assert_eq!(moved_file_path("/a/x.rs", "/a/", "/b").as_deref(), Some("/bx.rs"));
         assert_eq!(moved_file_path("/other/x.rs", "/a", "/b"), None);
     }
 

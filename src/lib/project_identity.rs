@@ -186,19 +186,19 @@ mod project_identity_depth_tests {
 
     #[test]
     fn windows_lowercases_and_preserves_drive_root() {
-        let normalize = |path: &str| path.replace('/', "\");
+        let normalize = |path: &str| path.replace('/', "\\");
         let root_length = |path: &str| if path.len() >= 3 && path.as_bytes()[1] == b':' { 3 } else { 0 };
         assert_eq!(
-            project_identity_key("C:/Users/Me/", "win32", normalize, root_length, '\'),
-            "c:\users\me"
+            project_identity_key("C:/Users/Me/", "win32", normalize, root_length, '\\'),
+            "c:\\users\\me"
         );
         assert_eq!(
-            project_identity_key("C:/", "win32", normalize, root_length, '\'),
-            "c:\"
+            project_identity_key("C:/", "win32", normalize, root_length, '\\'),
+            "c:\\"
         );
         assert_eq!(
-            project_identity_key("C:/A", "linux", normalize, root_length, '\'),
-            "C:\A"
+            project_identity_key("C:/A", "linux", normalize, root_length, '\\'),
+            "C:\\A"
         );
     }
 }

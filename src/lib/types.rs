@@ -700,3 +700,127 @@ mod tests {
         assert!(matches!(placement, WebCardOnRequest::Placement { .. }));
     }
 }
+
+#[cfg(test)]
+mod types_depth_tests {
+    use super::*;
+
+    #[test]
+    fn every_extension_ui_variant_reports_its_method_and_id() {
+        let requests = vec![
+            (ExtensionUiRequest::Select { id: "r1".into(), title: "t".into(), options: vec![], timeout: None, expires_at: None }, ExtensionUiMethod::Select),
+            (ExtensionUiRequest::Confirm { id: "r2".into(), title: "t".into(), message: "m".into(), timeout: None, expires_at: None }, ExtensionUiMethod::Confirm),
+            (ExtensionUiRequest::Input { id: "r3".into(), title: "t".into(), placeholder: None, timeout: None, expires_at: None }, ExtensionUiMethod::Input),
+            (ExtensionUiRequest::Editor { id: "r4".into(), title: "t".into(), prefill: None, timeout: None, expires_at: None }, ExtensionUiMethod::Editor),
+            (ExtensionUiRequest::Notify { id: "r5".into(), message: "m".into(), notify_type: None }, ExtensionUiMethod::Notify),
+            (ExtensionUiRequest::SetStatus { id: "r6".into(), status_key: "k".into(), status_text: None }, ExtensionUiMethod::SetStatus),
+            (ExtensionUiRequest::SetWidget { id: "r7".into(), widget_key: "k".into(), widget_lines: None, widget_placement: None }, ExtensionUiMethod::SetWidget),
+            (ExtensionUiRequest::SetEditorText { id: "r8".into(), text: "x".into() }, ExtensionUiMethod::SetEditorText),
+            (ExtensionUiRequest::Custom { id: "r9".into(), lines: vec![], closed: None, web_card: None }, ExtensionUiMethod::Custom),
+        ];
+        for (index, (request, method)) in requests.iter().enumerate() {
+            assert_eq!(request.method(), *method);
+            assert_eq!(request.id(), format!("r{}", index + 1));
+        }
+        // Blocking methods are select/confirm/input/editor/custom only.
+        for method in [
+            ExtensionUiMethod::Select,
+            ExtensionUiMethod::Confirm,
+            ExtensionUiMethod::Input,
+            ExtensionUiMethod::Editor,
+            ExtensionUiMethod::Custom,
+        ] {
+            assert!(is_blocking_method(method));
+        }
+        for method in [
+            ExtensionUiMethod::Notify,
+            ExtensionUiMethod::SetStatus,
+            ExtensionUiMethod::SetWidget,
+            ExtensionUiMethod::SetEditorText,
+        ] {
+            assert!(!is_blocking_method(method));
+        }
+    }
+
+    #[test]
+    fn message_content_unions_hold_text_and_images() {
+        let inline = ImageContent::Inline(InlineImageContent {
+            data: "AAAA".into(),
+            mime_type: "image/png".into(),
+        });
+        let sourced = ImageContent::Source(SourceImageContent {
+            source_type: ImageSourceType::Url,
+            media_type: Some("image/png".into()),
+            data: None,
+            url: Some("https://x/y.png".into()),
+            upload_bytes: Some(12),
+        });
+        let blocks = vec![
+            TextOrImage::Text(TextContent { text: "hi".into() }),
+            TextOrImage::Image(inline.clone()),
+            TextOrImage::Image(sourced),
+        ];
+        let user = UserMessage {
+            content: UserContent::Blocks(blocks),
+            timestamp: Some(1.5),
+        };
+        if let UserContent::Blocks(blocks) = user.content {
+            assert_eq!(blocks.len(), 3);
+        } else {
+            panic!("blocks");
+        }
+        // Inline vs sourced are distinguishable.
+        assert_ne!(
+            inline,
+            ImageContent::Inline(InlineImageContent { data: "AAAA".into(), mime_type: "image/jpeg".into() })
+        );
+    }
+
+    #[test]
+    fn session_tree_and_context_shapes_keep_optional_fields() {
+        let node = SessionTreeNode {
+            entry: SessionEntry::Label { id: "e1".into(), label: Some("mark".into()) },
+            children: vec![SessionTreeNode {
+                entry: SessionEntry::Other,
+                children: vec![],
+                label: None,
+                compressed_entry_ids: None,
+                branch_preview: Some(BranchPreview { role: Some(BranchPreviewRole::User), text: "t".into() }),
+            }],
+            label: Some("root".into()),
+            compressed_entry_ids: Some(vec!["c1".into()]),
+            branch_preview: None,
+        };
+        assert_eq!(node.children[0].branch_preview.as_ref().unwrap().role, Some(BranchPreviewRole::User));
+        // Every relation kind and subagent status string maps.
+        assert_eq!(SessionRelation::Fork { origin_session_id: None }.kind(), "fork");
+        assert_eq!(SessionRelation::Side { parent_session_id: "p".into() }.kind(), "side");
+        let statuses = [
+            SubagentSessionStatus::Starting,
+            SubagentSessionStatus::Queued,
+            SubagentSessionStatus::Running,
+            SubagentSessionStatus::Completed,
+            SubagentSessionStatus::Failed,
+            SubagentSessionStatus::Aborted,
+            SubagentSessionStatus::Interrupted,
+        ];
+        assert_eq!(statuses.len(), 7);
+    }
+
+    #[test]
+    fn web_card_request_variants_and_responses_are_complete() {
+        let tool = WebCardOnRequest::ToolCall { tool_call_id: "t1".into() };
+        let placement = WebCardOnRequest::Placement { placement: PlacementKind::Panel, props_json: Some("{}".into()) };
+        assert_ne!(tool, placement);
+        assert_eq!(PlacementKind::Float, PlacementKind::Float);
+        let responses = [
+            ExtensionUiResponse::Value { id: "r".into(), value: "v".into() },
+            ExtensionUiResponse::Confirmed { id: "r".into(), confirmed: false },
+            ExtensionUiResponse::Cancelled { id: "r".into() },
+        ];
+        assert_eq!(responses.len(), 3);
+        // Widget placements and notify types compare.
+        assert_ne!(WidgetPlacement::AboveEditor, WidgetPlacement::BelowEditor);
+        assert_ne!(NotifyType::Info, NotifyType::Warning);
+    }
+}

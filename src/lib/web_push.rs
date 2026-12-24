@@ -127,10 +127,13 @@ fn json_string(value: &str) -> String {
         match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
+            '\u{0008}' => out.push_str("\\b"),
+            '\u{000c}' => out.push_str("\\f"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            ch => out.push(ch),
+            other if (other as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", other as u32)),
+            other => out.push(other),
         }
     }
     out.push('"');
@@ -161,14 +164,26 @@ pub fn vapid_subject(configured: Option<&str>) -> String {
 
 /// `stateFilePath()`: `join(getAgentDir(), "web-push.json")`.
 pub fn state_file_path(agent_dir: &str) -> String {
-    format!("{}/{}", agent_dir.trim_end_matches('/'), STATE_FILE_NAME)
+    if agent_dir.is_empty() {
+        return STATE_FILE_NAME.to_string();
+    }
+    let base = agent_dir.trim_end_matches('/');
+    if base.is_empty() {
+        format!("/{STATE_FILE_NAME}")
+    } else {
+        format!("{base}/{STATE_FILE_NAME}")
+    }
 }
 
 /// `pushStatusCode(error)`: the error's numeric `statusCode`, or `None`.
-pub fn push_status_code(status_code: Option<f64>) -> Option<u16> {
-    status_code
-        .filter(|value| value.fract() == 0.0 && *value >= 0.0)
-        .map(|value| value as u16)
+pub fn push_status_code(status_code: Option<f64>) -> Option<f64> {
+    // `typeof error.statusCode === "number" ? error.statusCode : undefined`
+    status_code.filter(|value| !value.is_nan())
+}
+
+/// Whether a raw numeric status code is one of the gone statuses (404/410).
+pub fn prunes_status_number(status_code: Option<f64>) -> bool {
+    matches!(status_code, Some(status) if status == 404.0 || status == 410.0)
 }
 
 /// `subscriptionWants(subscription, kind)`: only an explicit `false` opts out.
@@ -216,6 +231,28 @@ pub fn session_complete_payload(
     }
 }
 
+/// `sliceText(text, 0, max)` from lib/text-cut.ts: a UTF-16 unit budget that
+/// never splits a surrogate pair (the character at the cut is dropped whole).
+pub fn slice_text_utf16(text: &str, start: usize, end: usize) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let length = units.len();
+    let mut from = start.min(length);
+    let mut to = end.min(length);
+    let is_high = |unit: u16| (0xd800..=0xdbff).contains(&unit);
+    let is_low = |unit: u16| (0xdc00..=0xdfff).contains(&unit);
+    if from > 0 && from < length && is_low(units[from]) && is_high(units[from - 1]) {
+        from += 1;
+    }
+    if to > 0 && to < length && is_high(units[to - 1]) && is_low(units[to]) {
+        to -= 1;
+    }
+    if from < to {
+        String::from_utf16_lossy(&units[from..to])
+    } else {
+        String::new()
+    }
+}
+
 /// The payload of `notifySessionWaiting` for one locale.
 pub fn session_waiting_payload(
     session_id: &str,
@@ -231,11 +268,8 @@ pub fn session_waiting_payload(
         None => locale_text(locale, "attentionNeeded", &lookup, &english),
     };
     // `sliceText(message.trim(), 0, 160) || localeText(locale, "extensionInputNeeded")`
-    let trimmed: Vec<char> = message.trim().chars().collect();
-    let sliced: String = trimmed
-        .iter()
-        .take(MAX_PUSH_BODY_CHARS as usize)
-        .collect();
+    let trimmed = message.trim();
+    let sliced = slice_text_utf16(trimmed, 0, MAX_PUSH_BODY_CHARS as usize);
     let body = if sliced.is_empty() {
         locale_text(locale, "extensionInputNeeded", &lookup, &english)
     } else {
@@ -313,6 +347,52 @@ pub fn prunes_subscription(status_code: Option<u16>) -> bool {
     matches!(status_code, Some(status) if GONE_STATUSES.contains(&status))
 }
 
+/// The result of one `sendAll` pass.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendAllOutcome {
+    pub attempted: usize,
+    pub pruned: Vec<String>,
+    pub saved: bool,
+}
+
+/// `sendAll(kind, payloadFor)`: one send per subscription that wants `kind`,
+/// JSON-stringified payload in that subscription's locale; a 404/410 error
+/// drops that subscription and the state is saved once at the end.
+pub fn send_all(
+    state: &mut PushState,
+    kind: &str,
+    mut payload_for: impl FnMut(&str) -> PushPayload,
+    mut send: impl FnMut(&PushSubscriptionRecord, &str) -> Result<(), Option<f64>>,
+    mut save: impl FnMut(&PushState),
+) -> SendAllOutcome {
+    let targets = send_targets(state, kind);
+    let mut attempted = 0usize;
+    let mut pruned: Vec<String> = Vec::new();
+    let mut pruned_any = false;
+    for subscription in targets {
+        attempted += 1;
+        let payload = payload_for(&subscription.locale).to_json();
+        if let Err(status) = send(&subscription, &payload) {
+            if prunes_status_number(status) {
+                let endpoint = subscription.endpoint.clone();
+                state
+                    .subscriptions
+                    .retain(|existing| existing.endpoint != endpoint);
+                pruned.push(endpoint);
+                pruned_any = true;
+            }
+        }
+    }
+    if pruned_any {
+        save(state);
+    }
+    SendAllOutcome {
+        attempted,
+        pruned,
+        saved: pruned_any,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,11 +451,15 @@ mod tests {
     fn the_state_path_and_status_code_match_source() {
         assert_eq!(state_file_path("/home/me/.pi"), "/home/me/.pi/web-push.json");
         assert_eq!(state_file_path("/home/me/.pi/"), "/home/me/.pi/web-push.json");
-        assert_eq!(push_status_code(Some(404.0)), Some(404));
+        assert_eq!(push_status_code(Some(404.0)), Some(404.0));
         assert_eq!(push_status_code(None), None);
-        // A non-integer or negative value is not a status code.
-        assert_eq!(push_status_code(Some(404.5)), None);
-        assert_eq!(push_status_code(Some(-1.0)), None);
+        // `typeof === "number"` accepts any non-NaN number; comparisons only
+        // match exact 404/410.
+        assert_eq!(push_status_code(Some(404.5)), Some(404.5));
+        assert_eq!(push_status_code(Some(-1.0)), Some(-1.0));
+        assert_eq!(push_status_code(Some(f64::NAN)), None);
+        assert!(!prunes_status_number(Some(404.5)));
+        assert!(prunes_status_number(Some(410.0)));
     }
 
     #[test]
@@ -557,5 +641,153 @@ mod tests {
         assert!(prunes_subscription(Some(410)));
         assert!(!prunes_subscription(Some(500)));
         assert!(!prunes_subscription(None));
+    }
+}
+
+#[cfg(test)]
+mod web_push_depth_tests {
+    use super::*;
+
+    fn subscription(endpoint: &str, locale: &str) -> PushSubscriptionRecord {
+        PushSubscriptionRecord {
+            endpoint: endpoint.to_string(),
+            p256dh: "p".into(),
+            auth: "a".into(),
+            locale: locale.to_string(),
+            turn_complete: None,
+            needs_input: None,
+        }
+    }
+
+    fn state(subscriptions: Vec<PushSubscriptionRecord>) -> PushState {
+        PushState {
+            vapid_keys: VapidKeys { public_key: "pub".into(), private_key: "priv".into() },
+            subscriptions,
+        }
+    }
+
+    #[test]
+    fn state_path_handles_empty_root_and_trailing_slashes() {
+        assert_eq!(state_file_path(""), "web-push.json");
+        assert_eq!(state_file_path("/"), "/web-push.json");
+        assert_eq!(state_file_path("///"), "/web-push.json");
+        assert_eq!(state_file_path("/agent//"), "/agent/web-push.json");
+    }
+
+    #[test]
+    fn waiting_body_uses_utf16_slice_without_splitting_a_surrogate() {
+        // 159 ASCII + emoji (2 units) = 161 units: cutting at 160 would split
+        // the surrogate, so the emoji is dropped whole and the body is 159.
+        let message = format!("{}😀", "a".repeat(159));
+        let payload = session_waiting_payload(
+            "s1",
+            None,
+            "r1",
+            &message,
+            "en",
+            |_, _| None,
+            |key| key.to_string(),
+        );
+        assert_eq!(payload.body, "a".repeat(159));
+        // 158 ASCII + emoji = 160 units exactly: kept whole.
+        let exact = format!("{}😀", "a".repeat(158));
+        let payload = session_waiting_payload(
+            "s1",
+            None,
+            "r1",
+            &exact,
+            "en",
+            |_, _| None,
+            |key| key.to_string(),
+        );
+        assert_eq!(payload.body, exact);
+        assert_eq!(slice_text_utf16("a😀b", 0, 2), "a");
+        assert_eq!(slice_text_utf16("a😀b", 0, 3), "a😀");
+    }
+
+    #[test]
+    fn send_all_sends_wants_in_order_prunes_gone_and_saves_once() {
+        let mut first = subscription("https://push/1", "en");
+        first.turn_complete = Some(false);
+        let mut current = state(vec![
+            first,
+            subscription("https://push/2", "de"),
+            subscription("https://push/3", "fr"),
+        ]);
+        let mut sent: Vec<(String, String)> = Vec::new();
+        let mut saves = 0;
+        let outcome = send_all(
+            &mut current,
+            KIND_TURN_COMPLETE,
+            |locale| PushPayload {
+                title: locale.to_string(),
+                body: "b".into(),
+                url: "/?session=s1".into(),
+                tag: "t".into(),
+                renotify: true,
+            },
+            |sub, payload| {
+                sent.push((sub.endpoint.clone(), payload.to_string()));
+                match sub.endpoint.as_str() {
+                    "https://push/2" => Err(Some(410.0)),
+                    "https://push/3" => Err(Some(500.0)),
+                    _ => Ok(()),
+                }
+            },
+            |_| saves += 1,
+        );
+        assert_eq!(outcome.attempted, 2);
+        assert_eq!(outcome.pruned, vec!["https://push/2".to_string()]);
+        assert!(outcome.saved);
+        assert_eq!(saves, 1);
+        // The opted-out subscription was never sent to.
+        assert_eq!(sent.len(), 2);
+        assert!(sent[0].1.contains("\"title\":\"de\""));
+        // 500 keeps the subscription; 410 removed only endpoint 2.
+        let endpoints: Vec<&str> = current.subscriptions.iter().map(|s| s.endpoint.as_str()).collect();
+        assert_eq!(endpoints, vec!["https://push/1", "https://push/3"]);
+    }
+
+    #[test]
+    fn payload_json_escapes_controls_and_renotify_shape() {
+        let payload = PushPayload {
+            title: "a\u{0008}\u{0001}".into(),
+            body: "b\"c".into(),
+            url: "/?session=s1".into(),
+            tag: "t".into(),
+            renotify: false,
+        };
+        assert_eq!(
+            payload.to_json(),
+            "{\"title\":\"a\\b\\u0001\",\"body\":\"b\\\"c\",\"url\":\"/?session=s1\",\"tag\":\"t\",\"renotify\":false}"
+        );
+        // An empty session name is kept (nullish coalescing, not truthiness).
+        let payload = session_complete_payload(
+            "s1",
+            Some(""),
+            "en",
+            |_, _| None,
+            |key| key.to_string(),
+        );
+        assert_eq!(payload.title, "");
+    }
+
+    #[test]
+    fn initial_state_requires_non_empty_keys_and_resets_subscriptions() {
+        let loaded = state(vec![subscription("https://push/1", "en")]);
+        let mut empty_public = loaded.clone();
+        empty_public.vapid_keys.public_key = String::new();
+        let initial = initial_state(Some(empty_public), || VapidKeys {
+            public_key: "new".into(),
+            private_key: "newp".into(),
+        });
+        assert_eq!(initial.vapid_keys.public_key, "new");
+        assert!(initial.subscriptions.is_empty());
+        // `null` loaded state also generates.
+        let initial = initial_state(None, || VapidKeys {
+            public_key: "p".into(),
+            private_key: "s".into(),
+        });
+        assert_eq!(initial.subscriptions.len(), 0);
     }
 }

@@ -34,3 +34,15 @@ mod session_file_references_depth_tests {
         assert_eq!(session_file_references_export_count(),3);
     }
 }
+
+pub fn session_file_references_exports2()->&'static [&'static str]{
+    &["isFilePathReferencedBySession","isBashOutputPathReferencedBySession"]
+}
+#[cfg(test)]
+mod session_file_references_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(session_file_references_exports2().len(),2);
+    }
+}

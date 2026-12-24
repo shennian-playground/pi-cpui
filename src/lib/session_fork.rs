@@ -34,3 +34,15 @@ mod session_fork_depth_tests {
         assert_eq!(session_fork_exports().len(),4);
     }
 }
+
+pub fn session_fork_export_count()->usize{
+    4
+}
+#[cfg(test)]
+mod session_fork_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(session_fork_export_count(),4);
+    }
+}

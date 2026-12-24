@@ -10,3 +10,15 @@ mod tests {
         assert_eq!(SUBAGENT_QUEUE_MODULE, "subagent-queue");
     }
 }
+
+pub fn subagent_queue_states()->&'static [&'static str]{
+    &["queued","running"]
+}
+#[cfg(test)]
+mod subagent_queue_extra_tests {
+    use super::*;
+    #[test]
+    fn state_rules_match_source() {
+        assert_eq!(subagent_queue_states().len(),2);
+    }
+}

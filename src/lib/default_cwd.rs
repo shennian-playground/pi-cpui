@@ -12,3 +12,15 @@ mod tests {
 }
 
 pub fn default_cwd_path(home:&str,stamp:&str)->String{format!("{}/pi-cwd/{}",home.trim_end_matches('/'),stamp)}
+
+pub fn default_cwd_parent()->&'static str{
+    "pi-cwd"
+}
+#[cfg(test)]
+mod default_cwd_extra_tests {
+    use super::*;
+    #[test]
+    fn parent_rules_match_source() {
+        assert_eq!(default_cwd_parent(),"pi-cwd");
+    }
+}

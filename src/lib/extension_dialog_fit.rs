@@ -12,3 +12,15 @@ mod tests {
 }
 
 pub fn fit_extension_dialog_width(dialog_width:f64,overflows:&[f64])->Option<f64>{let w=overflows.iter().cloned().filter(|o|*o>1.0).fold(0.0,f64::max);if w==0.0{None}else{Some(((dialog_width+w)/40.0).ceil()*40.0)}}
+
+pub fn extension_dialog_base_width()->u32{
+    560
+}
+#[cfg(test)]
+mod extension_dialog_fit_extra_tests {
+    use super::*;
+    #[test]
+    fn width_rules_match_source() {
+        assert_eq!(extension_dialog_base_width(),560);
+    }
+}

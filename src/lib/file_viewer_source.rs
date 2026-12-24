@@ -12,3 +12,15 @@ mod tests {
         assert_eq!(SPLIT_DIFF_MIN_WIDTH, 520);
     }
 }
+
+pub fn source_highlight_max_lines()->usize{
+    1_000
+}
+#[cfg(test)]
+mod file_viewer_source_extra_tests {
+    use super::*;
+    #[test]
+    fn limit_rules_match_source() {
+        assert_eq!(source_highlight_max_lines(),1_000);
+    }
+}

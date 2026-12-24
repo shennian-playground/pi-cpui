@@ -33,8 +33,11 @@ pub fn extract_hash_query(text_before_cursor: &str) -> Option<HashQueryMatch> {
     if query[hashes..].starts_with(char::is_whitespace) {
         return None;
     }
+    // The index is counted in UTF-16 code units, as the source's `length` is: the text up to
+    // the "#".
+    let units = |text: &str| text.chars().map(char::len_utf16).sum::<usize>();
     Some(HashQueryMatch {
-        start: text_before_cursor.len() - (query.len() + 1),
+        start: units(&text_before_cursor[..text_before_cursor.len() - (query.len() + 1)]),
         query: query.to_string(),
     })
 }
@@ -63,7 +66,9 @@ pub fn filter_session_entries(
 ) -> Vec<SessionEntry> {
     let terms: Vec<String> = query.to_lowercase().split_whitespace().map(str::to_string).collect();
     let in_project = |s: &SessionEntry| {
-        current_root.is_some_and(|root| s.project_root.as_deref().unwrap_or(&s.cwd) == root)
+        current_root.is_some_and(|root| {
+            !root.is_empty() && s.project_root.as_deref().unwrap_or(&s.cwd) == root
+        })
     };
     if terms.is_empty() {
         let mut sorted: Vec<SessionEntry> = sessions.to_vec();
@@ -108,6 +113,64 @@ mod tests {
         assert_eq!(extract_hash_query("see #1801 and #agent").unwrap().query, "agent");
         assert_eq!(extract_hash_query("#agent harness").unwrap().query, "agent harness");
     }
+    #[test]
+    fn the_token_rules_match_the_source_regex() {
+        // A token never spans a line break.
+        assert!(extract_hash_query("a #x\nb").is_none());
+        assert!(extract_hash_query("#agent\n").is_none());
+        // Nor a later ` #`: the last one wins.
+        assert_eq!(extract_hash_query("a #x\nb #y").unwrap().query, "y");
+        // A `#` right after the line start or whitespace opens the token; `foo#x` does not.
+        assert_eq!(extract_hash_query("a\n#agent").unwrap().query, "agent");
+        assert!(extract_hash_query("foo#agent").is_none());
+        // Headings never trigger, and neither does a space right after the hashes.
+        assert!(extract_hash_query("# ").is_none());
+        assert!(extract_hash_query("## foo").is_none());
+        assert!(extract_hash_query("###").is_none() == false);
+        assert_eq!(extract_hash_query("###").unwrap().query, "##");
+        // The start index counts code units, so an emoji before it does too.
+        let match_ = extract_hash_query("😀 #agent").unwrap();
+        assert_eq!(match_.start, 3);
+        assert_eq!(match_.query, "agent");
+    }
+
+    #[test]
+    fn the_project_comes_first() {
+        let mk = |name: &str, root: Option<&str>, modified: &str| SessionEntry {
+            name: Some(name.into()),
+            first_message: "hi".into(),
+            cwd: "/other".into(),
+            project_root: root.map(|root| root.to_string()),
+            modified: modified.into(),
+        };
+        let sessions = vec![
+            mk("a", None, "2026-01-03"),
+            mk("b", Some("/proj"), "2026-01-01"),
+            mk("c", None, "2026-01-02"),
+        ];
+        // Without a project root the newest comes first.
+        let ranked = filter_session_entries(&sessions, "", 20, None);
+        assert_eq!(
+            ranked.iter().map(|s| s.name.clone().unwrap()).collect::<Vec<_>>(),
+            vec!["a".to_string(), "c".to_string(), "b".to_string()]
+        );
+        // With one, its session comes first whatever its date.
+        let ranked = filter_session_entries(&sessions, "", 20, Some("/proj"));
+        assert_eq!(ranked[0].name.as_deref(), Some("b"));
+        // An empty root is no root.
+        let ranked = filter_session_entries(&sessions, "", 20, Some(""));
+        assert_eq!(ranked[0].name.as_deref(), Some("a"));
+        // Every word has to match something, and the limit cuts.
+        let sessions = vec![
+            mk("agent harness", None, "2026-01-01"),
+            mk("agent", None, "2026-01-02"),
+        ];
+        assert_eq!(filter_session_entries(&sessions, "agent harness", 20, None).len(), 1);
+        assert_eq!(filter_session_entries(&sessions, "agent", 1, None).len(), 1);
+        assert!(filter_session_entries(&sessions, "nothing", 20, None).is_empty());
+        assert_eq!(HASH_RESULT_LIMIT, 20);
+    }
+
     #[test]
     fn ranking_matches_source() {
         let mk = |name: &str, modified: &str| SessionEntry {

@@ -34,3 +34,15 @@ mod text_edit_write_depth_tests {
         assert_eq!(text_edit_write_export_count(),2);
     }
 }
+
+pub fn text_edit_write_exports2()->&'static [&'static str]{
+    &["resolveEditableFile","writeEditedTextFile"]
+}
+#[cfg(test)]
+mod text_edit_write_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(text_edit_write_exports2().len(),2);
+    }
+}

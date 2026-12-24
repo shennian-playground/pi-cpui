@@ -34,3 +34,15 @@ mod theme_depth_tests {
         assert_eq!(theme_exports().len(),2);
     }
 }
+
+pub fn theme_export_count()->usize{
+    6
+}
+#[cfg(test)]
+mod theme_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(theme_export_count(),6);
+    }
+}

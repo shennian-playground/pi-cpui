@@ -68,3 +68,57 @@ mod tests {
         assert_eq!(SHOW_MORE_STEP, 20);
     }
 }
+
+/// `RecentSection`: the recent list's date sections, oldest last.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RecentSection {
+    Today,
+    Yesterday,
+    Week,
+    Earlier,
+}
+
+impl RecentSection {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RecentSection::Today => "today",
+            RecentSection::Yesterday => "yesterday",
+            RecentSection::Week => "week",
+            RecentSection::Earlier => "earlier",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value {
+            "today" => Some(RecentSection::Today),
+            "yesterday" => Some(RecentSection::Yesterday),
+            "week" => Some(RecentSection::Week),
+            "earlier" => Some(RecentSection::Earlier),
+            _ => None,
+        }
+    }
+}
+
+/// `RECENT_SECTIONS`.
+pub const RECENT_SECTIONS: [RecentSection; 4] = [
+    RecentSection::Today,
+    RecentSection::Yesterday,
+    RecentSection::Week,
+    RecentSection::Earlier,
+];
+
+/// `SidebarListMode`: the session list's two shapes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SidebarListMode {
+    Projects,
+    Recent,
+}
+
+impl SidebarListMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SidebarListMode::Projects => "projects",
+            SidebarListMode::Recent => "recent",
+        }
+    }
+}

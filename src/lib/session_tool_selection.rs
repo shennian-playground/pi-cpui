@@ -253,11 +253,14 @@ mod tests {
 
     #[test]
     fn validation_refuses_unknown_names_and_non_arrays() {
+        let names = |tools: &[&str]| {
+            EntryValue::Array(tools.iter().map(|tool| EntryValue::Text(tool.to_string())).collect())
+        };
         assert_eq!(
-            validate_session_tool_selection(&selection(&["read", "read"])).unwrap(),
+            validate_session_tool_selection(&names(&["read", "read"])).unwrap(),
             vec!["read".to_string()]
         );
-        let error = validate_session_tool_selection(&selection(&["nope"])).unwrap_err();
+        let error = validate_session_tool_selection(&names(&["nope"])).unwrap_err();
         assert_eq!(error.status, 400);
         assert_eq!(error.message, "toolNames must contain only built-in tool names");
         assert!(validate_session_tool_selection(&EntryValue::Text("read".into())).is_err());

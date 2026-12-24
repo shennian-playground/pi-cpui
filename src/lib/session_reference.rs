@@ -74,7 +74,8 @@ fn find_tokens(text: &str) -> Vec<(usize, usize, String, String)> {
             }
             continue;
         };
-        let after = title_end + 1;
+        // The token text includes the `]`, as the source regex does.
+        let after = title_end;
         if !text[after..].starts_with("](#session:") {
             index = start + 1;
             if index >= text.len() {
@@ -736,3 +737,4 @@ mod tests {
         assert_eq!(resolve_session_reference_for_send(ID, &deps, None), None);
     }
 }
+

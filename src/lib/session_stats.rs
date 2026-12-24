@@ -268,8 +268,10 @@ mod tests {
         assert_eq!(stats.assistant_messages, 1.0);
         assert_eq!(stats.tool_results, 1.0);
         assert_eq!(stats.tool_calls, 2.0);
-        // `custom` messages never count.
-        assert_eq!(stats.total_messages, 3.0);
+        // `computeSessionStats()` counts every message entry, `custom` included
+        // (`computeMessageStats()`, which mergeSessionStats() uses, is the one that
+        // skips them).
+        assert_eq!(stats.total_messages, 4.0);
         assert_eq!(stats.tokens.input, 110.0);
         assert_eq!(stats.tokens.output, 20.0);
         assert_eq!(stats.tokens.cache_read, 5.0);

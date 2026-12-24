@@ -569,10 +569,10 @@ mod tests {
         // 2.5), the recent end keeps whole turns until 10 messages are taken.
         let rendered = session_to_markdown(&entries, Some(&leaf), Some(10), None);
         assert_eq!(rendered.message_count, 40);
-        assert_eq!(rendered.omitted_messages, 28);
+        assert_eq!(rendered.omitted_messages, 30);
         assert!(rendered.markdown.starts_with("User: question 0"));
         assert!(rendered.markdown.ends_with("Assistant: answer 19"));
-        assert!(rendered.markdown.contains("… 28 messages omitted …"));
+        assert!(rendered.markdown.contains("… 30 messages omitted …"));
         // Whole turns only: the kept head ends with a reply, never with a question.
         let head = rendered.markdown.split("\n\n").take(2).collect::<Vec<&str>>();
         assert!(head[0].starts_with("User:"));

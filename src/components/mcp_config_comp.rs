@@ -2580,3 +2580,106 @@ mod chips_tests {
         assert_eq!(mcp_state_tone_suffix(McpStateTone::Error), "error");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Loading the overview, signing in, and where focus lands.
+
+/// `applyOverview`: a newer overview cancels the read still in flight, the
+/// refreshing state ends, and the selection follows the list — the server the
+/// answer named, else the one that was selected, else the first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverviewApplied {
+    /// The request counter's next value; a read with an older one is dropped.
+    pub request_id: u64,
+    pub cancel_in_flight: bool,
+    pub refreshing: bool,
+    /// The project's error survives a reload, so a refused folder keeps its
+    /// notice while the rest of the pane is usable.
+    pub keeps_project_error: bool,
+}
+
+pub fn overview_applied(request_id: u64) -> OverviewApplied {
+    OverviewApplied {
+        request_id,
+        cancel_in_flight: true,
+        refreshing: false,
+        keeps_project_error: true,
+    }
+}
+
+/// `startSignIn`'s guard: a flow already starting or running for this server is
+/// joined, not started again.
+pub fn sign_in_start_allowed(starting: bool, active: bool) -> bool {
+    !starting && !active
+}
+
+/// A refused start with a reason may mean the listing is out of date, as for a
+/// test — but not a timeout, which says nothing of the file.
+pub fn sign_in_start_refreshes(ok: bool, has_reason: bool, timed_out: bool) -> bool {
+    !ok && has_reason && !timed_out
+}
+
+/// `pasteSignIn`: an answer belongs to the flow it was typed for — a newer
+/// flow's paste box does not take an older flow's value.
+pub fn sign_in_paste_applies(run_flow_id: Option<&str>, flow_id: &str) -> bool {
+    run_flow_id == Some(flow_id)
+}
+
+/// `focusFallback`: the selected row, else the Add button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusFallback {
+    SelectedRow,
+    AddButton,
+}
+
+pub fn focus_fallback(has_selected_row: bool) -> FocusFallback {
+    if has_selected_row {
+        FocusFallback::SelectedRow
+    } else {
+        FocusFallback::AddButton
+    }
+}
+
+/// The Add pane's trust offer going away unmounts its buttons, so focus would
+/// fall to the page behind Settings: it moves to the fallback.
+pub fn trust_offer_focus_returns(was_offered: bool, offered_now: bool) -> bool {
+    was_offered && !offered_now
+}
+
+#[cfg(test)]
+mod overview_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_overview() {
+        let applied = overview_applied(4);
+        assert_eq!(applied.request_id, 4);
+        assert!(applied.cancel_in_flight);
+        assert!(!applied.refreshing);
+        assert!(applied.keeps_project_error);
+    }
+
+    #[test]
+    fn starting_a_sign_in() {
+        assert!(sign_in_start_allowed(false, false));
+        assert!(!sign_in_start_allowed(true, false));
+        assert!(!sign_in_start_allowed(false, true));
+        // A refusal with a reason reloads the listing; a timeout does not.
+        assert!(sign_in_start_refreshes(false, true, false));
+        assert!(!sign_in_start_refreshes(false, true, true));
+        assert!(!sign_in_start_refreshes(false, false, false));
+        assert!(!sign_in_start_refreshes(true, true, false));
+    }
+
+    #[test]
+    fn a_paste_belongs_to_its_flow() {
+        assert!(sign_in_paste_applies(Some("f1"), "f1"));
+        assert!(!sign_in_paste_applies(Some("f2"), "f1"));
+        assert!(!sign_in_paste_applies(None, "f1"));
+        assert_eq!(focus_fallback(true), FocusFallback::SelectedRow);
+        assert_eq!(focus_fallback(false), FocusFallback::AddButton);
+        assert!(trust_offer_focus_returns(true, false));
+        assert!(!trust_offer_focus_returns(false, false));
+        assert!(!trust_offer_focus_returns(true, true));
+    }
+}

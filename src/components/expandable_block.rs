@@ -19,3 +19,23 @@ mod tests {
         assert_eq!(EXPANDABLE_BODY_MAX_HEIGHT, 320.0);
     }
 }
+
+pub fn expandable_click_toggles(clicked_link_or_button:bool)->bool{ !clicked_link_or_button }
+pub fn expandable_toggle(expanded:bool)->bool{ !expanded }
+pub fn expandable_title_key(expanded:bool)->&'static str{
+    if expanded {"i18n.collapse"} else {"i18n.expand"}
+}
+pub fn expandable_icon_rotation_degrees(expanded:bool)->f32{
+    if expanded {90.0} else {0.0}
+}
+#[cfg(test)]
+mod expandable_block_extra_tests {
+    use super::*;
+    #[test]
+    fn expandable_rules_match_source() {
+        assert!(expandable_click_toggles(false));
+        assert!(!expandable_click_toggles(true));
+        assert_eq!(expandable_title_key(true),"i18n.collapse");
+        assert_eq!(expandable_icon_rotation_degrees(true),90.0);
+    }
+}

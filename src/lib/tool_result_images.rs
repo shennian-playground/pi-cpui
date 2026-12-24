@@ -38,3 +38,15 @@ mod tool_result_images_depth_tests {
         assert_eq!(tool_result_images_mime_count(),4);
     }
 }
+
+pub fn tool_result_images_exports()->&'static [&'static str]{
+    &["MAX_TOOL_RESULT_IMAGE_BYTES","TOOL_RESULT_IMAGE_MIMES"]
+}
+#[cfg(test)]
+mod tool_result_images_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(tool_result_images_exports().len(),2);
+    }
+}

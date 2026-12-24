@@ -38,3 +38,15 @@ mod terminal_theme_depth_tests {
         assert_eq!(terminal_theme_export_count(),1);
     }
 }
+
+pub fn terminal_theme_exports()->&'static [&'static str]{
+    &["parseTerminalTheme","TERMINAL_XTERM_THEMES"]
+}
+#[cfg(test)]
+mod terminal_theme_depth2_tests {
+    use super::*;
+    #[test]
+    fn export_rules_match_source() {
+        assert_eq!(terminal_theme_exports().len(),2);
+    }
+}

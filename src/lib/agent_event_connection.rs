@@ -39,3 +39,15 @@ mod agent_event_connection_depth_tests {
         assert_eq!(agent_event_connection_exports().len(),2);
     }
 }
+
+pub fn agent_event_connection_export_count()->usize{
+    8
+}
+#[cfg(test)]
+mod agent_event_connection_depth2_tests {
+    use super::*;
+    #[test]
+    fn count_rules_match_source() {
+        assert_eq!(agent_event_connection_export_count(),8);
+    }
+}

@@ -80,7 +80,7 @@ fn tool_detail(args: Option<&SettingsValue>) -> String {
     for key in ["command", "path", "file_path", "pattern", "query"] {
         let value = text_of(args.and_then(|args| field(args, key)));
         if !value.is_empty() {
-            return value;
+            return value.replace(['\n', '\r', '|'], " ");
         }
     }
     String::new()

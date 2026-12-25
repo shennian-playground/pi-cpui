@@ -128,3 +128,52 @@ mod tests {
         assert_eq!(parse_jsonc("1"), Ok(SettingsValue::Number(1.0)));
     }
 }
+
+/// `parseJsonc` answering the MCP config value type: the same parser, the
+/// object entries in document order.
+pub fn parse_jsonc_config(
+    text: &str,
+) -> Result<crate::lib::mcp_config_values::ConfigValue, String> {
+    fn convert(
+        value: crate::lib::codemode_settings::SettingsValue,
+    ) -> crate::lib::mcp_config_values::ConfigValue {
+        use crate::lib::codemode_settings::SettingsValue as S;
+        use crate::lib::mcp_config_values::ConfigValue as C;
+        match value {
+            S::Undefined => C::Undefined,
+            S::Null => C::Null,
+            S::Bool(value) => C::Bool(value),
+            S::Number(value) => C::Number(value),
+            S::String(value) => C::String(value),
+            S::Array(items) => C::Array(items.into_iter().map(convert).collect()),
+            S::Object(entries) => {
+                C::Object(entries.into_iter().map(|(k, v)| (k, convert(v))).collect())
+            }
+        }
+    }
+    parse_jsonc(text).map(convert)
+}
+
+#[cfg(test)]
+mod jsonc_depth2_tests {
+    use super::*;
+    use crate::lib::mcp_config_values::ConfigValue;
+
+    #[test]
+    fn parse_jsonc_config_reads_comments_and_trailing_commas() {
+        let value = parse_jsonc_config("{// c\n\"a\": [1, true, null,],}").unwrap();
+        assert_eq!(
+            value,
+            ConfigValue::Object(vec![(
+                "a".to_string(),
+                ConfigValue::Array(vec![
+                    ConfigValue::Number(1.0),
+                    ConfigValue::Bool(true),
+                    ConfigValue::Null,
+                ]),
+            )])
+        );
+        assert!(parse_jsonc_config("{bad").is_err());
+    }
+}
+

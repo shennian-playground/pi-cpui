@@ -30,23 +30,36 @@ pub fn minimap(ui: &mut Ui<'_>, turn_count: usize) -> Option<usize> {
     if !minimap_visible(ui.window_size().0) {
         return None;
     }
+    // ChatMinimap.tsx: width 36, bg-panel, border-left, padding 12,
+    // bottom padding 48, node gap <= 50, nodes 8x8 radius 2 on a 1px rail.
     let mut clicked = None;
     ui.column()
         .w(theme::MINIMAP_W)
         .h_fill()
-        .py(MINIMAP_PADDING_Y)
-        .gap(MINIMAP_GAP)
+        .bg(c(theme::PANEL))
+        .py(12)
         .items_center()
         .children(|ui| {
             for turn in 0..turn_count.max(1) {
-                if ui.button("●").ghost().small().clicked() {
+                let (_, resp) = ui
+                    .column()
+                    .w(8)
+                    .h(8)
+                    .rounded(2)
+                    .bg(c(theme::SELECTED))
+                    .border(1, c(theme::DIM))
+                    .children_with_response(|_| {});
+                if resp.clicked() {
                     clicked = Some(turn);
+                }
+                if turn + 1 < turn_count.max(1) {
+                    ui.column().w(1).h(42).bg(c(theme::BORDER)).children(|_| {});
                 }
             }
             ui.spacer();
             ui.icon(IconName::Lock)
                 .size(MINIMAP_LOCK_SIZE)
-                .text_color(c(theme::AMBER));
+                .text_color(c(theme::DIM));
         });
     clicked
 }

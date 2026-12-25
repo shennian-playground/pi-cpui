@@ -3943,7 +3943,7 @@ impl Json {
 
 /// One message row: the user's bubble, the assistant's header and blocks, a
 /// tool card. Returns whether the tool card was clicked to expand.
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, output_tokens: u64, timestamp_ms: u64) -> bool {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, output_tokens: u64, timestamp_ms: u64, tool_output: &str) -> bool {
     match role {
         Role::User => {
             user_bubble(ui, text, false);
@@ -3953,7 +3953,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
             assistant_bubble(ui, text, model_label, output_tokens, timestamp_ms);
             false
         }
-        Role::Tool => tool_card(ui, text, expanded),
+        Role::Tool => tool_card(ui, text, expanded, tool_output),
     }
 }
 
@@ -3999,7 +3999,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, output_token
 }
 
 /// The tool card: `name|detail|duration`, its detail under it when expanded.
-fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool) -> bool {
+fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> bool {
     let mut parts = text.split('|');
     let name = parts.next().unwrap_or("tool").to_owned();
     let detail = parts.next().unwrap_or("").to_owned();
@@ -4059,6 +4059,12 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool) -> bool {
                     .mono()
                     .text_size(11)
                     .text_color(c(theme::MUTED));
+                if !tool_output.is_empty() {
+                    ui.text(tool_output)
+                        .mono()
+                        .text_size(11)
+                        .text_color(c(theme::DIM));
+                }
             }
         });
     response.clicked()

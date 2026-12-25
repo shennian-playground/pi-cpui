@@ -36,11 +36,11 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let stacked = stacks_composer_layout(false, lay.mobile, streaming);
     // controlSize 44 mobile / 32 desktop maps to large/small.
     let labels = lay.content_w > 480;
-    ui.row().w_fill().py(10).children(|ui| {
+    ui.row().w_fill().px(16).py(4).children(|ui| {
         ui.spacer();
         ui.column()
             .w(lay.content_w)
-            .px(if lay.mobile { 8 } else { 12 }) // pi-web 10px 10px 10px 14px
+            .pl(if lay.mobile { 12 } else { 14 }).pr(if lay.mobile { 6 } else { 10 })
             .py(if lay.mobile { 6 } else { 10 })
             .gap(8)
             .border(1, c(theme::AMBER))

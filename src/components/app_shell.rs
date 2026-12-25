@@ -1251,6 +1251,10 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ("工具", IconName::Wrench, Some(TopPanel::Tools)),
                 ];
                 for (label, icon, panel) in actions {
+                    // AppShell:2266 sessionHasBranches gates the cell.
+                    if label == "分支" && shell.messages.is_empty() {
+                        continue;
+                    }
                     let clicked = top_cell_state(ui, if lay.compact { "" } else { label }, icon, shell.messages.is_empty());
                     vsep(ui);
                     if clicked {

@@ -2674,3 +2674,176 @@ mod mcp_config_helpers_depth_tests {
         assert_eq!(mcp_row_state_detail_key(McpServerRowState::On), None);
     }
 }
+
+/// `loadMcpOverview`'s composition (`loadWithin`): the first answer stands
+/// unless the project folder was refused, in which case the global file is
+/// read again and a good answer carries the refusal as `projectError`.
+/// `request` is `requestMcpOverview(cwd)`; the deadline wrapper is the
+/// caller's, with `mcp_overview_timeout` as its answer.
+pub fn load_mcp_overview(
+    cwd: Option<&str>,
+    request: &dyn Fn(Option<&str>) -> McpLoadResult,
+) -> McpLoadResult {
+    let first = request(cwd);
+    if mcp_load_retry(cwd, &first) == McpLoadRetry::Stand {
+        return first;
+    }
+    let McpLoadResult::Failed(project_error) = first else {
+        return first;
+    };
+    match request(None) {
+        McpLoadResult::Ok { .. } => McpLoadResult::Ok {
+            project_error: Some(project_error),
+        },
+        failed => failed,
+    }
+}
+
+/// The deadline answer of `loadMcpOverview`.
+pub fn mcp_overview_timeout(timeout_ms: u64) -> McpLoadFailure {
+    McpLoadFailure {
+        error: format!("GET /api/mcp did not answer within {} ms", timeout_ms),
+        reason: None,
+        timed_out: true,
+    }
+}
+
+/// The deadline answer of the codemode saves.
+pub fn mcp_codemode_save_timeout(timeout_ms: u64) -> McpLoadFailure {
+    McpLoadFailure {
+        error: format!(
+            "PUT /api/tools/settings did not answer within {} ms",
+            timeout_ms
+        ),
+        reason: None,
+        timed_out: true,
+    }
+}
+
+/// `McpCodemodeSaveResult`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpCodemodeSaveResult {
+    Ok(McpCodemodePreference),
+    Failed(McpLoadFailure),
+}
+
+/// `saveMcpCodemodePreference`: one change, answered with the value the
+/// route read back. `request` sends `{ codemode: preference }` and picks
+/// the stored preference from the answer (`isCodemodePreferenceValue`).
+pub fn save_mcp_codemode_preference(
+    preference: McpCodemodePreference,
+    request: &dyn Fn(McpCodemodePreference) -> Result<McpCodemodePreference, McpLoadFailure>,
+) -> McpCodemodeSaveResult {
+    match request(preference) {
+        Ok(stored) => McpCodemodeSaveResult::Ok(stored),
+        Err(failure) => McpCodemodeSaveResult::Failed(failure),
+    }
+}
+
+/// `McpCodemodeModeSaveResult`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpCodemodeModeSaveResult {
+    Ok(CodemodeModeSetting),
+    Failed(McpLoadFailure),
+}
+
+/// `saveMcpCodemodeMode`: sends `{ codemodeMode: mode }`, answered with the
+/// stored setting.
+pub fn save_mcp_codemode_mode(
+    mode: CodemodeMode,
+    request: &dyn Fn(CodemodeMode) -> Result<CodemodeModeSetting, McpLoadFailure>,
+) -> McpCodemodeModeSaveResult {
+    match request(mode) {
+        Ok(stored) => McpCodemodeModeSaveResult::Ok(stored),
+        Err(failure) => McpCodemodeModeSaveResult::Failed(failure),
+    }
+}
+
+/// `McpCodemodeInlineBudgetSaveResult`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum McpCodemodeInlineBudgetSaveResult {
+    Ok(CodemodeInlineBudgetSetting),
+    Failed(McpLoadFailure),
+}
+
+/// `saveMcpCodemodeInlineBudget`: sends `{ codemodeInlineBudget: budget }`
+/// (null removes it), answered with the stored setting.
+pub fn save_mcp_codemode_inline_budget(
+    budget: Option<f64>,
+    request: &dyn Fn(Option<f64>) -> Result<CodemodeInlineBudgetSetting, McpLoadFailure>,
+) -> McpCodemodeInlineBudgetSaveResult {
+    match request(budget) {
+        Ok(stored) => McpCodemodeInlineBudgetSaveResult::Ok(stored),
+        Err(failure) => McpCodemodeInlineBudgetSaveResult::Failed(failure),
+    }
+}
+
+#[cfg(test)]
+mod mcp_config_helpers_depth2_tests {
+    use super::*;
+
+    fn failure(reason: &str) -> McpLoadResult {
+        McpLoadResult::Failed(McpLoadFailure {
+            error: "no".to_string(),
+            reason: Some(reason.to_string()),
+            timed_out: false,
+        })
+    }
+
+    #[test]
+    fn overview_falls_back_to_global_on_cwd_refusal() {
+        // Refused folder: global answer carries the project error.
+        let result = load_mcp_overview(Some("/gone"), &|cwd| match cwd {
+            Some(_) => failure("cwd-invalid"),
+            None => McpLoadResult::Ok { project_error: None },
+        });
+        match result {
+            McpLoadResult::Ok { project_error } => {
+                assert_eq!(project_error.unwrap().reason.as_deref(), Some("cwd-invalid"));
+            }
+            other => panic!("{:?}", other),
+        }
+        // Other failures stand; no second request.
+        let result = load_mcp_overview(Some("/x"), &|cwd| {
+            assert!(cwd.is_some());
+            failure("mcp-off")
+        });
+        assert!(matches!(result, McpLoadResult::Failed(_)));
+        // Global failure replaces the project refusal.
+        let result = load_mcp_overview(Some("/gone"), &|cwd| match cwd {
+            Some(_) => failure("cwd-denied"),
+            None => failure("mcp-off"),
+        });
+        match result {
+            McpLoadResult::Failed(f) => assert_eq!(f.reason.as_deref(), Some("mcp-off")),
+            other => panic!("{:?}", other),
+        }
+        assert_eq!(
+            mcp_overview_timeout(15_000).error,
+            "GET /api/mcp did not answer within 15000 ms"
+        );
+        assert_eq!(
+            mcp_codemode_save_timeout(15_000).error,
+            "PUT /api/tools/settings did not answer within 15000 ms"
+        );
+    }
+
+    #[test]
+    fn codemode_saves_answer_with_the_stored_value() {
+        let saved = save_mcp_codemode_preference(McpCodemodePreference::Always, &|_| {
+            Ok(McpCodemodePreference::Automatic)
+        });
+        assert_eq!(saved, McpCodemodeSaveResult::Ok(McpCodemodePreference::Automatic));
+        let saved = save_mcp_codemode_mode(CodemodeMode::Only, &|mode| {
+            Ok(CodemodeModeSetting { value: mode, invalid: None })
+        });
+        assert!(matches!(saved, McpCodemodeModeSaveResult::Ok(_)));
+        let saved = save_mcp_codemode_inline_budget(None, &|budget| {
+            Ok(CodemodeInlineBudgetSetting { value: budget, invalid: None })
+        });
+        match saved {
+            McpCodemodeInlineBudgetSaveResult::Ok(setting) => assert_eq!(setting.value, None),
+            other => panic!("{:?}", other),
+        }
+    }
+}

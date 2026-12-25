@@ -2852,3 +2852,160 @@ mod subagents_depth_tests {
         );
     }
 }
+
+/// `settleOrphanedSubagentStatus`: a persisted running/queued status with
+/// no live child was left by a process that stopped mid-run.
+pub fn settle_orphaned_subagent_status(status: SubagentStatus) -> SubagentStatus {
+    match status {
+        SubagentStatus::Running | SubagentStatus::Queued => SubagentStatus::Interrupted,
+        other => other,
+    }
+}
+
+/// `configuredPackageRoots`: the configured packages with an installed
+/// path, roots resolved; uninstalled ones drop out. `packages` is
+/// `listConfiguredPackages()`' (source, installedPath) pairs.
+pub fn configured_package_roots(
+    packages: &[(String, Option<String>)],
+) -> Vec<SubagentPackageRoot> {
+    packages
+        .iter()
+        .filter_map(|(source, installed)| {
+            installed.as_ref().map(|path| SubagentPackageRoot {
+                source: source.clone(),
+                root: crate::lib::session_reader::resolve_path(path),
+            })
+        })
+        .collect()
+}
+
+/// `assertWritableProfileDirectory` for the project scope: the nearest
+/// existing ancestor of the profile directory must stay within the project
+/// root (a symlinked `.pi` must not write outside it). `exists` and
+/// `within_roots` are the filesystem checks.
+pub fn assert_writable_profile_directory(
+    cwd: &str,
+    agent_dir: &str,
+    scope: SubagentWritableScope,
+    exists: &dyn Fn(&str) -> bool,
+    within_roots: &dyn Fn(&str, &str) -> bool,
+) -> Result<String, String> {
+    let dir = writable_profile_directory(cwd, agent_dir, scope);
+    if scope == SubagentWritableScope::Global {
+        return Ok(dir);
+    }
+    let mut ancestor = dir.clone();
+    while !exists(&ancestor) {
+        let parent = match ancestor.rfind('/') {
+            Some(0) | None => "/".to_string(),
+            Some(at) => ancestor[..at].to_string(),
+        };
+        if parent == ancestor {
+            return Err("Agent profile directory is outside the project root".to_string());
+        }
+        ancestor = parent;
+    }
+    if !within_roots(&ancestor, cwd) {
+        return Err("Agent profile directory is outside the project root".to_string());
+    }
+    Ok(dir)
+}
+
+/// Where `saveProjectSubagentProfile` writes: the asserted project
+/// directory and `<name>.md` in it, with the profile stamped project-scoped.
+/// The document itself is `profile_document(compose_profile_frontmatter(..))`.
+pub fn save_project_subagent_profile(
+    cwd: &str,
+    agent_dir: &str,
+    profile: &SubagentProfile,
+    exists: &dyn Fn(&str) -> bool,
+    within_roots: &dyn Fn(&str, &str) -> bool,
+) -> Result<(String, SubagentProfile), String> {
+    let name = assert_profile_name(&profile.name)?;
+    let dir = assert_writable_profile_directory(
+        cwd,
+        agent_dir,
+        SubagentWritableScope::Project,
+        exists,
+        within_roots,
+    )?;
+    let file_path = format!("{}/{}.md", dir, name);
+    let mut saved = profile.clone();
+    saved.name = name;
+    saved.scope = SubagentScope::Project;
+    saved.file_path = Some(file_path.clone());
+    Ok((file_path, saved))
+}
+
+/// `deleteProjectSubagentProfile`: the file to unlink, when it exists.
+pub fn delete_project_subagent_profile(
+    cwd: &str,
+    agent_dir: &str,
+    name: &str,
+    exists: &dyn Fn(&str) -> bool,
+    within_roots: &dyn Fn(&str, &str) -> bool,
+) -> Result<Option<String>, String> {
+    let safe_name = assert_profile_name(name)?;
+    let dir = assert_writable_profile_directory(
+        cwd,
+        agent_dir,
+        SubagentWritableScope::Project,
+        exists,
+        within_roots,
+    )?;
+    let file_path = format!("{}/{}.md", dir, safe_name);
+    Ok(if exists(&file_path) { Some(file_path) } else { None })
+}
+
+#[cfg(test)]
+mod subagents_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn orphaned_statuses_settle_and_roots_resolve() {
+        assert_eq!(
+            settle_orphaned_subagent_status(SubagentStatus::Running),
+            SubagentStatus::Interrupted
+        );
+        assert_eq!(
+            settle_orphaned_subagent_status(SubagentStatus::Queued),
+            SubagentStatus::Interrupted
+        );
+        assert_eq!(
+            settle_orphaned_subagent_status(SubagentStatus::Completed),
+            SubagentStatus::Completed
+        );
+        let roots = configured_package_roots(&[
+            ("npm:a".to_string(), Some("/pkgs/./a".to_string())),
+            ("npm:b".to_string(), None),
+        ]);
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].root, "/pkgs/a");
+    }
+
+    #[test]
+    fn project_profile_paths_stay_inside_the_project() {
+        let exists = |path: &str| path == "/proj" || path == "/proj/.pi/agents/rev.md";
+        let within = |path: &str, root: &str| path == root || path.starts_with(&format!("{}/", root));
+        let profile = SubagentProfile {
+            name: "rev".to_string(),
+            ..Default::default()
+        };
+        let (path, saved) =
+            save_project_subagent_profile("/proj", "/agent", &profile, &exists, &within).unwrap();
+        assert_eq!(path, "/proj/.pi/agents/rev.md");
+        assert_eq!(saved.scope, SubagentScope::Project);
+        assert_eq!(saved.file_path.as_deref(), Some("/proj/.pi/agents/rev.md"));
+        assert_eq!(
+            delete_project_subagent_profile("/proj", "/agent", "rev", &exists, &within).unwrap(),
+            Some("/proj/.pi/agents/rev.md".to_string())
+        );
+        assert_eq!(
+            delete_project_subagent_profile("/proj", "/agent", "gone", &exists, &within).unwrap(),
+            None
+        );
+        // A symlinked ancestor escaping the root is refused.
+        let escapes = |_: &str, _: &str| false;
+        assert!(save_project_subagent_profile("/proj", "/agent", &profile, &exists, &escapes).is_err());
+    }
+}

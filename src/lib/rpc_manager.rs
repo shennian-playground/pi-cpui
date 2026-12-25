@@ -1185,3 +1185,122 @@ mod rpc_manager_depth_tests {
         assert_eq!(set_rpc_session_tools_decision(&input), ToolsDecision::RestartFromFile);
     }
 }
+
+/// `getSubagentRun`'s route: the run in the map; else a live wrapper's run
+/// (running while it runs, settled otherwise); else the file's, settled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubagentRunSource {
+    Stored,
+    LiveWrapper,
+    File,
+    None,
+}
+
+pub fn get_subagent_run_source(
+    stored: bool,
+    wrapper_alive: bool,
+    wrapper_has_run: bool,
+    file_has_run: bool,
+) -> SubagentRunSource {
+    if stored {
+        SubagentRunSource::Stored
+    } else if wrapper_alive && wrapper_has_run {
+        SubagentRunSource::LiveWrapper
+    } else if file_has_run {
+        SubagentRunSource::File
+    } else {
+        SubagentRunSource::None
+    }
+}
+
+/// `steerSubagent`'s checks, in the controller's order; the answer is the
+/// trimmed message to steer with.
+pub fn steer_subagent(
+    wrapper_alive: bool,
+    wrapper_running: bool,
+    turn_limit_reached: bool,
+    message: &str,
+) -> Result<String, Refusal> {
+    if !wrapper_alive || !wrapper_running {
+        return Err(Refusal::new("Subagent is not running", 409));
+    }
+    if turn_limit_reached {
+        return Err(Refusal::new(
+            "Subagent reached its turn limit and is stopping; resume it to continue",
+            409,
+        ));
+    }
+    if message.trim().is_empty() {
+        return Err(Refusal::new("Steering message is required", 400));
+    }
+    Ok(message.trim().to_string())
+}
+
+/// `abortSubagent`'s route.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubagentAbortRoute {
+    /// Queued: mark abort-requested and cancel the queue slot.
+    CancelQueued,
+    /// Still connecting its MCP servers: end the wait.
+    EndMcpWait,
+    /// Running: mark abort-requested (when stored) and abort the wrapper.
+    AbortWrapper,
+}
+
+pub fn abort_subagent(
+    stored_status_queued: bool,
+    cancel_queued_ok: Option<bool>,
+    mcp_waiting: bool,
+    wrapper_alive: bool,
+    wrapper_running: bool,
+) -> Result<SubagentAbortRoute, Refusal> {
+    if stored_status_queued {
+        return match cancel_queued_ok {
+            Some(true) => Ok(SubagentAbortRoute::CancelQueued),
+            _ => Err(Refusal::new("Subagent is no longer queued", 409)),
+        };
+    }
+    if mcp_waiting {
+        return Ok(SubagentAbortRoute::EndMcpWait);
+    }
+    if !wrapper_alive || !wrapper_running {
+        return Err(Refusal::new("Subagent is not running", 409));
+    }
+    Ok(SubagentAbortRoute::AbortWrapper)
+}
+
+#[cfg(test)]
+mod rpc_manager_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn subagent_run_steer_and_abort_decisions() {
+        assert_eq!(get_subagent_run_source(true, false, false, false), SubagentRunSource::Stored);
+        assert_eq!(get_subagent_run_source(false, true, true, true), SubagentRunSource::LiveWrapper);
+        assert_eq!(get_subagent_run_source(false, true, false, true), SubagentRunSource::File);
+        assert_eq!(get_subagent_run_source(false, false, false, false), SubagentRunSource::None);
+
+        assert_eq!(steer_subagent(true, true, false, "  go  ").unwrap(), "go");
+        assert_eq!(steer_subagent(false, true, false, "go").unwrap_err().status, 409);
+        assert_eq!(
+            steer_subagent(true, true, true, "go").unwrap_err().message,
+            "Subagent reached its turn limit and is stopping; resume it to continue"
+        );
+        assert_eq!(steer_subagent(true, true, false, "  ").unwrap_err().status, 400);
+
+        assert_eq!(
+            abort_subagent(true, Some(true), false, false, false).unwrap(),
+            SubagentAbortRoute::CancelQueued
+        );
+        assert_eq!(abort_subagent(true, Some(false), false, true, true).unwrap_err().status, 409);
+        assert_eq!(
+            abort_subagent(false, None, true, false, false).unwrap(),
+            SubagentAbortRoute::EndMcpWait
+        );
+        assert_eq!(
+            abort_subagent(false, None, false, true, true).unwrap(),
+            SubagentAbortRoute::AbortWrapper
+        );
+        assert_eq!(abort_subagent(false, None, false, true, false).unwrap_err().status, 409);
+    }
+}

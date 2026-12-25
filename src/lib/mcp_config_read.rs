@@ -2091,3 +2091,130 @@ mod mcp_config_read_depth_tests {
         assert_eq!(merged.get("exposure"), Some(&text("direct")));
     }
 }
+
+/// `readMcpServerDefinition`: entry `name` of `scope` as the listing reads
+/// it, with the config a session would connect; absent when not listed, and
+/// the config absent when pi refuses the entry.
+pub fn read_mcp_server_definition(
+    described: &[DescribedServer],
+    scope: McpScope,
+    name: &str,
+) -> Option<McpServerDefinition> {
+    let found = described
+        .iter()
+        .find(|server| server.info.scope == scope && server.info.name == name)?;
+    Some(McpServerDefinition {
+        info: found.info.clone(),
+        config: if found.info.invalid_error.is_none() {
+            found.config.clone()
+        } else {
+            None
+        },
+    })
+}
+
+/// `ProjectMcpServers`: what a project's `.pi/mcp.json` declares.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectMcpServers {
+    pub file: McpConfigFileInfo,
+    pub servers: Vec<McpServerInfo>,
+}
+
+/// `readProjectMcpServers` over a finished `read_mcp_server_configs`: the
+/// project file and its servers alone. The global file was read too, only
+/// to tell which project entries replace a global one.
+pub fn read_project_mcp_servers(read: McpConfigRead) -> Result<ProjectMcpServers, String> {
+    let file = read
+        .files
+        .into_iter()
+        .find(|info| info.scope == McpScope::Project)
+        .ok_or_else(|| "the project file was not read".to_string())?;
+    Ok(ProjectMcpServers {
+        file,
+        servers: read
+            .servers
+            .into_iter()
+            .filter(|server| server.scope == McpScope::Project)
+            .collect(),
+    })
+}
+
+/// `readMcpOverview`'s listed files: a file whose servers are all listed —
+/// statuses of names it no longer defines can go. The auto-enable problem
+/// does not unlist a file.
+pub fn mcp_listed_files(files: &[McpConfigFileInfo]) -> Vec<McpConfigFileInfo> {
+    files
+        .iter()
+        .filter(|file| {
+            !file
+                .problems
+                .iter()
+                .any(|problem| problem.reason != FileProblemReason::AutoEnableCodemodeInvalid)
+        })
+        .cloned()
+        .collect()
+}
+
+/// Whether sessions load the project's settings, as `readMcpOverview`
+/// decides it: only a trust status that says trusted.
+pub fn mcp_project_settings_load(trusted: Option<bool>) -> bool {
+    trusted == Some(true)
+}
+
+/// The panel's rule for a project's servers being read
+/// (`trust.decision === true`): anything else is untrusted.
+pub fn mcp_project_untrusted(decision: Option<bool>) -> bool {
+    decision != Some(true)
+}
+
+#[cfg(test)]
+mod mcp_config_read_depth2_tests {
+    use super::*;
+
+    fn server(scope: McpScope, name: &str, invalid: Option<&str>) -> DescribedServer {
+        let mut info = McpServerInfo::new(name, scope, "/mcp.json", "key".to_string());
+        info.invalid_error = invalid.map(|error| error.to_string());
+        DescribedServer {
+            info,
+            loads: invalid.is_none(),
+            sends_provider_token: false,
+            value: ConfigValue::Object(Vec::new()),
+            config: Some(ConfigValue::Object(Vec::new())),
+        }
+    }
+
+    #[test]
+    fn definition_and_project_views() {
+        let described = vec![
+            server(McpScope::Global, "a", None),
+            server(McpScope::Project, "a", Some("bad")),
+        ];
+        let definition = read_mcp_server_definition(&described, McpScope::Global, "a").unwrap();
+        assert!(definition.config.is_some());
+        let definition = read_mcp_server_definition(&described, McpScope::Project, "a").unwrap();
+        assert!(definition.config.is_none());
+        assert!(read_mcp_server_definition(&described, McpScope::Global, "zz").is_none());
+
+        let mut project_file = McpConfigFileInfo::new(McpScope::Project, "/p/.pi/mcp.json".to_string());
+        project_file.problems = vec![McpConfigFileProblem {
+            reason: FileProblemReason::AutoEnableCodemodeInvalid,
+            error: "x".to_string(),
+        }];
+        let read = McpConfigRead {
+            files: vec![
+                McpConfigFileInfo::new(McpScope::Global, "/g/mcp.json".to_string()),
+                project_file,
+            ],
+            servers: described.iter().map(|server| server.info.clone()).collect(),
+        };
+        // The auto-enable problem alone keeps the file listed.
+        assert_eq!(mcp_listed_files(&read.files).len(), 2);
+        let project = read_project_mcp_servers(read).unwrap();
+        assert_eq!(project.servers.len(), 1);
+        assert_eq!(project.servers[0].scope, McpScope::Project);
+        assert!(mcp_project_settings_load(Some(true)));
+        assert!(!mcp_project_settings_load(None));
+        assert!(mcp_project_untrusted(None));
+        assert!(!mcp_project_untrusted(Some(true)));
+    }
+}

@@ -51,6 +51,7 @@ pub struct Shell {
     pub cwd: String,
     pub jump_row: Option<usize>,
     pub more_shown: std::collections::HashMap<String, usize>,
+    pub group_expansion: std::collections::HashMap<String, bool>,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -104,6 +105,7 @@ impl Default for Shell {
             cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| ".".to_string()),
             jump_row: None,
             more_shown: Default::default(),
+            group_expansion: Default::default(),
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }

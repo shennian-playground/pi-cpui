@@ -62,8 +62,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             };
             ui.scroll().fill().h_fill().children(|ui| {
             for (group_name, sessions) in &owned {
-                ui.row().h(28).gap(4).items_center().children(|ui| {
-                    ui.icon(IconName::ChevronDown)
+                // isGroupExpanded (session-tree.ts:218): explicit choice,
+                // else current project only.
+                let current = shell.cwd.rsplit('/').next().unwrap_or(&shell.cwd) == group_name;
+                let expanded = shell.group_expansion.get(group_name).copied().unwrap_or(current);
+                let (_, header) = ui.row().h(28).gap(4).items_center().children_with_response(|ui| {
+                    ui.icon(if expanded { IconName::ChevronDown } else { IconName::ChevronRight })
                         .size(14)
                         .text_color(c(theme::DIM));
                     ui.text(group_name)
@@ -71,6 +75,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .font_bold()
                         .text_color(c(theme::MUTED));
                 });
+                if header.clicked() {
+                    shell.group_expansion.insert(group_name.clone(), !expanded);
+                }
+                if !expanded {
+                    continue;
+                }
                 let limit = GROUP_VISIBLE_LIMIT + shell.more_shown.get(group_name).copied().unwrap_or(0);
                 for (title, when, running) in sessions.iter().take(limit) {
                     let selected = shell.selected == index;

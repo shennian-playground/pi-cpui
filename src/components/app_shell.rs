@@ -1110,16 +1110,24 @@ fn vsep(ui: &mut Ui<'_>) {
 /// 12px muted label, 15px icon; icon-only cells are 36 wide
 /// (TOP_BAR_ICON_BUTTON_SIZE = var(--top-bar-height)).
 fn top_cell(ui: &mut Ui<'_>, label: &str, icon: IconName) -> bool {
-    let row = ui.row().h(36).gap(6).items_center().justify_center()
-        .hover(|s| s.bg(c(theme::HOVER())));
+    top_cell_state(ui, label, icon, false)
+}
+
+/// Disabled cells (AppShell: no selected session / no messages):
+/// text-dim at opacity 0.45, no hover.
+fn top_cell_state(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool) -> bool {
+    // opacity 0.45 over the panel: muted #b7b7b7 on #242424 -> ~#5c5c5c.
+    let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
+    let row = ui.row().h(36).gap(6).items_center().justify_center();
+    let row = if disabled { row } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
     let row = if label.is_empty() { row.w(36) } else { row.px(12) };
     let (_, resp) = row.children_with_response(|ui| {
-        ui.icon(icon).size(15).text_color(c(theme::MUTED()));
+        ui.icon(icon).size(15).text_color(c(color));
         if !label.is_empty() {
-            ui.text(label).text_size(12).text_color(c(theme::MUTED()));
+            ui.text(label).text_size(12).text_color(c(color));
         }
     });
-    resp.clicked()
+    !disabled && resp.clicked()
 }
 
 
@@ -1243,7 +1251,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ("工具", IconName::Wrench, Some(TopPanel::Tools)),
                 ];
                 for (label, icon, panel) in actions {
-                    let clicked = top_cell(ui, if lay.compact { "" } else { label }, icon);
+                    let clicked = top_cell_state(ui, if lay.compact { "" } else { label }, icon, shell.messages.is_empty());
                     vsep(ui);
                     if clicked {
                         match label {
@@ -1325,7 +1333,9 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .text_color(c(theme::MUTED()));
                 }
             }
-            if !context_text.is_empty() {
+            // renderSessionStatsButton: null while no stats/context;
+            // an empty new session shows no battery/percent either.
+            if !context_text.is_empty() && !shell.messages.is_empty() {
                 ui.icon(IconName::Battery)
                     .size(12)
                     .text_color(c(context_percent_color(usage.percent)));

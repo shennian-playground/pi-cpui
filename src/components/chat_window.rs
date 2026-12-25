@@ -1724,9 +1724,22 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.text("\u{3c0}").text_size(40).font_bold().text_color(c(theme::ACCENT()));
                                 ui.column().gap(2).children(|ui| {
                                     ui.text("Pi Web").text_size(22).font_bold().mono().text_color(c(theme::TEXT()));
-                                    ui.text(if shell.cwd == "." { "" } else { &shell.cwd }).text_size(12).mono().text_color(c(theme::DIM()));
+                                    // .new-session-meta: 11px dim mono versions line.
+                                    ui.text("web v0.22.2 \u{b7} pi v1.10.0").text_size(11).mono().text_color(c(theme::DIM()));
                                 });
                             });
+                        });
+                        ui.spacer();
+                    });
+                    // .new-session-context: min-height 28, margin 0 0 6 -6,
+                    // project folder + name + chevron on composer's edge.
+                    ui.row().w_fill().pl(10).pr(52).children(|ui| {
+                        ui.spacer();
+                        ui.row().w(lay.content_w).h(28).mb(6).gap(4).items_center().children(|ui| {
+                            ui.icon(cpui::IconName::Folder).size(13).text_color(c(theme::MUTED()));
+                            let proj = shell.cwd.rsplit('/').next().unwrap_or(&shell.cwd).to_string();
+                            ui.text(proj).text_size(12).text_color(c(theme::MUTED()));
+                            ui.icon(cpui::IconName::ChevronDown).size(12).text_color(c(theme::DIM()));
                         });
                         ui.spacer();
                     });

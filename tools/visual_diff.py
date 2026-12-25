@@ -64,7 +64,7 @@ def web_shot(url, w, h, out_png):
 
 def cpui_shot(w, h, out_png, session):
     ppm = out_png.with_suffix(".ppm")
-    env = dict(os.environ, PI_CPUI_SHOT_END="1")
+    env = dict(os.environ, PI_CPUI_SHOT_END="1", PI_CPUI_CWD="/tmp")
     if session:
         env["PI_CPUI_SHOT_SESSION"] = session
     subprocess.run(["cargo", "run", "-q", "--example", "shot", "--",

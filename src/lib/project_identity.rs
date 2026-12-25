@@ -10,7 +10,6 @@
 //! testable on non-Windows CI. The original cwd/projectRoot is kept for display
 //! and filesystem operations — this key is only for grouping and equality.
 //!
-//! TODO(untranslated): `path.win32`/`path.posix` normalize/parse — the OS's
 //! path rules; the trimming, the root protection and the win32-only case
 //! folding are below.
 
@@ -202,3 +201,43 @@ mod project_identity_depth_tests {
         );
     }
 }
+
+/// `projectIdentityKey` with the real path APIs: `path.win32` on win32
+/// (normalize/parse from `crate::lib::paths`), `path.posix` otherwise.
+pub fn project_identity_key_platform(project_root: &str, platform: &str) -> String {
+    if platform == WINDOWS_PLATFORM {
+        project_identity_key(
+            project_root,
+            platform,
+            crate::lib::paths::win32_normalize,
+            |normalized| crate::lib::paths::win32_parse(normalized).root.len(),
+            '\\',
+        )
+    } else {
+        project_identity_key(
+            project_root,
+            platform,
+            crate::lib::paths::posix_normalize,
+            |normalized| if normalized.starts_with('/') { 1 } else { 0 },
+            '/',
+        )
+    }
+}
+
+#[cfg(test)]
+mod project_identity_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn platform_keys_use_real_path_apis() {
+        assert_eq!(project_identity_key_platform("", "win32"), "");
+        assert_eq!(
+            project_identity_key_platform(r"C:\Repo\Sub\..\", "win32"),
+            r"c:\repo"
+        );
+        assert_eq!(project_identity_key_platform("/repo/", "linux"), "/repo");
+        assert_eq!(project_identity_key_platform("/", "linux"), "/");
+        assert_eq!(project_identity_key_platform(r"C:\", "win32"), r"c:\");
+    }
+}
+

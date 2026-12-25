@@ -241,6 +241,167 @@ impl PageConnections {
     }
 }
 
+
+use crate::lib::debug_types::{
+    DebugPageVisibility, DebugPollOutcome, DebugRunningPoll, DebugRunningPollLast,
+    DebugVisibilityState,
+};
+
+/// The visibility history `startPageVisibilityTracking`/`readPageVisibility`
+/// keep: when tracking began, the last hide/show, and how often it hid.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PageVisibilityTracker {
+    pub tracking_since: Option<u64>,
+    pub last_hidden_at: Option<u64>,
+    pub last_visible_at: Option<u64>,
+    pub hidden_count: u64,
+}
+
+impl PageVisibilityTracker {
+    /// `startPageVisibilityTracking`: once per page, and only with a
+    /// document. Returns whether this call started it (the caller then
+    /// installs the passive listener).
+    pub fn start_page_visibility_tracking(&mut self, now: u64, has_document: bool) -> bool {
+        if self.tracking_since.is_some() || !has_document {
+            return false;
+        }
+        self.tracking_since = Some(now);
+        true
+    }
+
+    /// `recordVisibility`: a hide stamps and counts; anything else is a show.
+    pub fn record_visibility(&mut self, hidden: bool, now: u64) {
+        if hidden {
+            self.last_hidden_at = Some(now);
+            self.hidden_count += 1;
+        } else {
+            self.last_visible_at = Some(now);
+        }
+    }
+
+    /// `readPageVisibility`: the current state beside the history.
+    pub fn read_page_visibility(&self, currently_hidden: bool) -> DebugPageVisibility {
+        DebugPageVisibility {
+            state: if currently_hidden {
+                DebugVisibilityState::Hidden
+            } else {
+                DebugVisibilityState::Visible
+            },
+            tracking_since: self.tracking_since,
+            last_hidden_at: self.last_hidden_at,
+            last_visible_at: self.last_visible_at,
+            hidden_count: self.hidden_count,
+        }
+    }
+}
+
+/// The running-poll aggregate `noteRunningPoll`/`readRunningPoll` keep.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunningPollTracker {
+    pub count: u64,
+    pub failures: u64,
+    pub last: Option<DebugRunningPollLast>,
+}
+
+impl RunningPollTracker {
+    /// `noteRunningPoll`: records one finished poll. `ended_at` is when its
+    /// answer was read; without one the poll is measured up to `now`.
+    /// Duration never goes below zero.
+    pub fn note_running_poll(
+        &mut self,
+        started_at: u64,
+        outcome: DebugPollOutcome,
+        http_status: Option<u16>,
+        ended_at: Option<u64>,
+        now: u64,
+    ) {
+        self.count += 1;
+        if outcome == DebugPollOutcome::Error {
+            self.failures += 1;
+        }
+        self.last = Some(DebugRunningPollLast {
+            at: now,
+            duration_ms: ended_at.unwrap_or(now).saturating_sub(started_at),
+            outcome,
+            http_status,
+        });
+    }
+
+    /// `readRunningPoll`: a copy, so callers cannot rewrite the record.
+    pub fn read_running_poll(&self) -> DebugRunningPoll {
+        DebugRunningPoll {
+            count: self.count,
+            failures: self.failures,
+            last: self.last.clone(),
+        }
+    }
+}
+
+/// `readHttpProtocol`: the navigation entry's `nextHopProtocol` when the
+/// browser says, else plain `http:` means HTTP/1.1, else unknown. No
+/// performance API at all is unknown, whatever the location.
+pub fn read_http_protocol(
+    has_performance: bool,
+    next_hop_protocol: Option<&str>,
+    location_protocol: Option<&str>,
+) -> Option<String> {
+    if !has_performance {
+        return None;
+    }
+    if let Some(protocol) = next_hop_protocol.filter(|protocol| !protocol.is_empty()) {
+        return Some(protocol.to_string());
+    }
+    if location_protocol == Some("http:") {
+        return Some("http/1.1".to_string());
+    }
+    None
+}
+
+#[cfg(test)]
+mod page_debug_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn visibility_tracking_starts_once_and_counts_hides() {
+        let mut tracker = PageVisibilityTracker::default();
+        assert!(!tracker.start_page_visibility_tracking(100, false));
+        assert!(tracker.start_page_visibility_tracking(100, true));
+        assert!(!tracker.start_page_visibility_tracking(200, true));
+        tracker.record_visibility(true, 300);
+        tracker.record_visibility(false, 400);
+        tracker.record_visibility(true, 500);
+        let read = tracker.read_page_visibility(true);
+        assert_eq!(read.state, DebugVisibilityState::Hidden);
+        assert_eq!(read.tracking_since, Some(100));
+        assert_eq!(read.last_hidden_at, Some(500));
+        assert_eq!(read.last_visible_at, Some(400));
+        assert_eq!(read.hidden_count, 2);
+    }
+
+    #[test]
+    fn running_polls_count_failures_and_clamp_duration() {
+        let mut tracker = RunningPollTracker::default();
+        tracker.note_running_poll(1000, DebugPollOutcome::Ok, Some(200), Some(1250), 1300);
+        tracker.note_running_poll(2000, DebugPollOutcome::Error, Some(500), None, 2100);
+        tracker.note_running_poll(3000, DebugPollOutcome::Aborted, None, Some(2900), 3100);
+        let read = tracker.read_running_poll();
+        assert_eq!(read.count, 3);
+        assert_eq!(read.failures, 1);
+        let last = read.last.unwrap();
+        assert_eq!(last.at, 3100);
+        assert_eq!(last.duration_ms, 0);
+        assert_eq!(last.http_status, None);
+    }
+
+    #[test]
+    fn http_protocol_prefers_the_navigation_entry() {
+        assert_eq!(read_http_protocol(true, Some("h2"), Some("http:")).as_deref(), Some("h2"));
+        assert_eq!(read_http_protocol(true, Some(""), Some("http:")).as_deref(), Some("http/1.1"));
+        assert_eq!(read_http_protocol(true, None, Some("https:")), None);
+        assert_eq!(read_http_protocol(false, Some("h2"), Some("http:")), None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

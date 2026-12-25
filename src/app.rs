@@ -50,6 +50,7 @@ pub struct Shell {
     pub pinned_ids: std::collections::HashSet<String>,
     pub cwd: String,
     pub jump_row: Option<usize>,
+    pub more_shown: std::collections::HashMap<String, usize>,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -102,6 +103,7 @@ impl Default for Shell {
             pinned_ids: pinned_ids_std(),
             cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| ".".to_string()),
             jump_row: None,
+            more_shown: Default::default(),
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }

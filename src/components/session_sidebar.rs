@@ -71,7 +71,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .font_bold()
                         .text_color(c(theme::MUTED));
                 });
-                for (title, when, running) in sessions.iter().take(GROUP_VISIBLE_LIMIT) {
+                let limit = GROUP_VISIBLE_LIMIT + shell.more_shown.get(group_name).copied().unwrap_or(0);
+                for (title, when, running) in sessions.iter().take(limit) {
                     let selected = shell.selected == index;
                     let bg = if selected { theme::SELECTED } else { theme::PANEL };
                     let (_, response) = ui
@@ -126,6 +127,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     }
                     index += 1;
+                }
+                if sessions.len() > limit {
+                    if ui.button(&format!("显示更多（还有 {}）", sessions.len() - limit)).ghost().small().clicked() {
+                        *shell.more_shown.entry(group_name.clone()).or_default() += 20;
+                    }
                 }
                 ui.text(" ").text_sm();
             }

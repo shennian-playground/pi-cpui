@@ -1332,7 +1332,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 }
                 if !parts.is_empty() {
-                    ui.text(parts.join("  ")).truncate()
+                    ui.text(parts.join("    ")).truncate()
                         .text_size(11)
                         .text_color(c(theme::MUTED()));
                 }

@@ -3,9 +3,14 @@
 //! Locked read-modify-write of the global `settings.json` for keys pi's
 //! SettingsManager has no setter for (`defaultTools`).
 //!
-//! TODO(untranslated): readGlobalSettings / updateGlobalSettings — the
-//! `proper-lockfile` lock, `mkdirSync` and the 0600 write are host file-system
-//! operations. The JSON parsing and `defaultTools` validation are translated.
+//! `readGlobalSettings`/`updateGlobalSettings` are translated with
+//! `std::fs`: `proper-lockfile`'s lock is a **directory** named
+//! `<path>.lock` (mkdir is the atomic create), retried with the
+//! source's backoff (10 retries, factor 2, 20 ms minimum, 500 ms
+//! maximum), with a stale lock (older than the 10 s default) removed
+//! before retrying; the write is `mkdirSync` of the parent, a `wx`
+//! 0600 `{}` when the file is missing, and the pretty JSON back with
+//! mode 0600.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -245,12 +250,136 @@ pub fn stringify_settings_pretty(settings: &BTreeMap<String, SettingsValue>) -> 
     pretty(&SettingsValue::Object(settings.clone()), 0)
 }
 
-/// TODO(untranslated): readGlobalSettings — the lock and file read (see the
-/// module TODO). The parse step is `parse_settings_text`.
-/// TODO(untranslated): updateGlobalSettings — mkdir, lock, the 0600 initial
-/// file and the write; `stringify_settings_pretty` is the JSON output.
+/// `settingsFileExists`/`existsSync(path)`.
 pub fn settings_file_exists(path: &str) -> bool {
     Path::new(path).exists()
+}
+
+/// `proper-lockfile`'s default stale threshold, in ms.
+pub const LOCK_STALE_MS: u64 = 10_000;
+
+/// `lockfile.lock(path, LOCK_OPTIONS)`: the lock is the
+/// directory `<path>.lock`, created with mkdir (the atomic
+/// create), retried with the source's backoff. A lock older
+/// than the stale threshold is removed before retrying.
+/// The directory is removed when the lock is dropped.
+pub struct SettingsLock {
+    lock_path: String,
+}
+
+impl Drop for SettingsLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir(&self.lock_path);
+    }
+}
+
+/// `lockfile.lock(path, LOCK_OPTIONS)`: `None` when the
+/// lock could not be taken within the retries.
+pub fn lock_settings_file(path: &str) -> Option<SettingsLock> {
+    let lock_path = format!("{path}.lock");
+    let mut retries = 0u32;
+    loop {
+        match std::fs::create_dir(&lock_path) {
+            Ok(()) => return Some(SettingsLock { lock_path }),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                // A stale lock is removed and retried.
+                let stale = std::fs::metadata(&lock_path)
+                    .ok()
+                    .and_then(|metadata| metadata.modified().ok())
+                    .map(|modified| {
+                        std::time::SystemTime::now()
+                            .duration_since(modified)
+                            .map(|elapsed| elapsed.as_millis() as u64)
+                            .unwrap_or(0)
+                            > LOCK_STALE_MS
+                    })
+                    .unwrap_or(false);
+                if stale {
+                    let _ = std::fs::remove_dir(&lock_path);
+                }
+                retries += 1;
+                if retries > LOCK_RETRIES {
+                    return None;
+                }
+                let delay = (LOCK_MIN_TIMEOUT_MS * 2u64.pow(retries - 1))
+                    .min(LOCK_MAX_TIMEOUT_MS);
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+            }
+            Err(_) => return None,
+        }
+    }
+}
+
+/// `readGlobalSettings(settingsPath, read)`: the settings
+/// under the lock; a missing file reads as `{}` without
+/// being created.
+pub fn read_global_settings<T>(
+    settings_path: &str,
+    read: impl FnOnce(&BTreeMap<String, SettingsValue>) -> Result<T, String>,
+) -> Result<T, String> {
+    if !settings_file_exists(settings_path) {
+        return read(&BTreeMap::new());
+    }
+    let _lock = lock_settings_file(settings_path).ok_or_else(|| format!("{settings_path}: could not lock settings file"))?;
+    let text = std::fs::read_to_string(settings_path)
+        .map_err(|error| format!("{settings_path}: {error}"))?;
+    let settings = parse_settings_text(settings_path, &text)?;
+    match settings {
+        SettingsValue::Object(object) => read(&object),
+        _ => Err("Invalid settings.json: expected an object".to_string()),
+    }
+}
+
+/// `updateGlobalSettings(settingsPath, update)`: the
+/// settings changed under the lock and written back with
+/// mode 0600. `update` mutates the object it is given; a
+/// file that does not parse is left untouched.
+pub fn update_global_settings<T>(
+    settings_path: &str,
+    update: impl FnOnce(&mut BTreeMap<String, SettingsValue>) -> Result<T, String>,
+) -> Result<T, String> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    if let Some(parent) = Path::new(settings_path).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(settings_path)
+    {
+        Ok(_) => {}
+        Err(error)
+            if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    let _lock = lock_settings_file(settings_path).ok_or_else(|| format!("{settings_path}: could not lock settings file"))?;
+    let text = std::fs::read_to_string(settings_path)
+        .map_err(|error| format!("{settings_path}: {error}"))?;
+    let settings = parse_settings_text(settings_path, &text)?;
+    let mut settings = match settings {
+        SettingsValue::Object(object) => object,
+        _ => {
+            return Err("Invalid settings.json: expected an object".to_string());
+        }
+    };
+    let result = update(&mut settings)?;
+    std::fs::write(settings_path, stringify_settings_pretty(&settings))
+        .map_err(|error| error.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            settings_path,
+            std::fs::Permissions::from_mode(0o600),
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -304,5 +433,135 @@ mod tests {
     fn pretty_output_uses_two_spaces() {
         let settings = object(&[("a", SettingsValue::Number(1.0))]);
         assert_eq!(stringify_settings_pretty(&settings), "{\n  \"a\": 1\n}");
+    }
+}
+
+#[cfg(test)]
+mod global_settings_file_depth_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "pi-cpui-global-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_lock_is_a_directory_beside_the_file() {
+        // `proper-lockfile` creates the lock at `<path>.lock`.
+        let dir = temp_dir("lock");
+        let path = dir.join("settings.json");
+        std::fs::write(&path, "{}").unwrap();
+        let path_text = path.to_string_lossy().into_owned();
+        let lock_path = format!("{path_text}.lock");
+        let held = lock_settings_file(&path_text).unwrap();
+        assert!(std::path::Path::new(&lock_path).is_dir());
+        // A second lock cannot be taken while it is held.
+        assert!(lock_settings_file(&path_text).is_none());
+        drop(held);
+        assert!(!std::path::Path::new(&lock_path).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_file_reads_as_empty_without_being_created() {
+        let dir = temp_dir("missing");
+        let path = dir.join("settings.json");
+        let path_text = path.to_string_lossy().into_owned();
+        let read = read_global_settings(&path_text, |settings| {
+            Ok(settings.is_empty())
+        })
+        .unwrap();
+        assert!(read);
+        assert!(!path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_read_answers_the_parsed_settings() {
+        let dir = temp_dir("read");
+        let path = dir.join("settings.json");
+        std::fs::write(&path, "{\"a\": 1}").unwrap();
+        let path_text = path.to_string_lossy().into_owned();
+        let read = read_global_settings(&path_text, |settings| {
+            settings
+                .get("a")
+                .and_then(SettingsValue::as_f64)
+                .ok_or_else(|| "missing".to_string())
+        })
+        .unwrap();
+        assert_eq!(read, 1.0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unparsable_file_is_named_in_the_error() {
+        let dir = temp_dir("broken");
+        let path = dir.join("settings.json");
+        std::fs::write(&path, "{").unwrap();
+        let path_text = path.to_string_lossy().into_owned();
+        let error = read_global_settings(&path_text, |_| Ok(())).unwrap_err();
+        assert!(error.starts_with(&path_text), "{error}");
+        // The file stays where it is.
+        assert!(path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_update_creates_the_file_with_0600_and_pretty_json() {
+        let dir = temp_dir("update");
+        let path = dir.join("settings.json");
+        let path_text = path.to_string_lossy().into_owned();
+        let answered = update_global_settings(&path_text, |settings| {
+            settings.insert("defaultTools".to_string(), SettingsValue::Array(vec![SettingsValue::String("+codemode".into())]));
+            Ok(42)
+        })
+        .unwrap();
+        assert_eq!(answered, 42);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            text,
+            "{\n  \"defaultTools\": [\n    \"+codemode\"\n  ]\n}"
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_update_leaves_an_unparsable_file_untouched() {
+        let dir = temp_dir("update-broken");
+        let path = dir.join("settings.json");
+        std::fs::write(&path, "{").unwrap();
+        let path_text = path.to_string_lossy().into_owned();
+        assert!(update_global_settings(&path_text, |_| Ok(())).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_update_creates_missing_parent_directories() {
+        let dir = temp_dir("update-parent");
+        let path = dir.join("nested").join("settings.json");
+        let path_text = path.to_string_lossy().into_owned();
+        update_global_settings(&path_text, |_| Ok(())).unwrap();
+        assert!(path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_backoff_matches_the_source_options() {
+        assert_eq!(LOCK_RETRIES, 10);
+        assert_eq!(LOCK_MIN_TIMEOUT_MS, 20);
+        assert_eq!(LOCK_MAX_TIMEOUT_MS, 500);
+        assert_eq!(LOCK_STALE_MS, 10_000);
     }
 }

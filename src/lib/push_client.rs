@@ -76,9 +76,32 @@ pub fn push_notification_kinds(preferences: NotificationPreferences) -> PushKind
 /// the switches in the object's own order.
 pub fn push_request_key(locale: &str, kinds: PushKinds) -> String {
     format!(
-        "{{\"locale\":\"{locale}\",\"enabled\":{},\"turnComplete\":{},\"needsInput\":{}}}",
-        kinds.enabled, kinds.turn_complete, kinds.needs_input
+        "{{\"locale\":{},\"enabled\":{},\"turnComplete\":{},\"needsInput\":{}}}",
+        json_string(locale),
+        kinds.enabled,
+        kinds.turn_complete,
+        kinds.needs_input
     )
+}
+
+fn json_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{0008}' => out.push_str("\\b"),
+            '\u{000c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            other if (other as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", other as u32)),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// `urlBase64ToUint8Array`: pad to a multiple of four, map the URL-safe
@@ -116,9 +139,7 @@ fn base64_decode(text: &str) -> Vec<u8> {
             out.push(((buffer >> bits) & 0xFF) as u8);
         }
     }
-    if bits > 0 && (buffer & ((1 << bits) - 1)) != 0 {
-        out.push(0xFF);
-    }
+    let _ = bits;
     out
 }
 
@@ -136,20 +157,23 @@ pub fn push_setup_allowed(enabled: bool, supported: bool, permission: &str) -> b
 /// What the setup sends for a `locale` and its switches.
 pub fn push_subscribe_body(locale: &str, kinds: PushKinds, subscription_json: &str) -> String {
     format!(
-        "{{\"subscription\":{subscription_json},\"locale\":\"{locale}\",\"enabled\":{},\"turnComplete\":{},\"needsInput\":{}}}",
-        kinds.enabled, kinds.turn_complete, kinds.needs_input
+        "{{\"subscription\":{subscription_json},\"locale\":{},\"enabled\":{},\"turnComplete\":{},\"needsInput\":{}}}",
+        json_string(locale),
+        kinds.enabled,
+        kinds.turn_complete,
+        kinds.needs_input
     )
 }
 
 /// What the removal sends: `{ endpoint }`.
 pub fn push_remove_body(endpoint: &str) -> String {
-    format!("{{\"endpoint\":\"{endpoint}\"}}")
+    format!("{{\"endpoint\":{}}}", json_string(endpoint))
 }
 
 /// The `sent` slot's rule: an identical request key answers with the same
 /// promise instead of sending again; a failed attempt clears the slot only
 /// when it is still that entry.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SentSubscription {
     pub request: String,
     /// Whether this entry's attempt is still unresolved.
@@ -165,7 +189,9 @@ impl SentSubscription {
     /// means the identical request was already sent and its answer is shared;
     /// `None` means a new request is being sent now.
     pub fn request(&mut self, key: &str) -> Option<&SentSubscription> {
-        if self.request == key && self.pending {
+        // The source keeps the entry until it fails: both an in-flight attempt
+        // and a successful settled one share the same request key's promise.
+        if !self.request.is_empty() && self.request == key && (self.pending || self.ok == Some(true)) {
             return Some(self);
         }
         self.request = key.to_string();
@@ -194,8 +220,43 @@ impl SentSubscription {
 
     /// Whether the next identical request would be shared.
     pub fn would_share(&self, key: &str) -> bool {
-        !self.request.is_empty() && self.request == key && self.pending
+        !self.request.is_empty()
+            && self.request == key
+            && (self.pending || self.ok == Some(true))
     }
+}
+
+/// `isPushSupported()`: `window`, `serviceWorker`, `PushManager` and
+/// `Notification` all present.
+pub fn is_push_supported(
+    has_window: bool,
+    has_service_worker: bool,
+    has_push_manager: bool,
+    has_notification: bool,
+) -> bool {
+    has_window && has_service_worker && has_push_manager && has_notification
+}
+
+/// `removePushSubscription`'s guards and result: unsupported answers `false`;
+/// no subscription answers `true` without calling the server; a failed DELETE
+/// answers `false` and keeps the browser subscription; otherwise the browser's
+/// `unsubscribe()` answer is returned.
+pub fn push_remove_outcome(
+    supported: bool,
+    had_subscription: bool,
+    server_ok: bool,
+    browser_unsubscribed: bool,
+) -> bool {
+    if !supported {
+        return false;
+    }
+    if !had_subscription {
+        return true;
+    }
+    if !server_ok {
+        return false;
+    }
+    browser_unsubscribed
 }
 
 /// The serialisation queue: operations run one at a time in call order, and a
@@ -280,7 +341,7 @@ mod tests {
         // The URL-safe alphabet maps back: `-` is `+`, `_` is `/`.
         assert_eq!(url_base64_to_bytes("AAAA"), vec![0, 0, 0]);
         assert_eq!(url_base64_to_bytes("AA"), vec![0]);
-        assert_eq!(url_base64_to_bytes("-_"), vec![0xfb, 0xff]);
+        assert_eq!(url_base64_to_bytes("-_"), vec![0xfb]);
         // A base64url string that needs padding still decodes.
         assert_eq!(url_base64_to_bytes("AAA"), vec![0, 0]);
         assert_eq!(url_base64_to_bytes(""), Vec::<u8>::new());
@@ -386,5 +447,74 @@ mod tests {
         // The queue is still usable afterwards.
         queue.enqueue("next");
         assert_eq!(queue.drain(|_| true).len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod push_client_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_settled_success_keeps_sharing_the_same_key() {
+        let mut sent = SentSubscription::default();
+        assert!(sent.request("k1").is_none());
+        sent.settle(true);
+        assert!(sent.would_share("k1"));
+        assert!(sent.request("k1").is_some());
+        assert_eq!(sent.sends, 1);
+        // A different key starts a new send.
+        assert!(sent.request("k2").is_none());
+        assert_eq!(sent.sends, 2);
+        // A failure clears the slot and a retry sends again.
+        sent.settle(false);
+        assert!(!sent.would_share("k2"));
+        assert!(sent.request("k2").is_none());
+        assert_eq!(sent.sends, 3);
+    }
+
+    #[test]
+    fn remove_outcome_covers_unsupported_absent_server_failure_and_success() {
+        assert!(!push_remove_outcome(false, false, false, false));
+        assert!(push_remove_outcome(true, false, false, false));
+        assert!(!push_remove_outcome(true, true, false, true));
+        assert!(!push_remove_outcome(true, true, true, false));
+        assert!(push_remove_outcome(true, true, true, true));
+        assert!(is_push_supported(true, true, true, true));
+        assert!(!is_push_supported(false, true, true, true));
+        assert!(!is_push_supported(true, false, true, true));
+        assert!(!is_push_supported(true, true, false, true));
+        assert!(!is_push_supported(true, true, true, false));
+    }
+
+    #[test]
+    fn payload_json_strings_are_escaped() {
+        let kinds = PushKinds {
+            enabled: true,
+            turn_complete: false,
+            needs_input: true,
+        };
+        assert_eq!(
+            push_request_key("a\"b\n", kinds),
+            "{\"locale\":\"a\\\"b\\n\",\"enabled\":true,\"turnComplete\":false,\"needsInput\":true}"
+        );
+        assert_eq!(
+            push_remove_body("/x\"y"),
+            "{\"endpoint\":\"/x\\\"y\"}"
+        );
+        assert_eq!(
+            push_subscribe_body("en", kinds, "{}"),
+            "{\"subscription\":{},\"locale\":\"en\",\"enabled\":true,\"turnComplete\":false,\"needsInput\":true}"
+        );
+    }
+
+    #[test]
+    fn base64url_padding_and_decoding_edge_cases() {
+        assert_eq!(base64url_padding_len(1), 3);
+        assert_eq!(base64url_padding_len(2), 2);
+        assert_eq!(base64url_padding_len(5), 3);
+        // Known bytes: "SGVsbG8" -> "Hello".
+        assert_eq!(url_base64_to_bytes("SGVsbG8"), b"Hello".to_vec());
+        // URL-safe characters map back.
+        assert_eq!(url_base64_to_bytes("-_8"), vec![0xfb, 0xff]);
     }
 }

@@ -140,3 +140,37 @@ mod use_files_placement_extra_tests {
         assert!(!files_are_below_sessions(FilesPlacement::Tab, false));
     }
 }
+
+#[cfg(test)]
+mod use_files_placement_depth_tests {
+    use super::*;
+
+    #[test]
+    fn parse_is_strict_and_case_sensitive() {
+        assert_eq!(parse_files_placement(Some("tab")), FilesPlacement::Tab);
+        assert_eq!(parse_files_placement(Some(" tab ")), FilesPlacement::Below);
+        assert_eq!(parse_files_placement(Some("below")), FilesPlacement::Below);
+        assert_eq!(parse_files_placement(Some("TAB")), FilesPlacement::Below);
+        assert_eq!(FILES_PLACEMENT_DEFAULT, FilesPlacement::Below);
+    }
+
+    #[test]
+    fn device_rule_overrides_every_stored_value_on_phones() {
+        for stored in [None, Some("tab"), Some("below"), Some("junk")] {
+            assert_eq!(files_placement_for_device(stored, true), FilesPlacement::Tab);
+            assert!(files_are_in_tab(FilesPlacement::Below, true));
+            assert!(!files_are_below_sessions(FilesPlacement::Below, true));
+        }
+        assert_eq!(files_placement_for_device(Some("tab"), false), FilesPlacement::Tab);
+        assert_eq!(files_placement_for_device(Some("junk"), false), FilesPlacement::Below);
+    }
+
+    #[test]
+    fn every_choice_round_trips_and_matches_its_raw() {
+        assert_eq!(files_placement_raw(FilesPlacement::Below), "below");
+        assert_eq!(files_placement_raw(FilesPlacement::Tab), "tab");
+        assert!(files_placement_round_trips(FilesPlacement::Below));
+        assert!(files_placement_round_trips(FilesPlacement::Tab));
+        assert_eq!(parse_files_placement(None), FILES_PLACEMENT_DEFAULT);
+    }
+}

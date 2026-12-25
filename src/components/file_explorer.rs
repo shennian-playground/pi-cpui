@@ -1474,7 +1474,7 @@ mod tests {
         interpolate_message(&en(key), params)
     }
 
-    fn entry(name: &str, is_dir: bool) -> FileEntry {
+    fn file_entry(name: &str, is_dir: bool) -> FileEntry {
         FileEntry {
             name: name.to_string(),
             is_dir,
@@ -1763,15 +1763,15 @@ mod tests {
 
     #[test]
     fn entries_become_nodes() {
-        let dir_node = node_from_entry("/repo", &entry("src", true));
+        let dir_node = node_from_entry("/repo", &file_entry("src", true));
         assert_eq!(dir_node.full_path, "/repo/src");
         assert_eq!(dir_node.children, Some(Vec::new()));
         assert!(!dir_node.loaded);
-        let file_node = node_from_entry("/repo", &entry("a.txt", false));
+        let file_node = node_from_entry("/repo", &file_entry("a.txt", false));
         assert_eq!(file_node.children, None);
         assert!(file_node.loaded);
         // The link fields are carried over.
-        let mut link = entry("out", true);
+        let mut link = file_entry("out", true);
         link.outside_link_target = Some("/tmp".into());
         link.outside_link_encloses = true;
         let link_node = node_from_entry("/repo", &link);
@@ -2449,5 +2449,94 @@ mod tests {
         for reason in [HiddenReason::Ignored, HiddenReason::Excluded] {
             assert!(!en(reason.key()).is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+mod file_explorer_depth_tests {
+    use super::*;
+
+    #[test]
+    fn change_view_and_search_state_rules() {
+        assert_eq!(next_changes_view_mode("list"), "tree");
+        assert_eq!(next_changes_view_mode("tree"), "list");
+        assert_eq!(next_changes_view_mode(""), "list");
+        assert_eq!(changes_view_toggle_key("list"), "files.viewAsTree");
+        assert_eq!(changes_view_toggle_key("tree"), "files.viewAsList");
+        assert!(changes_view_pressed("tree"));
+        assert!(!changes_view_pressed("list"));
+        assert_eq!(changes_view_mode_from(Some("tree")), "tree");
+        assert_eq!(changes_view_mode_from(Some("other")), "list");
+        assert_eq!(changes_view_mode_from(None), "list");
+        assert!(shows_changes(false, 1));
+        assert!(!shows_changes(true, 1));
+        assert!(!shows_changes(false, 0));
+        assert!(shows_tree(true, 0, false, false));
+        assert!(!shows_tree(false, 2, false, false));
+        assert!(!shows_tree(true, 0, true, true));
+        assert!(has_search_query("abc"));
+        assert!(!has_search_query("   \t"));
+        assert_eq!(refresh_token(None, 4), "0:4");
+        assert_eq!(refresh_token(Some(7), 4), "7:4");
+    }
+
+    #[test]
+    fn search_panel_states_and_messages() {
+        assert_eq!(search_state(true, true, 5), SearchState::Loading);
+        assert_eq!(search_state(false, true, 5), SearchState::Error);
+        assert_eq!(search_state(false, false, 0), SearchState::Empty);
+        assert_eq!(search_state(false, false, 2), SearchState::Results);
+        assert_eq!(search_state_key(SearchState::Loading), Some("sidebar.searchingFiles"));
+        assert_eq!(search_state_key(SearchState::Error), Some("i18n.networkError"));
+        assert_eq!(search_state_key(SearchState::Empty), Some("sidebar.noMatchingFiles"));
+        assert_eq!(search_state_key(SearchState::Results), None);
+        let matches = vec![("/a".to_string(), false), ("/dir".to_string(), true), ("/b".to_string(), false)];
+        assert_eq!(search_paths(&matches), vec!["/a".to_string(), "/b".to_string()]);
+        assert_eq!(search_node_key("q", "/a"), "q:/a");
+        assert!(hidden_folder_switch(true, false));
+        assert!(!hidden_folder_switch(true, true));
+        assert!(is_hidden_entry(".git"));
+        assert!(!is_hidden_entry("src"));
+    }
+
+    #[test]
+    fn inline_rename_selection_and_finish() {
+        assert_eq!(inline_name_selection("note.txt", false), (0, 4));
+        assert_eq!(inline_name_selection(".env", false), (0, 4));
+        assert_eq!(inline_name_selection("a.b.c", false), (0, 3));
+        assert_eq!(inline_name_selection("folder.name", true), (0, 11));
+        assert_eq!(inline_name_finish("a", "b", true), Some("b".to_string()));
+        assert_eq!(inline_name_finish("a", " a ", true), None);
+        assert_eq!(inline_name_finish("a", "b", false), None);
+        assert_eq!(inline_name_finish("a", "  ", true), None);
+    }
+
+    #[test]
+    fn uploads_drag_data_and_names() {
+        let names = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        let more = |count: usize| format!("+{count} more");
+        assert_eq!(summarize_names(&names, &more, 3), "a, b, c");
+        assert_eq!(summarize_names(&names, &more, 2), "a, b +1 more");
+        let entries = upload_top_entries(&[
+            "dir/a.txt".into(),
+            "dir/b.txt".into(),
+            "top.txt".into(),
+        ]);
+        assert_eq!(entries, vec![("dir".to_string(), true), ("top.txt".to_string(), false)]);
+        assert_eq!(upload_total_bytes(&[1, 2, 3]), 6);
+        assert_eq!(upload_too_large(MAX_UPLOAD_TOTAL_BYTES as u64), false);
+        assert_eq!(upload_too_large(MAX_UPLOAD_TOTAL_BYTES as u64 + 1), true);
+        assert_eq!(folder_to_open("/a", "/a"), None);
+        assert_eq!(folder_to_open("/a/b", "/a"), Some("/a/b".to_string()));
+        let remapped = remap_expanded(&["/a".into(), "/a/b".into(), "/c".into()], "/a", "/x");
+        assert_eq!(remapped.0, vec!["/x".to_string(), "/x/b".to_string(), "/c".to_string()]);
+        assert!(remapped.1);
+        let noop = remap_expanded(&["/c".into()], "/a", "/x");
+        assert_eq!(noop.0, vec!["/c".to_string()]);
+        assert!(!noop.1);
+        assert_eq!(row_drag_data("/a", "/a"), "{\"path\":\"/a\",\"mention\":\"/a\"}");
+        assert_eq!(UPLOAD_STRATEGY_ERROR, "error");
+        assert_eq!(UPLOAD_STRATEGY_OVERWRITE, "overwrite");
+        assert_eq!(UPLOAD_STRATEGY_SKIP, "skip");
     }
 }

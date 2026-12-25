@@ -312,10 +312,12 @@ pub fn worktree_create_failure(
         Some("branch_worktree_missing") => Some("sidebar.worktreeBranchMissing"),
         _ => None,
     };
+    // `data.branch && data.worktreePath`: an empty string is falsy and falls
+    // back to the server's error text.
     if let (Some(key), Some(branch), Some(path)) = (
         key,
-        data.branch.as_ref(),
-        data.worktree_path.as_ref(),
+        data.branch.as_ref().filter(|branch| !branch.is_empty()),
+        data.worktree_path.as_ref().filter(|path| !path.is_empty()),
     ) {
         return WorktreeCreateFailure::Message {
             key,
@@ -795,6 +797,192 @@ mod tests {
             })
         });
         assert_eq!(outcome.error.as_deref(), Some("HTTP 503"));
+        assert!(outcome.deleted.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod sidebar_actions_depth_tests {
+    use super::*;
+
+    #[test]
+    fn worktree_failures_need_a_nonempty_branch_and_path() {
+        let body = |branch: &str, path: &str| WorktreeErrorBody {
+            error: Some("raw".into()),
+            code: Some("branch_in_use".into()),
+            branch: Some(branch.into()),
+            worktree_path: Some(path.into()),
+        };
+        assert_eq!(
+            worktree_create_failure(&body("b", "/p"), 409),
+            WorktreeCreateFailure::Message {
+                key: "sidebar.worktreeBranchInUse",
+                branch: "b".into(),
+                path: "/p".into()
+            }
+        );
+        assert_eq!(
+            worktree_create_failure(&body("", "/p"), 409),
+            WorktreeCreateFailure::Error("raw".into())
+        );
+        assert_eq!(
+            worktree_create_failure(&body("b", ""), 409),
+            WorktreeCreateFailure::Error("raw".into())
+        );
+        // An unknown code is the server's error, or the status.
+        let unknown = WorktreeErrorBody {
+            code: Some("other".into()),
+            ..body("b", "/p")
+        };
+        assert_eq!(
+            worktree_create_failure(&unknown, 400),
+            WorktreeCreateFailure::Error("raw".into())
+        );
+        assert_eq!(
+            worktree_create_failure(&WorktreeErrorBody::default(), 400),
+            WorktreeCreateFailure::Error("HTTP 400".into())
+        );
+    }
+
+    #[test]
+    fn a_rename_that_matches_the_shown_name_saves_nothing() {
+        let name_of = |root: &str| root.rsplit('/').next().unwrap_or(root).to_string();
+        assert_eq!(
+            project_rename_request("k", "/a/repo", "repo", None, "repo", name_of),
+            None
+        );
+        // Clearing when there is no custom name is a no-op.
+        assert_eq!(
+            project_rename_request("k", "/a/repo", "repo", None, "  ", name_of),
+            None
+        );
+        // Clearing a custom name writes null.
+        let cleared = project_rename_request("k", "/a/repo", "mine", Some("mine"), "", name_of)
+            .unwrap();
+        assert_eq!(cleared.name, None);
+        // The folder's own name clears it too.
+        let cleared =
+            project_rename_request("k", "/a/repo", "mine", Some("mine"), "repo", name_of).unwrap();
+        assert_eq!(cleared.name, None);
+        // A new name is trimmed and kept.
+        let kept = project_rename_request("k", "/a/repo", "repo", None, "  New  ", name_of)
+            .unwrap();
+        assert_eq!(kept.name.as_deref(), Some("New"));
+        assert_eq!(kept.action, "rename-project");
+    }
+
+    #[test]
+    fn the_group_name_menu_offers_reset_only_with_a_custom_name() {
+        assert_eq!(
+            project_name_menu_entries(None),
+            vec![ProjectNameActionId::RenameProject]
+        );
+        assert_eq!(
+            project_name_menu_entries(Some("Mine")),
+            vec![
+                ProjectNameActionId::RenameProject,
+                ProjectNameActionId::ResetProjectName
+            ]
+        );
+        assert_eq!(
+            ProjectNameActionId::ResetProjectName.as_str(),
+            "reset-project-name"
+        );
+    }
+
+    #[test]
+    fn every_fork_refusal_code_maps_to_its_key() {
+        assert_eq!(fork_failure_message(Some("not_found"), "e").key, "sidebar.forkNotFound");
+        assert_eq!(fork_failure_message(Some("unsaved"), "e").key, "sidebar.forkUnsaved");
+        assert_eq!(fork_failure_message(Some("empty"), "e").key, "sidebar.forkEmpty");
+        assert_eq!(fork_failure_message(Some("subagent"), "e").key, "sidebar.forkUnavailable");
+        assert_eq!(
+            fork_failure_message(Some("request-denied"), "e").key,
+            "sidebar.forkUnavailable"
+        );
+        let fallback = fork_failure_message(None, "boom");
+        assert_eq!(fallback.key, "sidebar.forkFailed");
+        assert_eq!(fallback.error.as_deref(), Some("boom"));
+    }
+
+    #[test]
+    fn deleting_a_family_clears_drafts_only_on_a_success_and_always_reports() {
+        let family = SessionFamily {
+            root_id: "r/1".into(),
+            subagent_ids: vec!["s1".into(), "s2".into()],
+        };
+        let mut urls = Vec::new();
+        let mut cleared = Vec::new();
+        let mut reported = Vec::new();
+        delete_session_family(
+            &family,
+            |url| {
+                urls.push(url.to_string());
+                true
+            },
+            |id| cleared.push(id.to_string()),
+            |id| reported.push(id.to_string()),
+        );
+        assert_eq!(urls, vec!["/api/sessions/r%2F1"]);
+        assert_eq!(cleared, vec!["r/1", "s1", "s2"]);
+        assert_eq!(reported, vec!["r/1"]);
+
+        let mut cleared = Vec::new();
+        let mut reported = Vec::new();
+        delete_session_family(
+            &family,
+            |_| false,
+            |id| cleared.push(id.to_string()),
+            |id| reported.push(id.to_string()),
+        );
+        assert!(cleared.is_empty());
+        assert_eq!(reported, vec!["r/1"]);
+    }
+
+    #[test]
+    fn a_refused_part_ends_the_project_delete_with_the_earlier_parts_kept() {
+        let ids: Vec<String> = (0..PROJECT_DELETE_IDS_PER_REQUEST + 2)
+            .map(|index| format!("id{index}"))
+            .collect();
+        let mut requests = 0;
+        let outcome = delete_project_sessions(&ids, |part| {
+            requests += 1;
+            if requests == 1 {
+                Ok(DeleteSessionsResponse {
+                    ok: true,
+                    status: 200,
+                    deleted: Some(part.to_vec()),
+                    running: Vec::new(),
+                    error: None,
+                })
+            } else {
+                Ok(DeleteSessionsResponse {
+                    ok: false,
+                    status: 500,
+                    deleted: Some(Vec::new()),
+                    running: Vec::new(),
+                    error: None,
+                })
+            }
+        });
+        assert_eq!(requests, 2);
+        assert_eq!(outcome.deleted.len(), PROJECT_DELETE_IDS_PER_REQUEST);
+        assert_eq!(outcome.deleted_roots.len(), PROJECT_DELETE_IDS_PER_REQUEST);
+        assert_eq!(outcome.error.as_deref(), Some("HTTP 500"));
+    }
+
+    #[test]
+    fn a_part_whose_deleted_field_is_not_an_array_is_a_failure() {
+        let outcome = delete_project_sessions(&["a".to_string()], |_| {
+            Ok(DeleteSessionsResponse {
+                ok: true,
+                status: 200,
+                deleted: None,
+                running: Vec::new(),
+                error: Some("bad body".into()),
+            })
+        });
+        assert_eq!(outcome.error.as_deref(), Some("bad body"));
         assert!(outcome.deleted.is_empty());
     }
 }

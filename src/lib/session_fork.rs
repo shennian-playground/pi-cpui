@@ -119,18 +119,22 @@ pub fn read_fork_source_title(scanned: Option<(&Option<String>, &str)>) -> ForkS
 }
 
 /// `forkSessionBranch()`'s name: the source's title (its id when blank), the four
-/// random hex digits and whether the source is itself a fork. `source_title` `None`
-/// is the source's `null` — the copy is left unnamed.
+/// random hex digits and whether the source is itself a fork. `Null` leaves the copy
+/// unnamed; `Undefined` (sourceTitle `undefined`) falls back to the id, like a blank
+/// title.
 pub fn fork_branch_name(
-    source_title: Option<&str>,
+    source_title: &ForkSourceTitle,
     session_id: &str,
     suffix: &str,
     source_is_fork: bool,
 ) -> Option<String> {
-    let source_title = source_title?;
-    let base = match source_title.trim() {
-        "" => session_id.chars().take(12).collect::<String>(),
-        title => title.to_string(),
+    let base = match source_title {
+        ForkSourceTitle::Null => return None,
+        ForkSourceTitle::Undefined => session_id.chars().take(12).collect::<String>(),
+        ForkSourceTitle::Title(title) => match title.trim() {
+            "" => session_id.chars().take(12).collect::<String>(),
+            title => title.to_string(),
+        },
     };
     Some(fork_session_name(&base, suffix, source_is_fork))
 }
@@ -351,16 +355,36 @@ mod tests {
     #[test]
     fn a_fork_name_keeps_the_source_title_and_adds_the_suffix() {
         assert_eq!(
-            fork_branch_name(Some("Weekly sync"), "550e8400-e29b-41d4-a716-446655440000", "3f9a", false),
+            fork_branch_name(
+                &ForkSourceTitle::Title("Weekly sync".into()),
+                "550e8400-e29b-41d4-a716-446655440000",
+                "3f9a",
+                false
+            ),
             Some("Weekly sync · 3f9a".to_string())
         );
         // A blank title falls back to the source's id.
         assert_eq!(
-            fork_branch_name(Some("  "), "550e8400-e29b-41d4-a716-446655440000", "3f9a", false),
+            fork_branch_name(
+                &ForkSourceTitle::Title("  ".into()),
+                "550e8400-e29b-41d4-a716-446655440000",
+                "3f9a",
+                false
+            ),
+            Some("550e8400-e29 · 3f9a".to_string())
+        );
+        // An undefined title also falls back to the id.
+        assert_eq!(
+            fork_branch_name(
+                &ForkSourceTitle::Undefined,
+                "550e8400-e29b-41d4-a716-446655440000",
+                "3f9a",
+                false
+            ),
             Some("550e8400-e29 · 3f9a".to_string())
         );
         // A null title leaves the copy unnamed.
-        assert_eq!(fork_branch_name(None, "id", "3f9a", false), None);
+        assert_eq!(fork_branch_name(&ForkSourceTitle::Null, "id", "3f9a", false), None);
     }
 
     #[test]
@@ -477,5 +501,172 @@ mod tests {
             "header\nmeta\nfirst-fixed\nsecond\nthird\npin\nboundary\n"
         );
         assert!(split_side_session_file("only-header\n").is_none());
+    }
+}
+
+#[cfg(test)]
+mod session_fork_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_file_split_trims_only_the_trailing_whitespace_and_keeps_empty_lines() {
+        let parts = split_side_session_file("header\nfirst\n\nthird\n\n").unwrap();
+        assert_eq!(parts.header, "header");
+        assert_eq!(parts.first, "first");
+        assert_eq!(parts.rest, vec!["", "third"]);
+        assert!(split_side_session_file("").is_none());
+        assert!(split_side_session_file("header").is_none());
+        // A trailing blank line is trimmed away, like `trimEnd()`.
+        let parts = split_side_session_file("h\nf\n ").unwrap();
+        assert!(parts.rest.is_empty());
+    }
+
+    #[test]
+    fn joining_always_ends_with_one_newline() {
+        let parts = SideSessionFileParts {
+            header: "h".into(),
+            first: "f".into(),
+            rest: Vec::new(),
+        };
+        assert_eq!(join_side_session_file(&parts, "m", "f2", &[]), "h\nm\nf2\n");
+    }
+
+    #[test]
+    fn the_branch_guards_check_the_leaf_before_the_family_reads() {
+        // A live source without a file is unsaved before anything else.
+        assert_eq!(
+            validate_branch_fork(false, true, Some("e"), true, true, Some("p"), true)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::Unsaved
+        );
+        // A leaf not written yet is unsaved, before the subagent/side reads.
+        assert_eq!(
+            validate_branch_fork(true, true, Some("e"), false, true, Some("p"), true)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::Unsaved
+        );
+        // Then the subagent read, then the side read, then the message.
+        assert_eq!(
+            validate_branch_fork(true, true, Some("e"), true, true, Some("p"), false)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::Subagent
+        );
+        assert_eq!(
+            validate_branch_fork(true, true, Some("e"), true, false, Some("p"), false)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::Side
+        );
+        assert_eq!(
+            validate_branch_fork(true, true, Some("e"), true, false, None, false)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::Empty
+        );
+        assert!(validate_branch_fork(true, true, Some("e"), true, false, None, true).is_ok());
+    }
+
+    #[test]
+    fn forking_into_a_cwd_refuses_a_folder_that_still_exists_only_when_nonempty() {
+        assert_eq!(
+            validate_fork_into_cwd(true, false, "/gone", None, false, false, None, true)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::CwdInvalid
+        );
+        assert_eq!(
+            validate_fork_into_cwd(true, true, "/new", Some("/old"), true, false, None, true)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::CwdExists
+        );
+        // An empty recorded cwd is not "still exists".
+        assert!(validate_fork_into_cwd(
+            true, true, "/new", Some(""), true, false, None, true
+        )
+        .is_ok());
+        assert!(validate_fork_into_cwd(
+            true, true, "/new", Some("/old"), false, false, None, true
+        )
+        .is_ok());
+        assert_eq!(
+            validate_fork_into_cwd(true, true, "/new", None, false, true, None, true)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::Subagent
+        );
+        assert_eq!(
+            validate_fork_into_cwd(true, true, "/new", None, false, false, Some("p"), true)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::Side
+        );
+        assert_eq!(
+            validate_fork_into_cwd(true, true, "/new", None, false, false, None, false)
+                .unwrap_err()
+                .code,
+            SessionForkRefusal::Empty
+        );
+    }
+
+    #[test]
+    fn a_source_title_reads_the_sidebar_title_or_the_no_messages_placeholder() {
+        assert_eq!(
+            read_fork_source_title(Some((&None, NO_USER_TEXT))),
+            ForkSourceTitle::Null
+        );
+        assert_eq!(
+            read_fork_source_title(Some((&Some("Name".into()), NO_USER_TEXT))),
+            ForkSourceTitle::Title("Name".into())
+        );
+        assert_eq!(
+            read_fork_source_title(Some((&None, "First user message"))),
+            ForkSourceTitle::Title("First user message".into())
+        );
+        assert_eq!(read_fork_source_title(None), ForkSourceTitle::Undefined);
+    }
+
+    #[test]
+    fn collecting_system_messages_keeps_their_positions() {
+        use crate::lib::session_file_references_core::MessageRecord;
+        let entry = |entry_type: &str, role: Option<&str>| SessionEntryRecord {
+            entry_type: entry_type.into(),
+            custom_type: None,
+            data: None,
+            message: role.map(|role| MessageRecord {
+                role: Some(role.into()),
+                tool_name: None,
+                details: None,
+                nested_calls: Vec::new(),
+                full_output_path: None,
+                strings: Vec::new(),
+            }),
+            strings: Vec::new(),
+        };
+        let branch = vec![
+            entry("message", Some("system")),
+            entry("message", Some("user")),
+            entry("session_info", None),
+            entry("message", Some("system")),
+        ];
+        assert_eq!(collect_branch_system_messages(&branch), vec![0, 3]);
+    }
+
+    #[test]
+    fn every_refusal_has_the_sources_code_and_message() {
+        for (refusal, code, message) in [
+            (SessionForkRefusal::NotFound, "not_found", "Session not found"),
+            (SessionForkRefusal::Unsaved, "unsaved", "This session has not been saved yet. Send a message before forking it."),
+            (SessionForkRefusal::Empty, "empty", "Nothing to fork: the session has no messages"),
+            (SessionForkRefusal::Subagent, "subagent", "A subagent session cannot be forked"),
+            (SessionForkRefusal::Side, "side", "A side chat cannot be forked"),
+        ] {
+            assert_eq!(refusal.as_str(), code);
+            assert_eq!(refusal.message(), message);
+        }
+        assert_eq!(NO_USER_TEXT, "(no messages)");
     }
 }

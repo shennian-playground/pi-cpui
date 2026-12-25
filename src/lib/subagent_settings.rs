@@ -454,3 +454,136 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod subagent_settings_depth_tests {
+    use super::*;
+
+    fn stored(pairs: Vec<(&str, JsonValue)>) -> StoredSubagentSettings {
+        pairs
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value))
+            .collect()
+    }
+
+    #[test]
+    fn the_max_concurrent_reader_requires_an_integer_in_range() {
+        for value in [1.0, 10.0, 32.0] {
+            assert_eq!(read_max_concurrent(Some(&JsonValue::Number(value))), value as i64);
+        }
+        for value in [0.0, -1.0, 1.5, 33.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(
+                read_max_concurrent(Some(&JsonValue::Number(value))),
+                DEFAULT_SUBAGENT_MAX_CONCURRENT
+            );
+        }
+        assert_eq!(read_max_concurrent(None), DEFAULT_SUBAGENT_MAX_CONCURRENT);
+        assert_eq!(DEFAULT_SUBAGENT_MAX_CONCURRENT, 10);
+        assert_eq!(MAX_SUBAGENT_MAX_CONCURRENT, 32);
+    }
+
+    #[test]
+    fn disabled_names_are_trimmed_deduped_case_insensitively_and_kept_as_authored() {
+        let value = JsonValue::Array(vec![
+            JsonValue::Text("  Fast  ".into()),
+            JsonValue::Text("fast".into()),
+            JsonValue::Text("".into()),
+            JsonValue::Text("   ".into()),
+            JsonValue::Number(1.0),
+            JsonValue::Text("Deep".into()),
+        ]);
+        assert_eq!(
+            read_disabled_built_ins(Some(&value)),
+            vec!["Fast".to_string(), "Deep".to_string()]
+        );
+        assert!(read_disabled_built_ins(None).is_empty());
+        assert!(read_disabled_built_ins(Some(&JsonValue::Text("x".into()))).is_empty());
+    }
+
+    #[test]
+    fn a_non_object_file_is_refused_while_a_missing_one_is_empty() {
+        assert!(check_stored_settings(None).unwrap().is_empty());
+        assert!(check_stored_settings(Some(&JsonValue::Null)).is_err());
+        assert!(check_stored_settings(Some(&JsonValue::Array(Vec::new()))).is_err());
+        let object = JsonValue::Object(stored(vec![("a", JsonValue::Bool(true))]));
+        assert_eq!(
+            check_stored_settings(Some(&object)).unwrap(),
+            stored(vec![("a", JsonValue::Bool(true))])
+        );
+    }
+
+    #[test]
+    fn the_settings_read_defaults_and_effective_switches() {
+        let read = read_subagent_settings(&stored(vec![
+            ("maxConcurrent", JsonValue::Number(69.0)),
+            ("builtInEnabled", JsonValue::Bool(true)),
+            ("disabledBuiltIns", JsonValue::Array(vec![JsonValue::Text("Fast".into())])),
+        ]));
+        assert!(read.built_in_enabled);
+        assert_eq!(read.max_concurrent, DEFAULT_SUBAGENT_MAX_CONCURRENT);
+        assert_eq!(read.disabled_built_ins, vec!["Fast".to_string()]);
+        assert!(is_built_in_subagents_enabled(Ok(read.clone())));
+        assert!(!is_built_in_subagents_enabled(Err("bad".into())));
+        assert_eq!(
+            disabled_built_in_subagents(Ok(read)),
+            vec!["fast".to_string()]
+        );
+        // Damaged settings fail open for the list and closed for the switch.
+        assert!(disabled_built_in_subagents(Err("bad".into())).is_empty());
+        assert!(!is_built_in_subagents_enabled(Err("bad".into())));
+    }
+
+    #[test]
+    fn a_write_keeps_the_stored_order_and_appends_new_fields() {
+        let stored = stored(vec![
+            ("zeta", JsonValue::Number(1.0)),
+            ("version", JsonValue::Number(0.0)),
+            ("builtInEnabled", JsonValue::Bool(false)),
+        ]);
+        let document = write_built_in_subagents_enabled(true, &stored);
+        assert_eq!(
+            document,
+            "{\n  \"zeta\": 1,\n  \"version\": 1,\n  \"builtInEnabled\": true\n}"
+        );
+        // A new field goes last.
+        let document = write_subagent_max_concurrent(4.0, &stored).unwrap();
+        assert!(document.ends_with("\"maxConcurrent\": 4\n}"));
+    }
+
+    #[test]
+    fn toggling_a_name_is_minimal_and_a_no_op_leaves_the_file_alone() {
+        let stored = stored(vec![
+            ("disabledBuiltIns", JsonValue::Array(vec![
+                JsonValue::Text("Fast".into()),
+                JsonValue::Text("other".into()),
+            ])),
+            ("keep", JsonValue::Bool(true)),
+        ]);
+        assert_eq!(
+            write_disabled_built_in_subagent("fast", true, &stored),
+            Ok(None)
+        );
+        let document =
+            write_disabled_built_in_subagent("FAST", false, &stored).unwrap().unwrap();
+        assert!(document.contains("\"disabledBuiltIns\": [\n    \"other\"\n  ]"));
+        assert!(document.contains("\"keep\": true"));
+        let document =
+            write_disabled_built_in_subagent("new", true, &stored).unwrap().unwrap();
+        assert!(document.contains("\"Fast\",\n    \"other\",\n    \"new\""));
+        assert_eq!(
+            write_disabled_built_in_subagent("  ", false, &stored),
+            Err("Sub-agent name is required".to_string())
+        );
+    }
+
+    #[test]
+    fn the_max_concurrent_write_refuses_non_integers_and_out_of_range() {
+        for value in [0.0, 33.0, 1.5, f64::NAN] {
+            assert_eq!(
+                write_subagent_max_concurrent(value, &stored(vec![])),
+                Err("maxConcurrent must be an integer between 1 and 32".to_string())
+            );
+        }
+        assert!(write_subagent_max_concurrent(32.0, &stored(vec![])).is_ok());
+    }
+}

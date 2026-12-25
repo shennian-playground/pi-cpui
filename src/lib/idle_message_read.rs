@@ -62,10 +62,15 @@ pub struct TailRead<T> {
     pub entry_ids: Vec<String>,
 }
 
-/// `entriesAfter`: the messages after `anchor`, or null when the read does not
-/// reach back to it.
+/// `entriesAfter`: the messages after `anchor` — its **last**
+/// occurrence (`lastIndexOf`), so a repeated anchor reads from
+/// the newest one — or null when the read does not reach back
+/// to it.
 pub fn entries_after<T: Clone>(anchor: &str, tail: &TailRead<T>) -> Option<TailRead<T>> {
-    let index = tail.entry_ids.iter().position(|entry_id| entry_id == anchor)?;
+    let index = tail
+        .entry_ids
+        .iter()
+        .rposition(|entry_id| entry_id == anchor)?;
     Some(TailRead {
         messages: tail.messages[index + 1..].to_vec(),
         entry_ids: tail.entry_ids[index + 1..].to_vec(),
@@ -127,6 +132,71 @@ mod tests {
             entry_ids: vec!["e".into(), "e".into()],
         };
         let after = entries_after("e", &tail).unwrap();
-        assert_eq!(after.messages, vec!["b"]);
+        assert!(after.messages.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod idle_message_read_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_last_occurrence_separates_repeated_anchors() {
+        // `lastIndexOf`, not `indexOf`: the first "e" is
+        // not the anchor the loaded window ended on.
+        let tail = TailRead {
+            messages: vec!["m0", "m1", "m2", "m3"],
+            entry_ids: vec![
+                "x".into(),
+                "e".into(),
+                "y".into(),
+                "e".into(),
+            ],
+        };
+        let after = entries_after("e", &tail).unwrap();
+        assert_eq!(after.messages, Vec::<&str>::new());
+        assert_eq!(after.entry_ids, Vec::<String>::new());
+        let after = entries_after("x", &tail).unwrap();
+        assert_eq!(after.messages, vec!["m1", "m2", "m3"]);
+    }
+
+    #[test]
+    fn a_missing_anchor_reads_as_null() {
+        let tail = TailRead {
+            messages: vec!["m0"],
+            entry_ids: vec!["x".into()],
+        };
+        assert_eq!(entries_after("e", &tail), None);
+    }
+
+    #[test]
+    fn the_state_machine_keeps_one_read_in_flight() {
+        // `createIdleMessageReads`: a request while a read
+        // runs only remembers the session; the loop takes
+        // it after the read settles.
+        let mut reads = IdleMessageReads::new();
+        assert!(reads.request("a"));
+        assert_eq!(reads.take_next().as_deref(), Some("a"));
+        // In flight: requests only update the remembered
+        // session, never start a second read.
+        assert!(!reads.request("b"));
+        assert!(!reads.request("c"));
+        assert_eq!(reads.take_next().as_deref(), Some("c"));
+        // No pending session ends the loop and clears the
+        // running flag.
+        assert_eq!(reads.take_next(), None);
+        assert!(!reads.is_running());
+        // A fresh request after the loop starts it again.
+        assert!(reads.request("d"));
+        reads.finish();
+        assert!(!reads.is_running());
+    }
+
+    #[test]
+    fn wanted_gates_the_read_after_the_wait() {
+        // The loop's `wanted(current)` check: a session no
+        // longer wanted is skipped without reading it.
+        assert!(should_read(|sid| sid == "shown", "shown"));
+        assert!(!should_read(|sid| sid == "shown", "other"));
     }
 }

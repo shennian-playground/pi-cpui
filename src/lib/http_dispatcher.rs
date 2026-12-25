@@ -245,3 +245,89 @@ mod tests {
         assert_eq!(direct.sources_https, "direct");
     }
 }
+
+#[cfg(test)]
+mod http_dispatcher_depth_tests {
+    use super::*;
+
+    fn env(entries: &[(&str, &str)]) -> HashMap<String, String> {
+        entries
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn the_idle_timeout_parses_the_source_forms() {
+        assert_eq!(parse_http_idle_timeout_ms(Some("disabled")), Some(0));
+        assert_eq!(parse_http_idle_timeout_ms(Some(" DISABLED ")), Some(0));
+        assert_eq!(parse_http_idle_timeout_ms(Some("")), None);
+        assert_eq!(parse_http_idle_timeout_ms(Some("1500.9")), Some(1500));
+        assert_eq!(parse_http_idle_timeout_ms(Some("-1")), None);
+        assert_eq!(parse_http_idle_timeout_ms(Some("NaN")), None);
+        assert_eq!(parse_http_idle_timeout_ms(None), None);
+        assert_eq!(DEFAULT_HTTP_IDLE_TIMEOUT_MS, 300_000);
+    }
+
+    #[test]
+    fn the_proxy_parsing_refuses_paths_and_queries() {
+        assert_eq!(
+            parse_http_proxy(Some("http://proxy.example:8080")).as_deref(),
+            Some("http://proxy.example:8080")
+        );
+        assert_eq!(
+            parse_http_proxy(Some("http://proxy.example:8080/")).as_deref(),
+            Some("http://proxy.example:8080/")
+        );
+        assert_eq!(parse_http_proxy(Some("socks5://host")), Some("socks5://host".into()));
+        assert_eq!(parse_http_proxy(Some("http://u:p@host:1")), Some("http://u:p@host:1".into()));
+        for value in [
+            "http://host/path",
+            "http://host?q",
+            "socks5://",
+            "ftp://host",
+            "not a url",
+            "http://u:%zz@host",
+        ] {
+            assert_eq!(parse_http_proxy(Some(value)), None, "{value}");
+        }
+        assert_eq!(parse_http_proxy(None), None);
+    }
+
+    #[test]
+    fn the_windows_shell_paths_map_drives() {
+        assert_eq!(windows_shell_path("/c/x/y"), "C:\\x\\y");
+        assert_eq!(windows_shell_path("/mnt/c/x"), "C:\\x");
+        assert_eq!(windows_shell_path("/cygdrive/d/"), "D:\\");
+        assert_eq!(windows_shell_path("/data/x"), "/data/x");
+        assert_eq!(windows_shell_path("//host/x"), "//host/x");
+    }
+
+    #[test]
+    fn the_agent_dir_resolves_like_the_source() {
+        assert_eq!(default_agent_dir(None, "/home/me", false), "/home/me/.pi/agent");
+        assert_eq!(default_agent_dir(Some("~"), "/home/me", false), "/home/me");
+        assert_eq!(default_agent_dir(Some("~/x"), "/home/me", false), "/home/me/x");
+        assert_eq!(default_agent_dir(Some("/abs"), "/home/me", false), "/abs");
+        assert_eq!(default_agent_dir(Some("/c/x"), "/home/me", true), "C:\\x");
+        assert_eq!(default_agent_dir(Some("file:///a%20b"), "/h", false), "/a b");
+    }
+
+    #[test]
+    fn the_proxies_prefer_the_environment() {
+        let resolved = resolve_http_proxies(
+            Some("http://settings"),
+            &env(&[("http_proxy", "http://env")]),
+            true,
+        );
+        assert_eq!(resolved.http_proxy.as_deref(), Some("http://env"));
+        assert_eq!(resolved.sources_http, "HTTP_PROXY");
+        assert_eq!(resolved.https_proxy.as_deref(), Some("http://settings"));
+        assert_eq!(resolved.sources_https, "settings");
+
+        let direct = resolve_http_proxies(None, &HashMap::new(), false);
+        assert_eq!(direct.http_proxy, None);
+        assert_eq!(direct.sources_http, "direct");
+        assert_eq!(direct.sources_https, "direct");
+    }
+}

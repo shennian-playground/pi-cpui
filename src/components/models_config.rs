@@ -2630,3 +2630,158 @@ mod drag_and_add_tests {
         assert!(!add_selected_allowed("error"));
     }
 }
+
+#[cfg(test)]
+mod models_config_depth_tests {
+    use super::*;
+
+    #[test]
+    fn new_provider_and_added_model_selection() {
+        assert_eq!(NEW_PROVIDER_API, "openai-completions");
+        assert_eq!(new_provider_name(&[]), "new-provider");
+        assert_eq!(new_provider_name(&["new-provider".into()]), "new-provider-1");
+        assert_eq!(
+            new_provider_name(&["new-provider".into(), "new-provider-1".into()]),
+            "new-provider-2"
+        );
+        assert_eq!(
+            added_model_selection("p", 3),
+            Selection::Model { provider_name: "p".into(), index: 2 }
+        );
+        assert_eq!(
+            added_model_selection("p", 0),
+            Selection::Model { provider_name: "p".into(), index: 0 }
+        );
+        assert!(move_model_allowed(false, false));
+        assert!(!move_model_allowed(true, false));
+        assert!(!move_model_allowed(false, true));
+    }
+
+    #[test]
+    fn remapping_and_deleting_provider_selection() {
+        let current = Selection::Model { provider_name: "p".into(), index: 3 };
+        assert_eq!(
+            remap_selection_after_move(Some(&current), "p", &[0, 1, 2, 3]),
+            Some(Selection::Model { provider_name: "p".into(), index: 3 })
+        );
+        assert_eq!(
+            remap_selection_after_move(Some(&current), "p", &[1, 3, 0, 2]),
+            Some(Selection::Model { provider_name: "p".into(), index: 1 })
+        );
+        assert_eq!(
+            remap_selection_after_move(Some(&current), "q", &[0, 1, 2, 3]),
+            Some(current.clone())
+        );
+        assert_eq!(remap_selection_after_move(None, "p", &[0, 1]), None);
+        let deleted = provider_deleted(&["a".into(), "b".into()], "b", Some("b"));
+        assert_eq!(deleted.selection, Some(Selection::Provider { name: "a".into() }));
+        assert!(deleted.clears_name_draft);
+        let empty = provider_deleted(&[], "a", Some("b"));
+        assert_eq!(empty.selection, None);
+        assert!(!empty.clears_name_draft);
+        let renamed = selection_after_provider_rename(Some(&deleted.selection.unwrap()), "a", "c");
+        assert_eq!(renamed, Some(Selection::Provider { name: "c".into() }));
+    }
+
+    #[test]
+    fn catalog_fill_queries_and_results() {
+        assert!(catalog_fill_allowed("abc", false));
+        assert!(!catalog_fill_allowed("   ", false));
+        assert!(!catalog_fill_allowed("abc", true));
+        assert_eq!(
+            catalog_fill_params(" gpt 4 ", "openai", None),
+            "q=gpt+4&provider=openai&limit=50"
+        );
+        assert_eq!(
+            catalog_fill_params("a/b", "p q", Some(" https://x/v1 ")),
+            "q=a%2Fb&provider=p+q&limit=50&baseUrl=https%3A%2F%2Fx%2Fv1"
+        );
+        assert_eq!(
+            catalog_fill_params("q", "p", Some("   ")),
+            "q=q&provider=p&limit=50"
+        );
+        let stale = catalog_fill_result(1, 2, true, 3, 200);
+        assert!(stale.stale);
+        assert!(!stale.applied);
+        assert_eq!(stale.error, None);
+        let none = catalog_fill_result(2, 2, false, 3, 502);
+        assert_eq!(none.error.as_deref(), Some("HTTP 502"));
+        assert!(!none.applied);
+        let applied = catalog_fill_result(2, 2, true, 2, 200);
+        assert!(applied.applied);
+        assert_eq!(applied.error, None);
+        let empty = catalog_fill_result(2, 2, true, 0, 200);
+        assert!(!empty.applied);
+        assert!(catalog_fill_closes_cost_editing());
+    }
+
+    #[test]
+    fn discovery_test_and_key_status_answers() {
+        assert!(discover_allowed(false));
+        assert!(!discover_allowed(true));
+        assert_eq!(discovery_answer(1, 2, Some(1), None, None, 200), DiscoveryAnswer::Stale);
+        assert_eq!(
+            discovery_answer(2, 2, None, None, None, 500),
+            DiscoveryAnswer::Failed("HTTP 500".into())
+        );
+        assert_eq!(
+            discovery_answer(2, 2, Some(4), Some("https://e"), Some("https://b"), 200),
+            DiscoveryAnswer::Success { models: 4, endpoint: "https://e".into() }
+        );
+        assert_eq!(
+            discovery_answer(2, 2, Some(4), None, Some("https://b"), 200),
+            DiscoveryAnswer::Success { models: 4, endpoint: "https://b".into() }
+        );
+        assert_eq!(discovery_error_message(Some("bad")), "bad");
+        assert!(!discovery_error_message(None).is_empty());
+        assert!(test_allowed("m1", false));
+        assert!(!test_allowed("   ", false));
+        assert!(!test_allowed("m1", true));
+        let ok = test_answer(true, Some("ignored"), Some(12), Some(200), Some("pong"), 500);
+        assert!(ok.ok);
+        assert_eq!(ok.error, None);
+        assert_eq!(ok.response_text.as_deref(), Some("pong"));
+        let failed = test_answer(false, None, None, None, Some("ignored"), 502);
+        assert!(!failed.ok);
+        assert_eq!(failed.error.as_deref(), Some("HTTP 502"));
+        assert_eq!(failed.response_text, None);
+        assert!(login_submit_allowed("code"));
+        assert!(!login_submit_allowed("  "));
+        assert!(!server_error_message(Some("x"), 500).contains("500"));
+        assert!(logout_clears_login() == (true, true, true));
+        assert!(remove_key_allowed(false));
+        assert!(!remove_key_allowed(true));
+        assert_eq!(key_status_key(true, true), "i18n.configured");
+        assert_eq!(key_status_key(false, true), "models.storedKeyUnresolved");
+        assert_eq!(key_status_key(false, false), "i18n.notConfigured");
+        let refresh = auth_list_refresh(true, false, true);
+        assert!(refresh.set_oauth);
+        assert!(!refresh.set_api_key);
+        assert!(refresh.listed && refresh.ok);
+    }
+
+    #[test]
+    fn drag_and_add_selected_models() {
+        assert!(rows_draggable(false, false));
+        assert!(!rows_draggable(true, false));
+        assert!(!rows_draggable(false, true));
+        assert_eq!(model_drop_target(Some("b"), Some(0), "a", 1, 10.0, 0.0, 20.0), None);
+        assert_eq!(model_drop_target(Some("a"), None, "a", 1, 10.0, 0.0, 20.0), None);
+        let after = model_drop_target(Some("a"), Some(0), "a", 1, 10.0, 0.0, 20.0).unwrap();
+        assert_eq!(after.from, 0);
+        assert!(after.after);
+        assert_eq!(end_drag_clears(), (true, true));
+        assert!(!drag_props_while_selecting());
+        let discovered = vec![("a".into(), "A"), ("b".into(), "B"), ("c".into(), "C")];
+        let picked = vec!["b".into(), "a".into(), "c".into()];
+        let existing = vec!["a".to_string()];
+        let added = add_selected_models(&discovered, &picked, &existing);
+        assert_eq!(added.additions, vec!["B", "C"]);
+        assert!(added.clears_selection);
+        let none = add_selected_models::<&str>(&discovered, &[], &existing);
+        assert!(none.additions.is_empty());
+        assert!(!none.clears_selection);
+        assert!(add_selected_allowed("success"));
+        assert!(!add_selected_allowed("loading"));
+    }
+}

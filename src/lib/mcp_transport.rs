@@ -16,6 +16,7 @@ use crate::lib::mcp_config_values::{
 };
 use crate::lib::mcp_import_core::parse_value;
 use crate::lib::mcp_import_core::UNION_GRAMMAR;
+use crate::lib::project_command_env::sanitize_project_command_environment;
 
 pub use crate::lib::mcp_config_values::McpResolvedConfigValue;
 
@@ -41,23 +42,24 @@ pub fn find_web_password_reference(
     find_web_password_field(config, parsers).map(|field| describe_config_field(&field))
 }
 
-/// How a stdio server's environment is sanitized before it starts: `sanitizeProjectCommandEnvironment()`
-/// of `lib/project-command-env.ts`.
-///
-/// TODO(untranslated): `sanitizeProjectCommandEnvironment` — `lib/project-command-env.ts` is not in
-/// this line's manifest, so the rule is a seam the integration wires to that module's translation.
-pub type SanitizeEnvironment<'a> =
-    &'a dyn Fn(&BTreeMap<String, String>, &str) -> BTreeMap<String, String>;
-
 /// The sanitized environment with the server's own `env` on top; a Windows name replaces any
 /// casing of itself.
+///
+/// `sanitizeProjectCommandEnvironment()` is `lib/project-command-env.rs`'s, as the source imports
+/// it: the variables that configure or guard this process are dropped, the rest is kept.
 pub fn server_environment(
     base_environment: &BTreeMap<String, String>,
     configured: &[(String, String)],
     platform: &str,
-    sanitize: SanitizeEnvironment<'_>,
 ) -> BTreeMap<String, String> {
-    let mut environment: BTreeMap<String, String> = sanitize(base_environment, platform);
+    let base: Vec<(String, String)> = base_environment
+        .iter()
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    let mut environment: BTreeMap<String, String> =
+        sanitize_project_command_environment(&base, platform)
+            .into_iter()
+            .collect();
     for (name, value) in configured {
         if platform == "win32" {
             let upper = name.to_ascii_uppercase();
@@ -149,10 +151,9 @@ pub enum TransportOutcome {
 
 /// The options of the factory: the environment stdio servers start from, before sanitizing
 /// (`process.env` at connect time), and the platform.
-pub struct PiWebMcpTransportOptions<'a> {
+pub struct PiWebMcpTransportOptions {
     pub base_environment: BTreeMap<String, String>,
     pub platform: String,
-    pub sanitize: SanitizeEnvironment<'a>,
 }
 
 /// The transport factory pi-web gives the SDK's MCP connections. HTTP servers use the SDK's
@@ -162,7 +163,7 @@ pub struct PiWebMcpTransportOptions<'a> {
 /// sanitized environment. It never falls back to the SDK's stdio transport.
 pub fn create_pi_web_mcp_transport_factory(
     internals: &dyn TransportInternals,
-    options: &PiWebMcpTransportOptions<'_>,
+    options: &PiWebMcpTransportOptions,
     parsers: &McpConfigValueParsers<'_>,
     entry: &McpTransportEntry,
 ) -> TransportOutcome {
@@ -196,12 +197,7 @@ pub fn create_pi_web_mcp_transport_factory(
             entry.name
         ));
     }
-    let env = server_environment(
-        &options.base_environment,
-        &stdio.env,
-        &options.platform,
-        options.sanitize,
-    );
+    let env = server_environment(&options.base_environment, &stdio.env, &options.platform);
     TransportOutcome::Stdio {
         options: StdioOptions {
             env: Vec::new(),
@@ -255,14 +251,6 @@ mod tests {
         base.insert("PATH".to_string(), "/usr/bin".to_string());
         base.insert("HOME".to_string(), "/home/me".to_string());
         base
-    }
-
-    /// `sanitizeProjectCommandEnvironment()`: this crate's stand-in drops `HOME`.
-    fn sanitize(base: &BTreeMap<String, String>, _platform: &str) -> BTreeMap<String, String> {
-        base.iter()
-            .filter(|(name, _)| name.as_str() != "HOME")
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect()
     }
 
     struct Sdk {
@@ -324,21 +312,21 @@ mod tests {
             ("PATH".to_string(), "/opt/bin".to_string()),
             ("KEY".to_string(), "v".to_string()),
         ];
-        let environment = server_environment(&base(), &configured, "linux", &sanitize);
+        let environment = server_environment(&base(), &configured, "linux");
         assert_eq!(environment.get("PATH").unwrap(), "/opt/bin");
         assert_eq!(environment.get("KEY").unwrap(), "v");
-        assert_eq!(environment.get("HOME"), None, "sanitized away");
+        assert_eq!(
+            environment.get("HOME").unwrap(),
+            "/home/me",
+            "only the host's runtime variables are dropped"
+        );
         let base = {
             let mut base = base();
             base.insert("Key".to_string(), "old".to_string());
             base
         };
-        let environment = server_environment(
-            &base,
-            &[("KEY".to_string(), "new".to_string())],
-            "win32",
-            &sanitize,
-        );
+        let environment =
+            server_environment(&base, &[("KEY".to_string(), "new".to_string())], "win32");
         assert_eq!(environment.get("KEY").unwrap(), "new");
         assert_eq!(
             environment.get("Key"),
@@ -352,7 +340,6 @@ mod tests {
         let options = PiWebMcpTransportOptions {
             base_environment: base(),
             platform: "linux".to_string(),
-            sanitize: &sanitize,
         };
         let password = McpTransportEntry::new(
             "docs",
@@ -401,7 +388,7 @@ mod tests {
                 assert!(stdio.env.is_empty(), "env is the factory's, not the SDK's");
                 assert!(!inherit_env, "the SDK's process.env is not inherited");
                 assert_eq!(env.get("KEY").unwrap(), "v");
-                assert_eq!(env.get("HOME"), None);
+                assert_eq!(env.get("HOME").unwrap(), "/home/me");
             }
             other => panic!("unexpected {other:?}"),
         }
@@ -453,5 +440,103 @@ mod tests {
             ),
             other => panic!("unexpected {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod mcp_transport_depth_tests {
+    //! `serverEnvironment()` over the crate's `sanitizeProjectCommandEnvironment()`: the base
+    //! environment loses the variables that configure or guard this process (`PORT`, `NODE_ENV`,
+    //! `NEXT_*`, `PI_WEB_PASSWORD`) and keeps the rest; the entry's own values go on top, and on
+    //! win32 replace any casing of themselves.
+    use super::*;
+    use crate::lib::mcp_config_values::ConfigFieldKind;
+
+    fn base() -> BTreeMap<String, String> {
+        let mut base = BTreeMap::new();
+        for (name, value) in [
+            ("PATH", "/usr/bin"),
+            ("HOME", "/home/me"),
+            ("PORT", "3000"),
+            ("port", "3001"),
+            ("NODE_ENV", "production"),
+            ("NEXT_PUBLIC_API", "https://api"),
+            ("PI_WEB_PASSWORD", "secret"),
+            ("PI_WEB_SESSION_SECRET", "kept"),
+        ] {
+            base.insert(name.to_string(), value.to_string());
+        }
+        base
+    }
+
+    #[test]
+    fn the_host_runtime_variables_are_dropped() {
+        let environment = server_environment(&base(), &[], "linux");
+        assert_eq!(environment.get("PATH").unwrap(), "/usr/bin");
+        assert_eq!(environment.get("HOME").unwrap(), "/home/me");
+        assert_eq!(environment.get("PORT"), None);
+        assert_eq!(environment.get("NODE_ENV"), None);
+        assert_eq!(environment.get("NEXT_PUBLIC_API"), None);
+        assert_eq!(environment.get("PI_WEB_PASSWORD"), None);
+        // Only the dropped names go: another `PI_WEB_` variable stays.
+        assert_eq!(environment.get("PI_WEB_SESSION_SECRET").unwrap(), "kept");
+    }
+
+    #[test]
+    fn windows_matches_the_dropped_names_in_any_casing() {
+        // `platform === "win32"` compares case-insensitively: a lowercase `port` goes too.
+        let environment = server_environment(&base(), &[], "win32");
+        assert_eq!(environment.get("PORT"), None);
+        assert_eq!(environment.get("port"), None);
+        assert_eq!(environment.get("HOME").unwrap(), "/home/me");
+        // On linux the comparison is exact, so `port` stays.
+        assert_eq!(
+            server_environment(&base(), &[], "linux")
+                .get("port")
+                .unwrap(),
+            "3001"
+        );
+    }
+
+    #[test]
+    fn the_entries_own_values_are_on_top_and_never_dropped() {
+        // The sanitizer runs on the base environment, not on the entry's values: a server that
+        // declares `PORT` itself still gets it.
+        let environment = server_environment(
+            &base(),
+            &[
+                ("PORT".to_string(), "4000".to_string()),
+                ("KEY".to_string(), "v".to_string()),
+            ],
+            "linux",
+        );
+        assert_eq!(environment.get("PORT").unwrap(), "4000");
+        assert_eq!(environment.get("KEY").unwrap(), "v");
+    }
+
+    #[test]
+    fn a_field_description_names_the_kind_and_the_name() {
+        // `env "KEY"`, `header "Name"`, `oauth.clientSecret`.
+        assert_eq!(
+            describe_config_field(&McpConfigFieldRef {
+                kind: ConfigFieldKind::Env,
+                name: Some("KEY".to_string()),
+            }),
+            "env \"KEY\""
+        );
+        assert_eq!(
+            describe_config_field(&McpConfigFieldRef {
+                kind: ConfigFieldKind::Header,
+                name: Some("X-Key".to_string()),
+            }),
+            "header \"X-Key\""
+        );
+        assert_eq!(
+            describe_config_field(&McpConfigFieldRef {
+                kind: ConfigFieldKind::OauthClientSecret,
+                name: None,
+            }),
+            "oauth.clientSecret"
+        );
     }
 }

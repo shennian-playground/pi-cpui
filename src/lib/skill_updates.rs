@@ -405,12 +405,15 @@ pub fn global_check_url(install: &SkillInstallInfo) -> String {
 
 /// The URL the project check requests, and the slug it uses.
 pub fn project_check_target(install: &SkillInstallInfo, skills_api_base: &str) -> (String, String) {
-    let (owner, rest) = install
-        .source
-        .split_once('/')
-        .map(|(owner, rest)| (owner.to_string(), rest.to_string()))
-        .unwrap_or_else(|| (install.source.clone(), String::new()));
-    let repo = rest.split('/').next().unwrap_or("").to_string();
+    let (owner, repo) = match install.source.split_once('/') {
+        Some((owner, rest)) => (
+            owner.to_string(),
+            rest.split('/').next().unwrap_or("").to_string(),
+        ),
+        // JS destructuring gives `undefined`, and encodeURIComponent(undefined)
+        // is the literal text "undefined".
+        None => (install.source.clone(), "undefined".to_string()),
+    };
     let name = skill_slug(&skill_name_from_package(&install.package));
     let url = format!(
         "{skills_api_base}/api/download/{}/{}/{}",
@@ -455,10 +458,17 @@ pub fn check_skill_update(
     check_project: impl FnOnce(&SkillInstallInfo, &str) -> SkillUpdateResult,
     error_message: impl Fn(&str) -> String,
 ) -> SkillUpdateResult {
-    if !install.can_check_for_updates
-        || install.version_hash.is_none()
-        || install.skill_path.is_none()
-    {
+    let has_version_hash = install
+        .version_hash
+        .as_deref()
+        .map(|value| !value.is_empty())
+        .unwrap_or(false);
+    let has_skill_path = install
+        .skill_path
+        .as_deref()
+        .map(|value| !value.is_empty())
+        .unwrap_or(false);
+    if !install.can_check_for_updates || !has_version_hash || !has_skill_path {
         return result(
             install,
             SkillUpdateState::Unsupported,
@@ -497,6 +507,32 @@ impl SharedFetchCache {
 /// The git tree hash shape: 40 hex digits, any case.
 pub fn is_valid_tree_hash(hash: &str) -> bool {
     hash.len() == 40 && hash.chars().all(|ch| ch.is_ascii_hexdigit())
+}
+
+/// `resolveGitTreeHash`'s stdout check: trim, then `^[0-9a-f]{40}$` (case
+/// insensitive), else `Error("Invalid Git tree hash")`.
+pub fn parse_git_tree_hash(stdout: &str) -> Result<String, String> {
+    let trimmed = stdout.trim();
+    if is_valid_tree_hash(trimmed) {
+        Ok(trimmed.to_string())
+    } else {
+        Err(INVALID_TREE_HASH.to_string())
+    }
+}
+
+/// `checkSkillUpdate`'s catch: `result(install, "error", undefined,
+/// errorMessage(error))`.
+pub fn skill_update_error(
+    install: &SkillInstallInfo,
+    error: &str,
+    error_message: impl Fn(&str) -> String,
+) -> SkillUpdateResult {
+    result(
+        install,
+        SkillUpdateState::Error,
+        None,
+        Some(error_message(error)),
+    )
 }
 
 #[cfg(test)]
@@ -822,5 +858,92 @@ mod tests {
         assert!(is_valid_tree_hash(&"ABCDEF0123".repeat(4)));
         assert!(!is_valid_tree_hash(&"a".repeat(39)));
         assert!(!is_valid_tree_hash(&"g".repeat(40)));
+    }
+}
+
+#[cfg(test)]
+mod skill_updates_depth_tests {
+    use super::*;
+
+    fn install() -> SkillInstallInfo {
+        SkillInstallInfo {
+            package: "agegr/pi-web@deploy".into(),
+            scope: "global".into(),
+            source: "agegr/pi-web".into(),
+            source_type: Some("github".into()),
+            skill_path: Some("skills/deploy/SKILL.md".into()),
+            reference: None,
+            version_hash: Some("abc".into()),
+            can_check_for_updates: true,
+        }
+    }
+
+    #[test]
+    fn empty_version_hash_or_skill_path_is_unsupported() {
+        let mut bad = install();
+        bad.version_hash = Some(String::new());
+        let update = check_skill_update(
+            &bad,
+            DEFAULT_SKILLS_API_BASE,
+            |_| panic!("unsupported"),
+            |_, _| panic!("unsupported"),
+            |m| m.to_string(),
+        );
+        assert_eq!(update.state, SkillUpdateState::Unsupported);
+        let mut bad = install();
+        bad.skill_path = Some(String::new());
+        let update = check_skill_update(
+            &bad,
+            DEFAULT_SKILLS_API_BASE,
+            |_| panic!("unsupported"),
+            |_, _| panic!("unsupported"),
+            |m| m.to_string(),
+        );
+        assert_eq!(update.state, SkillUpdateState::Unsupported);
+    }
+
+    #[test]
+    fn git_tree_hash_parsing_trims_and_validates() {
+        assert_eq!(parse_git_tree_hash("  abcdef0123abcdef0123abcdef0123abcdef0123\n").unwrap(), "abcdef0123abcdef0123abcdef0123abcdef0123");
+        assert_eq!(parse_git_tree_hash(&"A".repeat(40)).unwrap(), "A".repeat(40));
+        assert_eq!(parse_git_tree_hash(&"g".repeat(40)), Err(INVALID_TREE_HASH.to_string()));
+        assert_eq!(parse_git_tree_hash(&"a".repeat(39)), Err(INVALID_TREE_HASH.to_string()));
+    }
+
+    #[test]
+    fn error_helper_wraps_with_error_message() {
+        let update = skill_update_error(&install(), "boom", |m| format!("wrapped: {m}"));
+        assert_eq!(update.state, SkillUpdateState::Error);
+        assert_eq!(update.message.as_deref(), Some("wrapped: boom"));
+        assert_eq!(update.latest_version, None);
+        assert_eq!(update.current_version.as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn update_args_skip_empty_reference_and_folder_edge_cases() {
+        let mut item = install();
+        item.reference = Some(String::new());
+        let args = build_skill_update_args(&item);
+        assert_eq!(args[2], "agegr/pi-web/skills/deploy");
+        // skillFolder removes only one trailing slash after the suffix.
+        assert_eq!(skill_folder("skills/deploy/skill.md/"), "skills/deploy/skill.md");
+        assert_eq!(skill_folder("skills/deploy//"), "skills/deploy/");
+        // A package without '@' is the name itself.
+        assert_eq!(skill_name_from_package("plain"), "plain");
+        // Slug collapses unicode away and trims dashes.
+        assert_eq!(skill_slug("Über  Cool__Skill!!"), "ber-cool-skill");
+    }
+
+    #[test]
+    fn project_target_single_token_source_uses_undefined_repo() {
+        let mut item = install();
+        item.source = "onlyowner".into();
+        let (url, name) = project_check_target(&item, "https://x.test");
+        assert_eq!(url, "https://x.test/api/download/onlyowner/undefined/deploy");
+        assert_eq!(name, "deploy");
+        // Extra path segments use only the second segment as repo.
+        item.source = "owner/repo/extra".into();
+        let (url, _) = project_check_target(&item, "https://x.test");
+        assert_eq!(url, "https://x.test/api/download/owner/repo/deploy");
     }
 }

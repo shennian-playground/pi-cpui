@@ -50,6 +50,9 @@ fn trimmed(value: Option<&str>) -> Option<String> {
 /// The parts of a loaded `ModelRuntime` the resolution reads, composed as pi composes the provider.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DiscoveryRuntime {
+    /// `modelRuntime.getModel(providerName, DISCOVERY_MODEL_ID)` resolved a model: the source
+    /// throws `Unable to load provider "<name>"` when it does not.
+    pub model_found: bool,
     /// `model.baseUrl`.
     pub model_base_url: Option<String>,
     /// `model.api`.
@@ -74,6 +77,7 @@ pub struct DiscoveryCredentials {
 impl Default for DiscoveryRuntime {
     fn default() -> Self {
         Self {
+            model_found: false,
             model_base_url: None,
             model_api: None,
             provider_base_url: None,
@@ -137,7 +141,10 @@ pub fn discovery_models_json(provider_name: &str, provider: &ConfigValue) -> Con
     }
     ConfigValue::Object(vec![(
         "providers".to_string(),
-        ConfigValue::Object(vec![(provider_name.to_string(), ConfigValue::Object(entry))]),
+        ConfigValue::Object(vec![(
+            provider_name.to_string(),
+            ConfigValue::Object(entry),
+        )]),
     )])
 }
 
@@ -157,13 +164,10 @@ pub fn resolve_model_discovery_auth(
     load: &dyn Fn(&ConfigValue) -> Result<DiscoveryRuntime, String>,
 ) -> Result<ModelDiscoveryAuth, String> {
     let runtime = load(&discovery_models_json(provider_name, provider))?;
-    // `if (!model) throw new Error(...)`: a runtime that found no model has no parts either.
-    if runtime.model_base_url.is_none()
-        && runtime.model_api.is_none()
-        && runtime.provider_base_url.is_none()
-        && runtime.first_model_api.is_none()
-        && runtime.auth.is_none()
-    {
+    // `if (!model) throw new Error(...)`: `getModel()` found nothing, so there is no auth to read.
+    // A model that is there but carries no `baseUrl` or `api` is still a model: pi composes those
+    // from its own catalog (or leaves them unset), which is what `compose_discovery_auth()` does.
+    if !runtime.model_found {
         return Err(format!("Unable to load provider \"{provider_name}\""));
     }
     Ok(compose_discovery_auth(&runtime))
@@ -201,6 +205,7 @@ mod tests {
     #[test]
     fn a_resolved_credential_wins_over_the_compatibility_headers() {
         let runtime = DiscoveryRuntime {
+            model_found: true,
             model_base_url: Some("https://acme.invalid/v1".to_string()),
             model_api: Some("openai-completions".to_string()),
             provider_base_url: Some("https://catalog.invalid".to_string()),
@@ -221,6 +226,7 @@ mod tests {
     #[test]
     fn without_a_resolved_credential_the_compatibility_headers_are_used() {
         let runtime = DiscoveryRuntime {
+            model_found: true,
             model_base_url: Some("   ".to_string()),
             model_api: None,
             provider_base_url: Some(" https://catalog.invalid ".to_string()),
@@ -230,7 +236,10 @@ mod tests {
         };
         let auth = compose_discovery_auth(&runtime);
         assert_eq!(auth.api_key, None);
-        assert_eq!(auth.headers, vec![("X-Compat".to_string(), "b".to_string())]);
+        assert_eq!(
+            auth.headers,
+            vec![("X-Compat".to_string(), "b".to_string())]
+        );
         // A blank model Base URL falls through to pi's catalog, trimmed.
         assert_eq!(auth.base_url.as_deref(), Some("https://catalog.invalid"));
         // The model's api is preferred, else the provider's first model's.
@@ -296,18 +305,158 @@ mod tests {
                 document,
                 &object(vec![(
                     "providers",
-                    object(vec![("acme", object(vec![(
-                        "models",
-                        ConfigValue::Array(vec![object(vec![("id", s(DISCOVERY_MODEL_ID))])]),
-                    )]))]),
+                    object(vec![(
+                        "acme",
+                        object(vec![(
+                            "models",
+                            ConfigValue::Array(vec![object(vec![("id", s(DISCOVERY_MODEL_ID))])]),
+                        )])
+                    )]),
                 )])
             );
             Ok(DiscoveryRuntime {
+                model_found: true,
                 model_base_url: Some("https://acme.invalid".to_string()),
                 ..DiscoveryRuntime::default()
             })
         })
         .unwrap();
         assert_eq!(auth.base_url.as_deref(), Some("https://acme.invalid"));
+    }
+}
+
+#[cfg(test)]
+mod model_discovery_auth_depth_tests {
+    //! `resolveModelDiscoveryAuth()` from the source: the stand-in model, `getError()` before
+    //! `getModel()`, a provider that is found but has no endpoint of its own, and `stringRecord()`
+    //! keeping only the string headers.
+    use super::*;
+
+    fn s(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    fn object(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
+        ConfigValue::object(entries)
+    }
+
+    #[test]
+    fn the_stand_in_model_is_the_only_one_the_runtime_sees() {
+        // `{ ...provider, models: [{ id: discoveryModelId }] }`: the provider's own models are
+        // replaced, and its other keys are kept as they are.
+        let document = discovery_models_json(
+            "acme",
+            &object(vec![
+                ("api", s("openai-completions")),
+                ("apiKey", s("${ACME_KEY}")),
+                (
+                    "models",
+                    ConfigValue::Array(vec![object(vec![("id", s("fast"))])]),
+                ),
+            ]),
+        );
+        let providers = document.get("providers").unwrap();
+        let acme = providers.get("acme").unwrap();
+        assert_eq!(
+            acme.get("api").unwrap().as_str(),
+            Some("openai-completions")
+        );
+        assert_eq!(acme.get("apiKey").unwrap().as_str(), Some("${ACME_KEY}"));
+        let models = match acme.get("models") {
+            Some(ConfigValue::Array(models)) => models.clone(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(models.len(), 1);
+        assert_eq!(
+            models[0].get("id").unwrap().as_str(),
+            Some(DISCOVERY_MODEL_ID)
+        );
+        assert_eq!(DISCOVERY_MODEL_ID, "__pi_web_model_discovery__");
+    }
+
+    #[test]
+    fn a_found_model_without_an_endpoint_is_still_a_found_model() {
+        // pi composes the provider from its own catalog: the model is there, the parts are not.
+        let auth = resolve_model_discovery_auth("acme", &object(vec![]), &|_| {
+            Ok(DiscoveryRuntime {
+                model_found: true,
+                ..DiscoveryRuntime::default()
+            })
+        })
+        .unwrap();
+        assert_eq!(
+            auth,
+            ModelDiscoveryAuth {
+                api_key: None,
+                headers: Vec::new(),
+                base_url: None,
+                api: None,
+            }
+        );
+        // No model: the source throws.
+        assert_eq!(
+            resolve_model_discovery_auth("acme", &object(vec![]), &|_| Ok(
+                DiscoveryRuntime::default()
+            ))
+            .unwrap_err(),
+            "Unable to load provider \"acme\""
+        );
+    }
+
+    #[test]
+    fn the_auth_reads_the_resolved_credentials_when_there_are_any() {
+        // `resolved.auth.apiKey` and `stringRecord(resolved.auth.headers)`.
+        let auth = resolve_model_discovery_auth("acme", &object(vec![]), &|_| {
+            Ok(DiscoveryRuntime {
+                model_found: true,
+                model_api: Some("google-generative-ai".to_string()),
+                first_model_api: Some("openai-completions".to_string()),
+                auth: Some(DiscoveryCredentials {
+                    api_key: Some("sk-2".to_string()),
+                    headers: object(vec![("X-A", s("1")), ("X-N", ConfigValue::Number(1.0))]),
+                }),
+                compatibility_headers: object(vec![("X-Compat", s("b"))]),
+                ..DiscoveryRuntime::default()
+            })
+        })
+        .unwrap();
+        assert_eq!(auth.api_key.as_deref(), Some("sk-2"));
+        assert_eq!(auth.headers, vec![("X-A".to_string(), "1".to_string())]);
+        assert_eq!(auth.api.as_deref(), Some("google-generative-ai"));
+    }
+
+    #[test]
+    fn the_base_url_falls_back_to_the_providers_and_is_trimmed() {
+        // `model.baseUrl?.trim() || modelRuntime.getProvider(name)?.baseUrl?.trim() || undefined`.
+        let auth = compose_discovery_auth(&DiscoveryRuntime {
+            model_found: true,
+            model_base_url: Some("  ".to_string()),
+            provider_base_url: Some("  https://catalog.invalid/v1  ".to_string()),
+            ..DiscoveryRuntime::default()
+        });
+        assert_eq!(auth.base_url.as_deref(), Some("https://catalog.invalid/v1"));
+        let auth = compose_discovery_auth(&DiscoveryRuntime {
+            model_found: true,
+            model_base_url: Some(" https://model.invalid ".to_string()),
+            provider_base_url: Some("https://catalog.invalid".to_string()),
+            ..DiscoveryRuntime::default()
+        });
+        assert_eq!(auth.base_url.as_deref(), Some("https://model.invalid"));
+    }
+
+    #[test]
+    fn headers_that_are_not_strings_are_dropped() {
+        let auth = compose_discovery_auth(&DiscoveryRuntime {
+            model_found: true,
+            auth: None,
+            compatibility_headers: object(vec![
+                ("X-Keep", s("v")),
+                ("X-Drop", ConfigValue::Bool(true)),
+                ("X-Also", ConfigValue::Null),
+            ]),
+            ..DiscoveryRuntime::default()
+        });
+        assert_eq!(auth.headers, vec![("X-Keep".to_string(), "v".to_string())]);
+        assert_eq!(auth.api_key, None);
     }
 }

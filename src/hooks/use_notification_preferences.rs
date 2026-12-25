@@ -170,3 +170,57 @@ mod use_notification_preferences_extra_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod use_notification_preferences_depth_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_literal_false_reads_as_off() {
+        assert!(parse_stored_switch(None));
+        assert!(parse_stored_switch(Some("")));
+        assert!(parse_stored_switch(Some("TRUE")));
+        assert!(!parse_stored_switch(Some("false")));
+        assert!(parse_stored_switch(Some(" false")));
+    }
+
+    #[test]
+    fn each_raw_read_requires_literal_true() {
+        let prefs = notification_preferences_from_raw(Some("true"), None, Some("true"));
+        assert!(prefs.enabled);
+        assert!(!prefs.turn_complete);
+        assert!(prefs.needs_input);
+        // The server snapshot is all on regardless of stored values.
+        assert_eq!(
+            notification_preferences_server_snapshot(),
+            NotificationPreferences {
+                enabled: true,
+                turn_complete: true,
+                needs_input: true
+            }
+        );
+    }
+
+    #[test]
+    fn unknown_switch_keys_are_no_ops_and_get_false() {
+        let mut prefs = NotificationPreferences::default();
+        assert!(!prefs.get("bogus"));
+        prefs.set("bogus", false);
+        assert_eq!(prefs, NotificationPreferences::default());
+        for key in NOTIFICATION_SWITCHES {
+            let mut one = NotificationPreferences::default();
+            one.set(key, false);
+            assert!(!one.get(key));
+            one.set(key, true);
+            assert!(one.get(key));
+        }
+    }
+
+    #[test]
+    fn round_trip_holds_for_both_encodings() {
+        assert!(notification_switch_round_trips(true));
+        assert!(notification_switch_round_trips(false));
+        assert_eq!(notification_switch_raw(true), NOTIFICATION_ON);
+        assert_eq!(notification_switch_raw(false), NOTIFICATION_OFF);
+    }
+}

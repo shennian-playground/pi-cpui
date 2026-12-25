@@ -14,14 +14,15 @@
 //! to 200 with `truncated: true`, else the whole list with `truncated:
 //! false`).
 //!
-//! TODO(untranslated): `readdir`, `path.resolve`, `Dirent` and
-//! `fs.realpathSync` (through `resolveDirentIsDirectory`) — filesystem; the
-//! parse rule, the entry filter and the cap are below.
-//! Integration: `splitAtPath`/`AtPathPrefix` (lib/at-path.ts),
-//! `runtimeHome` (lib/runtime-home.ts), `resolveDirentIsDirectory`
-//! (lib/file-dirent.ts), `filterPathEntries`/`FileIndexEntry`/
-//! `PathListingResponse` (lib/file-fuzzy.ts) and `isAlwaysHiddenEntry`
-//! (lib/file-tree-visibility.ts) are other lines' files.
+//! `listAtPath` is translated with `std::fs::read_dir` and
+//! `path.resolve`'s lexical rules (the port's separator is
+//! `/`); `resolveDirentIsDirectory` comes from
+//! lib/file-dirent.ts. Integration: `splitAtPath`/`AtPathPrefix`
+//! (lib/at-path.ts), `runtimeHome` (lib/runtime-home.ts),
+//! `filterPathEntries`/`FileIndexEntry`/`PathListingResponse`
+//! (lib/file-fuzzy.ts) and `isAlwaysHiddenEntry`
+//! (lib/file-tree-visibility.ts) are other lines' files, used
+//! as they are.
 
 pub const MODULE: &str = "lib/path-listing.ts";
 
@@ -114,6 +115,103 @@ pub fn cap_listing(matched: Vec<FileIndexEntry>) -> PathListingResponse {
             truncated: false,
         }
     }
+}
+
+/// `path.resolve(base, path)`: the absolute, lexically
+/// normalized path. A Windows drive path is not modelled
+/// here (the port's separator is `/`).
+fn resolve_against(base: &str, path: &str) -> String {
+    let joined = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("{}/{}", base.trim_end_matches('/'), path)
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    let absolute = joined.starts_with('/');
+    for part in joined.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    if absolute {
+        format!("/{}", parts.join("/"))
+    } else if parts.is_empty() {
+        ".".to_string()
+    } else {
+        parts.join("/")
+    }
+}
+
+/// `listAtPath(cwd, raw, runtimeHome)`: one directory's
+/// entries for the @ menu, displayed under the typed
+/// prefix, matched by name and ordered folders first.
+/// A directory that cannot be read answers the read
+/// error, as the awaited `readdir` rejection
+/// propagates.
+pub fn list_at_path(
+    cwd: &str,
+    raw: &str,
+    runtime_home: &str,
+) -> std::io::Result<PathListingResponse> {
+    use crate::lib::at_path::split_at_path;
+    use crate::lib::file_dirent::{resolve_dirent_is_directory, DirentLike};
+    use crate::lib::file_fuzzy::FileIndexEntry as FuzzyEntry;
+    use crate::lib::file_tree_visibility::is_always_hidden_entry;
+
+    let Some(prefix) = split_at_path(raw) else {
+        return Ok(PathListingResponse {
+            entries: Vec::new(),
+            truncated: false,
+        });
+    };
+    let directory = if prefix.display_base.starts_with("~/") {
+        resolve_against(runtime_home, &prefix.display_base[2..])
+    } else {
+        resolve_against(cwd, &prefix.display_base)
+    };
+    let mut entries: Vec<FuzzyEntry> = Vec::new();
+    for dirent in std::fs::read_dir(&directory)? {
+        let dirent = dirent?;
+        let name = dirent.file_name().to_string_lossy().into_owned();
+        if is_always_hidden_entry(&name) {
+            continue;
+        }
+        // A symlink to a directory lists as one; a broken
+        // one as neither (`resolveDirentIsDirectory`).
+        let file_type = dirent.file_type()?;
+        let dirent_like = DirentLike {
+            is_directory: file_type.is_dir(),
+            is_file: file_type.is_file(),
+        };
+        let full_path = format!("{directory}/{name}");
+        let Some(is_dir) =
+            resolve_dirent_is_directory(dirent_like, std::path::Path::new(&full_path))
+        else {
+            continue;
+        };
+        entries.push(FuzzyEntry {
+            path: format!("{}{name}", prefix.display_base),
+            is_dir,
+        });
+    }
+    let matched = crate::lib::file_fuzzy::filter_path_entries(
+        &entries,
+        &prefix.display_base,
+        &prefix.name_prefix,
+    );
+    Ok(cap_listing(
+        matched
+            .into_iter()
+            .map(|entry| FileIndexEntry {
+                path: entry.path,
+                is_dir: entry.is_dir,
+            })
+            .collect(),
+    ))
 }
 
 /// The whole `listAtPath` after the directory read: entries built, filtered
@@ -235,5 +333,105 @@ mod tests {
         assert_eq!(listing.entries.len(), 2);
         // Folders first.
         assert!(listing.entries[0].is_dir);
+    }
+}
+
+#[cfg(test)]
+mod path_listing_depth_tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "pi-cpui-listing-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_directory_entries_are_listed_under_the_prefix() {
+        let dir = temp_dir("list");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src").join("main.rs"), "x").unwrap();
+        std::fs::write(dir.join("src").join("lib.rs"), "x").unwrap();
+        std::fs::write(dir.join("src").join(".hidden"), "x").unwrap();
+        std::fs::create_dir_all(dir.join("src").join(".git")).unwrap();
+        let listing =
+            list_at_path(dir.to_str().unwrap(), "src/", dir.to_str().unwrap()).unwrap();
+        // Only the always-hidden `.git` stays out; a dot
+        // entry the user named is listed.
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "src/main.rs"));
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "src/lib.rs"));
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "src/.hidden"));
+        assert!(listing
+            .entries
+            .iter()
+            .all(|entry| !entry.path.starts_with("src/.git")));
+        assert!(!listing.truncated);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_tilde_prefix_resolves_against_the_runtime_home() {
+        let home = temp_dir("home");
+        std::fs::create_dir_all(home.join("Dev")).unwrap();
+        std::fs::write(home.join("Dev").join("a.rs"), "x").unwrap();
+        let listing =
+            list_at_path("/elsewhere", "~/Dev/", home.to_str().unwrap()).unwrap();
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "~/Dev/a.rs"));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_relative_prefix_resolves_against_the_cwd() {
+        let dir = temp_dir("cwd");
+        std::fs::create_dir_all(dir.join("nested")).unwrap();
+        std::fs::write(dir.join("nested").join("b.rs"), "x").unwrap();
+        std::fs::create_dir_all(dir.join("nested").join("deeper")).unwrap();
+        let listing = list_at_path(dir.to_str().unwrap(), "nested/", "/unused").unwrap();
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "nested/b.rs"));
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "nested/deeper"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_directory_answers_the_read_error() {
+        let error = list_at_path("/definitely/missing", "x/", "/unused").unwrap_err();
+        assert!(!error.to_string().is_empty());
+    }
+
+    #[test]
+    fn a_dot_segment_prefix_resolves_through_the_cwd() {
+        let dir = temp_dir("dot");
+        std::fs::create_dir_all(dir.join("inner")).unwrap();
+        std::fs::write(dir.join("inner").join("c.rs"), "x").unwrap();
+        // "../<tag>/inner/" from the temp dir's parent.
+        let parent = dir.parent().unwrap().to_path_buf();
+        let tag = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let listing =
+            list_at_path(dir.to_str().unwrap(), &format!("../{tag}/inner/"), "/unused")
+                .unwrap();
+        assert!(listing.entries.iter().any(|entry| entry.path.ends_with("c.rs")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

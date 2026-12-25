@@ -406,9 +406,11 @@ fn boxed_cells(grapheme: &str) -> usize {
 /// plus the marks and joiners after it.
 fn graphemes(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    let mut prev_zwj = false;
     for ch in text.chars() {
-        let joins =
-            matches!(ch as u32, 0x0300..=0x036f | 0xfe00..=0xfe0f | 0x200d | 0x0483..=0x0489);
+        let joins = prev_zwj
+            || matches!(ch as u32, 0x0300..=0x036f | 0xfe00..=0xfe0f | 0x200d | 0x0483..=0x0489);
+        prev_zwj = ch as u32 == 0x200d;
         match out.last_mut() {
             Some(last) if joins => last.push(ch),
             _ => out.push(ch.to_string()),
@@ -627,5 +629,62 @@ mod tests {
             html,
             "<span class=\"ansi-reverse\">\u{1b}[39;49mx</span>\u{1b}[39;49my"
         );
+    }
+}
+
+#[cfg(test)]
+mod ansi_text_depth_tests {
+    use super::*;
+
+    #[test]
+    fn extended_and_reset_sgr_sequences_are_split_like_the_source() {
+        assert_eq!(sgr_attributes("38;5;200"), vec!["38;5;200"]);
+        assert_eq!(sgr_attributes("48;2;10;20;30"), vec!["48;2;10;20;30"]);
+        assert_eq!(sgr_attributes("58:2::1:2:3"), vec!["58;2;1;2;3"]);
+        assert_eq!(sgr_attributes("1;3;4:3;0"), vec!["1", "3", "4:3", "0"]);
+        assert_eq!(sgr_attributes("abc"), vec!["NaN"]);
+        let runs = split_reverse_video("\u{1b}[38;5;196mX\u{1b}[7mY");
+        assert_eq!(runs.len(), 2);
+        assert!(!runs[0].reverse);
+        assert!(runs[1].reverse);
+        assert_eq!(runs[0].text, "\u{1b}[38;5;196mX");
+        assert_eq!(runs[1].text, "\u{1b}[39;48;5;196mY");
+    }
+
+    #[test]
+    fn reverse_video_without_escapes_is_one_normal_run() {
+        let runs = split_reverse_video("plain text");
+        assert_eq!(runs, vec![AnsiRun { text: "plain text".into(), reverse: false }]);
+        let runs = split_reverse_video("");
+        assert_eq!(runs, vec![AnsiRun { text: String::new(), reverse: false }]);
+    }
+
+    #[test]
+    fn cells_wrap_zwj_and_variation_sequences_as_one_bundle() {
+        assert_eq!(
+            wrap_terminal_cells("家"),
+            "<span class=\"ansi-cell-2\">家</span>"
+        );
+        assert_eq!(
+            wrap_terminal_cells("👨‍👩‍👧"),
+            "<span class=\"ansi-cell-2\">👨‍👩‍👧</span>"
+        );
+        assert_eq!(wrap_terminal_cells("e\u{301}"), "e\u{301}");
+        assert_eq!(terminal_width("👨‍👩‍👧"), 2);
+        assert_eq!(terminal_width("e\u{301}"), 1);
+    }
+
+    #[test]
+    fn ansi_html_prefixes_every_link_in_the_callback_output() {
+        let runs = vec![
+            AnsiRun { text: "a".into(), reverse: false },
+            AnsiRun { text: "b".into(), reverse: true },
+        ];
+        let html = ansi_html(&runs, &|text| format!("<a href=\"{text}\">x</a>"), false);
+        assert_eq!(
+            html,
+            "<a target=\"_blank\" rel=\"noopener noreferrer\" href=\"a\">x</a><span class=\"ansi-reverse\"><a target=\"_blank\" rel=\"noopener noreferrer\" href=\"b\">x</a></span>"
+        );
+        assert_eq!(ansi_html(&runs, &|_| "<i>x</i>".into(), false), "<i>x</i><span class=\"ansi-reverse\"><i>x</i></span>");
     }
 }

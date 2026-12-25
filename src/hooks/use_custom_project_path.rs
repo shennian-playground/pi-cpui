@@ -88,7 +88,11 @@ pub fn custom_path_response(
     project_root: Option<&str>,
     project_key: Option<&str>,
 ) -> CustomPathResponse {
-    if !ok || error.is_some() || cwd.is_none() || project_root.is_none() || project_key.is_none() {
+    // `data.error` is checked for truthiness in JavaScript: an empty error
+    // string does not fail; missing and empty cwd/root/key strings do.
+    let has_error = error.map(|value| !value.is_empty()).unwrap_or(false);
+    let has_value = |value: Option<&str>| value.map(|v| !v.is_empty()).unwrap_or(false);
+    if !ok || has_error || !has_value(cwd) || !has_value(project_root) || !has_value(project_key) {
         CustomPathResponse::Error
     } else {
         CustomPathResponse::Ok
@@ -119,9 +123,12 @@ fn json_string(text: &str) -> String {
         match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
+            '\u{0008}' => out.push_str("\\b"),
+            '\u{000c}' => out.push_str("\\f"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            other if (other as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", other as u32)),
             other => out.push(other),
         }
     }
@@ -257,6 +264,42 @@ impl CustomPathState {
                 key: key.to_string(),
             });
         }
+    }
+
+    /// The start of `commit`: `setValidating(true); setError(null)`.
+    pub fn begin_commit(&mut self) {
+        self.validating = true;
+        self.error = None;
+    }
+}
+
+/// The POST `/api/cwd/validate` request `commit` builds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomPathValidateRequest {
+    pub method: &'static str,
+    pub content_type: &'static str,
+    pub body: String,
+}
+
+/// `commit`'s fetch options: `method: "POST"`, `Content-Type:
+/// application/json`, body `JSON.stringify({ cwd: path })`.
+pub fn custom_path_validate_request(path: &str) -> CustomPathValidateRequest {
+    CustomPathValidateRequest {
+        method: "POST",
+        content_type: "application/json",
+        body: custom_path_request_body(path),
+    }
+}
+
+/// `openDefaultDirectory(purpose = "files")`'s default purpose.
+pub const DEFAULT_DIRECTORY_PURPOSE: CustomPathPurpose = CustomPathPurpose::Files;
+
+/// The two routes `openCreatedDirectory` can POST, each with method `"POST"`.
+pub fn created_directory_endpoint(is_starter_project: bool) -> &'static str {
+    if is_starter_project {
+        STARTER_PROJECT_ENDPOINT
+    } else {
+        DEFAULT_CWD_ENDPOINT
     }
 }
 
@@ -417,5 +460,112 @@ mod use_custom_project_path_extra_tests {
             ))
         );
         assert_eq!(open_created_directory_response(None, CustomPathPurpose::Files), None);
+    }
+}
+
+#[cfg(test)]
+mod use_custom_project_path_depth_tests {
+    use super::*;
+
+    #[test]
+    fn truthy_guards_match_javascript() {
+        // Empty strings are falsy in JS: every required field fails.
+        assert_eq!(
+            custom_path_response(true, None, Some(""), Some("/repo"), Some("k")),
+            CustomPathResponse::Error
+        );
+        assert_eq!(
+            custom_path_response(true, None, Some("/repo"), Some(""), Some("k")),
+            CustomPathResponse::Error
+        );
+        assert_eq!(
+            custom_path_response(true, None, Some("/repo"), Some("/repo"), Some("")),
+            CustomPathResponse::Error
+        );
+        // An empty `data.error` does not fail the guard.
+        assert_eq!(
+            custom_path_response(true, Some(""), Some("/repo"), Some("/repo"), Some("k")),
+            CustomPathResponse::Ok
+        );
+        assert_eq!(
+            custom_path_response(true, Some("bad"), Some("/repo"), Some("/repo"), Some("k")),
+            CustomPathResponse::Error
+        );
+        assert_eq!(
+            custom_path_response(false, None, Some("/repo"), Some("/repo"), Some("k")),
+            CustomPathResponse::Error
+        );
+    }
+
+    #[test]
+    fn validate_request_shape_matches_source() {
+        let request = custom_path_validate_request("/a/b");
+        assert_eq!(request.method, "POST");
+        assert_eq!(request.content_type, "application/json");
+        assert_eq!(request.body, "{\"cwd\":\"/a/b\"}");
+        // JSON.stringify escapes control characters as \b, \f and \u00XX.
+        assert_eq!(
+            custom_path_request_body("a\u{0008}\u{000c}\u{0001}"),
+            "{\"cwd\":\"a\\b\\f\\u0001\"}"
+        );
+    }
+
+    #[test]
+    fn begin_commit_sets_validating_and_clears_error() {
+        let mut state = CustomPathState::from_storage(Some("/old"));
+        state.open_for_files();
+        state.error = Some("old error".into());
+        state.begin_commit();
+        assert!(state.validating);
+        assert_eq!(state.error, None);
+        state.fail("nope".into());
+        assert!(!state.validating);
+        assert_eq!(state.error.as_deref(), Some("nope"));
+        // A later begin clears it again.
+        state.begin_commit();
+        assert_eq!(state.error, None);
+        assert_eq!(state.value, "/old");
+    }
+
+    #[test]
+    fn endpoints_and_cancel_focus_rules() {
+        assert_eq!(created_directory_endpoint(false), "/api/default-cwd");
+        assert_eq!(created_directory_endpoint(true), "/api/starter-project");
+        assert_eq!(DEFAULT_DIRECTORY_PURPOSE, CustomPathPurpose::Files);
+        // A files-opened picker never returns focus even if an opener was set.
+        let mut state = CustomPathState::from_storage(None);
+        state.open = PickerOpen::For(CustomPathPurpose::Files);
+        state.opener_connected = true;
+        assert!(!state.cancel());
+        assert!(!state.opener_connected);
+        // New-session with no connected opener returns false and clears refs.
+        state.open_for_new_session(false);
+        assert!(!state.cancel());
+        assert!(!state.pending_pick);
+    }
+
+    #[test]
+    fn success_without_remember_keeps_the_last_value() {
+        let mut state = CustomPathState::from_storage(Some("/old"));
+        state.open_for_files();
+        let mut validating = true;
+        let outcome = state.succeed(
+            "/created",
+            "/created",
+            "key",
+            false,
+            CustomPathPurpose::Files,
+            &mut validating,
+        );
+        assert_eq!(
+            outcome,
+            CommitOutcome::Selected(ValidatedProject {
+                cwd: "/created".into(),
+                root: "/created".into(),
+                key: "key".into()
+            })
+        );
+        assert_eq!(state.value, "/old");
+        assert!(!validating);
     }
 }

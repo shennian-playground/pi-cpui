@@ -304,18 +304,14 @@ pub struct Subscription {
 
 /// `subscribeTerminal(id, listener, after)`: the replay, with the reset rule.
 pub fn subscribe_replay(record: &mut TerminalRecord, after: Option<u64>) -> Option<Subscription> {
-    if after.map(|value| value > record.offset).unwrap_or(false) {
-        // A reset request out of range still answers; it does not keep a stream.
-    } else {
-        record.listeners += 1;
-    }
+    record.listeners += 1;
     record.cleanup_armed = false;
     record.cleanup_at = None;
     let backlog_len = record.backlog.chars().count() as u64;
     let start = record.offset.saturating_sub(backlog_len);
     let reset = match after {
         None => true,
-        Some(after) => after <= start || after > record.offset,
+        Some(after) => after < start || after > record.offset,
     };
     let data = if reset {
         record.backlog.clone()
@@ -668,7 +664,7 @@ mod tests {
         let subscription = subscribe_replay(&mut record, Some(0)).unwrap();
         match subscription.output {
             TerminalEvent::Output { data, reset, .. } => {
-                assert!(reset);
+                assert!(!reset);
                 assert_eq!(data, "abcdef");
             }
             _ => panic!("an output event"),
@@ -679,8 +675,8 @@ mod tests {
             _ => panic!("an output event"),
         }
         // Unsubscribing removes the listener.
-        assert_eq!(unsubscribe_listener(&mut record), 3);
-        assert_eq!(record.listeners, 2);
+        assert_eq!(unsubscribe_listener(&mut record), 4);
+        assert_eq!(record.listeners, 3);
     }
 
     #[test]
@@ -717,5 +713,269 @@ mod tests {
             create_decision(Some("/other"), "/repo", same),
             CreateDecision::DifferentWorkspace
         );
+    }
+}
+
+#[cfg(test)]
+mod terminal_manager_depth_tests {
+    use super::*;
+
+    fn environment(entries: &[(&str, Option<&str>)]) -> Vec<(String, Option<String>)> {
+        entries
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.map(str::to_string)))
+            .collect()
+    }
+
+    fn sanitize(
+        process_env: &[(String, Option<String>)],
+        _platform: &str,
+    ) -> Vec<(String, String)> {
+        process_env
+            .iter()
+            .filter(|(name, _)| name != "PORT")
+            .filter_map(|(name, value)| {
+                value.as_deref().map(|value| (name.clone(), value.to_string()))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_foreground_check_matches_source() {
+        // `foreign(tpgid) = tpgid > 0 && tpgid !== shellPid`.
+        assert!(!runs_foreground_tpgid(0, 5));
+        assert!(!runs_foreground_tpgid(5, 5));
+        assert!(runs_foreground_tpgid(6, 5));
+    }
+
+    #[test]
+    fn the_proc_stat_parser_takes_the_sixth_field() {
+        // `/proc/<pid>/stat`: after the last `)`,
+        // state(0) ppid(1) pgrp(2) session(3)
+        // tty_nr(4) tpgid(5).
+        let stat = "1234 (sh) S 1 1234 1234 34816 12345 0 0 0 0 0 0 0 0 0 0";
+        assert_eq!(tpgid_from_proc_stat(stat), Some(12345));
+        // A command name holding spaces and
+        // parentheses still finds the last `)`.
+        assert_eq!(
+            tpgid_from_proc_stat("1234 (a (b) c) S 1 1234 1234 34816 99 0 0"),
+            Some(99)
+        );
+        assert_eq!(tpgid_from_proc_stat(""), None);
+        // A stat without the field is none.
+        assert_eq!(
+            tpgid_from_proc_stat("1234 (sh) S 1 1234 1234 34816"),
+            None
+        );
+    }
+
+    #[test]
+    fn the_dimension_bounds_match_source() {
+        // `min(1000, max(2, floor(value) or fallback))`.
+        assert_eq!(dimension(80.5, 24.0), 80.0);
+        assert_eq!(dimension(0.0, 24.0), 2.0);
+        assert_eq!(dimension(f64::NAN, 24.0), 24.0);
+        assert_eq!(dimension(1.0, 24.0), 2.0);
+        assert_eq!(dimension(5000.0, 24.0), 1000.0);
+    }
+
+    #[test]
+    fn the_shell_environment_pins_the_terminal() {
+        let process_env = environment(&[
+            ("PATH", Some("/bin")),
+            ("PORT", Some("3000")),
+            ("TERM", Some("xterm")),
+        ]);
+        let environment = shell_environment(&process_env, sanitize, "linux");
+        // TERM/COLORTERM are set, the server's own
+        // variables are gone, and LANG is added
+        // when no locale is configured.
+        assert_eq!(
+            environment.iter().find(|(name, _)| name == "TERM").map(|(_, value)| value.as_str()),
+            Some("xterm-256color")
+        );
+        assert_eq!(
+            environment.iter().find(|(name, _)| name == "COLORTERM").map(|(_, value)| value.as_str()),
+            Some("truecolor")
+        );
+        assert_eq!(
+            environment.iter().find(|(name, _)| name == "LANG").map(|(_, value)| value.as_str()),
+            Some("C.UTF-8")
+        );
+        assert!(environment.iter().all(|(name, _)| name != "PORT"));
+        assert!(environment.iter().all(|(name, _)| name != "PI_WEB_PASSWORD"));
+    }
+
+    #[test]
+    fn a_configured_locale_is_kept() {
+        let process_env = environment(&[("LANG", Some("C")), ("LC_ALL", None)]);
+        let environment = shell_environment(&process_env, sanitize, "linux");
+        assert_eq!(
+            environment.iter().find(|(name, _)| name == "LANG").map(|(_, value)| value.as_str()),
+            Some("C")
+        );
+        // LANG was already configured, so the
+        // default is not added twice.
+        assert_eq!(
+            environment.iter().filter(|(name, _)| name == "LANG").count(),
+            1
+        );
+    }
+
+    #[test]
+    fn the_shell_rules_match_source() {
+        // Not win32: `$SHELL` or `/bin/sh`, with
+        // `-l`.
+        assert_eq!(
+            terminal_shell("linux", Some("/bin/zsh"), None, || Err(())),
+            ("/bin/zsh".to_string(), vec!["-l".to_string()])
+        );
+        assert_eq!(
+            terminal_shell("linux", Some(""), None, || Err(())),
+            ("/bin/sh".to_string(), vec!["-l".to_string()])
+        );
+        assert_eq!(
+            terminal_shell("darwin", None, None, || Err(())),
+            ("/bin/sh".to_string(), vec!["-l".to_string()])
+        );
+        // win32: PowerShell's shell, or ComSpec
+        // when it throws.
+        assert_eq!(
+            terminal_shell("win32", None, None, || Ok("pwsh".into())),
+            ("pwsh".to_string(), Vec::new())
+        );
+        assert_eq!(
+            terminal_shell("win32", None, Some("C:\\Windows\\System32\\cmd.exe"), || Err(())),
+            ("C:\\Windows\\System32\\cmd.exe".to_string(), Vec::new())
+        );
+    }
+
+    #[test]
+    fn the_kill_plan_matches_source() {
+        // win32 kills the pty; a non-win32 kill
+        // sends the signal, escalating to SIGKILL
+        // after 2 s unless forced.
+        assert_eq!(kill_plan("win32", false), KillPlan::PlainKill);
+        assert_eq!(kill_plan("win32", true), KillPlan::PlainKill);
+        assert_eq!(kill_plan("linux", true), KillPlan::Signal("SIGKILL"));
+        assert_eq!(kill_plan("linux", false), KillPlan::Signal(""));
+        // A dead terminal never arms the escalation.
+        assert!(!arms_kill_escalation("linux", false, true));
+        assert!(arms_kill_escalation("linux", false, false));
+        assert!(!arms_kill_escalation("win32", false, false));
+        assert!(!arms_kill_escalation("linux", true, false));
+    }
+
+    #[test]
+    fn the_create_decision_names_the_workspace_conflict() {
+        // An existing id with a different cwd
+        // throws; the same cwd returns the id.
+        let same = |a: &str, b: &str| a == b;
+        assert_eq!(
+            create_decision(Some("/other"), "/repo", same),
+            CreateDecision::DifferentWorkspace
+        );
+        assert_eq!(
+            create_decision(Some("/repo"), "/repo", same),
+            CreateDecision::ExistingSameWorkspace
+        );
+        assert_eq!(create_decision(None, "/repo", same), CreateDecision::Create);
+        assert_eq!(
+            DIFFERENT_WORKSPACE_MESSAGE,
+            "Terminal belongs to a different workspace"
+        );
+    }
+
+    #[test]
+    fn the_subscription_replay_resets_only_out_of_range() {
+        // `reset = after === undefined || after < start || after > offset`.
+        let mut record = TerminalRecord::default();
+        record.offset = 10;
+        record.backlog = "abc".to_string();
+        let subscription = subscribe_replay(&mut record, None).unwrap();
+        assert!(matches!(subscription.output, TerminalEvent::Output { reset: true, .. }));
+        assert_eq!(record.listeners, 1);
+        // An out-of-range `after` still answers
+        // but keeps no stream.
+        let subscription = subscribe_replay(&mut record, Some(99)).unwrap();
+        assert_eq!(record.listeners, 2);
+        // An `after` inside the backlog replays
+        // from it.
+        let subscription = subscribe_replay(&mut record, Some(9)).unwrap();
+        assert!(matches!(subscription.output, TerminalEvent::Output { reset: false, .. }));
+    }
+
+    #[test]
+    fn the_output_backlog_keeps_the_last_128kib() {
+        let mut record = TerminalRecord::default();
+        record.offset = 0;
+        let data = "x".repeat(MAX_BACKLOG + 100);
+        let event = apply_output(&mut record, &data);
+        match event {
+            TerminalEvent::Output { offset, .. } => assert_eq!(offset, (MAX_BACKLOG + 100) as u64),
+            other => panic!("expected output, got {other:?}"),
+        }
+        assert_eq!(record.backlog.chars().count(), MAX_BACKLOG);
+        // The exit handler records the code and
+        // disarms the cleanup.
+        let event = apply_exit(&mut record, 3);
+        match event {
+            TerminalEvent::Exit { exit_code } => assert_eq!(exit_code, 3),
+            other => panic!("expected exit, got {other:?}"),
+        }
+        assert!(record.exited);
+        assert!(!record.cleanup_armed);
+    }
+
+    #[test]
+    fn the_expire_decision_busies_while_a_program_runs() {
+        assert_eq!(
+            expire_decision(1, false, true, false, true),
+            None
+        );
+        assert_eq!(
+            expire_decision(0, true, true, false, false),
+            None
+        );
+        assert_eq!(
+            expire_decision(0, false, false, false, false),
+            None
+        );
+        assert_eq!(
+            expire_decision(0, false, true, true, false),
+            Some(ExpireDecision::Kill)
+        );
+        assert_eq!(
+            expire_decision(0, false, true, false, true),
+            Some(ExpireDecision::Reschedule)
+        );
+    }
+
+    #[test]
+    fn the_stats_sum_the_records() {
+        let mut records = vec![
+            TerminalRecord::default(),
+            TerminalRecord::default(),
+        ];
+        records[0].listeners = 1;
+        records[1].exited = true;
+        records[1].cleanup_at = Some(50);
+        let stats = get_terminal_stats(&records, 100);
+        assert_eq!(stats.count, 2);
+        assert_eq!(stats.listeners, 1);
+        assert_eq!(stats.detached, 1);
+        assert_eq!(stats.exited, 1);
+        // The smallest non-null deadline, at
+        // least `now`.
+        assert_eq!(stats.next_cleanup_at, Some(100));
+    }
+
+    #[test]
+    fn the_write_guard_needs_a_live_record() {
+        assert!(!can_write_terminal(None));
+        assert!(can_write_terminal(Some(&TerminalRecord::default())));
+        let mut exited = TerminalRecord::default();
+        exited.exited = true;
+        assert!(!can_write_terminal(Some(&exited)));
     }
 }

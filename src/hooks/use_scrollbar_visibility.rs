@@ -106,6 +106,36 @@ impl ScrollbarVisibilityState {
         self.hide_soon(element_present);
     }
 
+    /// Dispatch one of the three registered listeners by name. Returns whether
+    /// the event was one of the registered ones.
+    pub fn dispatch(&mut self, event_name: &str, element_present: bool) -> bool {
+        match event_name {
+            SCROLLBAR_SHOW_EVENT => {
+                self.show(element_present);
+                true
+            }
+            SCROLLBAR_HIDE_EVENT => {
+                self.hide_soon(element_present);
+                true
+            }
+            SCROLLBAR_SCROLL_EVENT => {
+                self.on_scroll(element_present);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The pending `attach` animation frame running: it retries while the
+    /// element is absent and attaches once it appears.
+    pub fn attach_frame_step(&mut self, element_present: bool) -> bool {
+        if !self.attach_frame_pending {
+            return false;
+        }
+        self.attach(element_present);
+        true
+    }
+
     /// The hide timer callback.
     pub fn hide_timer_fired(&mut self) {
         if self.timer.fired() {
@@ -223,5 +253,72 @@ mod use_scrollbar_visibility_extra_tests {
         timer.arm();
         assert!(timer.fired());
         assert!(!timer.fired());
+    }
+}
+
+#[cfg(test)]
+mod use_scrollbar_visibility_depth_tests {
+    use super::*;
+
+    #[test]
+    fn dispatch_routes_the_three_listeners_only() {
+        let mut state = ScrollbarVisibilityState::default();
+        state.attach(true);
+        assert!(state.dispatch("pointerenter", true));
+        assert!(state.visible_class);
+        assert!(state.dispatch("pointerleave", true));
+        assert_eq!(state.timer.armed_for_ms, Some(500));
+        // Leaving does not remove the class until the timer fires.
+        assert!(state.visible_class);
+        state.hide_timer_fired();
+        assert!(!state.visible_class);
+        assert!(state.dispatch("scroll", true));
+        assert!(state.visible_class);
+        assert_eq!(state.timer.armed_for_ms, Some(500));
+        assert!(!state.dispatch("click", true));
+    }
+
+    #[test]
+    fn attach_frame_retries_until_the_element_appears_and_respects_disposal() {
+        let mut state = ScrollbarVisibilityState::default();
+        state.attach(false);
+        assert!(state.attach_frame_pending);
+        assert!(state.attach_frame_step(false));
+        assert!(state.attach_frame_pending);
+        assert!(state.attach_frame_step(true));
+        assert!(state.attached);
+        assert!(!state.attach_frame_pending);
+        assert!(!state.attach_frame_step(false));
+
+        let mut disposed = ScrollbarVisibilityState::default();
+        disposed.attach(false);
+        disposed.cleanup();
+        assert!(!disposed.attach_frame_step(true));
+        assert!(!disposed.attached);
+    }
+
+    #[test]
+    fn show_clears_an_armed_hide_timer() {
+        let mut state = ScrollbarVisibilityState::default();
+        state.attach(true);
+        state.hide_soon(true);
+        state.show(true);
+        assert_eq!(state.timer.armed_for_ms, None);
+        // A hide timer callback after show does nothing.
+        state.hide_timer_fired();
+        assert!(state.visible_class);
+    }
+
+    #[test]
+    fn cleanup_removes_the_class_even_with_a_pending_timer() {
+        let mut state = ScrollbarVisibilityState::default();
+        state.attach(true);
+        state.hide_soon(true);
+        assert!(state.visible_class == false);
+        state.show(true);
+        state.cleanup();
+        assert!(!state.visible_class);
+        assert_eq!(state.timer.armed_for_ms, None);
+        assert!(state.disposed);
     }
 }

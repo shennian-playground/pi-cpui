@@ -463,3 +463,70 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod plant_uml_block_depth_tests {
+    use super::*;
+
+    #[test]
+    fn url_is_the_server_plus_the_hex_encoding_until_the_limit() {
+        let url = plant_uml_svg_url("A -> B").expect("short code fits");
+        assert_eq!(
+            url,
+            format!(
+                "{}{}",
+                PLANTUML_SVG_SERVER,
+                encode_plantuml_hex("A -> B".as_bytes())
+            )
+        );
+        assert!(url.starts_with("https://www.plantuml.com/plantuml/svg/~h"));
+        let huge = "x".repeat(4000);
+        assert_eq!(plant_uml_svg_url(&huge), None);
+    }
+
+    #[test]
+    fn reset_apply_results_replace_the_previous_failure() {
+        let mut state = PlantUmlState::mount("code", false);
+        state.shown_code = Some("code".into());
+        state.apply_render(Err(()));
+        assert!(matches!(state.current(), Some(PlantUmlResult::Failed { .. })));
+        state.apply_render(Ok(None));
+        assert!(matches!(state.current(), Some(PlantUmlResult::TooLong { .. })));
+        state.apply_render(Ok(Some("https://example.invalid/svg".into())));
+        assert_eq!(
+            state.current(),
+            Some(&PlantUmlResult::Ready {
+                code: "code".into(),
+                url: "https://example.invalid/svg".into()
+            })
+        );
+        assert!(!state.needs_render());
+    }
+
+    #[test]
+    fn approvals_are_per_source_and_mount_carries_them() {
+        let source = "@startuml\nunique-depth-source\n@enduml";
+        approvals().approve(source);
+        let mut state = PlantUmlState::mount(source, false);
+        assert_eq!(state.shown_code.as_deref(), Some(source));
+        assert!(state.preview_visible());
+        state.toggle();
+        assert!(!state.preview_visible());
+        assert!(!state.is_streaming);
+    }
+
+    #[test]
+    fn image_view_and_element_keep_the_no_referrer_contract() {
+        let element = plant_uml_image_element("https://www.plantuml.com/plantuml/svg/x", ZOOM_IMAGE_CLASS);
+        assert_eq!(element.src, "https://www.plantuml.com/plantuml/svg/x");
+        assert_eq!(element.alt, "PlantUML diagram");
+        assert_eq!(element.class, "svg-zoom-image");
+        assert_eq!(element.referrer_policy, "no-referrer");
+        let mut state = PlantUmlImageState::default();
+        state.open_zoom();
+        assert_eq!(state.view(), PlantUmlImageView::Zoomed);
+        assert!(!state.shows_preview());
+        state.on_error();
+        assert_eq!(state.view(), PlantUmlImageView::Error);
+    }
+}

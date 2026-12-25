@@ -733,3 +733,106 @@ mod tests {
         assert_eq!(PI_PACKAGE_DIR_ENV, "PI_PACKAGE_DIR");
     }
 }
+
+#[cfg(test)]
+mod pi_sdk_internals_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_package_and_module_names_match_source() {
+        assert_eq!(SDK_PACKAGE, "@earendil-works/pi-coding-agent");
+        assert_eq!(MCP_PACKAGE, "@earendil-works/pi-mcp");
+        assert_eq!(SDK_MODULE_MCP_EXTENSION, "dist/extensions/mcp/index.js");
+        assert_eq!(SDK_MODULE_MCP_RUNTIME, "dist/extensions/mcp/runtime.js");
+        assert_eq!(SDK_MODULE_MCP_CONFIG, "dist/extensions/mcp/config.js");
+        assert_eq!(SDK_MODULE_MCP_OAUTH, "dist/extensions/mcp/oauth.js");
+        assert_eq!(SDK_MODULE_MCP_SERVERS, "dist/core/mcp-servers.js");
+        assert_eq!(SDK_MODULE_CONFIG_VALUES, "dist/core/resolve-config-value.js");
+        assert_eq!(LLAMA_PROVIDER_ENTRY, "dist/extensions/llama/provider.js");
+        assert_eq!(LLAMA_EXTENSION_NAME, "llama.cpp");
+    }
+
+    #[test]
+    fn the_import_conditions_match_source() {
+        assert_eq!(
+            IMPORT_CONDITIONS,
+            ["node", "import", "module-sync", "node-addons", "default"]
+        );
+        assert_eq!(EXPORTS_FIELD, "exports");
+        assert_eq!(MAIN_FIELD, "main");
+        assert_eq!(EXPORTS_ROOT_KEY, ".");
+        assert_eq!(DEFAULT_ENTRY, "index.js");
+        assert_eq!(PI_PACKAGE_DIR_ENV, "PI_PACKAGE_DIR");
+        assert_eq!(INTERNALS_KEY, "pi-web.piSdkInternals");
+    }
+
+    #[test]
+    fn the_member_table_has_sixteen_members() {
+        assert_eq!(MEMBERS.len(), 16);
+    }
+
+    #[test]
+    fn the_probe_names_match_source() {
+        assert_eq!(PROBE_NAME, "pi-web-probe");
+        assert_eq!(PROBE_COMMAND, "pi-web-probe");
+        assert_eq!(PROBE_SOURCE, "pi-web");
+    }
+
+    #[test]
+    fn the_condition_set_reads_the_target() {
+        for condition in IMPORT_CONDITIONS {
+            assert!(import_condition_enabled(condition), "{condition}");
+        }
+        assert!(!import_condition_enabled("browser"));
+    }
+
+    #[test]
+    fn the_manifest_entry_follows_the_source_rules() {
+        // A non-record manifest is undefined.
+        let manifest = PackageManifest {
+            is_record: false,
+            has_exports: false,
+            exports_target: ConditionalTarget::Undefined,
+            main_entry: Some("./index.js".into()),
+        };
+        assert_eq!(package_import_entry(&manifest), None);
+        // No `exports` means `main` when it is a
+        // string and `index.js` otherwise.
+        let manifest = PackageManifest {
+            is_record: true,
+            has_exports: false,
+            exports_target: ConditionalTarget::Undefined,
+            main_entry: Some("./index.js".into()),
+        };
+        assert_eq!(package_import_entry(&manifest), Some("./index.js".into()));
+        let manifest = PackageManifest {
+            is_record: true,
+            has_exports: false,
+            exports_target: ConditionalTarget::Undefined,
+            main_entry: None,
+        };
+        assert_eq!(package_import_entry(&manifest), Some("index.js".into()));
+        // An `exports` target that is excluded or
+        // undefined answers none.
+        let manifest = PackageManifest {
+            is_record: true,
+            has_exports: true,
+            exports_target: ConditionalTarget::Undefined,
+            main_entry: Some("./index.js".into()),
+        };
+        assert_eq!(package_import_entry(&manifest), None);
+        let manifest = PackageManifest {
+            is_record: true,
+            has_exports: true,
+            exports_target: ConditionalTarget::Target("./mcp.js".into()),
+            main_entry: None,
+        };
+        assert_eq!(package_import_entry(&manifest), Some("./mcp.js".into()));
+    }
+
+    #[test]
+    fn the_transport_check_needs_the_same_copy() {
+        assert!(shares_stdio_transport(true));
+        assert!(!shares_stdio_transport(false));
+    }
+}

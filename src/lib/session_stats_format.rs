@@ -34,10 +34,12 @@ pub fn format_compact_count(value: f64) -> String {
 }
 
 /// `Number.prototype.toFixed(digits)`: fixed notation, the value rounded to
-/// `digits` decimals.
-// TODO(untranslated): toFixed — ECMAScript's `toFixed` rounds exact ties away
-// from zero; Rust's `{:.N}` formatting rounds ties to even, which differs only at
-// a binary-exact `.x5` tie.
+/// `digits` decimals. ECMAScript takes the magnitude, picks the integer `n`
+/// closest to `x * 10^digits` and, on an exact tie, the larger one — round-half-
+/// away-from-zero over the exact binary value, not Rust's ties-to-even.
+/// `{:.N}` prints the exact decimal expansion of a finite `f64` (the smallest
+/// subnormal needs 324 places), so the digit after the cut is the real
+/// tie-breaker.
 pub fn to_fixed(value: f64, digits: usize) -> String {
     if !value.is_finite() {
         return if value.is_nan() {
@@ -48,7 +50,57 @@ pub fn to_fixed(value: f64, digits: usize) -> String {
             "-Infinity".to_string()
         };
     }
-    format!("{:.*}", digits, value)
+    // `toFixed` returns `String(x)` once the magnitude reaches 1e21.
+    if value.abs() >= 1e21 {
+        return format_js_number(value);
+    }
+    // `toFixed` throws a RangeError for more than 100 digits; the callers only
+    // ask for 0, 1 or 2, and clamping keeps this total.
+    let digits = digits.min(100);
+    let negative = value < 0.0;
+    let exact = format!("{:.*}", digits + 331, value.abs());
+    let (integer, fraction) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
+    let mut integer_out: Vec<u8> = integer.bytes().collect();
+    let mut fraction_out: Vec<u8> = fraction.bytes().take(digits).collect();
+    while fraction_out.len() < digits {
+        fraction_out.push(b'0');
+    }
+    let round_up = fraction.as_bytes().get(digits).is_some_and(|digit| *digit >= b'5');
+    if round_up {
+        let mut index = integer_out.len() + fraction_out.len();
+        let mut carry = true;
+        while carry && index > 0 {
+            index -= 1;
+            let integer_len = integer_out.len();
+            let digit = if index < integer_len {
+                integer_out[index]
+            } else {
+                fraction_out[index - integer_len]
+            };
+            let target = if digit == b'9' { b'0' } else { digit + 1 };
+            if index < integer_len {
+                integer_out[index] = target;
+            } else {
+                fraction_out[index - integer_len] = target;
+            }
+            carry = digit == b'9';
+        }
+        if carry {
+            integer_out.insert(0, b'1');
+        }
+    }
+    let integer_text = String::from_utf8(integer_out).unwrap_or_default();
+    let fraction_text = String::from_utf8(fraction_out).unwrap_or_default();
+    let magnitude = if digits == 0 {
+        integer_text
+    } else {
+        format!("{}.{}", integer_text, fraction_text)
+    };
+    if negative && magnitude.bytes().any(|byte| byte != b'0' && byte != b'.') {
+        format!("-{}", magnitude)
+    } else {
+        magnitude
+    }
 }
 
 /// `String(value)`: a number's JavaScript text — integers without a fraction.
@@ -62,7 +114,17 @@ pub fn format_js_number(value: f64) -> String {
             "-Infinity".to_string()
         };
     }
-    if value.fract() == 0.0 && value.abs() < 1e21 {
+    if value.abs() >= 1e21 {
+        // `String(1e21)` is "1e+21"; Rust's `{:e}` writes "1e21".
+        let text = format!("{:e}", value);
+        return match text.split_once('e') {
+            Some((mantissa, exponent)) if !exponent.starts_with('-') => {
+                format!("{}e+{}", mantissa, exponent)
+            }
+            _ => text,
+        };
+    }
+    if value.fract() == 0.0 {
         return format!("{}", value as i64);
     }
     format!("{}", value)
@@ -223,5 +285,48 @@ mod tests {
         assert_eq!(to_fixed(1.234, 1), "1.2");
         assert_eq!(to_fixed(1.5, 0), "2");
         assert_eq!(to_fixed(0.005, 2), "0.01");
+    }
+}
+
+#[cfg(test)]
+mod session_stats_format_depth_tests {
+    use super::*;
+
+    #[test]
+    fn to_fixed_rounds_exact_ties_away_from_zero() {
+        // (2.5).toFixed(0) === "3" and (0.5).toFixed(0) === "1"; Rust's `{:.0}`
+        // gives the ties-to-even "2" and "0".
+        assert_eq!(to_fixed(2.5, 0), "3");
+        assert_eq!(to_fixed(0.5, 0), "1");
+        assert_eq!(to_fixed(-2.5, 0), "-3");
+        assert_eq!(to_fixed(-0.5, 0), "-1");
+        // A tie below zero magnitude stays unsigned.
+        assert_eq!(to_fixed(-0.0, 2), "0.00");
+    }
+
+    #[test]
+    fn to_fixed_rounds_the_exact_binary_value() {
+        // The literals are just below the decimal tie, so JavaScript keeps the
+        // lower digit.
+        assert_eq!(to_fixed(1.005, 2), "1.00");
+        assert_eq!(to_fixed(2.675, 2), "2.67");
+        assert_eq!(to_fixed(1.45, 1), "1.4");
+        assert_eq!(to_fixed(1.55, 1), "1.6");
+        assert_eq!(to_fixed(9.995, 2), "9.99");
+        assert_eq!(to_fixed(0.9999999, 6), "1.000000");
+        assert_eq!(to_fixed(999.5, 0), "1000");
+        assert_eq!(to_fixed(0.0, 2), "0.00");
+        assert_eq!(to_fixed(1234.0, 1), "1234.0");
+    }
+
+    #[test]
+    fn to_fixed_leaves_huge_values_to_string_conversion() {
+        // `(1e21).toFixed(2) === "1e+21"` and `String(1.5e21) === "1.5e+21"`.
+        assert_eq!(to_fixed(1e21, 2), "1e+21");
+        assert_eq!(to_fixed(1.5e21, 2), "1.5e+21");
+        assert_eq!(format_js_number(1e21), "1e+21");
+        assert_eq!(to_fixed(f64::NAN, 2), "NaN");
+        assert_eq!(to_fixed(f64::INFINITY, 2), "Infinity");
+        assert_eq!(to_fixed(f64::NEG_INFINITY, 2), "-Infinity");
     }
 }

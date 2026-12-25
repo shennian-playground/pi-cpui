@@ -758,3 +758,94 @@ mod tests {
         assert_eq!(mime, "image/svg+xml;charset=utf-8");
     }
 }
+
+#[cfg(test)]
+mod mermaid_block_depth_tests {
+    use super::*;
+
+    #[test]
+    fn messages_and_classes_are_the_source_constants() {
+        assert_eq!(message(SHOW_SOURCE_KEY), Some("Show Mermaid source"));
+        assert_eq!(message(PREVIEW_KEY), Some("Preview Mermaid diagram"));
+        assert_eq!(message(INVALID_KEY), Some("Invalid Mermaid diagram"));
+        assert_eq!(message(RENDERING_KEY), Some("Rendering Mermaid diagram"));
+        assert_eq!(message(PREVIEW_AFTER_STREAMING_KEY), Some("Preview available after streaming"));
+        assert_eq!(message(COPIED_KEY), Some("Copied"));
+        assert_eq!(message(COPY_KEY), Some("Copy"));
+        assert_eq!(MERMAID_PADDING, "11px 13px");
+        assert_eq!(MERMAID_LINE_HEIGHT, 1.62);
+        assert_eq!(CODE_BLOCK_CLASS, "markdown-code-block");
+        assert_eq!(ZOOM_DIALOG_CLASS, "mermaid-zoom-dialog");
+    }
+
+    #[test]
+    fn cache_refresh_and_clear_keep_insertion_order() {
+        let mut cache = MermaidSvgCache::new();
+        cache.cache("a", "1");
+        cache.cache("b", "2");
+        cache.cache("a", "3");
+        for index in 0..(MERMAID_SVG_CACHE_LIMIT - 2) {
+            cache.cache(&format!("x{index}"), "x");
+        }
+        assert_eq!(cache.len(), MERMAID_SVG_CACHE_LIMIT);
+        assert_eq!(cache.get("a"), Some("3"));
+        assert_eq!(cache.get("b"), Some("2"));
+        cache.cache("overflow", "o");
+        assert_eq!(cache.get("b"), None);
+        assert!(cache.get("overflow").is_some());
+        cache.clear();
+        assert_eq!(cache.len(), 0);
+    }
+
+    #[test]
+    fn render_state_class_and_key_accessors_cover_all_variants() {
+        let loading = RenderState::Loading { key: "k".into() };
+        assert_eq!(loading.key(), "k");
+        assert_eq!(loading.class(), Some("mermaid-block mermaid-block-loading"));
+        let error = RenderState::Error { key: "k".into() };
+        assert_eq!(error.class(), Some("mermaid-block mermaid-block-error"));
+        let ready = RenderState::Ready { key: "k".into(), svg: "<svg/>".into() };
+        assert_eq!(ready.class(), None);
+        let mut cache = MermaidSvgCache::new();
+        let mut state = MermaidBlockState::mount("graph", false, true, true, &cache);
+        assert!(state.begin_render(&cache));
+        state.apply_render(false, Err(()), &mut cache);
+        assert_eq!(state.body(&cache), MermaidBody::Error);
+        assert!(!state.shows_download(&cache));
+        state.open_zoom();
+        assert_eq!(state.body(&cache), MermaidBody::Error);
+    }
+
+    #[test]
+    fn streaming_chunks_keep_tails_and_exact_multiples() {
+        let mut code = String::new();
+        for index in 0..(STREAM_CHUNK_LINES * 2) {
+            code.push_str(&format!("{}\n", index));
+        }
+        let chunks = streaming_code_chunks(&code);
+        assert_eq!(chunks.len(), 3);
+        assert_eq!(chunks[2], "");
+        assert_eq!(chunks[0].lines().count(), STREAM_CHUNK_LINES);
+        assert_eq!(chunks[1].lines().count(), STREAM_CHUNK_LINES);
+        assert_eq!(streaming_code_chunks("a\nb"), vec!["a\nb"]);
+    }
+
+    #[test]
+    fn zoom_percent_and_limits_match_the_dialog() {
+        let mut state = ZoomDialogState::default();
+        assert_eq!(state.canvas_width(), "100%");
+        state.zoom_in();
+        state.zoom_in();
+        assert_eq!(state.zoom, 1.5);
+        assert_eq!(state.percent_label(), "150%");
+        state.zoom_out();
+        assert_eq!(state.zoom, 1.25);
+        assert_eq!(state.canvas_width(), "125%");
+        state.zoom = 2.9;
+        state.zoom_in();
+        assert_eq!(state.zoom, 3.0);
+        assert!(state.zoom_in_disabled());
+        assert_eq!(state.viewport_click(true), ZoomDialogKey::Close);
+        assert_eq!(state.key("Escape"), ZoomDialogKey::Close);
+    }
+}

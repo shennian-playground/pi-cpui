@@ -2437,3 +2437,116 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod file_viewer_depth_tests {
+    use super::*;
+
+    #[test]
+    fn diff_and_html_loading_decisions() {
+        assert!(accepted_git_diff(true, true, true));
+        assert!(!accepted_git_diff(true, false, true));
+        assert!(!accepted_git_diff(true, true, false));
+        assert!(show_load_more(true, false, "code"));
+        assert!(show_load_more(true, true, "source"));
+        assert!(!show_load_more(true, true, "preview"));
+        assert!(!show_load_more(false, true, "preview"));
+        assert!(target_line_loaded(false, true, 0, 10));
+        assert!(!target_line_loaded(true, true, 10, 10));
+        assert!(target_line_loaded(true, true, 11, 10));
+        assert!(target_line_loaded(true, false, 10, 10));
+        assert!(needs_html_full(true, "preview", "html", true, 100));
+        assert!(!needs_html_full(true, "preview", "html", true, HTML_PREVIEW_MAX_BYTES as u64 + 1));
+        assert!(!needs_html_full(false, "preview", "html", true, 100));
+        assert!(html_preview_active(true, "preview"));
+        assert!(!html_preview_active(false, "preview"));
+        assert!(!html_preview_active(true, "code"));
+        assert!(html_pick_available(true, true, true, false));
+        assert!(!html_pick_available(true, true, true, true));
+    }
+
+    #[test]
+    fn pick_protocol_and_markdown_decisions() {
+        assert_eq!(PICK_HELLO, "pi-web/pick-hello");
+        assert_eq!(PICK_READY, "pi-web/pick-ready");
+        assert_eq!(PICK_SET, "pi-web/pick");
+        assert_eq!(PICK_DONE, "pi-web/picked");
+        assert_eq!(PICK_CANCEL, "pi-web/pick-cancel");
+        assert_eq!(parse_picked_lines("1"), Some((1, 1)));
+        assert_eq!(parse_picked_lines("2-5"), Some((2, 5)));
+        assert_eq!(parse_picked_lines("5-2"), None);
+        assert_eq!(parse_picked_lines("0"), None);
+        assert_eq!(parse_picked_lines("1-"), None);
+        assert_eq!(parse_picked_lines("x"), None);
+        assert!(keeps_picking(true));
+        assert!(!keeps_picking(false));
+        assert_eq!(markdown_block_lang(true, Some("language-TypeScript")), "typescript");
+        assert_eq!(markdown_block_lang(false, Some("language-js")), "");
+        assert_eq!(markdown_block_lang(true, None), "");
+        assert!(markdown_code_is_block(true, "x"));
+        assert!(markdown_code_is_block(false, "a\nb"));
+        assert!(!markdown_code_is_block(false, "abc"));
+        assert_eq!(markdown_block_code("abc\n"), "abc");
+        assert_eq!(markdown_block_code("abc"), "abc");
+        assert_eq!(mention_shortcut_key(), "i");
+    }
+
+    #[test]
+    fn edit_draft_and_toolbar_decisions() {
+        assert!(!changed_on_disk(false, true, true, false, None, None));
+        assert!(changed_on_disk(true, true, false, true, Some("a"), Some("a")));
+        assert!(changed_on_disk(true, false, true, false, Some("a"), Some("a")));
+        assert!(!changed_on_disk(true, false, true, true, Some("a"), Some("a")));
+        assert!(changed_on_disk(true, false, true, true, Some("b"), Some("a")));
+        assert!(save_is_done(false, false));
+        assert!(!save_is_done(true, false));
+        assert!(!save_is_done(false, true));
+        assert!(can_start_editing(true));
+        assert!(!can_start_editing(false));
+        assert_eq!(markdown_directory("/a/b/c.md"), "/a/b");
+        assert_eq!(markdown_link_base(Some("/cwd"), "/a/b/c.md"), "/cwd");
+        assert_eq!(markdown_link_base(None, "/a/b/c.md"), "/a/b");
+        assert_eq!(next_preview_load(4), 5);
+        assert_eq!(clears_on_new_content(), None);
+        assert!(mode_button_active("diff", "diff"));
+        assert!(!mode_button_active("code", "diff"));
+        assert!(wrap_pressed(true));
+        assert!(!toggled_wrap(true));
+        assert!(toggled_wrap(false));
+        assert!(shows_wrap_button(false, "source", "stacked", false));
+        assert!(shows_wrap_button(false, "diff", "stacked", false));
+        assert!(!shows_wrap_button(false, "diff", "split", false));
+        assert!(!shows_wrap_button(true, "source", "stacked", true));
+        assert!(shows_mode_switch(2, false));
+        assert!(!shows_mode_switch(1, false));
+        assert!(!shows_mode_switch(2, true));
+        assert!(shows_edit_button(false, false, false, true));
+        assert!(!shows_edit_button(false, true, false, true));
+        assert!(!shows_edit_button(false, false, true, true));
+        assert!(!shows_edit_button(true, false, false, true));
+    }
+
+    #[test]
+    fn viewer_button_words_and_styles() {
+        assert_eq!(load_more_label(0, 0), "0 B / 0 B");
+        assert_eq!(load_more_button_key(true), "i18n.loading");
+        assert_eq!(load_more_button_key(false), "i18n.loadMore");
+        assert_eq!(LOAD_MORE_PADDING_BOTTOM, 48.0);
+        assert_eq!(wrap_button_key(true), "i18n.disableWrap");
+        assert_eq!(wrap_button_key(false), "i18n.enableWrap");
+        assert_eq!(mode_button_title_key("diff"), Some("i18n.compareHead"));
+        assert_eq!(mode_button_title_key("code"), None);
+        assert!(save_button_disabled(true, false));
+        assert!(save_button_disabled(false, true));
+        assert!(!save_button_disabled(false, false));
+        assert_eq!(save_button_key(true), "files.saving");
+        assert_eq!(save_button_key(false), "files.save");
+        assert!(save_button_is_accent(true, false));
+        assert!(!save_button_is_accent(true, true));
+        assert!(!save_button_is_accent(false, false));
+        assert_eq!(toggle_button_background(true), "var(--bg-selected)");
+        assert_eq!(toggle_button_background(false), "transparent");
+        assert_eq!(toggle_button_color(true), "var(--text)");
+        assert_eq!(toggle_button_color(false), "var(--text-muted)");
+    }
+}

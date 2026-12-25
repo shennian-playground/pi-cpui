@@ -148,11 +148,39 @@ pub fn effective_max_width(max_width: f64, min_width: f64, get_max_width: f64) -
     max_width.min(min_width.max(get_max_width))
 }
 
-/// `readStoredWidth`: a missing key is null, otherwise the integer parse, and
-/// a non-finite parse counts as absent.
+/// `readStoredWidth`: a missing key is null, otherwise `Number.parseInt(stored,
+/// 10)` — leading whitespace and sign, then digits up to the first non-digit
+/// ("320.5px" → 320, "12abc" → 12), and no digits at all is NaN. A non-finite
+/// parse counts as absent.
 pub fn read_stored_width(stored: Option<&str>) -> Option<f64> {
     let stored = stored?;
-    stored.trim().parse::<i64>().ok().map(|value| value as f64)
+    let bytes = stored.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+        index += 1;
+    }
+    let mut sign = 1.0;
+    if index < bytes.len() && (bytes[index] == b'+' || bytes[index] == b'-') {
+        if bytes[index] == b'-' {
+            sign = -1.0;
+        }
+        index += 1;
+    }
+    let start = index;
+    let mut value = 0.0;
+    while index < bytes.len() && bytes[index].is_ascii_digit() {
+        value = value * 10.0 + f64::from(bytes[index] - b'0');
+        index += 1;
+    }
+    if index == start {
+        return None;
+    }
+    let parsed = sign * value;
+    if parsed.is_finite() {
+        Some(parsed)
+    } else {
+        None
+    }
 }
 
 /// `writeStoredWidth`: `String(width)` — a whole number prints without a
@@ -203,6 +231,135 @@ impl PanelStores {
             .or(get_default_width)
             .unwrap_or(default_width)
     }
+}
+
+/// One pointer drag record (`dragRef.current`): the pointer, the axis's start
+/// position, the width it started from and the body styles to restore.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResizeDrag {
+    pub pointer_id: i64,
+    pub start_position_milli: i64,
+    pub start_width_milli: i64,
+    pub axis: PanelAxis,
+    pub previous_cursor: String,
+    pub previous_user_select: String,
+}
+
+/// What `onPointerDown` decides.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PointerDownOutcome {
+    /// A mouse's non-primary button is ignored.
+    Ignore,
+    Start {
+        finish_previous_pointer: Option<i64>,
+        focus_prevent_scroll: bool,
+        capture_pointer: bool,
+        drag: ResizeDrag,
+        body_cursor: &'static str,
+        body_user_select: &'static str,
+    },
+}
+
+/// `onPointerDown`: a mouse's non-primary button returns; a previous drag is
+/// finished first; focus without scroll, pointer capture, the drag record with
+/// its axis start position and current width, and the body cursor/user-select.
+pub fn resizable_pointer_down(
+    pointer_type: &str,
+    button: i16,
+    pointer_id: i64,
+    client_x: f64,
+    client_y: f64,
+    axis: PanelAxis,
+    current_width: f64,
+    active_drag: Option<&ResizeDrag>,
+    previous_cursor: &str,
+    previous_user_select: &str,
+) -> PointerDownOutcome {
+    if pointer_type == "mouse" && button != 0 {
+        return PointerDownOutcome::Ignore;
+    }
+    let (cursor, user_select) = body_drag_style(axis);
+    let start_position = match axis {
+        PanelAxis::Vertical => client_y,
+        PanelAxis::Horizontal => client_x,
+    };
+    PointerDownOutcome::Start {
+        finish_previous_pointer: active_drag.map(|drag| drag.pointer_id),
+        focus_prevent_scroll: true,
+        capture_pointer: true,
+        drag: ResizeDrag {
+            pointer_id,
+            start_position_milli: (start_position * 1000.0) as i64,
+            start_width_milli: (current_width * 1000.0) as i64,
+            axis,
+            previous_cursor: previous_cursor.to_string(),
+            previous_user_select: previous_user_select.to_string(),
+        },
+        body_cursor: cursor,
+        body_user_select: user_select,
+    }
+}
+
+/// What `onPointerMove` decides.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PointerMoveOutcome {
+    Ignore,
+    /// A mouse move with `buttons === 0`: finish this pointer's drag.
+    Finish,
+    Drag {
+        next_width: f64,
+        aria_value_now: String,
+        aria_value_text: String,
+    },
+}
+
+/// `onPointerMove`: wrong pointer ignored; a mouse with no buttons finishes;
+/// otherwise `startWidth + (position - startPosition) * direction`, clamped,
+/// with the two aria strings written.
+pub fn resizable_pointer_move(
+    drag: &ResizeDrag,
+    pointer_id: i64,
+    pointer_type: &str,
+    buttons: i64,
+    position: f64,
+    min_width: f64,
+    max_width: f64,
+    get_max_width: f64,
+    direction: GrowthDirection,
+) -> PointerMoveOutcome {
+    if drag.pointer_id != pointer_id {
+        return PointerMoveOutcome::Ignore;
+    }
+    if pointer_type == "mouse" && buttons == 0 {
+        return PointerMoveOutcome::Finish;
+    }
+    let start_position = drag.start_position_milli as f64 / 1000.0;
+    let start_width = drag.start_width_milli as f64 / 1000.0;
+    let next_width = clamp_panel_width(
+        start_width + (position - start_position) * direction.sign(),
+        min_width,
+        effective_max_width(max_width, min_width, get_max_width),
+    );
+    PointerMoveOutcome::Drag {
+        next_width,
+        aria_value_now: write_stored_width_value(next_width),
+        aria_value_text: format!("{}{}", write_stored_width_value(next_width), ARIA_VALUE_TEXT_SUFFIX),
+    }
+}
+
+/// The body styles a drag restores on pointer up/cancel/lost capture/unmount.
+pub fn restore_body_state(drag: &ResizeDrag) -> (&str, &str) {
+    (&drag.previous_cursor, &drag.previous_user_select)
+}
+
+/// The blur/visibility cancel rules: a visible page does nothing; any other
+/// `visibilityState` cancels an active drag; blur cancels too.
+pub fn resizable_visibility_cancels(visibility_state: &str) -> bool {
+    visibility_state != "visible"
+}
+
+pub fn resizable_blur_cancels(is_resizing: bool) -> bool {
+    is_resizing
 }
 
 /// The panel's state: the shown width, the `widthRef` mirror, the user's
@@ -416,7 +573,7 @@ mod tests {
 mod use_resizable_panel_extra_tests {
     use super::*;
 
-    fn panel() -> ResizablePanelState {
+    pub(super) fn panel() -> ResizablePanelState {
         ResizablePanelState::new(320.0, 240.0, 600.0, 480.0, "--sidebar-width", true)
     }
 
@@ -671,5 +828,140 @@ mod use_resizable_panel_extra_tests {
         state.mounted = true;
         assert_eq!(state.aria_value_max(), 480.0);
         assert_eq!(state.aria_value_text(), "320 px");
+    }
+}
+
+#[cfg(test)]
+mod use_resizable_panel_depth_tests {
+    use super::*;
+    use super::use_resizable_panel_extra_tests::panel;
+
+    #[test]
+    fn read_stored_width_matches_parse_int_radix_ten() {
+        assert_eq!(read_stored_width(Some("320.9px")), Some(320.0));
+        assert_eq!(read_stored_width(Some("12abc")), Some(12.0));
+        assert_eq!(read_stored_width(Some("  +42")), Some(42.0));
+        assert_eq!(read_stored_width(Some("-7")), Some(-7.0));
+        assert_eq!(read_stored_width(Some("0x10")), Some(0.0));
+        assert_eq!(read_stored_width(Some("   ")), None);
+        assert_eq!(read_stored_width(Some("abc")), None);
+        assert_eq!(read_stored_width(Some(".")), None);
+    }
+
+    #[test]
+    fn pointer_down_guard_finishes_previous_and_records_axis_and_body() {
+        let drag = ResizeDrag {
+            pointer_id: 3,
+            start_position_milli: 100_000,
+            start_width_milli: 320_000,
+            axis: PanelAxis::Horizontal,
+            previous_cursor: "default".into(),
+            previous_user_select: "auto".into(),
+        };
+        // A mouse's right button is ignored.
+        assert_eq!(
+            resizable_pointer_down("mouse", 2, 9, 0.0, 0.0, PanelAxis::Horizontal, 320.0, Some(&drag), "default", "auto"),
+            PointerDownOutcome::Ignore
+        );
+        // A touch's non-zero button still starts (only mouse is guarded).
+        let outcome = resizable_pointer_down(
+            "touch",
+            2,
+            9,
+            10.0,
+            20.0,
+            PanelAxis::Vertical,
+            300.0,
+            Some(&drag),
+            "default",
+            "auto",
+        );
+        match outcome {
+            PointerDownOutcome::Start {
+                finish_previous_pointer,
+                focus_prevent_scroll,
+                capture_pointer,
+                drag,
+                body_cursor,
+                body_user_select,
+            } => {
+                assert_eq!(finish_previous_pointer, Some(3));
+                assert!(focus_prevent_scroll);
+                assert!(capture_pointer);
+                assert_eq!(drag.pointer_id, 9);
+                assert_eq!(drag.axis, PanelAxis::Vertical);
+                // Vertical uses clientY.
+                assert_eq!(drag.start_position_milli, 20_000);
+                assert_eq!(drag.start_width_milli, 300_000);
+                assert_eq!(drag.previous_cursor, "default");
+                assert_eq!(body_cursor, "row-resize");
+                assert_eq!(body_user_select, "none");
+            }
+            _ => panic!("expected start"),
+        }
+    }
+
+    #[test]
+    fn pointer_move_checks_pointer_mouse_buttons_and_clamps() {
+        let drag = ResizeDrag {
+            pointer_id: 1,
+            start_position_milli: 100_000,
+            start_width_milli: 320_000,
+            axis: PanelAxis::Horizontal,
+            previous_cursor: "default".into(),
+            previous_user_select: "auto".into(),
+        };
+        assert_eq!(
+            resizable_pointer_move(&drag, 2, "mouse", 1, 140.0, 240.0, 600.0, 480.0, GrowthDirection::Right),
+            PointerMoveOutcome::Ignore
+        );
+        assert_eq!(
+            resizable_pointer_move(&drag, 1, "mouse", 0, 140.0, 240.0, 600.0, 480.0, GrowthDirection::Right),
+            PointerMoveOutcome::Finish
+        );
+        match resizable_pointer_move(&drag, 1, "mouse", 1, 140.0, 240.0, 600.0, 480.0, GrowthDirection::Right) {
+            PointerMoveOutcome::Drag { next_width, aria_value_now, aria_value_text } => {
+                assert_eq!(next_width, 360.0);
+                assert_eq!(aria_value_now, "360");
+                assert_eq!(aria_value_text, "360 px");
+            }
+            _ => panic!("expected drag"),
+        }
+        match resizable_pointer_move(&drag, 1, "pen", 1, 999.0, 240.0, 600.0, 480.0, GrowthDirection::Left) {
+            PointerMoveOutcome::Drag { next_width, .. } => assert_eq!(next_width, 240.0),
+            _ => panic!("expected drag"),
+        }
+        assert!(resizable_visibility_cancels("hidden"));
+        assert!(!resizable_visibility_cancels("visible"));
+        assert!(resizable_blur_cancels(true));
+        assert!(!resizable_blur_cancels(false));
+        let (cursor, select) = restore_body_state(&drag);
+        assert_eq!((cursor, select), ("default", "auto"));
+    }
+
+    #[test]
+    fn key_end_never_goes_below_the_shown_size_and_shift_step_is_32() {
+        let state = panel();
+        assert_eq!(
+            state.key_target(KEY_GROW_HORIZONTAL, true, PanelAxis::Horizontal, GrowthDirection::Right),
+            Some(352.0)
+        );
+        let mut narrow = panel();
+        narrow.get_max_width = 300.0;
+        narrow.commit_width(300.0, CommitSource::User);
+        assert_eq!(
+            narrow.key_target(KEY_MAX, false, PanelAxis::Horizontal, GrowthDirection::Right),
+            Some(300.0)
+        );
+        // With persistClamp off and a preferred width above the cap, End starts
+        // from max(shown, preferred), then clamps to effective max.
+        let mut off = ResizablePanelState::new(320.0, 240.0, 600.0, 480.0, "--sidebar-width", false);
+        off.preferred = 400.0;
+        off.width_ref = 300.0;
+        off.get_max_width = 350.0;
+        assert_eq!(
+            off.key_target(KEY_MAX, false, PanelAxis::Horizontal, GrowthDirection::Right),
+            Some(350.0)
+        );
     }
 }

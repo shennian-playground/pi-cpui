@@ -50,7 +50,7 @@ pub fn dispatch_session_row_context_menu(
 mod tests {
     use super::*;
 
-    fn detail() -> SessionRowContextMenuDetail {
+    pub(super) fn detail() -> SessionRowContextMenuDetail {
         SessionRowContextMenuDetail {
             id: "550e8400-e29b-41d4-a716-446655440000".into(),
             path: "/tmp/s.jsonl".into(),
@@ -85,5 +85,45 @@ mod tests {
         let sent = detail();
         dispatch_session_row_context_menu(&sent, &[&listener]);
         assert_eq!(seen.into_inner(), Some(sent));
+    }
+}
+
+#[cfg(test)]
+mod session_row_context_menu_depth_tests {
+    use super::*;
+    use super::tests::*;
+
+    #[test]
+    fn every_listener_runs_and_a_claim_does_not_stop_the_rest() {
+        // `dispatchEvent` runs the whole listener list; only `preventDefault()`
+        // turns the event cancelled, and `stopImmediatePropagation` is not used.
+        let order = std::cell::RefCell::new(Vec::new());
+        let first = |_: &SessionRowContextMenuDetail| {
+            order.borrow_mut().push(1);
+            true
+        };
+        let second = |_: &SessionRowContextMenuDetail| {
+            order.borrow_mut().push(2);
+            false
+        };
+        let third = |_: &SessionRowContextMenuDetail| {
+            order.borrow_mut().push(3);
+            true
+        };
+        let claimed =
+            dispatch_session_row_context_menu(&detail(), &[&first, &second, &third]);
+        assert!(claimed);
+        assert_eq!(order.into_inner(), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn a_listener_that_only_reads_the_detail_claims_nothing() {
+        let seen = std::cell::RefCell::new(Vec::new());
+        let read = |received: &SessionRowContextMenuDetail| {
+            seen.borrow_mut().push(received.id.clone());
+            false
+        };
+        assert!(!dispatch_session_row_context_menu(&detail(), &[&read]));
+        assert_eq!(seen.into_inner(), vec!["550e8400-e29b-41d4-a716-446655440000"]);
     }
 }

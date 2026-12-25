@@ -4,10 +4,11 @@
 //! Client-safe: what they format was masked on the server already; nothing here reveals or
 //! resolves a value.
 //!
-//! TODO(untranslated): `MessageKey` (`lib/i18n/types.ts`, not in this line's manifest) — the
-//! keys are the same strings, typed `&'static str`.
+//! `MessageKey` (`lib/i18n/types.ts`) is `lib_i18n_types::MessageKey`, which the crate already
+//! translates; the keys are the same strings the source's message table holds.
 
 use crate::lib::display_path::shorten_path;
+use crate::lib::lib_i18n_types::MessageKey;
 use crate::lib::mcp_config_read::McpConfigFileProblem;
 use crate::lib::mcp_config_read::TransportKind;
 use crate::lib::mcp_config_read::{FileProblemReason, McpConfigFileInfo, McpServerInfo};
@@ -174,7 +175,7 @@ pub fn mcp_server_has_hidden_characters(server: &McpServerInfo) -> bool {
 
 /// The i18n key and params naming a value the SDK resolves: `env NAME`, `header NAME`,
 /// `oauth.clientSecret`.
-pub fn mcp_field_label(field: &McpConfigFieldRef) -> (&'static str, Option<String>) {
+pub fn mcp_field_label(field: &McpConfigFieldRef) -> (MessageKey, Option<String>) {
     match field.kind {
         ConfigFieldKind::OauthClientSecret => ("mcp.field.oauthClientSecret", None),
         ConfigFieldKind::Env => (
@@ -194,7 +195,7 @@ pub fn mcp_field_label(field: &McpConfigFieldRef) -> (&'static str, Option<Strin
 
 /// The i18n key for the line above an entry's variable references: an HTTP entry sends them to
 /// its URL, a stdio entry hands them to its process.
-pub fn mcp_variable_references_key(server: &McpServerInfo) -> &'static str {
+pub fn mcp_variable_references_key(server: &McpServerInfo) -> MessageKey {
     if server.transport == Some(TransportKind::Http) {
         "mcp.server.sendsVariables"
     } else {
@@ -203,7 +204,7 @@ pub fn mcp_variable_references_key(server: &McpServerInfo) -> &'static str {
 }
 
 /// What a project override changes of the global server of its name, as a message key.
-pub fn mcp_override_notice(keys: &[String]) -> (&'static str, Option<String>) {
+pub fn mcp_override_notice(keys: &[String]) -> (MessageKey, Option<String>) {
     if keys.is_empty() {
         ("mcp.server.overridesGlobalNothing", None)
     } else {
@@ -259,11 +260,11 @@ mod tests {
     use super::*;
     use crate::lib::mcp_config_read::{McpConfigFileProblem, McpScope, McpVariableReference};
 
-    fn text(value: &str) -> crate::lib::mcp_config_values::ConfigValue {
+    pub(super) fn text(value: &str) -> crate::lib::mcp_config_values::ConfigValue {
         crate::lib::mcp_config_values::ConfigValue::String(value.to_string())
     }
 
-    fn server(entries: Vec<(&str, crate::lib::mcp_config_values::ConfigValue)>) -> McpServerInfo {
+    pub(super) fn server(entries: Vec<(&str, crate::lib::mcp_config_values::ConfigValue)>) -> McpServerInfo {
         // A listed entry with only what the display helpers read.
         let value = crate::lib::mcp_config_values::ConfigValue::object(entries);
         let mut info = McpServerInfo {
@@ -510,5 +511,143 @@ mod tests {
             display_mcp_path("/srv/\u{200B}mcp.json"),
             "/srv/\\u{200B}mcp.json"
         );
+    }
+}
+
+#[cfg(test)]
+mod mcp_server_display_depth_tests {
+    //! The `HIDDEN_CHARACTERS` character classes of the source regex, read back through
+    //! `is_hidden_character()`: `\p{Cc}`, `\p{Cf}`, `\p{Zl}`, `\p{Zp}`, the spaces but U+0020,
+    //! the variation selectors, the Hangul and Braille fillers.
+    use super::*;
+    use super::tests::*;
+
+    #[test]
+    fn every_class_of_the_source_regex_is_hidden() {
+        // \p{Cc}: C0 and C1 controls (the regex escapes each as \u{XXXX}).
+        assert!(is_hidden_character('\u{0000}'));
+        assert!(is_hidden_character('\u{001F}'));
+        assert!(is_hidden_character('\u{007F}'));
+        assert!(is_hidden_character('\u{009F}'));
+        // \p{Cf}: format characters.
+        assert!(is_hidden_character('\u{00AD}'), "soft hyphen");
+        assert!(is_hidden_character('\u{061C}'), "Arabic letter mark");
+        assert!(is_hidden_character('\u{200E}'), "left-to-right mark");
+        assert!(is_hidden_character('\u{2066}'), "left-to-right isolate");
+        assert!(is_hidden_character('\u{FEFF}'), "zero width no-break space");
+        assert!(is_hidden_character('\u{E0001}'), "language tag");
+        // \p{Zl} and \p{Zp}.
+        assert!(is_hidden_character('\u{2028}'));
+        assert!(is_hidden_character('\u{2029}'));
+        // Every space but U+0020.
+        assert!(is_hidden_character('\u{00A0}'));
+        assert!(is_hidden_character('\u{1680}'));
+        assert!(is_hidden_character('\u{2000}'));
+        assert!(is_hidden_character('\u{200A}'));
+        assert!(is_hidden_character('\u{202F}'));
+        assert!(is_hidden_character('\u{205F}'));
+        assert!(is_hidden_character('\u{3000}'));
+        assert!(
+            !is_hidden_character(' '),
+            "U+0020 reads as an ordinary space"
+        );
+        // Variation selectors.
+        assert!(is_hidden_character('\u{FE00}'));
+        assert!(is_hidden_character('\u{FE0F}'));
+        assert!(is_hidden_character('\u{E0100}'));
+        assert!(is_hidden_character('\u{E01EF}'));
+        // The Hangul and Braille fillers.
+        assert!(is_hidden_character('\u{115F}'));
+        assert!(is_hidden_character('\u{1160}'));
+        assert!(is_hidden_character('\u{3164}'));
+        assert!(is_hidden_character('\u{FFA0}'));
+        assert!(is_hidden_character('\u{2800}'));
+        // Ordinary text is not.
+        assert!(!is_hidden_character('a'));
+        assert!(!is_hidden_character('\u{00E9}'));
+    }
+
+    #[test]
+    fn escapes_pad_to_four_hex_digits_and_uppercase() {
+        assert_eq!(reveal_hidden_characters("\u{0000}"), "\\u{0000}");
+        assert_eq!(reveal_hidden_characters("\u{000A}"), "\\u{000A}");
+        assert_eq!(reveal_hidden_characters("\u{E0001}"), "\\u{E0001}");
+        assert_eq!(reveal_hidden_characters("\u{00AD}"), "\\u{00AD}");
+    }
+
+    #[test]
+    fn message_keys_are_the_sources_strings() {
+        let secret = McpConfigFieldRef {
+            kind: ConfigFieldKind::OauthClientSecret,
+            name: None,
+        };
+        let env = McpConfigFieldRef {
+            kind: ConfigFieldKind::Env,
+            name: Some("KEY".to_string()),
+        };
+        let header = McpConfigFieldRef {
+            kind: ConfigFieldKind::Header,
+            name: Some("X-Key".to_string()),
+        };
+        // The source: `mcp.field.oauthClientSecret`, `mcp.field.env`, `mcp.field.header`.
+        assert_eq!(mcp_field_label(&secret).0, "mcp.field.oauthClientSecret");
+        assert_eq!(mcp_field_label(&env).0, "mcp.field.env");
+        assert_eq!(mcp_field_label(&header).0, "mcp.field.header");
+        // `mcp.server.sendsVariables` / `mcp.server.passesVariables` / the two override keys.
+        let http = server(vec![("transport", text("http"))]);
+        assert_eq!(
+            mcp_variable_references_key(&http),
+            "mcp.server.sendsVariables"
+        );
+        assert_eq!(
+            mcp_override_notice(&["enabled".to_string()]).0,
+            "mcp.server.overridesGlobal"
+        );
+        assert_eq!(
+            mcp_override_notice(&[]).0,
+            "mcp.server.overridesGlobalNothing"
+        );
+    }
+
+    #[test]
+    fn the_override_param_is_the_joined_keys() {
+        // `params: { keys: keys.join(", ") }`.
+        assert_eq!(
+            mcp_override_notice(&["a".to_string(), "b".to_string(), "c".to_string()]),
+            ("mcp.server.overridesGlobal", Some("a, b, c".to_string()))
+        );
+    }
+
+    #[test]
+    fn a_command_line_quotes_only_what_reads_wrong() {
+        // `[command, ...args].map(displayArgument).join(" ")`.
+        assert_eq!(
+            format_mcp_command_line(
+                "npx",
+                &[
+                    "-y".to_string(),
+                    "@scope/pkg".to_string(),
+                    "a b".to_string()
+                ]
+            ),
+            "npx -y @scope/pkg \"a b\""
+        );
+        assert_eq!(
+            format_mcp_command_line("C:\\Program Files\\node.exe", &[]),
+            "\"C:\\Program Files\\node.exe\""
+        );
+        // A single quote needs quoting too, but is not escaped.
+        assert_eq!(display_argument("it's"), "\"it's\"");
+        assert_eq!(display_argument("~"), "\"~\"");
+        assert_eq!(display_argument("a#b"), "\"a#b\"");
+        assert_eq!(display_argument("a?b"), "\"a?b\"");
+        assert_eq!(display_argument("a*b"), "\"a*b\"");
+        assert_eq!(display_argument("a(b)"), "\"a(b)\"");
+        assert_eq!(display_argument("a;b"), "\"a;b\"");
+        assert_eq!(display_argument("a&b"), "\"a&b\"");
+        assert_eq!(display_argument("a|b"), "\"a|b\"");
+        assert_eq!(display_argument("a>b"), "\"a>b\"");
+        assert_eq!(display_argument("a<b"), "\"a<b\"");
+        assert_eq!(display_argument("a`b"), "\"a`b\"");
     }
 }

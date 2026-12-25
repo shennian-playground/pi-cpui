@@ -140,9 +140,17 @@ pub enum WebCardFrameMessage {
 pub fn frame_json(serialized: Option<String>) -> Result<Option<String>, ()> {
     match serialized {
         None => Ok(None),
-        Some(text) if text.chars().count() > WEB_CARD_MAX_MESSAGE_CHARS => Err(()),
+        // `serialized.length` is UTF-16 code units in JavaScript: an emoji is 2.
+        Some(text) if text.encode_utf16().count() > WEB_CARD_MAX_MESSAGE_CHARS => Err(()),
         Some(text) => Ok(Some(text)),
     }
+}
+
+/// `String.prototype.slice(0, max)` on the UTF-16 code units: the error's
+/// 2000-unit cap counts an emoji as 2 units.
+pub fn truncate_utf16(value: &str, max: usize) -> String {
+    let units: Vec<u16> = value.encode_utf16().take(max).collect();
+    String::from_utf16_lossy(&units)
 }
 
 /// The raw fields a frame message may carry (already JSON-decoded by the
@@ -165,7 +173,7 @@ pub fn parse_web_card_frame_message(data: &RawFrameMessage) -> Option<WebCardFra
         Some(FRAME_READY) => Some(WebCardFrameMessage::Ready),
         Some(FRAME_ERROR) => Some(WebCardFrameMessage::Error {
             message: match &data.message {
-                Some(message) => message.chars().take(MAX_ERROR_MESSAGE_CHARS).collect(),
+                Some(message) => truncate_utf16(message, MAX_ERROR_MESSAGE_CHARS),
                 None => CARD_FAILED_MESSAGE.to_string(),
             },
         }),
@@ -527,5 +535,99 @@ mod tests {
         };
         assert_eq!(parse_web_card_frame_message(&raw), None);
         assert_eq!(parse_web_card_frame_message(&RawFrameMessage::default()), None);
+    }
+}
+
+#[cfg(test)]
+mod web_card_shell_depth_tests {
+    use super::*;
+
+    #[test]
+    fn frame_json_cap_counts_utf16_units() {
+        // 65534 ASCII + one emoji (2 units) = 65536: at the cap, accepted.
+        let exact = format!("{}😀", "x".repeat(WEB_CARD_MAX_MESSAGE_CHARS - 2));
+        assert_eq!(exact.encode_utf16().count(), WEB_CARD_MAX_MESSAGE_CHARS);
+        assert_eq!(exact.chars().count(), WEB_CARD_MAX_MESSAGE_CHARS - 1);
+        assert_eq!(frame_json(Some(exact.clone())), Ok(Some(exact)));
+        // One more unit is refused.
+        let over = format!("{}😀", "x".repeat(WEB_CARD_MAX_MESSAGE_CHARS - 1));
+        assert_eq!(over.encode_utf16().count(), WEB_CARD_MAX_MESSAGE_CHARS + 1);
+        assert_eq!(frame_json(Some(over)), Err(()));
+    }
+
+    #[test]
+    fn error_truncation_counts_utf16_units_and_falls_back_only_for_non_strings() {
+        let message = format!("{}😀", "e".repeat(MAX_ERROR_MESSAGE_CHARS - 2));
+        let raw = RawFrameMessage {
+            kind: Some(FRAME_ERROR.into()),
+            message: Some(message),
+            ..Default::default()
+        };
+        match parse_web_card_frame_message(&raw).unwrap() {
+            WebCardFrameMessage::Error { message } => {
+                assert_eq!(message.encode_utf16().count(), MAX_ERROR_MESSAGE_CHARS);
+            }
+            _ => panic!("expected error"),
+        }
+        // Empty string is still a string: no fallback.
+        let raw = RawFrameMessage {
+            kind: Some(FRAME_ERROR.into()),
+            message: Some(String::new()),
+            ..Default::default()
+        };
+        assert_eq!(
+            parse_web_card_frame_message(&raw),
+            Some(WebCardFrameMessage::Error { message: String::new() })
+        );
+    }
+
+    #[test]
+    fn answer_and_message_parsers_handle_missing_and_empty_values() {
+        // Answer with no value: value is null/None and cancelled false.
+        let raw = RawFrameMessage {
+            kind: Some(FRAME_ANSWER.into()),
+            value_json: None,
+            cancelled: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(
+            parse_web_card_frame_message(&raw),
+            Some(WebCardFrameMessage::Answer { value: None, cancelled: false })
+        );
+        // Answer cancelled false with oversized value is refused.
+        let raw = RawFrameMessage {
+            kind: Some(FRAME_ANSWER.into()),
+            value_json: Some("x".repeat(WEB_CARD_MAX_MESSAGE_CHARS + 1)),
+            cancelled: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(parse_web_card_frame_message(&raw), None);
+        // Message with a JSON null text is defined and allowed.
+        let raw = RawFrameMessage {
+            kind: Some(FRAME_MESSAGE.into()),
+            message_json: Some("null".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            parse_web_card_frame_message(&raw),
+            Some(WebCardFrameMessage::Message { message: "null".into() })
+        );
+    }
+
+    #[test]
+    fn shell_script_posts_the_exact_message_type_names() {
+        for name in [
+            HOST_INIT,
+            HOST_UPDATE,
+            FRAME_READY,
+            FRAME_ERROR,
+            FRAME_RESIZE,
+            FRAME_ANSWER,
+            FRAME_MESSAGE,
+        ] {
+            assert!(SHELL_SCRIPT.contains(name), "missing {name}");
+        }
+        assert!(web_card_shell_html(true).contains("class=\"fill\""));
+        assert!(!web_card_shell_html(false).contains("class=\"fill\""));
     }
 }

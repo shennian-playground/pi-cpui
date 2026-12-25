@@ -2706,3 +2706,149 @@ mod tests {
         assert_eq!(MCP_TOOL_PATTERNS.len(), 4);
     }
 }
+
+#[cfg(test)]
+mod subagents_depth_tests {
+    use super::*;
+
+    fn object(pairs: Vec<(&str, JsonValue)>) -> JsonValue {
+        JsonValue::Object(
+            pairs
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
+    }
+
+    fn strings(values: &[&str]) -> JsonValue {
+        JsonValue::Array(values.iter().map(|value| JsonValue::Text(value.to_string())).collect())
+    }
+
+    #[test]
+    fn a_profile_name_must_start_alphanumeric_and_then_be_safe() {
+        for valid in ["a", "A1", "a.b_c-d", "9x"] {
+            assert!(is_valid_profile_name(valid), "{valid}");
+            assert_eq!(assert_profile_name(&format!(" {valid} ")), Ok(valid.to_string()));
+        }
+        for invalid in ["", "-a", ".a", "_a", "a b", "a/b", "é"] {
+            assert!(!is_valid_profile_name(invalid), "{invalid}");
+            assert_eq!(
+                assert_profile_name(invalid),
+                Err("Agent name may contain only letters, numbers, dots, underscores, and hyphens".to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn tools_parse_none_all_and_the_builtin_filter() {
+        let fallback = vec!["read".to_string()];
+        assert!(parse_tools(Some(&strings(&["none"])), &fallback).is_empty());
+        assert_eq!(
+            parse_tools(Some(&strings(&["all"])), &fallback),
+            DEFAULT_TOOLS.iter().map(|tool| tool.to_string()).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            parse_tools(Some(&strings(&["*"])), &fallback),
+            DEFAULT_TOOLS.iter().map(|tool| tool.to_string()).collect::<Vec<_>>()
+        );
+        assert_eq!(parse_tools(None, &fallback), fallback);
+        // Unknown names drop out; duplicates keep their first place.
+        assert_eq!(
+            parse_tools(Some(&strings(&["read", "nope", "read", "bash"])), &fallback),
+            vec!["read".to_string(), "bash".to_string()]
+        );
+        // `ext:` selectors survive only in the selector parser.
+        assert_eq!(
+            parse_tools(Some(&strings(&["read", "ext:x"])), &fallback),
+            vec!["read".to_string()]
+        );
+        assert_eq!(
+            parse_extension_tool_selectors(Some(&strings(&["ext:a", "EXT:B", "ext:a", "read"]))),
+            vec!["ext:a".to_string(), "EXT:B".to_string()]
+        );
+    }
+
+    #[test]
+    fn composing_tools_carries_extension_selectors_through() {
+        let stored = strings(&["read", "ext:one", "EXT:two", "ext:read"]);
+        assert_eq!(
+            compose_tools_field(&["read".to_string(), "bash".to_string()], Some(&stored)),
+            "read, bash, ext:one, EXT:two, ext:read"
+        );
+        assert_eq!(compose_tools_field(&[], None), "none");
+        assert_eq!(
+            compose_tools_field(&[], Some(&strings(&["ext:x"]))),
+            "ext:x"
+        );
+    }
+
+    #[test]
+    fn an_unmanaged_field_is_preserved_and_managed_ones_are_not() {
+        let stored = object(vec![
+            ("description", JsonValue::Text("d".into())),
+            ("persist_session", JsonValue::Bool(true)),
+            ("custom", JsonValue::Number(1.0)),
+            ("another", JsonValue::Text("x".into())),
+        ]);
+        assert_eq!(
+            unmanaged_frontmatter(&stored),
+            vec![
+                ("custom".to_string(), JsonValue::Number(1.0)),
+                ("another".to_string(), JsonValue::Text("x".into()))
+            ]
+        );
+        assert!(unmanaged_frontmatter(&JsonValue::Array(vec![])).is_empty());
+    }
+
+    #[test]
+    fn a_switch_alias_is_rewritten_only_while_the_ui_owns_it() {
+        let base = object(vec![("name", JsonValue::Text("n".into()))]);
+        let synced = sync_flag_alias(&base, "load_skills", None, true);
+        assert_eq!(
+            json_field(&synced, "load_skills"),
+            Some(&JsonValue::Bool(true))
+        );
+        // A whitelist stays as authored.
+        let stored = JsonValue::Text("pi-advisor-flow".into());
+        let synced = sync_flag_alias(&base, "load_skills", Some(&stored), true);
+        assert_eq!(json_field(&synced, "load_skills"), None);
+        // A boolean or one of the switch spellings is ours.
+        for owned in [
+            JsonValue::Bool(false),
+            JsonValue::Text(" none ".into()),
+            JsonValue::Text("ALL".into()),
+        ] {
+            let synced = sync_flag_alias(&base, "load_skills", Some(&owned), true);
+            assert_eq!(
+                json_field(&synced, "load_skills"),
+                Some(&JsonValue::Bool(true))
+            );
+        }
+        // A number is not ours.
+        let synced = sync_flag_alias(&base, "load_skills", Some(&JsonValue::Number(1.0)), true);
+        assert_eq!(json_field(&synced, "load_skills"), None);
+    }
+
+    #[test]
+    fn a_disabled_builtin_is_case_insensitively_matched() {
+        let profiles = built_in_profiles(&["GENERAL-PURPOSE".to_string()]);
+        let general = profiles
+            .iter()
+            .find(|profile| profile.name == "general-purpose")
+            .unwrap();
+        assert!(!general.enabled);
+        // Another built-in stays on.
+        assert!(profiles.iter().any(|profile| profile.enabled));
+        // Profiles resolve by trimmed, case-insensitive name and only while enabled.
+        let resolved = resolve_subagent_profile(&profiles, "  GENERAL-purpose  ");
+        assert!(resolved.is_none());
+        let mut enabled = profiles.clone();
+        for profile in &mut enabled {
+            profile.enabled = true;
+        }
+        assert_eq!(
+            resolve_subagent_profile(&enabled, " GENERAL-PURPOSE ").unwrap().name,
+            "general-purpose"
+        );
+    }
+}

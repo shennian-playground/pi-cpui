@@ -147,6 +147,74 @@ pub fn audio_chime_duration_seconds() -> f64 {
     AUDIO_TONE_STAGGER_SECONDS + AUDIO_TONE_DECAY_SECONDS
 }
 
+/// One note of `playTone`: oscillator frequency and the four gain automation
+/// points, all relative to the context's `now`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioToneNote {
+    pub frequency: f64,
+    pub start: f64,
+    pub attack_end: f64,
+    pub decay_end: f64,
+    pub stop: f64,
+    pub peak_gain: f64,
+    pub end_gain: f64,
+    pub start_gain: f64,
+    pub wave: &'static str,
+}
+
+/// `playTone`'s schedule with `ctx.currentTime` as `now`: for each frequency
+/// `i`, `t = now + i * 0.18`, `setValueAtTime(0, t)`,
+/// `linearRampToValueAtTime(0.18, t + 0.02)`,
+/// `exponentialRampToValueAtTime(0.001, t + 0.45)`, `start(t)`,
+/// `stop(t + 0.45)` and type `"sine"`.
+pub fn audio_tone_schedule(now: f64) -> [AudioToneNote; 2] {
+    [
+        audio_tone_note(now, 0),
+        audio_tone_note(now, 1),
+    ]
+}
+
+fn audio_tone_note(now: f64, index: i32) -> AudioToneNote {
+    let start = now + (index as f64) * AUDIO_TONE_STAGGER_SECONDS;
+    AudioToneNote {
+        frequency: AUDIO_TONE_FREQUENCIES[index as usize],
+        start,
+        attack_end: start + AUDIO_TONE_ATTACK_SECONDS,
+        decay_end: start + AUDIO_TONE_DECAY_SECONDS,
+        stop: start + AUDIO_TONE_DECAY_SECONDS,
+        peak_gain: AUDIO_TONE_PEAK_GAIN,
+        end_gain: AUDIO_TONE_END_GAIN,
+        start_gain: AUDIO_TONE_START_GAIN,
+        wave: AUDIO_TONE_WAVE,
+    }
+}
+
+/// The prewarm attempt's next step: `quietFor < 2000 || !loaded` waits again
+/// for `max(100, 2000 - quietFor)`; otherwise use `requestIdleCallback` when
+/// available (`timeout: 1000`), else call `prewarm` synchronously.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrewarmAttempt {
+    RetryAfter(u64),
+    ScheduleIdle { timeout_ms: u64 },
+    PrewarmNow,
+}
+
+pub fn audio_prewarm_attempt(
+    quiet_for_ms: u64,
+    document_loaded: bool,
+    has_idle_callback: bool,
+) -> PrewarmAttempt {
+    if audio_prewarm_should_wait(quiet_for_ms, document_loaded) {
+        PrewarmAttempt::RetryAfter(audio_prewarm_retry_ms(quiet_for_ms))
+    } else if has_idle_callback {
+        PrewarmAttempt::ScheduleIdle {
+            timeout_ms: AUDIO_PREWARM_IDLE_TIMEOUT_MS,
+        }
+    } else {
+        PrewarmAttempt::PrewarmNow
+    }
+}
+
 /// The decision record the hook carries across renders: `enabled` (the React
 /// state and the mirroring ref), `resuming` (settled-pending `resume()` calls),
 /// `holds` (outstanding `holdAudio` holds) and whether the idle timer is armed.
@@ -330,5 +398,73 @@ mod use_audio_extra_tests {
         assert_eq!(audio_storage_value(state.enabled), "false");
         assert!(state.toggle());
         assert_eq!(audio_storage_value(state.enabled), "true");
+    }
+}
+
+#[cfg(test)]
+mod use_audio_depth_tests {
+    use super::*;
+
+    #[test]
+    fn tone_schedule_matches_every_automation_point() {
+        let notes = audio_tone_schedule(10.0);
+        assert_eq!(notes[0].frequency, 523.25);
+        assert_eq!(notes[1].frequency, 659.25);
+        assert_eq!(notes[0].start, 10.0);
+        assert_eq!(notes[1].start, 10.18);
+        assert!((notes[0].attack_end - 10.02).abs() < 1e-9);
+        assert!((notes[0].decay_end - 10.45).abs() < 1e-9);
+        assert_eq!(notes[0].stop, notes[0].decay_end);
+        assert!((notes[1].stop - 10.63).abs() < 1e-9);
+        assert_eq!(notes[0].start_gain, 0.0);
+        assert_eq!(notes[1].peak_gain, 0.18);
+        assert_eq!(notes[0].end_gain, 0.001);
+        assert_eq!(notes[1].wave, "sine");
+    }
+
+    #[test]
+    fn prewarm_attempt_waits_schedules_or_runs_now() {
+        assert_eq!(
+            audio_prewarm_attempt(0, true, true),
+            PrewarmAttempt::RetryAfter(2000)
+        );
+        assert_eq!(
+            audio_prewarm_attempt(1950, true, true),
+            PrewarmAttempt::RetryAfter(100)
+        );
+        assert_eq!(
+            audio_prewarm_attempt(2000, false, true),
+            PrewarmAttempt::RetryAfter(100)
+        );
+        assert_eq!(
+            audio_prewarm_attempt(2000, true, true),
+            PrewarmAttempt::ScheduleIdle { timeout_ms: 1000 }
+        );
+        assert_eq!(
+            audio_prewarm_attempt(3000, true, false),
+            PrewarmAttempt::PrewarmNow
+        );
+    }
+
+    #[test]
+    fn storage_parse_only_treats_literal_true_as_on() {
+        assert!(!audio_enabled_from_storage(Some("TRUE")));
+        assert!(!audio_enabled_from_storage(Some("1")));
+        assert!(!audio_enabled_from_storage(Some("")));
+        assert!(audio_enabled_from_storage(Some("true")));
+        // `holdAudio` release is idempotent and does not re-arm without a context.
+        let mut state = AudioState::from_storage(Some("false"));
+        assert!(!state.enabled);
+        state.hold();
+        assert_eq!(state.holds, 1);
+        assert!(state.release_hold(false));
+        assert!(!state.idle_timer_armed);
+        assert!(!state.release_hold(false));
+        // A release with a context re-arms exactly once.
+        state.hold();
+        assert!(state.release_hold(true));
+        assert!(state.idle_timer_armed);
+        assert!(!state.release_hold(true));
+        assert!(state.idle_timer_armed);
     }
 }

@@ -213,3 +213,73 @@ mod tests {
         assert!(activity.is_empty());
     }
 }
+
+#[cfg(test)]
+mod project_groups_depth_tests {
+    use super::*;
+
+    fn session(id: &str, root: Option<&str>, cwd: Option<&str>, modified: &str) -> SessionLike {
+        SessionLike {
+            id: id.to_string(),
+            project_root: root.map(|root| root.to_string()),
+            cwd: cwd.map(|cwd| cwd.to_string()),
+            modified: modified.to_string(),
+        }
+    }
+
+    fn key_of(session: &SessionLike) -> Option<String> {
+        session.project_root().map(|root| root.to_lowercase())
+    }
+
+    #[test]
+    fn equal_modified_keeps_the_first_root_and_later_greater_replaces() {
+        let sessions = vec![
+            session("s1", Some("/Repo"), None, "2026-01-02"),
+            session("s2", Some("/repo2"), None, "2026-01-02"),
+            session("s3", Some("/repo3"), None, "2026-01-01"),
+        ];
+        let recent = get_recent_projects(&sessions, key_of);
+        assert_eq!(recent.len(), 3); assert_eq!(recent[0], RecentProject { key: "/repo".into(), root: "/Repo".into() });
+    }
+
+    #[test]
+    fn empty_roots_and_keys_follow_source_guards() {
+        // Empty root is falsy in JS and skipped.
+        let sessions = vec![
+            session("s1", Some(""), Some("/fallback"), "2026-01-01"),
+            session("s2", None, Some(""), "2026-01-02"),
+        ];
+        // `project_root ?? cwd` keeps Some("") (nullish coalescing), so both
+        // roots are empty and skipped.
+        assert!(get_recent_projects(&sessions, key_of).is_empty());
+        // getRecentProjects keeps an empty workspace key (Map accepts "").
+        let sessions = vec![session("s1", Some("/repo"), None, "2026-01-01")];
+        let recent = get_recent_projects(&sessions, |_| Some(String::new()));
+        assert_eq!(recent, vec![RecentProject { key: String::new(), root: "/repo".into() }]);
+        // getProjectActivity skips an empty key (`if (!key) continue`).
+        let activity = get_project_activity(&sessions, &[], &[], |_| Some(String::new()));
+        assert!(activity.is_empty());
+    }
+
+    #[test]
+    fn activity_counts_duplicate_ids_once_per_session_and_keeps_zero_entries() {
+        let sessions = vec![
+            session("s1", Some("/a"), None, "1"),
+            session("s1", Some("/a"), None, "2"),
+            session("s2", Some("/b"), None, "3"),
+        ];
+        let activity = get_project_activity(
+            &sessions,
+            &["s1".to_string()],
+            &["s1".to_string(), "s1".to_string()],
+            key_of,
+        );
+        assert_eq!(
+            activity,
+            vec![
+                ("/a".to_string(), ProjectActivity { running: 2, unread: 2 }),
+                ("/b".to_string(), ProjectActivity { running: 0, unread: 0 }),
+            ]
+        );
+    }
+}

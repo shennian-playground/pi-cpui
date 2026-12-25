@@ -60,6 +60,20 @@ pub struct TextPreviewChunk {
     pub edit: Option<TextEditInfo>,
 }
 
+/// `length = Math.min(TEXT_PREVIEW_MAX_BYTES + 1, fileSize - offset)`: the
+/// bytes the source tries to read for a chunk. A current offset is clamped to
+/// zero here (Node's Buffer.alloc would reject a negative length).
+pub fn text_preview_read_length(file_size: u64, offset: u64) -> usize {
+    file_size
+        .saturating_sub(offset)
+        .min((TEXT_PREVIEW_MAX_BYTES + 1) as u64) as usize
+}
+
+/// `offset === 0 && looksBinary(...)`: only a first chunk can be binary.
+pub fn text_preview_is_binary_chunk(offset: u64, looks_binary: bool) -> bool {
+    offset == 0 && looks_binary
+}
+
 /// `utf8SequenceLength(byte)`.
 pub fn utf8_sequence_length(byte: u8) -> usize {
     if byte & 0xe0 == 0xc0 {
@@ -374,5 +388,95 @@ mod tests {
         );
         assert_eq!(chunk.content, "hi");
         assert!(!chunk.binary);
+    }
+}
+
+#[cfg(test)]
+mod text_preview_depth_tests {
+    use super::*;
+
+    fn editable() -> TextEditInfo {
+        TextEditInfo { editable: true, reason: None }
+    }
+
+    #[test]
+    fn read_length_is_capped_at_max_plus_one() {
+        assert_eq!(text_preview_read_length(10, 0), 10);
+        assert_eq!(
+            text_preview_read_length((TEXT_PREVIEW_MAX_BYTES + 100) as u64, 0),
+            TEXT_PREVIEW_MAX_BYTES + 1
+        );
+        assert_eq!(
+            text_preview_read_length((TEXT_PREVIEW_MAX_BYTES * 2) as u64, 100),
+            TEXT_PREVIEW_MAX_BYTES + 1
+        );
+        // Offset past EOF clamps to zero.
+        assert_eq!(text_preview_read_length(5, 10), 0);
+        assert!(text_preview_is_binary_chunk(0, true));
+        assert!(!text_preview_is_binary_chunk(1, true));
+        assert!(!text_preview_is_binary_chunk(0, false));
+    }
+
+    #[test]
+    fn a_later_chunk_with_a_nul_is_not_marked_binary() {
+        let chunk = read_text_preview_chunk(10, 5, b"a\0b", b"aa", |_| panic!("no edit info"));
+        assert!(!chunk.binary);
+        assert_eq!(chunk.content, "a\0b");
+        assert_eq!(chunk.next_offset, 8);
+        assert!(chunk.truncated);
+    }
+
+    #[test]
+    fn utf16be_decodes_units_and_skips_the_bom_on_the_first_chunk() {
+        let mut buffer = vec![0xfe, 0xff];
+        for unit in "hi".encode_utf16() {
+            buffer.extend_from_slice(&unit.to_be_bytes());
+        }
+        let chunk = read_text_preview_chunk(
+            buffer.len() as u64,
+            0,
+            &buffer,
+            &buffer[..2],
+            |_| editable(),
+        );
+        assert_eq!(chunk.content, "hi");
+        assert!(!chunk.binary);
+        // Loading the second unit alone does not skip bytes (offset != 0).
+        let chunk = read_text_preview_chunk(
+            6,
+            2,
+            &buffer[2..],
+            &buffer[..2],
+            |_| panic!("no edit info"),
+        );
+        assert_eq!(chunk.content, "hi");
+        assert_eq!(chunk.edit, None);
+    }
+
+    #[test]
+    fn a_utf16_chunk_with_more_file_left_stays_unit_aligned_and_surrogate_safe() {
+        // BOM + 'a' (2) + high surrogate (2) + low surrogate (2) + 'b'
+        let buffer = [
+            0xff, 0xfe, b'a', 0x00, 0x3d, 0xd8, 0x00, 0xde, b'b', 0x00,
+        ];
+        // End includes the high surrogate's first byte only -> trimmed by trim.
+        assert_eq!(trim_utf16_end(&buffer, 5, TextEncoding::Utf16Le), 4);
+        // End ends exactly on the high surrogate unit -> dropped to 4.
+        assert_eq!(trim_utf16_end(&buffer, 6, TextEncoding::Utf16Le), 4);
+        // End includes low surrogate too -> kept.
+        assert_eq!(trim_utf16_end(&buffer, 8, TextEncoding::Utf16Le), 8);
+        // Very short end stays safe.
+        assert_eq!(trim_utf16_end(&buffer, 1, TextEncoding::Utf16Le), 0);
+    }
+
+    #[test]
+    fn a_truncated_utf8_chunk_cuts_at_the_sequence_start() {
+        // Leading ASCII then a 3-byte sequence cut after its first byte.
+        let mut buffer = vec![b'a'; 10];
+        buffer.extend_from_slice(&[0xe4, 0xb8]);
+        let end = trim_utf8_end(&buffer, 12);
+        assert_eq!(end, 10);
+        // A complete sequence is untouched.
+        assert_eq!(trim_utf8_end(&buffer[..10], 10), 10);
     }
 }

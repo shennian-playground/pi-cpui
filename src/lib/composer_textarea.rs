@@ -217,3 +217,79 @@ mod tests {
         assert_eq!(replace_text_range("a😀b", 1, 2, "X"), "aXb");
     }
 }
+
+#[cfg(test)]
+mod composer_textarea_depth_tests {
+    use super::*;
+
+    fn link(label: &str, href: &str, occurrence: usize) -> PastedLink {
+        PastedLink { label: label.into(), href: href.into(), occurrence }
+    }
+
+    #[test]
+    fn an_occurrence_past_the_text_leaves_the_link_out() {
+        // `indexOf` returns -1 and the loop breaks; `-1 < searchFrom` skips.
+        assert_eq!(
+            replace_links_with_markdown("pi pi", &[link("pi", "u", 2)]),
+            None
+        );
+        assert_eq!(
+            replace_links_with_markdown("pi pi", &[link("pi", "u", 1)]).as_deref(),
+            Some("pi [pi](u)")
+        );
+    }
+
+    #[test]
+    fn the_search_continues_after_each_replacement() {
+        let links = vec![link("a", "u", 0), link("b", "v", 0), link("c", "w", 1)];
+        assert_eq!(
+            replace_links_with_markdown("a b c c", &links).as_deref(),
+            Some("[a](u) [b](v) c [c](w)")
+        );
+    }
+
+    #[test]
+    fn the_href_escapes_parentheses_and_backslashes_only() {
+        let links = vec![link("x", "a(b)c[d]\\e", 0)];
+        assert_eq!(
+            replace_links_with_markdown("x", &links).as_deref(),
+            Some("[x](a\\(b\\)c[d]\\\\e)")
+        );
+    }
+
+    #[test]
+    fn an_empty_value_never_shows_a_scrollbar_even_when_the_placeholder_is_tall() {
+        // `ta.value && ta.scrollHeight > ta.clientHeight`.
+        assert_eq!(
+            auto_grow_textarea_decision("", 500.0, 40.0, 200.0),
+            AutoGrowDecision { height_px: 40.0, overflow_y: "hidden" }
+        );
+        // Equal heights are not "still taller".
+        assert_eq!(
+            auto_grow_textarea_decision("x", 40.0, 40.0, 200.0),
+            AutoGrowDecision { height_px: 40.0, overflow_y: "hidden" }
+        );
+        // The cap applies before the scrollbar test.
+        assert_eq!(
+            auto_grow_textarea_decision("x", 300.0, 250.0, 200.0),
+            AutoGrowDecision { height_px: 200.0, overflow_y: "auto" }
+        );
+    }
+
+    #[test]
+    fn a_taller_cap_does_not_shrink_the_measured_height() {
+        assert_eq!(
+            auto_grow_textarea_decision("line", 90.0, 40.0, 1000.0),
+            AutoGrowDecision { height_px: 90.0, overflow_y: "auto" }
+        );
+        assert_eq!(composer_height_cap(Some(0.0)), 0.0);
+        assert_eq!(composer_height_cap(Some(-1.0)), -1.0);
+    }
+
+    #[test]
+    fn range_replacement_counts_characters_not_utf8_bytes() {
+        assert_eq!(replace_text_range("aé😀z", 1, 3, "X"), "aXz");
+        assert_eq!(replace_text_range("abc", 2, 1, "X"), "abXc");
+        assert_eq!(replace_text_range("", 0, 0, "X"), "X");
+    }
+}

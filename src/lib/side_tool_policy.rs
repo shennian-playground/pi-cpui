@@ -90,3 +90,43 @@ mod tests {
         assert_eq!(SIDE_TOOL_POLICY_EXTENSION_NAME, "pi-web-side-tool-policy");
     }
 }
+
+#[cfg(test)]
+mod side_tool_policy_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_check_is_exact_and_case_sensitive() {
+        let tools = vec!["read".to_string(), "codemode".to_string()];
+        assert_eq!(side_tool_call_decision("read", &tools), SideToolCallDecision::Allow);
+        assert_eq!(side_tool_call_decision("codemode", &tools), SideToolCallDecision::Allow);
+        assert!(matches!(
+            side_tool_call_decision("Read", &tools),
+            SideToolCallDecision::Block(_)
+        ));
+        assert!(matches!(
+            side_tool_call_decision("read ", &tools),
+            SideToolCallDecision::Block(_)
+        ));
+    }
+
+    #[test]
+    fn the_reason_joins_the_list_verbatim_even_with_duplicates() {
+        let tools = vec!["read".to_string(), "read".to_string()];
+        assert_eq!(
+            side_tool_block_reason("bash", &tools),
+            "\"bash\" was blocked: this side chat only runs read, read (ADR 0007)."
+        );
+    }
+
+    #[test]
+    fn a_blocked_call_carries_the_tool_name_in_quotes() {
+        let decision = side_tool_call_decision("web_search", &["read".to_string()]);
+        match decision {
+            SideToolCallDecision::Block(reason) => {
+                assert!(reason.starts_with("\"web_search\" was blocked:"));
+            }
+            SideToolCallDecision::Allow => panic!("expected a block"),
+        }
+    }
+}

@@ -354,3 +354,113 @@ mod tests {
         assert!(SIDE_BOUNDARY_TEXT.starts_with("[Side chat] This is a note from the app"));
     }
 }
+
+#[cfg(test)]
+mod side_session_depth_tests {
+    use super::*;
+
+    fn names(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    fn text_entry(timestamp: &str, entry_type: &str) -> SideSessionEntry {
+        SideSessionEntry {
+            entry_type: entry_type.into(),
+            timestamp: Some(timestamp.into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_boundary_text_names_codemode_scripts_only_when_codemode_runs() {
+        let text = side_boundary_text(&names(&["read"]));
+        assert!(text.contains("only read run"));
+        assert!(!text.contains("from codemode scripts too"));
+        let text = side_boundary_text(&names(&["read", "codemode"]));
+        assert!(text.contains("only read, codemode run"));
+        assert!(text.contains("from codemode scripts too"));
+        // No permitted tools shows the bare note.
+        assert_eq!(side_boundary_text(&[]), SIDE_BOUNDARY_TEXT);
+    }
+
+    #[test]
+    fn a_side_chat_owns_only_entries_after_its_creation() {
+        let mut meta = create_side_metadata_entry("parent", "m", None, "2024-01-02T00:00:00.000Z");
+        meta.entry_type = "custom".into();
+        meta.custom_type = Some(SIDE_META_TYPE.into());
+        let entries = vec![
+            text_entry("2024-01-01T00:00:00.000Z", "message"),
+            meta,
+            text_entry("2024-01-02T00:00:00.000Z", "message"),
+            text_entry("2024-01-03T00:00:00.000Z", "message"),
+        ];
+        let own = side_own_entries(&entries);
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].timestamp.as_deref(), Some("2024-01-03T00:00:00.000Z"));
+        // Without metadata every entry is the chat's own.
+        let plain = vec![text_entry("2024-01-01T00:00:00.000Z", "message")];
+        assert_eq!(side_own_entries(&plain).len(), 1);
+    }
+
+    #[test]
+    fn the_metadata_must_be_version_one_and_complete() {
+        let entry = |data: EntryValue| SideSessionEntry {
+            entry_type: "custom".into(),
+            custom_type: Some(SIDE_META_TYPE.into()),
+            data: Some(data),
+            ..Default::default()
+        };
+        let good = EntryValue::Object(vec![
+            ("version".into(), EntryValue::Number(1.0)),
+            ("parentSessionId".into(), EntryValue::Text("p".into())),
+            ("createdAt".into(), EntryValue::Text("c".into())),
+        ]);
+        assert_eq!(
+            read_side_metadata(&[entry(good)]).unwrap(),
+            SideMetadata { parent_session_id: "p".into(), created_at: "c".into() }
+        );
+        for bad in [
+            EntryValue::Object(vec![
+                ("version".into(), EntryValue::Number(2.0)),
+                ("parentSessionId".into(), EntryValue::Text("p".into())),
+                ("createdAt".into(), EntryValue::Text("c".into())),
+            ]),
+            EntryValue::Object(vec![
+                ("version".into(), EntryValue::Number(1.0)),
+                ("createdAt".into(), EntryValue::Text("c".into())),
+            ]),
+            EntryValue::Object(vec![
+                ("version".into(), EntryValue::Number(1.0)),
+                ("parentSessionId".into(), EntryValue::Text("p".into())),
+            ]),
+            EntryValue::Array(vec![]),
+        ] {
+            assert_eq!(read_side_metadata(&[entry(bad)]), None);
+        }
+    }
+
+    #[test]
+    fn the_request_keeps_the_recorded_loadout_and_the_pin_decides_what_runs() {
+        let pinned = names(&["read", "bash"]);
+        let recorded = names(&["read", "bash", "edit", "codemode"]);
+        // The request names the recorded list verbatim.
+        assert_eq!(
+            side_request_tool_names(Some(&pinned), Some(&recorded)),
+            Some(recorded.clone())
+        );
+        // The pin wins for what runs, cut to SIDE_TOOLS + codemode.
+        assert_eq!(
+            side_executable_tool_names(Some(&pinned), Some(&recorded)),
+            names(&["read", "bash", "codemode"])
+        );
+        // No pin: the recorded list, cut down; codemode only when recorded.
+        assert_eq!(
+            side_executable_tool_names(None, Some(&recorded)),
+            names(&["read", "bash", "codemode"])
+        );
+        // Nothing recorded nor pinned: pi's fallback.
+        assert_eq!(side_executable_tool_names(None, None), names(&["read", "bash"]));
+        // A pin with nothing runnable leaves codemode out too.
+        assert!(side_executable_tool_names(Some(&names(&["edit"])), Some(&recorded)).is_empty());
+    }
+}

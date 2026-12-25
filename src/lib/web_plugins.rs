@@ -204,7 +204,9 @@ impl WebPluginHost {
                 .find(|(tool, _)| *tool == registration.tool)
             {
                 Some(slot) => slot.1 = registration.entry,
-                None => self.registrations.push((registration.tool, registration.entry)),
+                None => self
+                    .registrations
+                    .push((registration.tool, registration.entry)),
             }
         }
     }
@@ -240,7 +242,10 @@ pub fn is_absolute(path: &str) -> bool {
         return true;
     }
     let bytes: Vec<char> = path.chars().collect();
-    bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == ':' && (bytes[2] == '/' || bytes[2] == '\\')
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == ':'
+        && (bytes[2] == '/' || bytes[2] == '\\')
 }
 
 /// `path.extname()`: the extension of the last segment, `""` when it has none.
@@ -308,7 +313,9 @@ pub fn relative(root: &str, path: &str) -> Option<String> {
 /// `isWithin()`: `path` is inside `root`, and not `root` itself.
 fn is_within(root: &str, path: &str) -> bool {
     match relative(root, path) {
-        Some(relation) => !relation.is_empty() && !relation.starts_with("..") && !is_absolute(&relation),
+        Some(relation) => {
+            !relation.is_empty() && !relation.starts_with("..") && !is_absolute(&relation)
+        }
         None => false,
     }
 }
@@ -422,7 +429,8 @@ pub fn resolve_web_cards(
         let Some(info) = tools.iter().find(|candidate| candidate.name == *tool) else {
             continue;
         };
-        if let Some(card) = resolve_web_card_module(info.source_info.as_ref(), entry, is_directory) {
+        if let Some(card) = resolve_web_card_module(info.source_info.as_ref(), entry, is_directory)
+        {
             cards.push(WebCard {
                 tool: tool.clone(),
                 root: card.root,
@@ -435,7 +443,8 @@ pub fn resolve_web_cards(
 
 /// `globalThis.__piWebCardsByCwd`: a normal session's cards, kept for its folder in this process, so a
 /// session read without a live runtime draws its past calls with the cards its folder last loaded.
-static WEB_CARDS_BY_CWD: std::sync::Mutex<Vec<(String, Vec<WebCard>)>> = std::sync::Mutex::new(Vec::new());
+static WEB_CARDS_BY_CWD: std::sync::Mutex<Vec<(String, Vec<WebCard>)>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// `rememberWebCards()`.
 pub fn remember_web_cards(cwd: &str, cards: &[WebCard]) {
@@ -505,7 +514,8 @@ pub fn read_web_card_module(card: &WebCardModuleRef, io: &dyn WebCardIo) -> WebC
         status: 404,
         error: "Card module not found".to_string(),
     };
-    let (Ok(real_root), Ok(real_entry)) = (io.realpath(&card.root), io.realpath(&card.entry)) else {
+    let (Ok(real_root), Ok(real_entry)) = (io.realpath(&card.root), io.realpath(&card.entry))
+    else {
         return not_found();
     };
     if !is_within(&real_root, &real_entry) {
@@ -545,12 +555,7 @@ pub fn read_web_card_module(card: &WebCardModuleRef, io: &dyn WebCardIo) -> WebC
     if TYPESCRIPT_EXTENSIONS.contains(&extname(&real_entry).to_lowercase().as_str()) {
         match io.strip_typescript_types(&source) {
             Ok(stripped) => code = stripped,
-            Err(error) => {
-                return WebCardModule::Err {
-                    status: 422,
-                    error,
-                }
-            }
+            Err(error) => return WebCardModule::Err { status: 422, error },
         }
     }
     let mut cache = MODULE_CACHE
@@ -597,7 +602,10 @@ mod tests {
     #[test]
     fn a_registration_names_a_tool_and_a_module() {
         assert_eq!(
-            parse_tool_card_message(&object(vec![("tool", s("read_file")), ("entry", s("card.js"))])),
+            parse_tool_card_message(&object(vec![
+                ("tool", s("read_file")),
+                ("entry", s("card.js"))
+            ])),
             Some(WebCardRegistration {
                 tool: "read_file".to_string(),
                 entry: "card.js".to_string()
@@ -608,8 +616,14 @@ mod tests {
             object(vec![("tool", s("a b")), ("entry", s("card.js"))]),
             object(vec![("tool", s("read_file")), ("entry", s(""))]),
             object(vec![("tool", s("read_file")), ("entry", s("a\u{0}b"))]),
-            object(vec![("tool", s("read_file")), ("entry", s(&"a".repeat(1025)))]),
-            object(vec![("tool", ConfigValue::Number(1.0)), ("entry", s("card.js"))]),
+            object(vec![
+                ("tool", s("read_file")),
+                ("entry", s(&"a".repeat(1025))),
+            ]),
+            object(vec![
+                ("tool", ConfigValue::Number(1.0)),
+                ("entry", s("card.js")),
+            ]),
             ConfigValue::Null,
             ConfigValue::Array(Vec::new()),
         ] {
@@ -630,7 +644,9 @@ mod tests {
         ]))
         .is_none());
         assert!(parse_claim_message(&object(vec![("toolCallId", s(&"a".repeat(513)))])).is_none());
-        assert!(parse_claim_message(&object(vec![("toolCallId", ConfigValue::Number(1.0))])).is_none());
+        assert!(
+            parse_claim_message(&object(vec![("toolCallId", ConfigValue::Number(1.0))])).is_none()
+        );
 
         match parse_claim_message(&object(vec![("entry", s("card.js"))])) {
             Some(WebCardClaim::Module {
@@ -645,18 +661,23 @@ mod tests {
             ("entry", s("card.js")),
             ("placement", s("panel")),
         ])) {
-            Some(WebCardClaim::Module { placement, .. }) => assert_eq!(placement, WebCardPlacement::Panel),
+            Some(WebCardClaim::Module { placement, .. }) => {
+                assert_eq!(placement, WebCardPlacement::Panel)
+            }
             other => panic!("{other:?}"),
         }
         assert_eq!(WebCardPlacement::Float.as_str(), "float");
         assert_eq!(WebCardPlacement::Panel.as_str(), "panel");
         // A placement pi does not know is refused.
         for placement in [s("right"), s(""), ConfigValue::Bool(true)] {
-            assert!(parse_claim_message(&object(vec![
-                ("entry", s("card.js")),
-                ("placement", placement.clone()),
-            ]))
-            .is_none(), "{placement:?}");
+            assert!(
+                parse_claim_message(&object(vec![
+                    ("entry", s("card.js")),
+                    ("placement", placement.clone()),
+                ]))
+                .is_none(),
+                "{placement:?}"
+            );
         }
         assert!(parse_claim_message(&object(vec![("entry", s(""))])).is_none());
         assert!(parse_claim_message(&ConfigValue::Null).is_none());
@@ -665,10 +686,16 @@ mod tests {
     #[test]
     fn the_host_hears_registrations_and_claims() {
         let mut host = WebPluginHost::new();
-        host.handle_card_message(&object(vec![("tool", s("read_file")), ("entry", s("one.js"))]));
+        host.handle_card_message(&object(vec![
+            ("tool", s("read_file")),
+            ("entry", s("one.js")),
+        ]));
         host.handle_card_message(&object(vec![("tool", s("other")), ("entry", s("two.js"))]));
         // A reload registers again: the last registration for a tool wins.
-        host.handle_card_message(&object(vec![("tool", s("read_file")), ("entry", s("three.js"))]));
+        host.handle_card_message(&object(vec![
+            ("tool", s("read_file")),
+            ("entry", s("three.js")),
+        ]));
         assert_eq!(
             host.get_registrations(),
             &[
@@ -710,13 +737,22 @@ mod tests {
         assert_eq!(dirname("/card.js"), "/");
         assert_eq!(dirname("card.js"), ".");
         assert_eq!(resolve("/work/ext", "card.js"), "/work/ext/card.js");
-        assert_eq!(resolve("/work/ext", "./cards/card.js"), "/work/ext/cards/card.js");
+        assert_eq!(
+            resolve("/work/ext", "./cards/card.js"),
+            "/work/ext/cards/card.js"
+        );
         assert_eq!(resolve("/work/ext", "../card.js"), "/work/card.js");
         assert_eq!(resolve("/work/ext", "../../../card.js"), "/card.js");
         assert_eq!(resolve("/work/ext", "/etc/card.js"), "/etc/card.js");
-        assert_eq!(relative("/work/ext", "/work/ext/card.js").as_deref(), Some("card.js"));
+        assert_eq!(
+            relative("/work/ext", "/work/ext/card.js").as_deref(),
+            Some("card.js")
+        );
         assert_eq!(relative("/work/ext", "/work/ext").as_deref(), Some(""));
-        assert_eq!(relative("/work/ext", "/work/other/card.js").as_deref(), Some("../other/card.js"));
+        assert_eq!(
+            relative("/work/ext", "/work/other/card.js").as_deref(),
+            Some("../other/card.js")
+        );
         assert_eq!(is_within("/work/ext", "/work/ext/card.js"), true);
         assert_eq!(is_within("/work/ext", "/work/ext"), false);
         assert_eq!(is_within("/work/ext", "/work/extras/card.js"), false);
@@ -740,7 +776,10 @@ mod tests {
             origin: Some("package".to_string()),
             base_dir: Some("/work/pkg".to_string()),
         };
-        assert_eq!(web_card_root(Some(&package), &is_directory).as_deref(), Some("/work/pkg"));
+        assert_eq!(
+            web_card_root(Some(&package), &is_directory).as_deref(),
+            Some("/work/pkg")
+        );
         // A baseDir that does not hold the extension file is not used.
         let outside = SourceInfo {
             base_dir: Some("/etc".to_string()),
@@ -756,12 +795,18 @@ mod tests {
             path: Some("/work/ext".to_string()),
             ..SourceInfo::default()
         };
-        assert_eq!(web_card_root(Some(&info), &is_directory).as_deref(), Some("/work/ext"));
+        assert_eq!(
+            web_card_root(Some(&info), &is_directory).as_deref(),
+            Some("/work/ext")
+        );
         let info = SourceInfo {
             path: Some("/work/ext/index.js".to_string()),
             ..SourceInfo::default()
         };
-        assert_eq!(web_card_root(Some(&info), &is_directory).as_deref(), Some("/work/ext"));
+        assert_eq!(
+            web_card_root(Some(&info), &is_directory).as_deref(),
+            Some("/work/ext")
+        );
     }
 
     #[test]
@@ -779,7 +824,14 @@ mod tests {
         );
         // A module's extension, in any case.
         assert!(resolve_web_card_module(Some(&info), "cards/CARD.TS", &none).is_some());
-        for entry in ["card.txt", "card", "../card.js", "/etc/card.js", "a/../../card.js", ""] {
+        for entry in [
+            "card.txt",
+            "card",
+            "../card.js",
+            "/etc/card.js",
+            "a/../../card.js",
+            "",
+        ] {
             assert_eq!(
                 resolve_web_card_module(Some(&info), entry, &none),
                 None,
@@ -920,7 +972,11 @@ mod tests {
 
     #[test]
     fn a_card_module_is_read_and_its_types_stripped() {
-        let io = FakeIo::new(vec![("/work/ext/card-js.js", stats(10, 1_000), "export const a = 1;")]);
+        let io = FakeIo::new(vec![(
+            "/work/ext/card-js.js",
+            stats(10, 1_000),
+            "export const a = 1;",
+        )]);
         assert_eq!(
             read_web_card_module(&card("/work/ext/card-js.js"), &io),
             WebCardModule::Ok {
@@ -966,18 +1022,20 @@ mod tests {
         };
         // The module does not exist.
         let io = FakeIo::new(Vec::new());
-        assert_eq!(read_web_card_module(&card("/work/ext/card.js"), &io), not_found);
+        assert_eq!(
+            read_web_card_module(&card("/work/ext/card.js"), &io),
+            not_found
+        );
         // It resolves outside the folder, through a symbolic link.
-        let mut io = FakeIo::new(vec![(
-            "/etc/card.js",
-            stats(5, 1),
-            "export const a = 1;",
-        )]);
+        let mut io = FakeIo::new(vec![("/etc/card.js", stats(5, 1), "export const a = 1;")]);
         io.real_paths = vec![
             ("/work/ext".to_string(), "/work/ext".to_string()),
             ("/work/ext/card.js".to_string(), "/etc/card.js".to_string()),
         ];
-        assert_eq!(read_web_card_module(&card("/work/ext/card.js"), &io), not_found);
+        assert_eq!(
+            read_web_card_module(&card("/work/ext/card.js"), &io),
+            not_found
+        );
         // It is not a regular file.
         let io = FakeIo::new(vec![(
             "/work/ext/dir.js",
@@ -988,7 +1046,10 @@ mod tests {
             },
             "",
         )]);
-        assert_eq!(read_web_card_module(&card("/work/ext/dir.js"), &io), not_found);
+        assert_eq!(
+            read_web_card_module(&card("/work/ext/dir.js"), &io),
+            not_found
+        );
         // It is too large.
         let io = FakeIo::new(vec![(
             "/work/ext/big.js",
@@ -1003,11 +1064,7 @@ mod tests {
             }
         );
         // Stripping its types failed.
-        let mut io = FakeIo::new(vec![(
-            "/work/ext/broken.ts",
-            stats(5, 1),
-            "const a: = 1;",
-        )]);
+        let mut io = FakeIo::new(vec![("/work/ext/broken.ts", stats(5, 1), "const a: = 1;")]);
         io.strip_fails = true;
         assert_eq!(
             read_web_card_module(&card("/work/ext/broken.ts"), &io),
@@ -1019,5 +1076,306 @@ mod tests {
         assert_eq!(WEB_CARD_MAX_BYTES, 2 * 1024 * 1024);
         assert_eq!(WEB_CARD_CHANNEL, "pi-web/v1/tool-card");
         assert_eq!(WEB_CLAIM_CHANNEL, "pi-web/v1/claim-ui");
+    }
+}
+
+#[cfg(test)]
+mod web_plugins_depth_tests {
+    //! `parseClaimMessage()`, `webCardRoot()`, `resolveWebCardModule()` and `readWebCardModule()`
+    //! from `web-plugins.ts`: the entry and id limits, the placement default, the package root rule,
+    //! the module's extension, and the size and cache rules.
+    use super::*;
+    use std::cell::RefCell;
+
+    fn s(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    fn object(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
+        ConfigValue::object(entries)
+    }
+
+    fn none(_path: &str) -> bool {
+        false
+    }
+
+    fn is_dir(_path: &str) -> bool {
+        true
+    }
+
+    #[test]
+    fn a_claim_names_a_call_or_a_module_with_a_placement() {
+        // `toolCallId` wins, and is 1..=512 characters.
+        let claim = parse_claim_message(&object(vec![("toolCallId", s("call-1"))])).unwrap();
+        assert!(
+            matches!(claim, WebCardClaim::ToolCall { tool_call_id } if tool_call_id == "call-1")
+        );
+        assert!(parse_claim_message(&object(vec![("toolCallId", s(""))])).is_none());
+        assert!(parse_claim_message(&object(vec![("toolCallId", s(&"a".repeat(513)))])).is_none());
+        assert!(
+            parse_claim_message(&object(vec![("toolCallId", ConfigValue::Number(1.0))])).is_none()
+        );
+        // A module claim: the placement defaults to `float`; anything but the two names is refused.
+        match parse_claim_message(&object(vec![("entry", s("card.js"))])).unwrap() {
+            WebCardClaim::Module { placement, .. } => {
+                assert_eq!(placement, WebCardPlacement::Float)
+            }
+            other => panic!("{other:?}"),
+        }
+        match parse_claim_message(&object(vec![
+            ("entry", s("card.js")),
+            ("placement", s("panel")),
+        ]))
+        .unwrap()
+        {
+            WebCardClaim::Module { placement, .. } => {
+                assert_eq!(placement, WebCardPlacement::Panel)
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(parse_claim_message(&object(vec![
+            ("entry", s("card.js")),
+            ("placement", s("right")),
+        ]))
+        .is_none());
+        // The entry obeys `isEntry()`: non-empty, at most 1024 characters, no NUL.
+        assert!(parse_claim_message(&object(vec![("entry", s(""))])).is_none());
+        assert!(parse_claim_message(&object(vec![("entry", s(&"a".repeat(1025)))])).is_none());
+        assert!(parse_claim_message(&object(vec![("entry", s("a\0b"))])).is_none());
+        assert!(parse_claim_message(&object(vec![("entry", ConfigValue::Bool(true))])).is_none());
+    }
+
+    #[test]
+    fn a_cards_folder_is_the_package_root_or_the_extensions_own_directory() {
+        // A package's extension: `baseDir` when it contains the path (or is it).
+        let source_info = SourceInfo {
+            path: Some("/pkgs/acme/ext/index.js".to_string()),
+            origin: Some("package".to_string()),
+            base_dir: Some("/pkgs/acme".to_string()),
+        };
+        assert_eq!(
+            web_card_root(Some(&source_info), &none).as_deref(),
+            Some("/pkgs/acme")
+        );
+        // A `baseDir` that does not contain the path is ignored: the file's directory is the root.
+        let source_info = SourceInfo {
+            base_dir: Some("/elsewhere".to_string()),
+            ..source_info
+        };
+        assert_eq!(
+            web_card_root(Some(&source_info), &none).as_deref(),
+            Some("/pkgs/acme/ext")
+        );
+        // An extension path that is a directory is its own folder.
+        let source_info = SourceInfo {
+            path: Some("/ext/acme".to_string()),
+            ..SourceInfo::default()
+        };
+        assert_eq!(
+            web_card_root(Some(&source_info), &is_dir).as_deref(),
+            Some("/ext/acme")
+        );
+        // Built-in and inline extensions have no folder, nor has a relative path or none at all.
+        for path in ["builtin:acme", "<inline:1>", "ext/acme", ""] {
+            let source_info = SourceInfo {
+                path: Some(path.to_string()),
+                ..SourceInfo::default()
+            };
+            assert_eq!(web_card_root(Some(&source_info), &is_dir), None, "{path}");
+        }
+        assert_eq!(web_card_root(None, &is_dir), None);
+    }
+
+    #[test]
+    fn a_module_must_stay_inside_the_folder_with_a_module_extension() {
+        let source_info = SourceInfo {
+            path: Some("/ext/acme/index.js".to_string()),
+            ..SourceInfo::default()
+        };
+        // Inside the folder, with a module's extension.
+        assert_eq!(
+            resolve_web_card_module(Some(&source_info), "card.ts", &none),
+            Some(WebCardModuleRef {
+                root: "/ext/acme".to_string(),
+                entry: "/ext/acme/card.ts".to_string(),
+            })
+        );
+        // `..` may not climb out, and an absolute entry is refused.
+        assert_eq!(
+            resolve_web_card_module(Some(&source_info), "../other/card.js", &none),
+            None
+        );
+        assert_eq!(
+            resolve_web_card_module(Some(&source_info), "/etc/card.js", &none),
+            None
+        );
+        // Only a module's extension; the check is case-insensitive.
+        assert_eq!(
+            resolve_web_card_module(Some(&source_info), "card.json", &none),
+            None
+        );
+        assert_eq!(
+            resolve_web_card_module(Some(&source_info), "card.JS", &none).map(|card| card.entry),
+            Some("/ext/acme/card.JS".to_string())
+        );
+        assert_eq!(resolve_web_card_module(None, "card.js", &none), None);
+    }
+
+    #[test]
+    fn only_a_registered_tool_with_a_folder_gets_a_card() {
+        let registrations = vec![
+            ("read_file".to_string(), "card.js".to_string()),
+            ("gone".to_string(), "card.js".to_string()),
+        ];
+        let tools = vec![ToolSource {
+            name: "read_file".to_string(),
+            source_info: Some(SourceInfo {
+                path: Some("/ext/acme/index.js".to_string()),
+                ..SourceInfo::default()
+            }),
+        }];
+        let cards = resolve_web_cards(&registrations, &tools, &none);
+        assert_eq!(
+            cards,
+            vec![WebCard {
+                tool: "read_file".to_string(),
+                root: "/ext/acme".to_string(),
+                entry: "/ext/acme/card.js".to_string(),
+            }]
+        );
+        // A tool pi did not register resolves to nothing.
+        assert!(resolve_web_cards(&registrations[1..], &tools, &none).is_empty());
+        assert!(resolve_web_cards(&[], &tools, &none).is_empty());
+    }
+
+    /// A file system holding one module, recording what was stripped.
+    struct FakeIo {
+        files: RefCell<Vec<(String, String)>>,
+        size: u64,
+        mtime_ms: i64,
+        real: RefCell<Vec<(String, String)>>,
+        stripped: RefCell<usize>,
+    }
+
+    impl WebCardIo for FakeIo {
+        fn realpath(&self, path: &str) -> Result<String, String> {
+            self.real
+                .borrow()
+                .iter()
+                .find(|(key, _)| key == path)
+                .map(|(_, value)| value.clone())
+                .ok_or_else(|| format!("ENOENT: {path}"))
+        }
+        fn stat(&self, path: &str) -> Result<CardFileStats, String> {
+            if self.files.borrow().iter().any(|(key, _)| key == path) {
+                Ok(CardFileStats {
+                    is_file: true,
+                    size: self.size,
+                    mtime_ms: self.mtime_ms,
+                })
+            } else {
+                Err(format!("ENOENT: {path}"))
+            }
+        }
+        fn read_text(&self, path: &str) -> Result<String, String> {
+            self.files
+                .borrow()
+                .iter()
+                .find(|(key, _)| key == path)
+                .map(|(_, text)| text.clone())
+                .ok_or_else(|| format!("ENOENT: {path}"))
+        }
+        fn strip_typescript_types(&self, source: &str) -> Result<String, String> {
+            *self.stripped.borrow_mut() += 1;
+            Ok(source.replace(": string", ""))
+        }
+    }
+
+    /// One module at `/ext/acme/<name>`, whose real path is `/real/acme/<name>`.
+    fn io(name: &str, text: &str) -> FakeIo {
+        FakeIo {
+            files: RefCell::new(vec![(format!("/real/acme/{name}"), text.to_string())]),
+            size: 10,
+            mtime_ms: 1_700_000_000_000,
+            real: RefCell::new(vec![
+                ("/ext/acme".to_string(), "/real/acme".to_string()),
+                (format!("/ext/acme/{name}"), format!("/real/acme/{name}")),
+            ]),
+            stripped: RefCell::new(0),
+        }
+    }
+
+    #[test]
+    fn a_typescript_module_is_stripped_and_cached_by_its_version() {
+        let card = WebCardModuleRef {
+            root: "/ext/acme".to_string(),
+            entry: "/ext/acme/card.ts".to_string(),
+        };
+        let fs = io("card.ts", "const name: string = \"x\";");
+        match read_web_card_module(&card, &fs) {
+            WebCardModule::Ok { code, version } => {
+                assert_eq!(code, "const name = \"x\";");
+                // `${Math.trunc(stats.mtimeMs)}-${stats.size}`.
+                assert_eq!(version, "1700000000000-10");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(*fs.stripped.borrow(), 1);
+        // The same version comes from the cache: nothing is read or stripped again.
+        let fs = io("card.ts", "const name: string = \"x\";");
+        assert!(matches!(
+            read_web_card_module(&card, &fs),
+            WebCardModule::Ok { .. }
+        ));
+        assert_eq!(*fs.stripped.borrow(), 0);
+    }
+
+    #[test]
+    fn a_missing_escaped_or_oversized_module_is_refused() {
+        let card = WebCardModuleRef {
+            root: "/ext/acme".to_string(),
+            entry: "/ext/acme/card.js".to_string(),
+        };
+        // The real entry escapes the real root.
+        let fs = FakeIo {
+            files: RefCell::new(vec![("/real/other.js".to_string(), "x".to_string())]),
+            size: 1,
+            mtime_ms: 0,
+            real: RefCell::new(vec![
+                ("/ext/acme".to_string(), "/real/acme".to_string()),
+                (
+                    "/ext/acme/card.js".to_string(),
+                    "/real/other.js".to_string(),
+                ),
+            ]),
+            stripped: RefCell::new(0),
+        };
+        match read_web_card_module(&card, &fs) {
+            WebCardModule::Err { status, error } => {
+                assert_eq!(status, 404);
+                assert_eq!(error, "Card module not found");
+            }
+            other => panic!("{other:?}"),
+        }
+        // Over the size limit.
+        let mut fs = io("card.js", "x");
+        fs.size = WEB_CARD_MAX_BYTES + 1;
+        match read_web_card_module(&card, &fs) {
+            WebCardModule::Err { status, error } => {
+                assert_eq!(status, 413);
+                assert_eq!(error, "Card module is too large");
+            }
+            other => panic!("{other:?}"),
+        }
+        // A path that cannot be resolved.
+        let fs = io("card.js", "x");
+        let missing = WebCardModuleRef {
+            root: "/ext/acme".to_string(),
+            entry: "/ext/acme/gone.js".to_string(),
+        };
+        assert!(matches!(
+            read_web_card_module(&missing, &fs),
+            WebCardModule::Err { status: 404, .. }
+        ));
     }
 }

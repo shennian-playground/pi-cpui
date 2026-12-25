@@ -847,3 +847,109 @@ mod patch_extra_tests {
         assert_eq!(split_lines(""), vec![""]);
     }
 }
+
+#[cfg(test)]
+mod patch_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_header_order_matches_source() {
+        assert_eq!(MODULE, "lib/patch.ts");
+        assert_eq!(OLD_HEADER, "--- ");
+        assert_eq!(NEW_HEADER, "+++ ");
+        assert_eq!(HUNK_MARKER, "@@");
+        assert_eq!(NO_NEWLINE_MARKER, "\\ ");
+        assert_eq!(DEV_NULL, "/dev/null");
+        assert_eq!(GIT_OLD_PREFIX, "a/");
+        assert_eq!(GIT_NEW_PREFIX, "b/");
+        assert_eq!(GAP_LABEL_ONE, "diff.unchangedLine");
+        assert_eq!(GAP_LABEL_MANY, "diff.unchangedLines");
+    }
+
+    #[test]
+    fn a_hunk_header_with_counts_parses() {
+        let header = parse_hunk_header("@@ -1,3 +1,4 @@ fn main()").unwrap();
+        assert_eq!(
+            header,
+            HunkHeader {
+                old_start: 1,
+                old_count: 3,
+                new_start: 1,
+                new_count: 4
+            }
+        );
+        // A missing count is 1.
+        let header = parse_hunk_header("@@ -5 +6 @@").unwrap();
+        assert_eq!((header.old_count, header.new_count), (1, 1));
+        // A zero count names the line before it.
+        let header = parse_hunk_header("@@ -5,0 +6,2 @@").unwrap();
+        assert_eq!(hunk_starts(&header), (6, 6));
+        // Not a header.
+        assert!(parse_hunk_header("@@ -x +1 @@").is_none());
+        assert!(parse_hunk_header("not a header").is_none());
+        assert!(parse_hunk_header("@@ -1,3 +1,4").is_none());
+    }
+
+    #[test]
+    fn the_gap_is_reported_only_when_one_side_moved() {
+        let prev = Some(HunkEnd { old: 10, new: 10 });
+        assert_eq!(hunk_gap(prev, 15, 15), Some(Some(5)));
+        // The two sides disagree: the count is
+        // unknown.
+        assert_eq!(hunk_gap(prev, 15, 16), Some(None));
+        // A backwards or zero gap pushes nothing.
+        assert_eq!(hunk_gap(prev, 10, 10), None);
+        assert_eq!(hunk_gap(prev, 9, 9), None);
+        // No previous hunk.
+        assert_eq!(hunk_gap(None, 15, 15), None);
+    }
+
+    #[test]
+    fn the_gap_label_counts_one_line() {
+        let t = |key: &str, count: Option<u64>| match count {
+            None => key.to_string(),
+            Some(count) => format!("{key}:{count}"),
+        };
+        assert_eq!(diff_gap_label(1, t), "diff.unchangedLine");
+        assert_eq!(diff_gap_label(5, t), "diff.unchangedLines:5");
+    }
+
+    #[test]
+    fn the_single_column_view_matches_source() {
+        let patch = "\
+--- a/x
++++ b/x
+@@ -1,2 +1,2 @@
+ keep
+-old
++new
+";
+        let files = parse_unified_patch(patch).unwrap();
+        let rows = unified_diff_lines(&files[0]);
+        assert_eq!(rows.len(), 3);
+        match &rows[0] {
+            UnifiedDiffRow::Line(line) => {
+                assert_eq!(line.kind, "context");
+                assert_eq!(line.text, "keep");
+                assert_eq!((line.old_line_no, line.new_line_no), (Some(1), Some(1)));
+            }
+            other => panic!("expected a line, got {other:?}"),
+        }
+        match &rows[1] {
+            UnifiedDiffRow::Line(line) => {
+                assert_eq!(line.kind, "removed");
+                assert_eq!(line.text, "old");
+                assert_eq!((line.old_line_no, line.new_line_no), (Some(2), None));
+            }
+            other => panic!("expected a line, got {other:?}"),
+        }
+        match &rows[2] {
+            UnifiedDiffRow::Line(line) => {
+                assert_eq!(line.kind, "added");
+                assert_eq!(line.text, "new");
+                assert_eq!((line.old_line_no, line.new_line_no), (None, Some(2)));
+            }
+            other => panic!("expected a line, got {other:?}"),
+        }
+    }
+}

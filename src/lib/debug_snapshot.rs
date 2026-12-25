@@ -511,3 +511,197 @@ mod tests {
         assert_eq!(counts.get("b"), Some(&1));
     }
 }
+
+#[cfg(test)]
+mod debug_snapshot_depth_tests {
+    use super::*;
+
+    fn wrapper(id: &str, state: WrapperState, running: bool) -> RpcSessionDebugEntry {
+        RpcSessionDebugEntry {
+            snapshot: DebugWrapperSnapshot {
+                session_id: id.into(),
+                state,
+                stale: false,
+                subagent: false,
+                chat_only: false,
+                created_at: Some(1),
+                started_at: Some(2),
+                closing_at: None,
+                extensions: ExtensionsState::Bound,
+                run: DebugWrapperRun {
+                    running,
+                    streaming: false,
+                    prompt_running: false,
+                    pending_prompts: 0,
+                    bash_running: false,
+                    compacting: false,
+                    retrying: false,
+                    queued_messages: 0,
+                    waiting_for_mcp: false,
+                    running_tools: 0,
+                    mutating_commands: 0,
+                    replacement: None,
+                },
+                idle: DebugWrapperIdle {
+                    timeout_ms: 0,
+                    next_check_at: None,
+                    last_reset_at: None,
+                    forced_by_stop: false,
+                },
+                awaiting_input: false,
+                pending_ui_requests: 0,
+                custom_uis: 0,
+                event_listeners: 0,
+                last_event: None,
+                last_command: None,
+            },
+            session_file: Some(format!("/sessions/{id}.jsonl")),
+            mcp: None,
+        }
+    }
+
+    fn stream(id: &str, holder: Option<&str>) -> DebugSessionStream {
+        DebugSessionStream {
+            stream: DebugEventStream {
+                holder: holder.map(str::to_string),
+                address: Some("127.0.0.1".into()),
+                client: Some("Chrome · Linux".into()),
+                opened_at: 10,
+                connected_at: Some(11),
+                last_write_at: None,
+                dropped_events: 0,
+                queued_bytes: 0,
+            },
+            session_id: id.into(),
+        }
+    }
+
+    #[test]
+    fn the_server_start_is_now_minus_uptime() {
+        // `Math.round(now - process.uptime() * 1000)`.
+        let response = build_debug_snapshot(
+            None,
+            &DebugSnapshotInputs {
+                now: 5_000,
+                uptime_ms: 2_000,
+                ..DebugSnapshotInputs::default()
+            },
+        );
+        assert_eq!(response.server.started_at, 3_000);
+    }
+
+    #[test]
+    fn the_wrapper_counts_split_by_state() {
+        let mut inputs = DebugSnapshotInputs::default();
+        inputs.wrappers = vec![
+            wrapper("a", WrapperState::Alive, true),
+            wrapper("b", WrapperState::Closing, false),
+            wrapper("c", WrapperState::Alive, false),
+        ];
+        inputs.starting = vec!["d".into()];
+        let response = build_debug_snapshot(None, &inputs);
+        assert_eq!(response.server.wrappers.alive, 2);
+        assert_eq!(response.server.wrappers.closing, 1);
+        assert_eq!(response.server.wrappers.starting, 1);
+    }
+
+    #[test]
+    fn a_session_detail_reports_only_the_contract_fields() {
+        // `toEventStream` drops nothing but keeps the
+        // contract's fields; the detail's providers come
+        // from the asked session, the summary's from the
+        // registered list.
+        let mut inputs = DebugSnapshotInputs::default();
+        inputs.wrappers = vec![wrapper("a", WrapperState::Alive, true)];
+        inputs.streams = vec![stream("a", Some("page1"))];
+        inputs.session_providers = Some(vec![DebugRegisteredProvider {
+            session_id: "a".into(),
+            session_file: Some("/sessions/a.jsonl".into()),
+            provider: DebugLivenessProvider {
+                name: "ext".into(),
+                active: LivenessActive::Active(true),
+                by_file: false,
+            },
+        }]);
+        inputs.registered_providers = vec![DebugRegisteredProvider {
+            session_id: "other".into(),
+            session_file: None,
+            provider: DebugLivenessProvider {
+                name: "other".into(),
+                active: LivenessActive::Active(false),
+                by_file: false,
+            },
+        }];
+        let response = build_debug_snapshot(Some("a"), &inputs);
+        let detail = response.session.unwrap();
+        assert_eq!(detail.session_id, "a");
+        assert_eq!(detail.event_streams.len(), 1);
+        assert_eq!(detail.event_streams[0].address.as_deref(), Some("127.0.0.1"));
+        assert_eq!(detail.providers.as_ref().unwrap().len(), 1);
+        // The summary counts the registered provider
+        // list, not the asked one.
+        assert_eq!(response.sessions[0].providers, 0);
+    }
+
+    #[test]
+    fn the_sse_total_counts_the_counters_not_the_pages() {
+        let mut inputs = DebugSnapshotInputs::default();
+        inputs.streams = vec![stream("a", Some("page1")), stream("b", Some("page1"))];
+        inputs.agent_total = 2;
+        inputs.terminals = DebugTerminalStats {
+            count: 0,
+            listeners: 3,
+            detached: 0,
+            exited: 0,
+            next_cleanup_at: None,
+        };
+        inputs.file_watches = 4;
+        inputs.page_streams = vec![DebugPageStream {
+            holder: Some("page1".into()),
+            address: None,
+            client: None,
+            kind: PageStreamKind::Terminal,
+        }];
+        let response = build_debug_snapshot(None, &inputs);
+        // agent 2 + terminal listeners 3 + file watches 4.
+        assert_eq!(response.server.sse_total, 9);
+        assert_eq!(response.server.event_streams.total, 2);
+    }
+
+    #[test]
+    fn the_page_rows_carry_every_kind() {
+        let mut inputs = DebugSnapshotInputs::default();
+        inputs.streams = vec![stream("a", Some("page1"))];
+        inputs.page_streams = vec![
+            DebugPageStream {
+                holder: Some("page1".into()),
+                address: None,
+                client: None,
+                kind: PageStreamKind::Terminal,
+            },
+            DebugPageStream {
+                holder: Some("page2".into()),
+                address: None,
+                client: None,
+                kind: PageStreamKind::FileWatch,
+            },
+        ];
+        let response = build_debug_snapshot(None, &inputs);
+        let page1 = response
+            .server
+            .pages
+            .iter()
+            .find(|page| page.holder.as_deref() == Some("page1"))
+            .unwrap();
+        assert_eq!(page1.agent, 1);
+        assert_eq!(page1.terminal, 1);
+        assert_eq!(page1.file_watch, 0);
+        let page2 = response
+            .server
+            .pages
+            .iter()
+            .find(|page| page.holder.as_deref() == Some("page2"))
+            .unwrap();
+        assert_eq!(page2.file_watch, 1);
+    }
+}

@@ -236,14 +236,6 @@ pub fn with_builtin_tools(
         next.extend(kept);
         return Some(next);
     }
-    if let Some(entries) = entries {
-        if selected.is_empty() && entries.iter().all(|entry| {
-            let bare: String = if is_tool_modifier(entry) { entry.chars().skip(1).collect() } else { (*entry).clone() };
-            managed.contains(&bare)
-        }) {
-            return Some(entries.to_vec());
-        }
-    }
     let mut next: Vec<String> = kept;
     for name in DEFAULT_TOOLS {
         if !wanted.iter().any(|picked| picked == name) {
@@ -269,8 +261,10 @@ pub fn next_tools_for_power_shell(
     current: Option<&[String]>,
     enabled: bool,
 ) -> Vec<String> {
+    // `configuredTools(settings) ?? DEFAULT_TOOLS`: the raw entries are
+    // resolved with pi's modifier rule before the shell is replaced.
     let current_tools: Vec<String> = match current {
-        Some(tools) => tools.to_vec(),
+        Some(entries) => resolve_default_tool_entries(entries),
         None => DEFAULT_TOOLS.iter().map(|name| name.to_string()).collect(),
     };
     let mut next_tools = replace_shell_tool(&current_tools, enabled);
@@ -433,14 +427,21 @@ mod tests {
     #[test]
     fn the_with_builtin_tools_shapes_the_entries() {
         let builtins = ["read", "bash", "edit", "write"];
-        // Only modifiers in, only modifiers out: removing everything is None.
+        // Removing every built-in emits a `-name` for each DEFAULT_TOOLS entry
+        // in DEFAULT_TOOLS order.
         let removed = with_builtin_tools(
             Some(&list(&["-bash", "-read", "-edit", "-write"])),
             &[],
             "linux",
             &builtins,
         );
-        assert_eq!(removed, Some(list(&["-bash", "-read", "-edit", "-write"])));
+        assert_eq!(removed, Some(list(&["-read", "-bash", "-edit", "-write"])));
+
+        // Selecting exactly pi's defaults leaves nothing: the key is removed.
+        assert_eq!(
+            with_builtin_tools(None, &list(&["read", "bash", "edit", "write"]), "linux", &builtins),
+            None
+        );
 
         // Selecting read and edit against pi's defaults: bash and write are removed.
         let next = with_builtin_tools(None, &list(&["read", "edit"]), "linux", &builtins).unwrap();
@@ -495,5 +496,98 @@ mod tests {
             next_tools_for_power_shell(Some(&list(&["read", "powershell"])), false),
             list(&["read", "bash"])
         );
+    }
+}
+
+#[cfg(test)]
+mod powershell_settings_depth_tests {
+    use super::*;
+
+    fn list(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    #[test]
+    fn write_shell_replacement_resolves_modifiers_first() {
+        // Entries with only modifiers resolve against DEFAULT_TOOLS, then the
+        // shell is replaced and no shell is appended because bash is present.
+        assert_eq!(
+            next_tools_for_power_shell(Some(&list(&["-bash"])), true),
+            list(&["read", "edit", "write", "powershell"])
+        );
+        assert_eq!(
+            next_tools_for_power_shell(Some(&list(&["+powershell"])), true),
+            list(&["read", "powershell", "edit", "write"])
+        );
+        // On win32 with bash replaced and powershell present, the enable rule holds.
+        assert!(is_power_shell_tool_enabled(
+            Some(&next_tools_for_power_shell(Some(&list(&["+powershell"])), true)),
+            "win32"
+        ));
+    }
+
+    #[test]
+    fn with_builtin_tools_keeps_other_entries_and_windows_shell() {
+        let builtins = ["read", "bash", "edit", "write"];
+        // On Windows the shell stays powershell while the switch is on.
+        let selected = list(&["read", "bash"]);
+        let next = with_builtin_tools(
+            Some(&list(&["+powershell"])),
+            &selected,
+            "win32",
+            &builtins,
+        )
+        .unwrap();
+        assert_eq!(next, list(&["-edit", "-write"]));
+        // `wanted` order follows SETTINGS_BUILTIN_TOOLS, not selected order.
+        let next = with_builtin_tools(
+            Some(&list(&["grep"])),
+            &list(&["write", "read"]),
+            "linux",
+            &builtins,
+        )
+        .unwrap();
+        assert_eq!(next, list(&["read", "write", "grep"]));
+        // An empty plain list makes all defaults remove modifiers.
+        let next = with_builtin_tools(Some(&[]), &[], "linux", &builtins).unwrap();
+        assert_eq!(next, list(&["-read", "-bash", "-edit", "-write"]));
+    }
+
+    #[test]
+    fn builtin_tools_dedupes_and_follows_platform_shell() {
+        let builtins = ["read", "bash", "edit", "write", "powershell"];
+        assert_eq!(
+            builtin_tools_of(Some(&list(&["read", "powershell"])), "win32", &builtins),
+            list(&["read", "bash", "powershell"])
+        );
+        assert_eq!(
+            builtin_tools_of(Some(&list(&["read", "powershell"])), "linux", &builtins),
+            list(&["read"])
+        );
+        // An empty list has no tools at all.
+        assert!(builtin_tools_of(Some(&[]), "win32", &builtins).is_empty());
+        // Duplicate shell names collapse via resolve.
+        assert_eq!(
+            resolve_shell_tools(&list(&["bash", "bash"]), None, "linux"),
+            list(&["bash"])
+        );
+    }
+
+    #[test]
+    fn shell_switch_requires_powershell_and_no_bash_on_windows() {
+        assert!(is_power_shell_tool_enabled(
+            Some(&list(&["read", "powershell"])),
+            "win32"
+        ));
+        assert!(!is_power_shell_tool_enabled(
+            Some(&list(&["powershell", "bash"])),
+            "win32"
+        ));
+        assert!(!is_power_shell_tool_enabled(
+            Some(&list(&["read"])),
+            "win32"
+        ));
+        assert_eq!(power_shell_write_guard("win32"), Ok(()));
+        assert!(power_shell_write_guard("darwin").is_err());
     }
 }

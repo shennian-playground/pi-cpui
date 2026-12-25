@@ -210,18 +210,22 @@ pub fn clip(text: &str, max: usize) -> String {
 /// `boundTranscript()`: a title needs the goal the session opened with and the outcome
 /// it reached. The middle is what makes a long session expensive, so keep both ends and
 /// drop it. Cost and latency then stop tracking session length.
+fn utf16_len(value: &str) -> usize {
+    value.encode_utf16().count()
+}
+
 pub fn bound_transcript(lines: &[String]) -> String {
     let joined = lines.join("\n\n");
-    if joined.chars().count() <= TRANSCRIPT_CHARS || lines.len() < 2 {
+    if utf16_len(&joined) <= TRANSCRIPT_CHARS || lines.len() < 2 {
         return joined;
     }
 
     let mut head: Vec<String> = Vec::new();
-    let mut used = ELISION.chars().count() + 4;
+    let mut used = utf16_len(ELISION) + 4;
     let mut next = 0;
     // The first line always survives, however long the session is.
     while next < lines.len() {
-        let size = used + lines[next].chars().count() + 2;
+        let size = used + utf16_len(&lines[next]) + 2;
         if !head.is_empty() && size > transcript_head_chars() {
             break;
         }
@@ -234,7 +238,7 @@ pub fn bound_transcript(lines: &[String]) -> String {
     let mut index = lines.len();
     while index > next {
         index -= 1;
-        let size = used + lines[index].chars().count() + 2;
+        let size = used + utf16_len(&lines[index]) + 2;
         if size > TRANSCRIPT_CHARS {
             break;
         }
@@ -391,11 +395,20 @@ fn fenced_body(value: &str) -> Option<String> {
         None => {
             // A one-line fence has no info string, but `json`/`text` may still be
             // written as one.
-            let body = inner
-                .strip_prefix("json")
-                .or_else(|| inner.strip_prefix("text"))
-                .filter(|body| body.starts_with(' ') || body.starts_with('\t'))
-                .unwrap_or(inner);
+            let lower = inner.to_lowercase();
+            let info_length = if lower.starts_with("json") {
+                4
+            } else if lower.starts_with("text") {
+                4
+            } else {
+                0
+            };
+            let rest = &inner[info_length..];
+            let body = if info_length > 0 && (rest.starts_with(' ') || rest.starts_with('\t')) {
+                rest
+            } else {
+                inner
+            };
             return Some(body.trim().to_string());
         }
     };
@@ -419,11 +432,13 @@ pub fn parse_generated_session_title(raw: &str) -> Result<String, String> {
         }
     }
 
-    // The first line only.
+    // The first line only: `split(/\r?\n/, 1)[0]` — a lone `\r` is not a break
+    // here and is folded to a space below.
     value = value
-        .split(['\n', '\r'])
+        .split('\n')
         .next()
         .unwrap_or("")
+        .trim_end_matches('\r')
         .to_string();
     value = strip_title_prefix(&value);
     value = strip_wrapping_quotes(&value)
@@ -447,14 +462,34 @@ pub fn parse_generated_session_title(raw: &str) -> Result<String, String> {
     Ok(value)
 }
 
-/// `value.replace(/^(?:session\s+title|title|标题)\s*[:：-]\s*/i, "")`.
+/// `value.replace(/^(?:session\s+title|title|标题)\s*[:：-]\s*/i, "")`: the prefix
+/// needs the separator; "title text" (no `:`/`-`) is left alone.
 fn strip_title_prefix(value: &str) -> String {
+    let strip_separator = |rest: &str| -> Option<String> {
+        let rest = rest.trim_start();
+        let rest = rest.strip_prefix([':', '：', '-'])?;
+        Some(rest.trim_start().to_string())
+    };
     let lowered = value.to_lowercase();
-    for prefix in ["session title", "session  title", "title", "标题"] {
-        if lowered.starts_with(prefix) {
-            let rest = &value[prefix.len()..];
-            let rest = rest.trim_start_matches([' ', '\t', ':', '：', '-']);
-            return rest.to_string();
+    // `session\s+title`, with any whitespace run between the words.
+    if lowered.starts_with("session") {
+        let after_session = &value["session".len()..];
+        let whitespace = after_session.len() - after_session.trim_start().len();
+        let after_whitespace = &after_session[whitespace..];
+        if whitespace > 0 && after_whitespace.to_lowercase().starts_with("title") {
+            if let Some(stripped) = strip_separator(&after_whitespace["title".len()..]) {
+                return stripped;
+            }
+        }
+    }
+    if lowered.starts_with("title") {
+        if let Some(stripped) = strip_separator(&value["title".len()..]) {
+            return stripped;
+        }
+    }
+    if value.starts_with("标题") {
+        if let Some(stripped) = strip_separator(&value["标题".len()..]) {
+            return stripped;
         }
     }
     value.to_string()
@@ -830,5 +865,140 @@ mod tests {
         assert_eq!(usage.output, 2.0);
         assert_eq!(usage.cache_read, 1.0);
         assert_eq!(usage.total, 13.0);
+    }
+}
+
+#[cfg(test)]
+mod session_title_depth_tests {
+    use super::*;
+
+    fn message(role: &str, content: &str) -> TitleMessage {
+        TitleMessage {
+            role: role.into(),
+            content: JsonValue::Text(content.into()),
+            command: None,
+            summary: None,
+            display: None,
+        }
+    }
+
+    #[test]
+    fn the_prefix_needs_its_separator() {
+        assert_eq!(strip_title_prefix("Title: Hello"), "Hello");
+        assert_eq!(strip_title_prefix("title - Hello"), "Hello");
+        assert_eq!(strip_title_prefix("Session Title: Hello"), "Hello");
+        assert_eq!(strip_title_prefix("session\ttitle：Hello"), "Hello");
+        assert_eq!(strip_title_prefix("标题：你好"), "你好");
+        assert_eq!(strip_title_prefix("标题- 你好"), "你好");
+        // No separator: the words are part of the title.
+        assert_eq!(strip_title_prefix("Title text"), "Title text");
+        assert_eq!(strip_title_prefix("session title text"), "session title text");
+        assert_eq!(strip_title_prefix("标题 文本"), "标题 文本");
+    }
+
+    #[test]
+    fn fenced_replies_lose_the_fence_and_its_info_word() {
+        assert_eq!(parse_generated_session_title("```\nHello\n```").unwrap(), "Hello");
+        assert_eq!(parse_generated_session_title("```markdown\nHello\n```").unwrap(), "Hello");
+        assert_eq!(parse_generated_session_title("```json Hello```").unwrap(), "Hello");
+        assert_eq!(parse_generated_session_title("```JSON\tHello```").unwrap(), "Hello");
+        assert_eq!(parse_generated_session_title("```text\nHello\n```").unwrap(), "Hello");
+        // A non-fence stays as text.
+        assert_eq!(parse_generated_session_title("plain").unwrap(), "plain");
+    }
+
+    #[test]
+    fn a_json_object_reply_uses_its_title_string_only() {
+        assert_eq!(
+            parse_generated_session_title("{\"title\":\"Hello\",\"other\":1}").unwrap(),
+            "Hello"
+        );
+        assert_eq!(
+            parse_generated_session_title("{\"title\":\"a\\nb\"}").unwrap(),
+            "a"
+        );
+        assert_eq!(
+            parse_generated_session_title("{\"other\":\"x\"}").unwrap(),
+            "{\"other\":\"x\"}"
+        );
+    }
+
+    #[test]
+    fn the_cleanup_takes_the_first_line_strips_quotes_and_trailing_punctuation() {
+        assert_eq!(
+            parse_generated_session_title("\"A title\"\r\nsecond").unwrap(),
+            "A title"
+        );
+        assert_eq!(parse_generated_session_title("A  title\there").unwrap(), "A title here");
+        assert_eq!(parse_generated_session_title("A title.").unwrap(), "A title");
+        assert_eq!(parse_generated_session_title("A title!!。").unwrap(), "A title");
+        assert_eq!(parse_generated_session_title("“A title”").unwrap(), "A title");
+        assert_eq!(parse_generated_session_title("「A title」").unwrap(), "A title");
+        // A lone CR is whitespace inside the line, not a break.
+        assert_eq!(parse_generated_session_title("A\rB").unwrap(), "A B");
+        assert!(parse_generated_session_title("　。.").is_err());
+        assert!(parse_generated_session_title("").is_err());
+    }
+
+    #[test]
+    fn a_long_title_is_clipped_to_eighty_code_points() {
+        let title = parse_generated_session_title(&"中".repeat(100)).unwrap();
+        assert_eq!(title.chars().count(), MAX_TITLE_LENGTH);
+        // An emoji is neither a letter nor a number, so it is not a usable title.
+        assert!(parse_generated_session_title(&"😀".repeat(100)).is_err());
+        assert_eq!(MAX_TITLE_LENGTH, 80);
+    }
+
+    #[test]
+    fn the_transcript_keeps_the_first_goal_and_last_answer() {
+        let messages = vec![
+            message("user", "the goal"),
+            message("assistant", "early answer"),
+            message("user", "follow up"),
+            message("assistant", "final answer"),
+        ];
+        assert_eq!(
+            build_title_transcript(&messages),
+            "User: the goal\n\nAssistant: early answer\n\nUser: follow up\n\nAssistant: final answer"
+        );
+        // A hidden extension message never names the session; a shown one does when
+        // there are no user words.
+        let hidden = TitleMessage {
+            role: "custom".into(),
+            content: JsonValue::Text("notice".into()),
+            command: None,
+            summary: None,
+            display: None,
+        };
+        let shown = TitleMessage {
+            display: Some(true),
+            ..hidden.clone()
+        };
+        assert_eq!(build_title_transcript(&[hidden.clone()]), "");
+        assert_eq!(
+            build_title_transcript(&[shown.clone()]),
+            "[Extension message] notice"
+        );
+        let user = message("user", "words");
+        assert_eq!(
+            build_title_transcript(&[user, shown]),
+            "User: words"
+        );
+    }
+
+    #[test]
+    fn long_transcripts_keep_both_ends_under_the_budget() {
+        let lines: Vec<String> = (0..3).map(|index| format!("line {index}")).collect();
+        assert_eq!(bound_transcript(&lines), "line 0\n\nline 1\n\nline 2");
+        // A single line is never split even when over the budget.
+        let huge = vec!["x".repeat(TRANSCRIPT_CHARS + 1)];
+        assert_eq!(bound_transcript(&huge), huge[0]);
+        // The elision marker appears when the middle is dropped.
+        let many: Vec<String> = (0..2000).map(|index| format!("{} {index}", "a".repeat(80))).collect();
+        let bounded = bound_transcript(&many);
+        assert!(bounded.contains(ELISION));
+        assert!(bounded.starts_with(&many[0]));
+        assert!(bounded.ends_with(&many[1999]));
+        assert!(bounded.encode_utf16().count() <= TRANSCRIPT_CHARS + 200);
     }
 }

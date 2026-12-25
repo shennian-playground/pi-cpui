@@ -5,17 +5,16 @@
 //! edits the global `codemode` object: `codemode.mode` and
 //! `codemode.inlineBudget`.
 //!
-//! The value decisions are translated over a small JSON value model. File and
-//! SDK integration is host code:
+//! The value decisions and the global settings reads/writes are
+//! translated over a small JSON value model (`read_global_settings`/
+//! `update_global_settings` from `global-settings-file`, which holds
+//! the lock and the 0600 write). The project-side merge is host code:
 //!
-//! TODO(untranslated): readCodemodePreference / writeCodemodePreference /
-//! readCodemodeSettings / writeCodemodeValue / writeCodemodeMode /
-//! writeCodemodeInlineBudget — these read/update the global settings file
-//! through `readGlobalSettings`/`updateGlobalSettings` and the async pi SDK.
-//! The pure value functions they call are translated below.
 //! TODO(untranslated): projectCodemodePreference / projectCodemodeMode /
-//! projectCodemodeInlineBudget — merging global and project settings requires
-//! pi's `SettingsManager`, which is an SDK host dependency.
+//! projectCodemodeInlineBudget (and the `readProjectCodemode*` readers
+//! built on them) — merging global and project settings requires pi's
+//! `SettingsManager.fromStorage`, an SDK host dependency; the rules the
+//! SDK applies to the merged text are not restated here.
 
 use std::collections::BTreeMap;
 
@@ -287,6 +286,31 @@ pub fn is_settings_object(value: &SettingsValue) -> bool {
     matches!(value, SettingsValue::Object(_))
 }
 
+/// `projectSettingsPath(cwd)`: the trusted
+/// project's `.pi/settings.json`.
+pub fn project_settings_path(cwd: &str) -> String {
+    format!(
+        "{}/{}/{}",
+        cwd.trim_end_matches('/'),
+        crate::lib::builtin_extensions::CONFIG_DIR_NAME,
+        "settings.json"
+    )
+}
+
+/// `readProjectSettingsText`'s read: a FIFO, a
+/// device or a file past `PROJECT_SETTINGS_MAX_BYTES`
+/// reads as nothing, as `readRegularFileText` reads it.
+pub fn read_project_settings_text(
+    settings_path: &str,
+) -> Option<String> {
+    crate::lib::regular_file::read_regular_file_text(
+        settings_path,
+        Some(crate::lib::regular_file::PROJECT_SETTINGS_MAX_BYTES as u64),
+    )
+    .ok()
+    .flatten()
+}
+
 /// `codemodeValueOf(settings, key)`: `settings.codemode?.[key]`; a `codemode`
 /// that is not an object holds no key.
 pub fn codemode_value_of(settings: &SettingsObject, key: &str) -> SettingsValue {
@@ -299,6 +323,187 @@ pub fn codemode_value_of(settings: &SettingsObject, key: &str) -> SettingsValue 
 /// `codemodeModeOf(settings)`.
 pub fn codemode_mode_of(settings: &SettingsObject) -> CodemodeModeSetting {
     codemode_mode_setting(&codemode_value_of(settings, "mode"))
+}
+
+/// The two `codemode` settings in one read, as
+/// `readCodemodeSettings` answers them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodemodeSettings {
+    pub mode: CodemodeModeSetting,
+    pub inline_budget: CodemodeInlineBudgetSetting,
+}
+
+/// `readCodemodePreference(settingsPath)`: the global
+/// `defaultTools`' resolved preference.
+pub fn read_codemode_preference(
+    settings_path: &str,
+) -> Result<CodemodePreference, String> {
+    crate::lib::global_settings_file::read_global_settings(
+        settings_path,
+        |settings| {
+            let entries = crate::lib::global_settings_file::default_tool_entries(settings)?;
+            Ok(codemode_preference_of(entries.as_deref()))
+        },
+    )
+}
+
+/// `writeCodemodePreference(preference, settingsPath)`: the
+/// global settings are written only when the preference
+/// changes them, and the preference stored afterwards is
+/// answered.
+pub fn write_codemode_preference(
+    preference: CodemodePreference,
+    settings_path: &str,
+) -> Result<CodemodePreference, String> {
+    if read_codemode_preference(settings_path)? == preference {
+        return Ok(preference);
+    }
+    crate::lib::global_settings_file::update_global_settings(
+        settings_path,
+        |settings| {
+            let next = with_codemode_preference(
+                crate::lib::global_settings_file::default_tool_entries(settings)?.as_deref(),
+                preference,
+            );
+            let result = codemode_preference_of(next.as_deref());
+            match next {
+                None => {
+                    settings.remove("defaultTools");
+                }
+                Some(next) => {
+                    settings.insert(
+                        "defaultTools".to_string(),
+                        SettingsValue::Array(
+                            next.into_iter()
+                                .map(SettingsValue::String)
+                                .collect(),
+                        ),
+                    );
+                }
+            }
+            Ok(result)
+        },
+    )
+}
+
+/// `readCodemodeSettings(settingsPath)`: both global
+/// `codemode` settings in one read.
+pub fn read_codemode_settings(
+    settings_path: &str,
+) -> Result<CodemodeSettings, String> {
+    crate::lib::global_settings_file::read_global_settings(
+        settings_path,
+        |settings| {
+            Ok(CodemodeSettings {
+                mode: codemode_mode_of(settings),
+                inline_budget: codemode_inline_budget_of(settings),
+            })
+        },
+    )
+}
+
+/// `writeCodemodeValue`'s body: the stored `codemode[key]`
+/// is checked against `unchanged` first, then the object
+/// is updated in place — a `codemode` that is not an
+/// object is refused rather than replaced, an undefined
+/// value removes the key (and the `codemode` object when
+/// nothing else is left in it), and the value stored
+/// afterwards is answered through `setting`.
+fn write_codemode_value<T>(
+    settings_path: &str,
+    key: &str,
+    value: Option<SettingsValue>,
+    setting: impl Fn(&SettingsValue) -> T,
+    unchanged: impl Fn(&SettingsValue) -> bool,
+) -> Result<T, String> {
+    let stored = crate::lib::global_settings_file::read_global_settings(
+        settings_path,
+        |settings| Ok(codemode_value_of(settings, key)),
+    )?;
+    if unchanged(&stored) {
+        return Ok(setting(&stored));
+    }
+    crate::lib::global_settings_file::update_global_settings(
+        settings_path,
+        |settings| {
+            if let Some(existing) = settings.get("codemode") {
+                if !matches!(existing, SettingsValue::Object(_)) {
+                    return Err(
+                        "Invalid settings.json: codemode must be an object".to_string(),
+                    );
+                }
+            }
+            match value {
+                Some(value) => {
+                    let object = match settings.get_mut("codemode") {
+                        Some(SettingsValue::Object(object)) => object,
+                        _ => {
+                            settings.insert(
+                                "codemode".to_string(),
+                                SettingsValue::Object(BTreeMap::new()),
+                            );
+                            match settings.get_mut("codemode") {
+                                Some(SettingsValue::Object(object)) => object,
+                                _ => {
+                                    return Err(
+                                        "Invalid settings.json: codemode must be an object"
+                                            .to_string(),
+                                    );
+                                }
+                            }
+                        }
+                    };
+                    object.insert(key.to_string(), value);
+                }
+                None => {
+                    if let Some(SettingsValue::Object(object)) = settings.get_mut("codemode") {
+                        object.remove(key);
+                        if object.is_empty() {
+                            settings.remove("codemode");
+                        }
+                    }
+                }
+            }
+            Ok(setting(&codemode_value_of(settings, key)))
+        },
+    )
+}
+
+/// `writeCodemodeMode(mode, settingsPath)`: "only" as
+/// itself, "on" by removing the key. The mode stored
+/// afterwards is answered.
+pub fn write_codemode_mode(
+    mode: CodemodeMode,
+    settings_path: &str,
+) -> Result<CodemodeModeSetting, String> {
+    write_codemode_value(
+        settings_path,
+        "mode",
+        match mode {
+            CodemodeMode::Only => Some(SettingsValue::String("only".to_string())),
+            CodemodeMode::On => None,
+        },
+        codemode_mode_setting,
+        |stored| codemode_mode_unchanged(mode, stored),
+    )
+}
+
+/// `writeCodemodeInlineBudget(budget, settingsPath)`: the
+/// budget as itself, or the key removed for `None`.
+pub fn write_codemode_inline_budget(
+    budget: Option<u64>,
+    settings_path: &str,
+) -> Result<CodemodeInlineBudgetSetting, String> {
+    let expected = budget
+        .map(|budget| SettingsValue::Number(budget as f64))
+        .unwrap_or(SettingsValue::Undefined);
+    write_codemode_value(
+        settings_path,
+        "inlineBudget",
+        budget.map(|budget| SettingsValue::Number(budget as f64)),
+        inline_budget_setting,
+        |stored| *stored == expected,
+    )
 }
 
 /// `codemodeInlineBudgetOf(settings)`.
@@ -464,5 +669,204 @@ mod tests {
         assert!(is_settings_object(&SettingsValue::Object(SettingsObject::new())));
         assert!(!is_settings_object(&SettingsValue::Null));
         assert!(!is_settings_object(&SettingsValue::Array(vec![])));
+    }
+}
+
+#[cfg(test)]
+mod codemode_settings_depth_tests {
+    use super::*;
+    use crate::lib::global_settings_file::stringify_settings_pretty;
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "pi-cpui-codemode-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_settings(path: &std::path::Path, text: &str) {
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn the_preference_round_trips_through_the_file() {
+        let dir = temp_dir("pref");
+        let path = dir.join("settings.json");
+        write_settings(&path, "{}");
+        let path_text = path.to_string_lossy().into_owned();
+        // A missing key reads as the automatic default.
+        assert_eq!(
+            read_codemode_preference(&path_text).unwrap(),
+            CodemodePreference::Automatic
+        );
+        assert_eq!(
+            write_codemode_preference(CodemodePreference::Always, &path_text).unwrap(),
+            CodemodePreference::Always
+        );
+        // The write adds `+codemode` to the resolved
+        // `defaultTools`.
+        assert_eq!(
+            read_codemode_preference(&path_text).unwrap(),
+            CodemodePreference::Always
+        );
+        let stored = std::fs::read_to_string(&path).unwrap();
+        assert!(stored.contains("defaultTools"), "{stored}");
+        assert!(stored.contains("+codemode"), "{stored}");
+        // Writing the same preference again rewrites nothing.
+        assert_eq!(
+            write_codemode_preference(CodemodePreference::Always, &path_text).unwrap(),
+            CodemodePreference::Always
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unparsable_file_refuses_the_read() {
+        let dir = temp_dir("broken");
+        let path = dir.join("settings.json");
+        write_settings(&path, "{");
+        let path_text = path.to_string_lossy().into_owned();
+        assert!(read_codemode_preference(&path_text).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_non_string_default_tools_entry_refuses_the_read() {
+        let dir = temp_dir("badtools");
+        let path = dir.join("settings.json");
+        write_settings(&path, "{\"defaultTools\": [1]}");
+        let path_text = path.to_string_lossy().into_owned();
+        let error = read_codemode_preference(&path_text).unwrap_err();
+        assert_eq!(
+            error,
+            "Invalid settings.json: defaultTools must be an array of strings"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_settings_read_answers_both_keys() {
+        let dir = temp_dir("settings");
+        let path = dir.join("settings.json");
+        write_settings(
+            &path,
+            "{\"codemode\": {\"mode\": \"only\", \"inlineBudget\": 12}}",
+        );
+        let path_text = path.to_string_lossy().into_owned();
+        let settings = read_codemode_settings(&path_text).unwrap();
+        assert_eq!(settings.mode.value, CodemodeMode::Only);
+        assert_eq!(settings.inline_budget.value, Some(12));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_mode_write_stores_only_and_removes_for_on() {
+        let dir = temp_dir("mode");
+        let path = dir.join("settings.json");
+        write_settings(&path, "{\"codemode\": {\"mode\": \"on\"}}");
+        let path_text = path.to_string_lossy().into_owned();
+        let stored = write_codemode_mode(CodemodeMode::Only, &path_text).unwrap();
+        assert_eq!(stored.value, CodemodeMode::Only);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"only\""), "{text}");
+        // "on" removes the key, and the object with it
+        // when nothing else is left.
+        let stored = write_codemode_mode(CodemodeMode::On, &path_text).unwrap();
+        assert_eq!(stored.value, CodemodeMode::On);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("codemode"), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_mode_write_refuses_a_non_object_codemode() {
+        let dir = temp_dir("mode-refuse");
+        let path = dir.join("settings.json");
+        write_settings(&path, "{\"codemode\": 1}");
+        let path_text = path.to_string_lossy().into_owned();
+        let error = write_codemode_mode(CodemodeMode::Only, &path_text).unwrap_err();
+        assert_eq!(
+            error,
+            "Invalid settings.json: codemode must be an object"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_budget_write_keeps_the_mode() {
+        let dir = temp_dir("budget");
+        let path = dir.join("settings.json");
+        write_settings(
+            &path,
+            "{\"codemode\": {\"mode\": \"only\", \"inlineBudget\": 1}}",
+        );
+        let path_text = path.to_string_lossy().into_owned();
+        let stored = write_codemode_inline_budget(Some(500), &path_text).unwrap();
+        assert_eq!(stored.value, Some(500));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"mode\": \"only\""), "{text}");
+        assert!(text.contains("500"), "{text}");
+        // `None` removes the budget key.
+        let stored = write_codemode_inline_budget(None, &path_text).unwrap();
+        assert_eq!(stored.value, None);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("inlineBudget"), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_write_keeps_the_other_codemode_key() {
+        let dir = temp_dir("keep");
+        let path = dir.join("settings.json");
+        write_settings(&path, "{\"codemode\": {\"mode\": \"only\", \"inlineBudget\": 1}}");
+        let path_text = path.to_string_lossy().into_owned();
+        write_codemode_mode(CodemodeMode::On, &path_text).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("inlineBudget"), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_project_settings_path_joins_the_config_dir() {
+        assert_eq!(
+            project_settings_path("/repo"),
+            "/repo/.pi/settings.json"
+        );
+        assert_eq!(
+            project_settings_path("/repo/"),
+            "/repo/.pi/settings.json"
+        );
+    }
+
+    #[test]
+    fn the_project_settings_text_reads_a_bounded_regular_file() {
+        let dir = temp_dir("project");
+        let path = dir.join("settings.json");
+        write_settings(&path, "{\"codemode\": {}}");
+        let path_text = path.to_string_lossy().into_owned();
+        assert_eq!(
+            read_project_settings_text(&path_text).as_deref(),
+            Some("{\"codemode\": {}}")
+        );
+        // A missing file reads as nothing.
+        assert_eq!(read_project_settings_text("/definitely/missing.json"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_pretty_write_matches_the_source_format() {
+        // `updateGlobalSettings` writes `JSON.stringify(settings, null, 2)`.
+        let mut settings: SettingsObject = SettingsObject::new();
+        settings.insert(
+            "defaultTools".to_string(),
+            SettingsValue::Array(vec![SettingsValue::String("+codemode".into())]),
+        );
+        assert_eq!(
+            stringify_settings_pretty(&settings),
+            "{\n  \"defaultTools\": [\n    \"+codemode\"\n  ]\n}"
+        );
     }
 }

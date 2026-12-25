@@ -1829,3 +1829,78 @@ mod tests {
         assert_eq!(authorization_scheme("Bearer"), "");
     }
 }
+
+
+#[cfg(test)]
+mod mcp_import_depth_tests {
+    use super::*;
+
+    #[test]
+    fn normalization_strips_fences_invisible_characters_and_links() {
+        assert_eq!(
+            normalize_paste("\u{200b}```json\nhttps://example.test/mcp\n```\u{200b}"),
+            "https://example.test/mcp"
+        );
+        assert_eq!(normalize_paste("`https://example.test/mcp`"), "https://example.test/mcp");
+        assert_eq!(normalize_paste("<https://example.test/mcp>"), "https://example.test/mcp");
+        assert_eq!(
+            normalize_paste("[install](https://example.test/install)"),
+            "https://example.test/install"
+        );
+    }
+
+    #[test]
+    fn pasted_text_shape_recognizers_follow_the_source() {
+        assert!(looks_like_json("{}"));
+        assert!(looks_like_json("[\"x\"]"));
+        assert!(looks_like_json("\"key\": {"));
+        assert!(!looks_like_json("not json"));
+        assert!(is_loopback_without_scheme("localhost:3000/path"));
+        assert!(is_loopback_without_scheme("127.0.0.1"));
+        assert!(is_loopback_without_scheme("[::1]?x=1"));
+        assert!(!is_loopback_without_scheme("localhost:abc"));
+        assert!(looks_like_link("https://example.test"));
+        assert!(!looks_like_link("C:\\path"));
+    }
+
+    #[test]
+    fn reference_names_split_missing_from_invalid() {
+        assert_eq!(reference_name_problem(""), "missing");
+        assert_eq!(reference_name_problem("   "), "missing");
+        assert_eq!(reference_name_problem("A B"), "name");
+        assert_eq!(encode_uri_component("a b/c"), "a%20b%2Fc");
+        assert_eq!(authorization_scheme("Bearer token"), "Bearer ");
+        assert_eq!(authorization_scheme("Basic x"), "Basic ");
+        assert_eq!(authorization_scheme("plain x"), "");
+    }
+
+    #[test]
+    fn a_server_name_is_derived_from_url_command_or_args() {
+        let url_config = ConfigValue::object(vec![(
+            "url".to_string(),
+            ConfigValue::String("https://example.test/mcp".to_string()),
+        )]);
+        assert_eq!(derive_name(&url_config), name_from_url("https://example.test/mcp"));
+        let command_config = ConfigValue::object(vec![
+            ("command".to_string(), ConfigValue::String("npx".to_string())),
+            (
+                "args".to_string(),
+                ConfigValue::Array(vec![ConfigValue::String("@scope/pkg".to_string())]),
+            ),
+        ]);
+        assert_eq!(derive_name(&command_config), name_from_package("@scope/pkg"));
+    }
+
+    #[test]
+    fn paths_have_technical_labels_and_keys() {
+        assert_eq!(path_key(&McpImportPath::Args(2)), format!("args\0{}", 2));
+        assert_eq!(path_label(&McpImportPath::Args(2)), "args[2]");
+        assert_eq!(path_label(&McpImportPath::Headers("Authorization".to_string())), "headers.Authorization");
+        assert_eq!(path_key(&McpImportPath::Env("TOKEN".to_string())), "env\0TOKEN");
+        assert!(is_resolved_path(&McpImportPath::Oauth("clientSecret")));
+        assert!(is_resolved_path(&McpImportPath::Headers("X".to_string())));
+        assert!(!is_resolved_path(&McpImportPath::Url));
+        assert!(expands_home(&McpImportPath::Cwd));
+        assert!(!expands_home(&McpImportPath::Url));
+    }
+}

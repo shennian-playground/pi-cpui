@@ -12,6 +12,7 @@
 //! `login()` and a network `refresh()` change the runtime they run on, for seconds.
 
 use crate::lib::key_serializer::{serialize_by_key, KeySerializer};
+use crate::lib::project_trust::project_trust_reload_options;
 
 pub const MODULE: &str = "lib/model-runtime.ts";
 
@@ -53,14 +54,47 @@ pub fn has_project_extension_overrides(
 /// session's settings are (`startRpcSession()`).
 ///
 /// TODO(untranslated): `SettingsManager.create(cwd, agentDir, { projectTrusted })` is pi's SDK and
-/// `getProjectTrustStatus()` needs pi's trust store; the crate has no file system or settings store.
-/// The caller supplies `project_trusted`, which is `get_projectTrustStatus(cwd, agentDir).trusted`.
+/// needs the settings store on disk; the crate has none. `getProjectTrustStatus(cwd, agentDir)` is
+/// `crate::lib::project_trust::project_trust_status()` once the caller has read the trust store
+/// (`StoreRead`), which is the file-system half. The caller supplies the resulting `trusted`.
 pub fn create_settings_manager_for_cwd(
     _cwd: &str,
     _agent_dir: &str,
     project_trusted: bool,
 ) -> SettingsManagerOptions {
     SettingsManagerOptions { project_trusted }
+}
+
+/// `getModelRuntimeForCwd()`'s decision: which runtime the folder gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuntimeSource {
+    /// `getModelRuntimeWithExtensions()`: the process-shared runtime, which refreshes
+    /// `models.json`, `auth.json` and `models-store.json` offline without re-importing extensions.
+    Shared,
+    /// `createAgentSessionServices()` with the folder's settings: its own extension load.
+    /// `reload_trust` is `projectTrustReloadOptions(cwd, agentDir)` — `Some(true)` makes the SDK's
+    /// resolver answer `get(cwd) === true`; `None` passes no `resourceLoaderReloadOptions`.
+    Project { reload_trust: Option<bool> },
+}
+
+/// `getModelRuntimeForCwd()`: folders without trusted project extensions/packages reuse the
+/// process-shared runtime; a folder that declares them gets its own extension load, with the trust
+/// reload options when the folder has resources that require trust.
+///
+/// `requires_trust_resources` is `hasTrustRequiringProjectResources(cwd)`.
+pub fn runtime_for_cwd(
+    cwd: &str,
+    trusted: bool,
+    project: &ProjectSettings,
+    has_extensions_dir: bool,
+    requires_trust_resources: bool,
+) -> RuntimeSource {
+    if !has_project_extension_overrides(cwd, trusted, project, has_extensions_dir) {
+        return RuntimeSource::Shared;
+    }
+    RuntimeSource::Project {
+        reload_trust: project_trust_reload_options(!cwd.is_empty(), requires_trust_resources),
+    }
 }
 
 /// The options `createSettingsManagerForCwd()` passes to pi.
@@ -132,12 +166,7 @@ impl SharedModelRuntimeState {
     ///
     /// `build` is `createModelRuntimeWithExtensions()` and `queue_key` is
     /// `` `${agentDir}\0${randomUUID()}` ``.
-    pub fn entry_for(
-        &mut self,
-        agent_dir: &str,
-        now: f64,
-        queue_key: &str,
-    ) -> &SharedModelRuntime {
+    pub fn entry_for(&mut self, agent_dir: &str, now: f64, queue_key: &str) -> &SharedModelRuntime {
         let fresh = self
             .entry
             .as_ref()
@@ -167,9 +196,10 @@ impl SharedModelRuntimeState {
     /// The rejection half of `entry.runtime.then(...)`: a failed build is not kept, the next caller
     /// tries again.
     pub fn build_failed(&mut self, agent_dir: &str, queue_key: &str) {
-        let failed = self.entry.as_ref().is_some_and(|entry| {
-            entry.agent_dir == agent_dir && entry.queue_key == queue_key
-        });
+        let failed = self
+            .entry
+            .as_ref()
+            .is_some_and(|entry| entry.agent_dir == agent_dir && entry.queue_key == queue_key);
         if failed {
             self.entry = None;
         }
@@ -210,8 +240,13 @@ static SHARED_MODEL_RUNTIME: std::sync::Mutex<SharedModelRuntimeState> =
 /// TODO(untranslated): `createAgentSessionServices()`, `createModelRuntimeWithExtensions()`,
 /// `rememberProviderModels()`, `runtime.refresh({ allowNetwork: false })` and `randomUUID()` are pi's
 /// SDK and `node:crypto`; the crate has no async runtime, no extension host and no file system here.
-/// The caller builds the runtime and reports back with `build_finished()` / `build_failed()`.
-pub fn shared_model_runtime_entry(agent_dir: &str, now: f64, queue_key: &str) -> SharedModelRuntime {
+/// The caller builds the runtime and reports back with `build_finished()` / `build_failed()`; which
+/// runtime a folder gets is `runtime_for_cwd()`, and the refresh queue is `serialize_refresh()`.
+pub fn shared_model_runtime_entry(
+    agent_dir: &str,
+    now: f64,
+    queue_key: &str,
+) -> SharedModelRuntime {
     let mut state = SHARED_MODEL_RUNTIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -246,21 +281,29 @@ mod tests {
     #[test]
     fn a_project_needs_trust_and_its_own_extensions() {
         let project = ProjectSettings::default();
-        assert!(!has_project_extension_overrides("/work", true, &project, false));
+        assert!(!has_project_extension_overrides(
+            "/work", true, &project, false
+        ));
         // Untrusted, or no folder: never.
         let project = ProjectSettings {
             extensions: vec!["ext.ts".to_string()],
             ..ProjectSettings::default()
         };
-        assert!(!has_project_extension_overrides("/work", false, &project, false));
+        assert!(!has_project_extension_overrides(
+            "/work", false, &project, false
+        ));
         assert!(!has_project_extension_overrides("", true, &project, false));
         // Any of the three makes it a per-cwd load.
-        assert!(has_project_extension_overrides("/work", true, &project, false));
+        assert!(has_project_extension_overrides(
+            "/work", true, &project, false
+        ));
         let packages = ProjectSettings {
             packages: vec!["npm:acme".to_string()],
             ..ProjectSettings::default()
         };
-        assert!(has_project_extension_overrides("/work", true, &packages, false));
+        assert!(has_project_extension_overrides(
+            "/work", true, &packages, false
+        ));
         assert!(has_project_extension_overrides(
             "/work",
             true,
@@ -294,16 +337,15 @@ mod tests {
         let entry = state.entry_for("/home/me/.pi", 0.0, "queue-1").clone();
         assert_eq!(entry.expires_at, f64::INFINITY, "still being built");
         // While it is being built every caller joins that build.
-        assert_eq!(
-            state.entry_for("/home/me/.pi", 0.0, "queue-2"),
-            &entry
-        );
+        assert_eq!(state.entry_for("/home/me/.pi", 0.0, "queue-2"), &entry);
         state.build_finished("/home/me/.pi", "queue-1", 0.0);
         let built = state.entry_for("/home/me/.pi", 0.0, "queue-3").clone();
         assert_eq!(built.queue_key, "queue-1");
         assert_eq!(built.expires_at, SHARED_MODEL_RUNTIME_TTL_MS);
         // Past the TTL, or in another agent dir: a new entry.
-        let next = state.entry_for("/home/me/.pi", SHARED_MODEL_RUNTIME_TTL_MS, "queue-4").clone();
+        let next = state
+            .entry_for("/home/me/.pi", SHARED_MODEL_RUNTIME_TTL_MS, "queue-4")
+            .clone();
         assert_eq!(next.queue_key, "queue-4");
         let other = state.entry_for("/other/.pi", 0.0, "queue-5").clone();
         assert_eq!(other.agent_dir, "/other/.pi");
@@ -339,10 +381,103 @@ mod tests {
     #[test]
     fn a_refresh_is_serialized_on_the_entrys_queue() {
         let mut serializer = KeySerializer::default();
-        let first = SharedModelRuntimeState::serialize_refresh(&mut serializer, "queue-1", &|| Ok(()));
-        let second = SharedModelRuntimeState::serialize_refresh(&mut serializer, "queue-1", &|| Ok(()));
+        let first =
+            SharedModelRuntimeState::serialize_refresh(&mut serializer, "queue-1", &|| Ok(()));
+        let second =
+            SharedModelRuntimeState::serialize_refresh(&mut serializer, "queue-1", &|| Ok(()));
         assert!(second > first, "the second refresh runs after the first");
-        let other = SharedModelRuntimeState::serialize_refresh(&mut serializer, "queue-2", &|| Ok(()));
+        let other =
+            SharedModelRuntimeState::serialize_refresh(&mut serializer, "queue-2", &|| Ok(()));
         assert!(other > second);
+    }
+}
+
+#[cfg(test)]
+mod model_runtime_depth_tests {
+    //! `getModelRuntimeForCwd()`'s decision (`runtime_for_cwd()`): the shared runtime unless the
+    //! folder is trusted and declares its own extensions or packages, and the trust reload options
+    //! it then gets.
+    use super::*;
+
+    fn project(extensions: &[&str], packages: &[&str]) -> ProjectSettings {
+        ProjectSettings {
+            extensions: extensions.iter().map(|value| value.to_string()).collect(),
+            packages: packages.iter().map(|value| value.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn a_folder_without_its_own_extensions_reuses_the_shared_runtime() {
+        // `!cwd || !settingsManager.isProjectTrusted()`: never a per-cwd load.
+        assert_eq!(
+            runtime_for_cwd("", true, &project(&["ext.ts"], &[]), true, true),
+            RuntimeSource::Shared
+        );
+        assert_eq!(
+            runtime_for_cwd("/work", false, &project(&["ext.ts"], &[]), true, true),
+            RuntimeSource::Shared
+        );
+        assert_eq!(
+            runtime_for_cwd("/work", true, &ProjectSettings::default(), false, true),
+            RuntimeSource::Shared
+        );
+    }
+
+    #[test]
+    fn a_trusted_folder_with_its_own_extensions_builds_its_own() {
+        // A declared extension, a declared package, or a `.pi/extensions` directory.
+        for (project, has_dir) in [
+            (project(&["ext.ts"], &[]), false),
+            (project(&[], &["npm:acme"]), false),
+            (ProjectSettings::default(), true),
+        ] {
+            assert_eq!(
+                runtime_for_cwd("/work", true, &project, has_dir, false),
+                RuntimeSource::Project { reload_trust: None }
+            );
+        }
+    }
+
+    #[test]
+    fn the_trust_reload_options_follow_the_folder_resources() {
+        // `projectTrustReloadOptions(cwd, agentDir)`: undefined without a cwd or without
+        // trust-requiring resources, else the resolver answering `get(cwd) === true`.
+        assert_eq!(
+            runtime_for_cwd("/work", true, &project(&["ext.ts"], &[]), false, true),
+            RuntimeSource::Project {
+                reload_trust: Some(true)
+            }
+        );
+        assert_eq!(
+            runtime_for_cwd("/work", true, &project(&["ext.ts"], &[]), false, false),
+            RuntimeSource::Project { reload_trust: None }
+        );
+    }
+
+    #[test]
+    fn the_shared_entry_is_one_per_process_and_agent_dir() {
+        // `entry.agentDir !== agentDir`: another folder's entry is not reused.
+        let mut state = SharedModelRuntimeState::new();
+        let entry = state.entry_for("/a/.pi", 10.0, "queue-1").clone();
+        assert_eq!(entry.expires_at, f64::INFINITY);
+        assert_eq!(
+            state.entry_for("/b/.pi", 10.0, "queue-2").agent_dir,
+            "/b/.pi"
+        );
+        // `build_finished` extends only the entry it belongs to.
+        let mut state = SharedModelRuntimeState::new();
+        state.entry_for("/a/.pi", 10.0, "queue-1");
+        state.build_finished("/a/.pi", "queue-1", 10.0);
+        assert_eq!(
+            state.entry.as_ref().unwrap().expires_at,
+            10.0 + SHARED_MODEL_RUNTIME_TTL_MS
+        );
+        // `expiresAt <= Date.now()`: at the deadline the entry is replaced.
+        assert_eq!(
+            state
+                .entry_for("/a/.pi", 10.0 + SHARED_MODEL_RUNTIME_TTL_MS, "queue-2")
+                .queue_key,
+            "queue-2"
+        );
     }
 }

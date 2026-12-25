@@ -307,3 +307,110 @@ mod tests {
         assert_eq!(get_frontmatter_title(&SettingsValue::Array(vec![])), None);
     }
 }
+
+#[cfg(test)]
+mod frontmatter_depth_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn object(entries: &[(&str, SettingsValue)]) -> SettingsValue {
+        SettingsValue::Object(
+            entries
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.clone()))
+                .collect::<BTreeMap<_, _>>(),
+        )
+    }
+
+    fn yaml_flat(yaml: &str) -> Option<SettingsValue> {
+        let mut map = BTreeMap::new();
+        for line in yaml.lines() {
+            let (key, value) = line.split_once(':')?;
+            map.insert(key.trim().to_string(), SettingsValue::String(value.trim().to_string()));
+        }
+        Some(SettingsValue::Object(map))
+    }
+
+    #[test]
+    fn a_document_without_a_block_keeps_everything() {
+        assert_eq!(
+            extract_frontmatter("body"),
+            None
+        );
+        let result = parse_frontmatter_with("body", yaml_flat);
+        assert_eq!(result.data, None);
+        assert_eq!(result.rest, "body");
+    }
+
+    #[test]
+    fn an_unterminated_block_is_no_metadata() {
+        assert_eq!(extract_frontmatter("---\ntitle: x\n"), None);
+        assert_eq!(extract_frontmatter("---"), None);
+        assert_eq!(extract_frontmatter("no markers"), None);
+    }
+
+    #[test]
+    fn the_bom_and_crlf_are_tolerated() {
+        let block = extract_frontmatter("\u{feff}---  \r\nkey: v\r\n---\t\r\nrest").unwrap();
+        assert_eq!(block.yaml, "key: v");
+        assert_eq!(block.rest, "rest");
+    }
+
+    #[test]
+    fn split_metadata_keeps_non_metadata_blocks() {
+        // A `---` block that is not a YAML mapping
+        // stays the document's own text.
+        let split = split_markdown_metadata("---\nnot yaml\n---\nbody", |_| None);
+        assert!(split.data.is_none());
+        assert_eq!(split.body, "---\nnot yaml\n---\nbody");
+        let split = split_markdown_metadata("---\n\n---\nbody", yaml_flat);
+        assert!(split.data.is_none());
+        assert_eq!(split.body, "body");
+    }
+
+    #[test]
+    fn a_parsed_mapping_is_the_data() {
+        let result = parse_frontmatter_with("---\ntitle: x\n---\nbody", yaml_flat);
+        assert_eq!(result.data, yaml_flat("title: x"));
+        assert_eq!(result.rest, "body");
+    }
+
+    #[test]
+    fn the_title_reads_a_string_number_or_boolean() {
+        assert_eq!(
+            get_frontmatter_title(&SettingsValue::String("  x  ".into())).as_deref(),
+            Some("x")
+        );
+        assert_eq!(
+            get_frontmatter_title(&SettingsValue::String("   ".into())),
+            None
+        );
+        assert_eq!(
+            get_frontmatter_title(&SettingsValue::Number(4.0)).as_deref(),
+            Some("4")
+        );
+        assert_eq!(
+            get_frontmatter_title(&SettingsValue::Bool(true)).as_deref(),
+            Some("true")
+        );
+        assert_eq!(get_frontmatter_title(&SettingsValue::Null), None);
+        assert_eq!(get_frontmatter_title(&SettingsValue::Array(vec![])), None);
+    }
+
+    #[test]
+    fn the_format_matches_the_source() {
+        assert_eq!(format_frontmatter_value(&SettingsValue::Null), "");
+        assert_eq!(
+            format_frontmatter_value(&SettingsValue::Number(2.5)),
+            "2.5"
+        );
+        assert_eq!(
+            format_frontmatter_value(&SettingsValue::Array(vec![
+                SettingsValue::String("a".into()),
+                SettingsValue::Null,
+                SettingsValue::String("b".into()),
+            ])),
+            "a, b"
+        );
+    }
+}

@@ -35,8 +35,16 @@ fn grants() -> &'static Mutex<Vec<HtmlPreviewGrant>> {
     GRANTS.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-fn touch(grant: &mut HtmlPreviewGrant, now: u64) {
-    grant.expires_at = now + GRANT_IDLE_MS;
+/// `touch(grant, now)`: the expiry moves, and the
+/// grant moves to the map's end, so reuse keeps
+/// it from being evicted first.
+fn touch(grants: &mut Vec<HtmlPreviewGrant>, token: &str, now: u64) {
+    let Some(index) = grants.iter().position(|grant| grant.token == token) else {
+        return;
+    };
+    grants[index].expires_at = now + GRANT_IDLE_MS;
+    let grant = grants.remove(index);
+    grants.push(grant);
 }
 
 /// `grantHtmlPreview`: reuse a matching grant, else add one; the oldest is
@@ -49,9 +57,10 @@ pub fn grant_html_preview_with_token(
 ) -> String {
     let mut grants = grants().lock().expect("html preview grants poisoned");
     grants.retain(|grant| grant.expires_at > now);
-    if let Some(grant) = grants.iter_mut().find(|grant| grant.root == root && grant.entry_dir == entry_dir) {
-        touch(grant, now);
-        return grant.token.clone();
+    if let Some(grant) = grants.iter().find(|grant| grant.root == root && grant.entry_dir == entry_dir) {
+        let token = grant.token.clone();
+        touch(&mut grants, &token, now);
+        return token;
     }
     while grants.len() >= MAX_GRANTS {
         grants.remove(0);
@@ -75,8 +84,9 @@ pub fn lookup_html_preview(token: &str, now: u64) -> Option<HtmlPreviewGrant> {
         grants.remove(index);
         return None;
     }
-    touch(&mut grants[index], now);
-    Some(grants[index].clone())
+    let grant = grants[index].clone();
+    touch(&mut grants, &grant.token, now);
+    Some(grant)
 }
 
 /// `htmlPreviewRoot`: the deepest allowed root holding the file; a root holding
@@ -339,9 +349,9 @@ mod tests {
 
     #[test]
     fn grants_are_reused_and_expire() {
-        let token = grant_html_preview_with_token("/root", "/root", "tok1".into(), 0);
+        let token = grant_html_preview_with_token("/reuse-root-7", "/reuse-root-7", "tok1".into(), 0);
         assert_eq!(token, "tok1");
-        let again = grant_html_preview_with_token("/root", "/root", "tok2".into(), 10);
+        let again = grant_html_preview_with_token("/reuse-root-7", "/reuse-root-7", "tok2".into(), 10);
         assert_eq!(again, "tok1");
         assert!(lookup_html_preview("tok1", 10).is_some());
         assert!(lookup_html_preview("tok1", GRANT_IDLE_MS + 11).is_none());
@@ -423,5 +433,118 @@ mod tests {
             Some("Shift_JIS")
         );
         assert_eq!(declared_charset("<meta name=x>"), None);
+    }
+}
+
+#[cfg(test)]
+mod html_preview_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_reused_grant_answers_the_same_token() {
+        // A grant for the same root and entry
+        // directory is reused, whatever token
+        // was offered for it.
+        let first = grant_html_preview_with_token("/root", "/root", "tok-a".into(), 0);
+        assert_eq!(first, "tok-a");
+        let again = grant_html_preview_with_token("/root", "/root", "tok-b".into(), 10);
+        assert_eq!(again, "tok-a");
+        // A different entry directory gets its
+        // own grant.
+        let other = grant_html_preview_with_token("/root", "/other", "tok-c".into(), 20);
+        assert_eq!(other, "tok-c");
+        // A reused grant's expiry moves.
+        assert!(lookup_html_preview("tok-a", 30).is_some());
+    }
+
+    #[test]
+    fn the_cap_keeps_at_most_the_max_grants() {
+        // Unique tokens and roots, so the
+        // shared registry only grows to its
+        // cap: the oldest unused grants go
+        // first.
+        for index in 0..MAX_GRANTS {
+            grant_html_preview_with_token(
+                &format!("/cap-root{index}"),
+                &format!("/cap-root{index}"),
+                format!("cap-tok{index}"),
+                0,
+            );
+        }
+        // One more evicts the oldest.
+        grant_html_preview_with_token("/cap-new", "/cap-new", "cap-new".into(), 1);
+        let snapshot = grants_snapshot(2);
+        assert!(snapshot.len() <= MAX_GRANTS);
+        assert!(!snapshot.contains_key("cap-tok0"));
+        assert!(snapshot.contains_key("cap-new"));
+    }
+
+    #[test]
+    fn the_lookup_renews_and_expires() {
+        let _ = grant_html_preview_with_token("/renew", "/renew", "renew-tok".into(), 0);
+        assert!(lookup_html_preview("renew-tok", GRANT_IDLE_MS - 1).is_some());
+        // The expiry is `now + GRANT_IDLE_MS`.
+        assert!(lookup_html_preview("renew-tok", 2 * GRANT_IDLE_MS - 1).is_none());
+    }
+
+    #[test]
+    fn the_resolution_rejects_escapes_and_dot_entries() {
+        let dir = std::env::temp_dir().join(format!(
+            "pi-cpui-preview-resolve-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("site")).unwrap();
+        std::fs::write(dir.join("site").join("index.html"), "x").unwrap();
+        std::fs::write(dir.join("site").join("style.css"), "x").unwrap();
+        std::fs::write(dir.join("secret.txt"), "x").unwrap();
+        let grant = HtmlPreviewGrant {
+            token: "t".into(),
+            root: dir.to_string_lossy().into_owned(),
+            entry_dir: dir.join("site").to_string_lossy().into_owned(),
+            expires_at: 1_000,
+        };
+        assert!(resolve_html_preview_file(
+            &grant,
+            &["site".to_string(), "style.css".to_string()]
+        )
+        .is_some());
+        assert_eq!(
+            resolve_html_preview_file(&grant, &["..".to_string(), "secret.txt".to_string()]),
+            None
+        );
+        assert_eq!(
+            resolve_html_preview_file(&grant, &[".env".to_string()]),
+            None
+        );
+        assert_eq!(resolve_html_preview_file(&grant, &[]), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_deepest_allowed_root_wins_over_home() {
+        let home = std::env::temp_dir().join(format!(
+            "pi-cpui-preview-home-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("report")).unwrap();
+        let page = home.join("report").join("index.html");
+        std::fs::write(&page, "x").unwrap();
+        let allowed = vec![home.to_string_lossy().into_owned()];
+        // A page in a folder under home gets that folder.
+        assert_eq!(
+            html_preview_root(page.to_str().unwrap(), &allowed, Some(&home.to_string_lossy())).as_deref(),
+            Some(home.join("report").to_string_lossy().as_ref())
+        );
+        // A page in its own folder under home
+        // gets that folder.
+        let nested = home.join("report").join("page.html");
+        std::fs::write(&nested, "x").unwrap();
+        assert_eq!(
+            html_preview_root(nested.to_str().unwrap(), &allowed, Some(&home.to_string_lossy())).as_deref(),
+            Some(home.join("report").to_string_lossy().as_ref())
+        );
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

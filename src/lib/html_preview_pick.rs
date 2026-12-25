@@ -66,7 +66,16 @@ pub fn trailing_line_breaks(html: &str, end: usize) -> usize {
         };
         let closing = html[open_offset..from].to_ascii_lowercase();
         let closing = closing.trim();
-        if !(closing == "</body>" || closing == "</html>") {
+        // `/^<\/(?:body|html)\s*>$/i`: whitespace may sit
+        // between the name and the `>`.
+        let closes_document = |tag: &str| -> bool {
+            let Some(rest) = closing.strip_prefix(tag) else {
+                return false;
+            };
+            rest.ends_with('>')
+                && rest[..rest.len() - 1].chars().all(|character| character.is_whitespace())
+        };
+        if !(closes_document("</body") || closes_document("</html")) {
             break;
         }
         from = open_offset;
@@ -211,5 +220,80 @@ mod tests {
         assert_eq!(tag_html_source_lines_with("", &[]), "");
         let html = "<div></div>";
         assert_eq!(tag_html_source_lines_with(html, &[]), html);
+    }
+}
+
+#[cfg(test)]
+mod html_preview_pick_depth_tests {
+    use super::*;
+
+    #[test]
+    fn line_breaks_count_every_break_kind_once() {
+        assert_eq!(line_breaks("a\r\nb"), 1);
+        assert_eq!(line_breaks("a\rb"), 1);
+        assert_eq!(line_breaks("a\nb"), 1);
+        assert_eq!(line_breaks("\r\n\r\n"), 2);
+    }
+
+    #[test]
+    fn trailing_breaks_skip_the_document_end_with_padding() {
+        // `/^<\/(?:body|html)\s*>$/i` accepts whitespace
+        // before the `>`.
+        let html = "<p>x</p>\n\n</body >\n</html>\n";
+        assert_eq!(trailing_line_breaks(html, html.len()), 4);
+        // A closing tag of anything else is a real end.
+        let html = "<p>x</p>\n</div>\n";
+        assert_eq!(trailing_line_breaks(html, html.len()), 1);
+        // No closing document tag: the element's own end.
+        let html = "<p>x\n\n";
+        assert_eq!(trailing_line_breaks(html, html.len()), 2);
+    }
+
+    #[test]
+    fn a_tag_name_is_written_as_it_was() {
+        // The name as written: parse5 renames some (`<image>`
+        // becomes `img`), so the written name is used.
+        let html = "<image src=x>";
+        let element = LocatedElement {
+            tag_name: Some("image".into()),
+            start_line: 1,
+            end_line: 1,
+            end_offset: html.len(),
+            start_tag_start: 0,
+            start_tag_end: 13,
+            start_tag_end_line: 1,
+            end_tag_end_line: Some(1),
+        };
+        let tagged = tag_html_source_lines_with(html, &[element]);
+        assert!(tagged.contains("<image data-pi-l=\"1\""));
+    }
+
+    #[test]
+    fn a_reopened_tag_shares_its_insertion_point() {
+        // Two elements whose written tags start at the
+        // same offset: only the first insert lands.
+        let html = "<div><span>x</span></div>";
+        let first = LocatedElement {
+            tag_name: Some("div".into()),
+            start_line: 1,
+            end_line: 1,
+            end_offset: html.len(),
+            start_tag_start: 0,
+            start_tag_end: 5,
+            start_tag_end_line: 1,
+            end_tag_end_line: Some(1),
+        };
+        let duplicate = LocatedElement {
+            tag_name: Some("div".into()),
+            start_line: 1,
+            end_line: 1,
+            end_offset: html.len(),
+            start_tag_start: 0,
+            start_tag_end: 5,
+            start_tag_end_line: 1,
+            end_tag_end_line: Some(1),
+        };
+        let tagged = tag_html_source_lines_with(html, &[first, duplicate]);
+        assert_eq!(tagged.matches("data-pi-l").count(), 1);
     }
 }

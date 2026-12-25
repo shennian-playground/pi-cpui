@@ -60,23 +60,47 @@ pub fn get_file_api_url(
     params: &[(&str, Option<String>)],
 ) -> String {
     let mut query: Vec<String> = Vec::new();
-    query.push(format!("type={kind}"));
+    query.push(format!("type={}", form_encode(kind)));
     if let Some(session_id) = source_session_id {
         if !session_id.is_empty() {
-            query.push(format!("{FILE_API_SESSION_PARAM}={session_id}"));
+            query.push(format!(
+                "{FILE_API_SESSION_PARAM}={}",
+                form_encode(session_id)
+            ));
         }
     }
     if kind == "watch" {
         if let Some(page_id) = page_id {
-            query.push(format!("{FILE_API_HOLDER_PARAM}={page_id}"));
+            query.push(format!(
+                "{FILE_API_HOLDER_PARAM}={}",
+                form_encode(page_id)
+            ));
         }
     }
     for (key, value) in params {
         if let Some(value) = value {
-            query.push(format!("{key}={value}"));
+            query.push(format!("{}={}", form_encode(key), form_encode(value)));
         }
     }
     format!("{FILE_API_PREFIX}{encoded_path}?{}", query.join("&"))
+}
+
+/// `URLSearchParams.toString()` (the WHATWG `application/x-www-form-urlencoded`
+/// serializer): spaces become `+`, `* - . _` stay literal, everything else is
+/// percent-encoded with uppercase hex. `encodeURIComponent` differs (spaces
+/// `%20`, `! ' ( ) ~` unescaped), so the query goes through this rule.
+pub fn form_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => {
+                out.push(byte as char)
+            }
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
 }
 
 /// `Math.min(1000 * 2 ** failures, FILE_WATCH_HEARTBEAT_MS)` — the retry
@@ -157,6 +181,7 @@ impl FileWatchState {
     /// The `"connected"` stream event: watching turns on and a sync starts.
     pub fn connected(&mut self) -> u64 {
         self.watching = true;
+        self.failures = 0;
         self.begin_sync()
     }
 
@@ -205,11 +230,15 @@ impl FileWatchState {
             }
         }
         self.error = None;
-        let changed = version.is_some() && version != self.shown_version;
+        // `fileVersionChanged(shown, next)`: `shown === null || next === null
+        // || shown !== next` — a missing size/mtime always counts as a change.
+        let changed = self.shown_version.is_none()
+            || version.is_none()
+            || self.shown_version != version;
+        self.shown_version = version;
         if !changed {
             return false;
         }
-        self.shown_version = version;
         self.bust += 1;
         true
     }
@@ -224,18 +253,116 @@ impl FileWatchState {
     /// Returns the delay the retry waits, and whether a timer was armed
     /// (`retry ??=` means only the first call arms one).
     pub fn reopen(&mut self, retry_already_armed: bool, heartbeat_ms: u64) -> Option<u64> {
-        let delay = file_watch_retry_delay_ms(self.failures, heartbeat_ms);
-        self.failures += 1;
+        // `retry ??= setTimeout(..., Math.min(1000 * 2 ** failures.current++, ...))`:
+        // the RHS (including the post-increment) is only evaluated when the
+        // timer is actually armed.
         if retry_already_armed {
-            None
+            return None;
+        }
+        let delay = file_watch_retry_delay_ms(self.failures, heartbeat_ms);
+        self.failures = self.failures.saturating_add(1);
+        Some(delay)
+    }
+
+    /// `"change"` with the parsed body's size and version: sync id bumps,
+    /// shown version clears, a rejected size sets the error and stops before
+    /// the bust; otherwise the version is stored, the error clears and the
+    /// bust increments. `parsed === false` is the parse `catch { /* ignore */ }`
+    /// branch: it still clears the error and busts.
+    pub fn change_event_payload(
+        &mut self,
+        parsed: bool,
+        size: Option<u64>,
+        version: Option<String>,
+        too_large: impl Fn(u64) -> Option<String>,
+    ) -> bool {
+        self.sync_request += 1;
+        self.shown_version = None;
+        if parsed {
+            if let Some(size) = size {
+                self.size = Some(size);
+                if let Some(reason) = file_watch_accept_size(size, too_large) {
+                    self.error = Some(reason);
+                    return false;
+                }
+            }
+            self.shown_version = version;
+        }
+        self.error = None;
+        self.bust += 1;
+        true
+    }
+
+        /// The stale timer: a live source re-arms it after every alive event.
+    pub fn stale_timeout(&mut self, heartbeat_ms: u64) -> u64 {
+        file_watch_stale_ms(heartbeat_ms)
+    }
+}
+
+/// `useWatchRecovery`'s supervise state: `attempt`, `failures`, whether the
+/// stale timer is armed and whether a retry timer is already outstanding.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct WatchRecoveryState {
+    pub attempt: u32,
+    pub failures: u32,
+    pub stale_armed: bool,
+    pub retry_armed: bool,
+}
+
+impl WatchRecoveryState {
+    /// `alive()`: clear the stale timer and re-arm it.
+    pub fn alive(&mut self) {
+        self.stale_armed = true;
+    }
+
+    /// The `"connected"` listener: `failures.current = 0`.
+    pub fn connected(&mut self) {
+        self.failures = 0;
+    }
+
+    /// `"connected"`, `"change"` and `"ping"` all call `alive()`.
+    pub fn event(&mut self, name: &str) -> bool {
+        if FILE_WATCH_ALIVE_EVENTS.contains(&name) {
+            self.alive();
+            true
         } else {
-            Some(delay)
+            false
         }
     }
 
-    /// The stale timer: a live source re-arms it after every alive event.
-    pub fn stale_timeout(&mut self, heartbeat_ms: u64) -> u64 {
-        file_watch_stale_ms(heartbeat_ms)
+    /// `"error"`: reopen only when the source is CLOSED.
+    pub fn error(&mut self, ready_state_closed: bool, heartbeat_ms: u64) -> Option<u64> {
+        if file_watch_should_reopen(ready_state_closed) {
+            self.reopen(heartbeat_ms)
+        } else {
+            None
+        }
+    }
+
+    /// `reopen`: clears stale, and arms `retry` only when it is not already
+    /// armed; the delay uses the pre-increment failure count.
+    pub fn reopen(&mut self, heartbeat_ms: u64) -> Option<u64> {
+        self.stale_armed = false;
+        if self.retry_armed {
+            return None;
+        }
+        let delay = file_watch_retry_delay_ms(self.failures, heartbeat_ms);
+        self.failures = self.failures.saturating_add(1);
+        self.retry_armed = true;
+        Some(delay)
+    }
+
+    /// The retry timer firing: `setAttempt((n) => n + 1)` and the timer slot
+    /// becomes free again.
+    pub fn retry_fired(&mut self) {
+        self.retry_armed = false;
+        self.attempt += 1;
+    }
+
+    /// The supervise cleanup: both timers cleared.
+    pub fn teardown(&mut self) {
+        self.stale_armed = false;
+        self.retry_armed = false;
     }
 }
 
@@ -382,10 +509,11 @@ mod use_file_watch_extra_tests {
         let mut state = FileWatchState::default();
         assert_eq!(state.reopen(false, HEARTBEAT), Some(1000));
         assert_eq!(state.failures, 1);
+        // `??=` short-circuits: no timer and no post-increment while armed.
         assert_eq!(state.reopen(true, HEARTBEAT), None);
+        assert_eq!(state.failures, 1);
+        assert_eq!(state.reopen(false, HEARTBEAT), Some(2000));
         assert_eq!(state.failures, 2);
-        assert_eq!(state.reopen(false, HEARTBEAT), Some(4000));
-        assert_eq!(state.failures, 3);
     }
 
     #[test]
@@ -405,5 +533,105 @@ mod use_file_watch_extra_tests {
         assert!(!state.watching);
         assert_eq!(state.shown_version, None);
         assert_eq!(state.stale_timeout(HEARTBEAT), 75_000);
+    }
+}
+
+#[cfg(test)]
+mod use_file_watch_depth_tests {
+    use super::*;
+
+    const HEARTBEAT: u64 = 30_000;
+
+    #[test]
+    fn url_params_use_url_search_params_encoding() {
+        assert_eq!(form_encode("a b"), "a+b");
+        assert_eq!(form_encode("a/b?c=d&e"), "a%2Fb%3Fc%3Dd%26e");
+        // `! ' ( ) ~` are encoded by URLSearchParams (unlike encodeURIComponent).
+        assert_eq!(form_encode("!'()~"), "%21%27%28%29%7E");
+        assert_eq!(
+            get_file_api_url(
+                "a%20b",
+                "watch",
+                Some("s 1"),
+                Some("p 2"),
+                &[("v", Some("1 2".into())), ("k k", Some("x/y".into()))]
+            ),
+            "/api/files/a%20b?type=watch&sessionId=s+1&holder=p+2&v=1+2&k+k=x%2Fy"
+        );
+    }
+
+    #[test]
+    fn a_null_version_always_counts_as_a_change() {
+        let mut state = FileWatchState::default();
+        // First answer with a version: shown was null, so changed.
+        assert!(state.meta_answer(None, Some(10), Some("10:1".into()), |_| None));
+        assert_eq!(state.bust, 1);
+        // Left side non-null, next null: fileVersionChanged is true.
+        assert!(state.meta_answer(None, Some(10), None, |_| None));
+        assert_eq!(state.bust, 2);
+        assert_eq!(state.shown_version, None);
+        // Both null: `shown === null` still makes it a change.
+        assert!(state.meta_answer(None, Some(10), None, |_| None));
+        assert_eq!(state.bust, 3);
+    }
+
+    #[test]
+    fn change_event_payload_rejects_oversized_before_busting() {
+        let mut state = FileWatchState::default();
+        let limit = |size: u64| if size > 100 { Some("too large".to_string()) } else { None };
+        assert!(!state.change_event_payload(true, Some(200), Some("200:1".into()), limit));
+        assert_eq!(state.error.as_deref(), Some("too large"));
+        assert_eq!(state.size, Some(200));
+        assert_eq!(state.bust, 0);
+        assert_eq!(state.shown_version, None);
+        // A valid change clears the error, records the version and busts.
+        assert!(state.change_event_payload(true, Some(50), Some("50:1".into()), limit));
+        assert_eq!(state.error, None);
+        assert_eq!(state.shown_version.as_deref(), Some("50:1"));
+        assert_eq!(state.bust, 1);
+        // A parse failure ignores the body but still clears and busts.
+        assert!(state.change_event_payload(false, None, None, limit));
+        assert_eq!(state.error, None);
+        assert_eq!(state.shown_version, None);
+        assert_eq!(state.bust, 2);
+    }
+
+    #[test]
+    fn watch_recovery_arms_one_retry_and_counts_only_on_fire() {
+        let mut recovery = WatchRecoveryState::default();
+        recovery.alive();
+        assert!(recovery.stale_armed);
+        assert!(recovery.event("ping"));
+        assert!(!recovery.event("other"));
+        // A non-closed error does nothing.
+        recovery.error(false, HEARTBEAT);
+        assert!(!recovery.retry_armed);
+        assert_eq!(recovery.error(true, HEARTBEAT), Some(1000));
+        assert!(recovery.retry_armed);
+        assert!(!recovery.stale_armed);
+        assert_eq!(recovery.failures, 1);
+        // A second reopen while the timer is outstanding changes nothing.
+        assert_eq!(recovery.reopen(HEARTBEAT), None);
+        assert_eq!(recovery.failures, 1);
+        // The timer fires: attempt bumps, then the next retry uses 2s.
+        recovery.retry_fired();
+        assert_eq!(recovery.attempt, 1);
+        assert_eq!(recovery.reopen(HEARTBEAT), Some(2000));
+        assert_eq!(recovery.failures, 2);
+        recovery.connected();
+        assert_eq!(recovery.failures, 0);
+        recovery.teardown();
+        assert!(!recovery.stale_armed);
+        assert!(!recovery.retry_armed);
+    }
+
+    #[test]
+    fn connected_resets_failures_and_starts_a_fresh_sync() {
+        let mut state = FileWatchState::default();
+        state.failures = 4;
+        let request = state.connected();
+        assert_eq!(state.failures, 0);
+        assert_eq!(request, 1);
+        assert!(state.watching);
     }
 }

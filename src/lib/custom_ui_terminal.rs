@@ -181,3 +181,78 @@ mod tests {
         assert!(NO_TERMINAL_HANDOVER.contains("tui.stop/tui.start"));
     }
 }
+
+#[cfg(test)]
+mod custom_ui_terminal_depth_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[test]
+    fn the_terminal_fixed_methods_are_stable() {
+        // `columns`/`rows`/`kittyProtocolActive`/`write` are
+        // fixed own properties; `write` drops raw bytes.
+        let tui = create_headless_custom_ui_tui(
+            Box::new(|_| {}),
+            ColumnsSource::Fixed(100),
+            30,
+        );
+        assert_eq!(tui.terminal().columns(), 100);
+        assert_eq!(tui.terminal().rows(), 30);
+        assert!(!tui.terminal().kitty_protocol_active());
+        tui.terminal().write("\x1b[31mred\x1b[0m");
+        // No escape sequence reaches anywhere: the write
+        // is a no-op by contract.
+    }
+
+    #[test]
+    fn the_hardware_cursor_is_remembered_for_the_extension() {
+        let tui = create_headless_custom_ui_tui(
+            Box::new(|_| {}),
+            ColumnsSource::Fixed(92),
+            40,
+        );
+        tui.set_show_hardware_cursor(true);
+        assert!(tui.get_show_hardware_cursor());
+        tui.set_show_hardware_cursor(false);
+        assert!(!tui.get_show_hardware_cursor());
+        // Only `true` is remembered: the source's
+        // `enabled === true`.
+        tui.set_show_hardware_cursor(true);
+        tui.set_show_hardware_cursor(false);
+        assert!(!tui.get_show_hardware_cursor());
+    }
+
+    #[test]
+    fn the_handover_error_names_the_terminal_methods() {
+        let tui = create_headless_custom_ui_tui(
+            Box::new(|_| {}),
+            ColumnsSource::Fixed(92),
+            40,
+        );
+        assert_eq!(
+            tui.stop().unwrap_err().to_string(),
+            NO_TERMINAL_HANDOVER
+        );
+        assert_eq!(
+            tui.start().unwrap_err().to_string(),
+            NO_TERMINAL_HANDOVER
+        );
+        assert!(NO_TERMINAL_HANDOVER.contains("tui.stop/tui.start"));
+    }
+
+    #[test]
+    fn request_render_receives_the_force_flag() {
+        let seen = Rc::new(Cell::new(None));
+        let seen_in = seen.clone();
+        let mut tui = create_headless_custom_ui_tui(
+            Box::new(move |force| seen_in.set(Some(force))),
+            ColumnsSource::Fixed(92),
+            40,
+        );
+        tui.request_render(false);
+        assert_eq!(seen.get(), Some(false));
+        tui.request_render(true);
+        assert_eq!(seen.get(), Some(true));
+    }
+}

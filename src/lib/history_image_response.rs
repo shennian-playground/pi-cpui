@@ -239,3 +239,98 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod history_image_response_depth_tests {
+    use super::*;
+
+    fn block(data: Option<&str>, mime: Option<&str>) -> ImageBlock {
+        ImageBlock {
+            kind: "image".into(),
+            data: data.map(str::to_string),
+            mime_type: mime.map(str::to_string),
+            source: None,
+        }
+    }
+
+    #[test]
+    fn the_cache_header_is_immutable() {
+        assert_eq!(
+            HISTORY_IMAGE_CACHE_CONTROL,
+            "private, max-age=31536000, immutable"
+        );
+        assert_eq!(MAX_TOOL_RESULT_IMAGE_BYTES, 10 * 1024 * 1024);
+        assert_eq!(TOOL_RESULT_IMAGE_MIMES.len(), 6);
+    }
+
+    #[test]
+    fn the_block_index_is_a_safe_integer() {
+        assert_eq!(parse_block_index(Some("0")), Ok(0));
+        assert_eq!(parse_block_index(Some("12")), Ok(12));
+        assert_eq!(parse_block_index(Some("-1")), Err((400, "Valid blockIndex is required")));
+        assert_eq!(parse_block_index(Some("1.5")), Err((400, "Valid blockIndex is required")));
+        assert_eq!(
+            parse_block_index(Some("99999999999999999999")),
+            Err((400, "Valid blockIndex is required"))
+        );
+        assert_eq!(
+            parse_block_index(None),
+            Err((400, "Valid blockIndex is required"))
+        );
+    }
+
+    #[test]
+    fn the_mime_must_be_supported() {
+        for mime in TOOL_RESULT_IMAGE_MIMES {
+            assert!(is_tool_result_image_mime(mime), "{mime}");
+        }
+        assert!(!is_tool_result_image_mime("image/svg+xml"));
+    }
+
+    #[test]
+    fn the_decisions_answer_the_source_statuses() {
+        let image = block(Some("aGVsbG8="), Some("image/png"));
+        assert!(matches!(
+            history_image_from_block(Some(&image), is_tool_result_image_mime),
+            HistoryImageOutcome::Image { .. }
+        ));
+        assert_eq!(
+            history_image_from_block(Some(&block(None, None)), is_tool_result_image_mime),
+            HistoryImageOutcome::Error {
+                status: 404,
+                message: "Message image not found"
+            }
+        );
+        assert_eq!(
+            history_image_from_block(
+                Some(&block(Some("aGVsbG8="), Some("text/plain"))),
+                is_tool_result_image_mime
+            ),
+            HistoryImageOutcome::Error {
+                status: 415,
+                message: "Unsupported image type"
+            }
+        );
+        assert_eq!(
+            history_image_from_block(
+                Some(&block(Some("bad"), Some("image/png"))),
+                is_tool_result_image_mime
+            ),
+            HistoryImageOutcome::Error {
+                status: 413,
+                message: "Invalid or oversized image data"
+            }
+        );
+    }
+
+    #[test]
+    fn the_base64_bound_rejects_oversized_payloads() {
+        // Longer than `Math.ceil(max * 4 / 3) + 4`
+        // is refused before decoding.
+        let long = "A".repeat(MAX_TOOL_RESULT_IMAGE_BYTES.div_ceil(3) * 4 + 5);
+        assert_eq!(decode_bounded_base64(&long), None);
+        // A length that is not a multiple of 4 is
+        // refused.
+        assert_eq!(decode_bounded_base64("aGVsbG9"), None);
+    }
+}

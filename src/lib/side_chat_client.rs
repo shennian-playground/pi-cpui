@@ -170,3 +170,63 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod side_chat_client_depth_tests {
+    use super::*;
+
+    fn translate(key: &str) -> String {
+        format!("t:{key}")
+    }
+
+    #[test]
+    fn a_known_code_wins_over_the_bodys_error_text() {
+        assert_eq!(
+            side_chat_outcome(409, false, Some("unsaved"), Some("raw"), &translate),
+            SideChatOutcome::Error("t:sideChat.error.unsaved".to_string())
+        );
+        // An empty error string is still a value in the source (`??` only skips
+        // null/undefined), so it is answered as-is.
+        assert_eq!(
+            side_chat_outcome(500, false, None, Some(""), &translate),
+            SideChatOutcome::Error(String::new())
+        );
+    }
+
+    #[test]
+    fn a_session_wins_even_with_an_error_field() {
+        assert_eq!(
+            side_chat_outcome(200, true, Some("side"), Some("bad"), &translate),
+            SideChatOutcome::Session
+        );
+    }
+
+    #[test]
+    fn the_body_omits_a_falsy_name_and_escapes_the_rest() {
+        assert_eq!(side_chat_body(Some("")), "{\"side\":true}");
+        assert_eq!(side_chat_body(None), "{\"side\":true}");
+        assert_eq!(
+            side_chat_body(Some("a\nb\\c")),
+            "{\"side\":true,\"name\":\"a\\nb\\\\c\"}"
+        );
+    }
+
+    #[test]
+    fn the_urls_percent_encode_the_session_id() {
+        assert_eq!(side_chat_fork_url("中"), "/api/sessions/%E4%B8%AD/fork");
+        assert_eq!(delete_family_member_url("a/b?c"), "/api/sessions/a%2Fb%3Fc");
+        assert_eq!(delete_family_member_url(""), "/api/sessions/");
+    }
+
+    #[test]
+    fn every_refusal_key_is_exported_and_complete() {
+        assert_eq!(side_refusal_key("not_found"), Some("sideChat.error.notFound"));
+        assert_eq!(side_refusal_key("unsaved"), Some("sideChat.error.unsaved"));
+        assert_eq!(side_refusal_key("empty"), Some("sideChat.error.empty"));
+        assert_eq!(side_refusal_key("subagent"), Some("sideChat.error.subagent"));
+        assert_eq!(side_refusal_key("side"), Some("sideChat.error.side"));
+        // The source's `code in SIDE_REFUSAL_MESSAGES` only names these five.
+        assert_eq!(side_refusal_key("toString"), None);
+        assert_eq!(side_refusal_key(""), None);
+    }
+}

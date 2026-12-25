@@ -232,7 +232,8 @@ pub fn snapshot_bytes(snapshot: &SessionViewSnapshot) -> usize {
     push_string_array(&mut out, &snapshot.loaded_entry_ids);
     push_raw_field(&mut out, &mut first, "savedAt", &format!("{}", snapshot.saved_at));
     out.push('}');
-    out.chars().count()
+    // `JSON.stringify(snapshot).length` counts UTF-16 units.
+    out.encode_utf16().count()
 }
 
 /// One stored snapshot and the size measured when it went in.
@@ -502,5 +503,106 @@ mod tests {
         )])];
         let json = "{\"sessionId\":\"s1\",\"revision\":\"rev-1\",\"messages\":[{\"role\":\"user\"}],\"entryIds\":[],\"leafId\":\"e2\",\"oldestEntryId\":null,\"hasMore\":true,\"turnsBefore\":3,\"thinkingLevel\":\"medium\",\"model\":{\"provider\":\"anthropic\",\"modelId\":\"claude\"},\"loadedEntryIds\":[],\"savedAt\":0}";
         assert_eq!(snapshot_bytes(&snapshot), json.chars().count());
+    }
+}
+
+#[cfg(test)]
+mod session_view_cache_depth_tests {
+    use super::*;
+
+    fn snapshot(id: &str, at: f64) -> SessionViewSnapshot {
+        SessionViewSnapshot {
+            session_id: id.into(),
+            revision: "r".into(),
+            messages: Vec::new(),
+            entry_ids: Vec::new(),
+            leaf_id: None,
+            oldest_entry_id: None,
+            has_more: false,
+            turns_before: 0,
+            summary_tree: None,
+            labels: None,
+            thinking_level: "medium".into(),
+            model: None,
+            stats: None,
+            total_active_ms: None,
+            loaded_entry_ids: Vec::new(),
+            saved_at: at,
+        }
+    }
+
+    #[test]
+    fn an_empty_id_or_revision_is_refused_and_deletes_nothing() {
+        let mut cache = SessionViewCache::new();
+        assert!(!cache.set(snapshot("", 0.0), 1.0));
+        assert!(!cache.set(snapshot("s", 0.0).with_revision(""), 1.0));
+        assert!(cache.is_empty());
+    }
+
+    impl SessionViewSnapshot {
+        fn with_revision(mut self, revision: &str) -> Self {
+            self.revision = revision.into();
+            self
+        }
+    }
+
+    #[test]
+    fn the_ttl_expires_strictly_after_ten_minutes() {
+        let mut cache = SessionViewCache::new();
+        assert!(cache.set(snapshot("s", 0.0), 100.0));
+        assert!(cache.peek("s", 100.0 + TTL_MS).is_some());
+        assert!(cache.peek("s", 100.0 + TTL_MS + 1.0).is_none());
+        assert!(!cache.contains("s"));
+    }
+
+    #[test]
+    fn a_get_touches_the_lru_order_and_a_peek_does_not() {
+        let mut cache = SessionViewCache::new();
+        for id in ["a", "b", "c"] {
+            assert!(cache.set(snapshot(id, 0.0), 1.0));
+        }
+        cache.peek("a", 2.0);
+        assert_eq!(cache.session_ids(), vec!["a", "b", "c"]);
+        cache.get("a", 2.0);
+        assert_eq!(cache.session_ids(), vec!["b", "c", "a"]);
+        cache.delete_session("a");
+        assert!(!cache.contains("a"));
+        cache.clear();
+        assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn more_than_eight_sessions_evicts_the_oldest() {
+        let mut cache = SessionViewCache::new();
+        for index in 0..10 {
+            assert!(cache.set(snapshot(&format!("s{index}"), 0.0), 1.0));
+        }
+        assert_eq!(cache.len(), MAX_SESSIONS);
+        assert!(!cache.contains("s0"));
+        assert!(!cache.contains("s1"));
+        assert!(cache.contains("s9"));
+        assert_eq!(MAX_SESSIONS, 8);
+        assert_eq!(MAX_TOTAL_BYTES, 32 * 1024 * 1024);
+        assert_eq!(TTL_MS, 600_000.0);
+    }
+
+    #[test]
+    fn the_size_counts_utf16_units_of_text() {
+        let mut item = snapshot("s", 0.0);
+        item.thinking_level = "😀".into();
+        let with_emoji = snapshot_bytes(&item);
+        item.thinking_level = "aa".into();
+        assert_eq!(with_emoji, snapshot_bytes(&item));
+    }
+
+    #[test]
+    fn a_window_covers_loaded_ids_from_either_list() {
+        let mut item = snapshot("s", 0.0);
+        item.entry_ids = vec!["a".into()];
+        item.loaded_entry_ids = vec!["b".into()];
+        assert!(snapshot_covers_loaded_entries(&item, &[]));
+        assert!(snapshot_covers_loaded_entries(&item, &["a".into()]));
+        assert!(snapshot_covers_loaded_entries(&item, &["a".into(), "b".into()]));
+        assert!(!snapshot_covers_loaded_entries(&item, &["c".into()]));
     }
 }

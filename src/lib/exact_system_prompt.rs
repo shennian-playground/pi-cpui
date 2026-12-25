@@ -90,3 +90,47 @@ mod tests {
         assert_eq!(extension.before_agent_start().unwrap().system_prompt, "v1");
     }
 }
+
+#[cfg(test)]
+mod exact_system_prompt_depth_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[test]
+    fn the_extension_is_hidden_and_named_once() {
+        assert_eq!(EXACT_SYSTEM_PROMPT_EXTENSION_NAME, "pi-web-exact-system-prompt");
+        let extension =
+            create_exact_system_prompt_extension(|| Some("x".into()));
+        assert_eq!(extension.info().name, "pi-web-exact-system-prompt");
+        assert!(extension.info().hidden);
+    }
+
+    #[test]
+    fn the_prompt_is_read_per_run() {
+        // `before_agent_start` reads `getPrompt` on
+        // every run, so a session that reloads its
+        // context files sends the new contents next
+        // prompt.
+        let value = Rc::new(std::cell::RefCell::new("first".to_string()));
+        let value_in = value.clone();
+        let extension = create_exact_system_prompt_extension(move || {
+            Some(value_in.borrow().clone())
+        });
+        assert_eq!(
+            extension.before_agent_start().unwrap().system_prompt,
+            "first"
+        );
+        *value.borrow_mut() = "second".into();
+        assert_eq!(
+            extension.before_agent_start().unwrap().system_prompt,
+            "second"
+        );
+    }
+
+    #[test]
+    fn an_undefined_prompt_leaves_the_run_alone() {
+        let extension = create_exact_system_prompt_extension(|| None);
+        assert_eq!(extension.before_agent_start(), None);
+    }
+}

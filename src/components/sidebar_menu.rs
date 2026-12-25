@@ -1127,3 +1127,237 @@ mod event_tests {
         assert!(menu_stops_propagation());
     }
 }
+
+#[cfg(test)]
+mod sidebar_menu_depth_tests {
+    use super::*;
+
+    fn key(
+        key: &str,
+        target_inside: bool,
+        target_on_page: bool,
+        target_is_text_entry: bool,
+        target_is_filter: bool,
+        filter_query: &str,
+        enabled_item_count: usize,
+        target_item_index: Option<usize>,
+        shortcut: Option<&str>,
+        custom_body: bool,
+        following_tabbables: usize,
+    ) -> MenuKey {
+        menu_key(
+            key,
+            false,
+            false,
+            0,
+            target_inside,
+            target_on_page,
+            target_is_text_entry,
+            target_is_filter,
+            filter_query,
+            enabled_item_count,
+            target_item_index,
+            shortcut,
+            custom_body,
+            following_tabbables,
+        )
+    }
+
+    #[test]
+    fn filter_counts_only_choices_and_keeps_structure() {
+        let items = vec![
+            SidebarMenuItem::choice("a", "Alpha", true),
+            SidebarMenuItem::action("b", "Beta"),
+            SidebarMenuItem::Separator { id: "s".into() },
+            SidebarMenuItem::Header { id: "h".into(), label: "Header".into() },
+            SidebarMenuItem::Custom { id: "c".into() },
+            SidebarMenuItem::choice("d", "Delta", false),
+        ];
+        assert!(!sidebar_menu_has_filter(&items, Some(3)));
+        assert!(sidebar_menu_has_filter(&items, Some(2)));
+        assert_eq!(sidebar_menu_filter_min_choices(), 8);
+        let filtered = filter_sidebar_menu_items(&items, "  alpha ");
+        assert_eq!(
+            filtered.iter().map(SidebarMenuItem::id).collect::<Vec<_>>(),
+            vec!["a", "b", "s", "h", "c"]
+        );
+        assert_eq!(filter_sidebar_menu_items(&items, "").len(), items.len());
+        assert!(filter_sidebar_menu_items(&items, "nomatch")
+            .iter()
+            .all(|item| !item.is_choice()));
+    }
+
+    #[test]
+    fn text_entry_and_focusable_rules() {
+        for kind in ["button", "checkbox", "RADIO", "file"] {
+            assert!(!is_text_entry("INPUT", kind, false));
+        }
+        assert!(is_text_entry("INPUT", "text", false));
+        assert!(is_text_entry("INPUT", "", false));
+        assert!(is_text_entry("INPUT", "checkbox", true));
+        assert!(is_text_entry("TEXTAREA", "checkbox", false));
+        assert!(is_text_entry("SELECT", "", false));
+        assert!(!is_text_entry("DIV", "", false));
+        assert!(is_focusable(false, false, true));
+        assert!(!is_focusable(true, false, true));
+        assert!(!is_focusable(false, true, true));
+        assert!(!is_focusable(false, false, false));
+    }
+
+    #[test]
+    fn focus_return_and_initial_targets_pick_the_first_eligible_control() {
+        assert_eq!(menu_focus_return_target(false, true, true, &[1]), MenuFocusReturn::None);
+        assert_eq!(menu_focus_return_target(true, true, false, &[]), MenuFocusReturn::Opener);
+        assert_eq!(menu_focus_return_target(true, false, false, &[1]), MenuFocusReturn::None);
+        assert_eq!(menu_focus_return_target(true, false, true, &[4, 7]), MenuFocusReturn::RowControl(4));
+        assert_eq!(menu_focus_return_target(true, false, true, &[]), MenuFocusReturn::None);
+        assert!(refocus_opener_after_row_control(true, false));
+        assert!(!refocus_opener_after_row_control(false, false));
+        assert!(!refocus_opener_after_row_control(true, true));
+        assert_eq!(initial_focus_target(&[2, 3], 4, 5), MenuFocusTarget::Marked(2));
+        assert_eq!(initial_focus_target(&[], 4, 5), MenuFocusTarget::Item(0));
+        assert_eq!(initial_focus_target(&[], 0, 5), MenuFocusTarget::Control(0));
+        assert_eq!(initial_focus_target(&[], 0, 0), MenuFocusTarget::None);
+        let marked = [
+            MarkedControl { is_filter: true, focusable: true },
+            MarkedControl { is_filter: false, focusable: false },
+            MarkedControl { is_filter: false, focusable: true },
+        ];
+        assert_eq!(menu_body_focus_target(&marked, 4, 5), MenuFocusTarget::Marked(2));
+        assert_eq!(menu_body_focus_target(&marked[..2], 4, 5), MenuFocusTarget::Item(0));
+        assert!(tab_leaves_surface(0));
+        assert!(!tab_leaves_surface(1));
+    }
+
+    #[test]
+    fn trailing_aria_and_visibility_rules() {
+        assert_eq!(
+            menu_item_trailing(true, Some("why"), Some("note"), Some("x")),
+            MenuItemTrailing::DisabledReason("why".into())
+        );
+        assert_eq!(
+            menu_item_trailing(true, None, Some("note"), Some("x")),
+            MenuItemTrailing::Note("note".into())
+        );
+        assert_eq!(
+            menu_item_trailing(false, Some("why"), None, Some("x")),
+            MenuItemTrailing::Shortcut("x".into())
+        );
+        assert_eq!(menu_item_trailing(false, None, None, None), MenuItemTrailing::Nothing);
+        let aria = menu_item_aria(true, Some(true), true, Some("a"));
+        assert_eq!(aria.role, "menuitemradio");
+        assert_eq!(aria.checked, Some(true));
+        assert!(aria.disabled);
+        assert_eq!(aria.keyshortcuts, None);
+        assert_eq!(aria.tab_index, -1);
+        assert_eq!(menu_item_aria(false, None, false, None).role, "menuitem");
+        assert_eq!(menu_item_class_name(true, true, true), "sidebar-menu-item is-choice is-danger is-checked");
+        assert_eq!(menu_label_class_name(true, false), "sidebar-menu-label is-mono");
+        assert_eq!(secondary_class_name(true), "sidebar-menu-secondary is-danger");
+        assert!(menu_visible(true, true, false, true));
+        assert!(menu_visible(true, true, true, false));
+        assert!(!menu_visible(true, true, false, false));
+        assert!(!menu_visible(false, true, true, true));
+        assert_eq!(menu_activation(true, true), MenuActivation::Ignored);
+        assert_eq!(menu_activation(false, true), MenuActivation::KeepOpen);
+        assert_eq!(menu_activation(false, false), MenuActivation::CloseAfterSelect);
+    }
+
+    #[test]
+    fn keyboard_state_machine_covers_filter_arrows_and_shortcuts() {
+        assert_eq!(
+            key("Escape", true, true, true, true, "left", 3, None, None, false, 1),
+            MenuKey::ClearFilter
+        );
+        assert_eq!(
+            key("Escape", true, true, true, true, "", 3, None, None, false, 1),
+            MenuKey::Close(SidebarMenuCloseReason::Escape)
+        );
+        assert_eq!(
+            key("Tab", false, true, false, false, "", 3, None, None, false, 5),
+            MenuKey::Close(SidebarMenuCloseReason::Outside)
+        );
+        assert_eq!(
+            key("Tab", true, true, false, false, "", 3, None, None, false, 5),
+            MenuKey::Ignore
+        );
+        assert_eq!(
+            key("Tab", true, true, false, false, "", 3, None, None, false, 0),
+            MenuKey::Close(SidebarMenuCloseReason::Outside)
+        );
+        assert_eq!(
+            key("ArrowDown", true, true, true, true, "q", 3, None, None, false, 1),
+            MenuKey::FocusItem(0)
+        );
+        assert_eq!(
+            key("ArrowDown", true, true, true, true, "q", 3, Some(2), None, false, 1),
+            MenuKey::FocusItem(0)
+        );
+        assert_eq!(
+            key("ArrowUp", true, true, true, true, "q", 3, None, None, false, 1),
+            MenuKey::FocusItem(2)
+        );
+        assert_eq!(
+            key("ArrowUp", true, true, false, false, "", 3, Some(0), None, false, 1),
+            MenuKey::FocusItem(2)
+        );
+        assert_eq!(
+            key("End", true, true, false, false, "", 3, None, None, false, 1),
+            MenuKey::FocusItem(2)
+        );
+        assert_eq!(
+            key("Home", true, true, false, false, "", 3, Some(1), None, false, 1),
+            MenuKey::FocusItem(0)
+        );
+        assert_eq!(
+            key("ArrowDown", true, true, false, false, "", 0, None, None, false, 1),
+            MenuKey::Ignore
+        );
+        assert_eq!(
+            key("a", true, true, true, false, "", 3, None, Some("id"), false, 1),
+            MenuKey::Ignore
+        );
+        assert_eq!(
+            key("a", false, true, false, false, "", 3, None, Some("id"), false, 1),
+            MenuKey::Shortcut { id: "id".into() }
+        );
+        assert_eq!(
+            key("a", true, true, false, false, "", 3, None, Some("id"), true, 1),
+            MenuKey::Ignore
+        );
+        assert_eq!(
+            key("a", false, false, false, false, "", 3, None, Some("id"), false, 1),
+            MenuKey::Ignore
+        );
+        assert_eq!(
+            key("Shift", true, true, false, false, "", 3, None, Some("id"), false, 1),
+            MenuKey::Ignore
+        );
+    }
+
+    #[test]
+    fn pointer_and_question_parts_follow_sheet_rules() {
+        assert_eq!(menu_pointer_down(true, true, true, false), MenuPointerDown::Ignore);
+        assert_eq!(menu_pointer_down(false, true, true, true), MenuPointerDown::Ignore);
+        assert_eq!(menu_pointer_down(false, true, true, false), MenuPointerDown::CloseAndSwallow);
+        assert_eq!(menu_pointer_down(false, true, false, false), MenuPointerDown::CloseOutside);
+        assert_eq!(menu_pointer_down(false, false, true, false), MenuPointerDown::CloseOutside);
+        let desktop = menu_question_parts(
+            "Delete?",
+            Some("Delete project"),
+            &["Note".into()],
+            "Delete",
+            true,
+            "Cancel",
+            false,
+        );
+        assert_eq!(desktop.cancel.as_deref(), Some("Cancel"));
+        assert!(desktop.cancel_autofocus);
+        assert_eq!(desktop.notes, vec!["Note".to_string()]);
+        assert!(desktop.confirm_disabled);
+        let sheet = menu_question_parts("Delete?", None, &[], "Delete", false, "Cancel", true);
+        assert_eq!(sheet.cancel, None);
+        assert!(!sheet.cancel_autofocus);
+        assert_eq!(sheet.heading_title, None);
+    }
+}

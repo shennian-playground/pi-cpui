@@ -41,30 +41,44 @@ pub fn oauth_paste_key_submits(event: OAuthPasteKey, plain_enter_submits: bool) 
     plain_enter_submits || event.meta_key || event.ctrl_key
 }
 
+/// `new URL(url).href` for an http(s) address: scheme and host are
+/// lowercased, an empty path becomes `/`, and a default port (`:80` for http,
+/// `:443` for https) is dropped. Other schemes and addresses without a host
+/// are refused.
+fn oauth_url_href(url: &str) -> Option<String> {
+    let parsed = crate::lib::mcp_import_core::parse_url(url)?;
+    if parsed.scheme != "https" && parsed.scheme != "http" {
+        return None;
+    }
+    if parsed.hostname.is_empty() || parsed.hostname.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let mut href = String::new();
+    href.push_str(&parsed.scheme);
+    href.push_str("://");
+    if !parsed.username.is_empty() || !parsed.password.is_empty() {
+        href.push_str(&parsed.username);
+        if !parsed.password.is_empty() {
+            href.push(':');
+            href.push_str(&parsed.password);
+        }
+        href.push('@');
+    }
+    href.push_str(&parsed.hostname);
+    let default_port = if parsed.scheme == "https" { "443" } else { "80" };
+    if !parsed.port.is_empty() && parsed.port != default_port && parsed.port.parse::<u32>().is_ok() {
+        href.push(':');
+        href.push_str(&parsed.port);
+    }
+    href.push_str(&parsed.pathname);
+    href.push_str(&parsed.search);
+    href.push_str(&parsed.hash);
+    Some(href)
+}
+
 /// `oauthInfoLink`: the href only when it is http(s).
-///
-/// TODO(untranslated): `new URL(url)` and `parsed.href` — there is no URL
-/// parser in std; this checks the scheme and host and returns the address as
-/// written, without the WHATWG normalization (`parsed.href` would lowercase the
-/// host and drop a default port).
 pub fn oauth_info_link(url: &str) -> Option<String> {
-    let trimmed = url.trim();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
-        return None;
-    }
-    let lower = trimmed.to_lowercase();
-    let rest = if let Some(rest) = lower.strip_prefix("https://") {
-        rest
-    } else if let Some(rest) = lower.strip_prefix("http://") {
-        rest
-    } else {
-        return None;
-    };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if host.is_empty() {
-        return None;
-    }
-    Some(trimmed.to_string())
+    oauth_url_href(url)
 }
 
 /// `canSubmit = !disabled && value.trim().length > 0`.
@@ -166,7 +180,7 @@ mod tests {
     #[test]
     fn only_http_links_become_hrefs() {
         assert_eq!(oauth_info_link("https://example.com/a"), Some("https://example.com/a".into()));
-        assert_eq!(oauth_info_link("http://example.com"), Some("http://example.com".into()));
+        assert_eq!(oauth_info_link("http://example.com"), Some("http://example.com/".into()));
         assert_eq!(oauth_info_link("javascript:alert(1)"), None);
         assert_eq!(oauth_info_link("not a url"), None);
         assert_eq!(oauth_info_link("https://"), None);
@@ -201,5 +215,66 @@ mod tests {
 
     fn oauth_paste_key_action_submit(value: &str, disabled: bool, plain: bool, meta: bool) -> OAuthPasteAction {
         oauth_paste_key_action(key("Enter", meta, false), plain, disabled, value)
+    }
+}
+
+#[cfg(test)]
+mod oauth_paste_panel_depth_tests {
+    use super::*;
+
+    #[test]
+    fn href_normalises_scheme_host_path_and_default_ports() {
+        assert_eq!(
+            oauth_info_link("HTTPS://Example.COM/oauth/authorize"),
+            Some("https://example.com/oauth/authorize".to_string())
+        );
+        assert_eq!(
+            oauth_info_link("https://example.com"),
+            Some("https://example.com/".to_string())
+        );
+        assert_eq!(
+            oauth_info_link("https://example.com:443/callback?x=1#frag"),
+            Some("https://example.com/callback?x=1#frag".to_string())
+        );
+        assert_eq!(
+            oauth_info_link("http://example.com:80"),
+            Some("http://example.com/".to_string())
+        );
+        assert_eq!(
+            oauth_info_link("http://example.com:8080/a"),
+            Some("http://example.com:8080/a".to_string())
+        );
+        assert_eq!(
+            oauth_info_link("https://example.com:8443"),
+            Some("https://example.com:8443/".to_string())
+        );
+    }
+
+    #[test]
+    fn non_http_or_hostless_addresses_are_not_links() {
+        assert_eq!(oauth_info_link("ftp://example.com"), None);
+        assert_eq!(oauth_info_link("mailto:user@example.com"), None);
+        assert_eq!(oauth_info_link("https://"), None);
+        assert_eq!(oauth_info_link("http://"), None);
+        assert_eq!(oauth_info_link("https://exa mple.com"), None);
+        assert_eq!(oauth_info_link("relative/path"), None);
+    }
+
+    #[test]
+    fn credentials_stay_in_the_href() {
+        assert_eq!(
+            oauth_info_link("https://user:pass@Example.com/cb"),
+            Some("https://user:pass@example.com/cb".to_string())
+        );
+    }
+
+    #[test]
+    fn key_submit_rules_cover_ime_and_modifiers() {
+        let plain = OAuthPasteKey { key: "Enter", meta_key: false, ctrl_key: false, is_composing: false, key_code: 13 };
+        assert_eq!(oauth_paste_key_submits(plain, true), true);
+        assert_eq!(oauth_paste_key_submits(plain, false), false);
+        assert_eq!(oauth_paste_key_submits(OAuthPasteKey { is_composing: true, ..plain }, true), false);
+        assert_eq!(oauth_paste_key_submits(OAuthPasteKey { key_code: 229, ..plain }, true), false);
+        assert_eq!(oauth_paste_key_submits(OAuthPasteKey { key: "Escape", ..plain }, true), false);
     }
 }

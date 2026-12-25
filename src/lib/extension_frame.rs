@@ -504,3 +504,84 @@ mod tests {
         assert_eq!(slot.get_lines(), Some(&["b".to_string()][..]));
     }
 }
+
+
+#[cfg(test)]
+mod extension_frame_depth_tests {
+    use super::*;
+
+    struct LinesComponent {
+        lines: Vec<String>,
+    }
+
+    impl LinesComponent {
+        fn new(lines: &[&str]) -> Self {
+            Self {
+                lines: lines.iter().map(|line| line.to_string()).collect(),
+            }
+        }
+    }
+
+    impl FrameComponent for LinesComponent {
+        fn render(&mut self, _width: usize) -> Result<Vec<String>, String> {
+            Ok(self.lines.clone())
+        }
+    }
+
+    #[test]
+    fn a_footer_keeps_its_lines_until_they_change() {
+        let mut slot = ExtensionFrameSlot::new(FRAME_FOOTER);
+        assert_eq!(slot.method(), "setFooter");
+        assert!(slot.get_lines().is_none());
+        let effects = slot.set(Some(Ok(Some(Box::new(LinesComponent::new(&["one"]))))));
+        assert_eq!(
+            effects,
+            vec![FrameEffect::Lines(Some(vec!["one".to_string()]))]
+        );
+        assert_eq!(slot.get_lines(), Some(&["one".to_string()][..]));
+        assert!(slot.render().is_empty(), "same lines are not published twice");
+        let same = slot.set(Some(Ok(Some(Box::new(LinesComponent::new(&["one"]))))));
+        assert!(same.is_empty());
+    }
+
+    #[test]
+    fn setting_none_clears_the_frame_once() {
+        let mut slot = ExtensionFrameSlot::new(FRAME_HEADER);
+        slot.set(Some(Ok(Some(Box::new(LinesComponent::new(&["a"]))))));
+        let effects = slot.set(None);
+        assert_eq!(effects, vec![FrameEffect::Lines(None)]);
+        assert!(slot.get_lines().is_none());
+        assert!(!slot.active());
+        assert_eq!(slot.method(), "setHeader");
+    }
+
+    #[test]
+    fn dimensions_are_clamped_and_keep_the_page_width() {
+        let mut slot = ExtensionFrameSlot::new(FRAME_FOOTER);
+        assert_eq!(slot.columns(), DEFAULT_CUSTOM_UI_COLUMNS);
+        slot.resize(10.0);
+        assert_eq!(slot.columns(), MIN_CUSTOM_UI_COLUMNS);
+        slot.resize(1_000.0);
+        assert_eq!(slot.columns(), MAX_EXTENSION_FRAME_COLUMNS);
+        slot.resize(MAX_EXTENSION_FRAME_COLUMNS as f64);
+        assert!(slot.resize(f64::INFINITY).is_empty());
+    }
+
+    #[test]
+    fn a_failed_branch_source_stays_ready_but_unusable() {
+        assert!(!GitBranchSourceLoad::Pending.ready());
+        assert!(GitBranchSourceLoad::Loaded.ready());
+        assert!(GitBranchSourceLoad::Loaded.can_create());
+        assert!(GitBranchSourceLoad::Failed.ready());
+        assert!(!GitBranchSourceLoad::Failed.can_create());
+    }
+
+    #[test]
+    fn the_footer_data_module_name_matches_the_source() {
+        assert_eq!(FOOTER_DATA_MODULE, "dist/core/footer-data-provider.js");
+        assert_eq!(FRAME_FOOTER, "footer");
+        assert_eq!(FRAME_HEADER, "header");
+        assert_eq!(SET_FOOTER_METHOD, "setFooter");
+        assert_eq!(SET_HEADER_METHOD, "setHeader");
+    }
+}

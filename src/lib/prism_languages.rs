@@ -244,3 +244,85 @@ mod prism_languages_extra_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod prism_languages_depth_tests {
+    use super::*;
+
+    const MODULES: [&str; 3] = ["javascript", "typescript", "tsx"];
+    const ALIASES: AliasMap = &[("js", "javascript"), ("ts", "typescript")];
+
+    #[test]
+    fn the_module_lookup_matches_source() {
+        assert_eq!(module_of("tsx", &MODULES, &ALIASES), Some("tsx"));
+        assert_eq!(module_of("js", &MODULES, &ALIASES), Some("javascript"));
+        assert_eq!(module_of("ts", &MODULES, &ALIASES), Some("typescript"));
+        // A name Prism lacks has no module.
+        assert_eq!(module_of("nope", &MODULES, &ALIASES), None);
+        // Prototype keys never count as names.
+        assert_eq!(module_of("constructor", &MODULES, &ALIASES), None);
+        assert_eq!(module_of("toString", &MODULES, &ALIASES), None);
+    }
+
+    #[test]
+    fn readiness_matches_source() {
+        let registered = |lang: &str| lang == "json";
+        let loaded: Vec<String> = Vec::new();
+        // No language, or an empty one, is ready.
+        assert!(prism_language_ready(None, registered, &MODULES, &ALIASES, &loaded));
+        assert!(prism_language_ready(Some(""), registered, &MODULES, &ALIASES, &loaded));
+        // Already registered.
+        assert!(prism_language_ready(Some("json"), registered, &MODULES, &ALIASES, &loaded));
+        // A name Prism lacks is shown as text, so it is ready.
+        assert!(prism_language_ready(Some("nope"), registered, &MODULES, &ALIASES, &loaded));
+        // A known but unloaded language is not ready.
+        assert!(!prism_language_ready(Some("tsx"), registered, &MODULES, &ALIASES, &loaded));
+        assert!(!prism_language_ready(Some("js"), registered, &MODULES, &ALIASES, &loaded));
+        // Once its module is loaded it is.
+        let loaded = vec!["tsx".to_string()];
+        assert!(prism_language_ready(Some("tsx"), registered, &MODULES, &ALIASES, &loaded));
+        // An alias is ready when its module is loaded.
+        let loaded = vec!["javascript".to_string()];
+        assert!(prism_language_ready(Some("js"), registered, &MODULES, &ALIASES, &loaded));
+        assert!(!prism_language_ready(Some("ts"), registered, &MODULES, &ALIASES, &loaded));
+    }
+
+    #[test]
+    fn one_load_per_module_is_shared() {
+        let mut state = PrismLoadState::default();
+        let registered = |_: &str| false;
+        // The language and its alias name the same
+        // module: the second call joins the first
+        // load instead of starting another.
+        let first = state.begin(Some("js"), registered, &MODULES, &ALIASES);
+        assert_eq!(first, Some(("javascript".to_string(), false)));
+        let second = state.begin(Some("javascript"), registered, &MODULES, &ALIASES);
+        assert_eq!(second, Some(("javascript".to_string(), true)));
+        assert_eq!(state.started, vec!["javascript".to_string()]);
+
+        // Once it loaded, both names are ready.
+        state.finish("javascript");
+        assert_eq!(state.begin(Some("js"), registered, &MODULES, &ALIASES), None);
+        assert_eq!(state.begin(Some("javascript"), registered, &MODULES, &ALIASES), None);
+        assert!(state.in_flight.is_empty());
+    }
+
+    #[test]
+    fn a_failed_load_can_be_retried() {
+        let mut state = PrismLoadState::default();
+        let registered = |_: &str| false;
+        assert_eq!(
+            state.begin(Some("tsx"), registered, &MODULES, &ALIASES),
+            Some(("tsx".to_string(), false))
+        );
+        state.fail("tsx");
+        // Not loaded, and not in flight: the next
+        // call starts a fresh load.
+        assert!(!prism_language_ready(Some("tsx"), registered, &MODULES, &ALIASES, &state.loaded));
+        assert_eq!(
+            state.begin(Some("tsx"), registered, &MODULES, &ALIASES),
+            Some(("tsx".to_string(), false))
+        );
+        assert_eq!(state.started, vec!["tsx".to_string(), "tsx".to_string()]);
+    }
+}

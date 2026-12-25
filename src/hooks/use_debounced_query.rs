@@ -53,6 +53,40 @@ pub fn debounced_query_error(status: u16) -> String {
     format!("{DEBOUNCED_QUERY_ERROR_PREFIX}{status}")
 }
 
+/// The effect's first guard: a null URL disables the request entirely; any
+/// other URL arms one after `delay_ms` (`setTimeout(..., delayMs)`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DebouncedQueryEffect {
+    Disabled,
+    FetchAfter { url: String, delay_ms: u64 },
+}
+
+pub fn debounced_query_effect(url: Option<&str>, delay_ms: u64) -> DebouncedQueryEffect {
+    match url {
+        None => DebouncedQueryEffect::Disabled,
+        Some(url) => DebouncedQueryEffect::FetchAfter {
+            url: url.to_string(),
+            delay_ms,
+        },
+    }
+}
+
+/// The response branch of the fetch chain: a non-ok answer throws
+/// `request failed: ${status}`, an ok answer parses JSON and settles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DebouncedResponseAction {
+    ParseJson,
+    Fail(u16),
+}
+
+pub fn debounced_response_action(ok: bool, status: u16) -> DebouncedResponseAction {
+    if ok {
+        DebouncedResponseAction::ParseJson
+    } else {
+        DebouncedResponseAction::Fail(status)
+    }
+}
+
 /// What one settled answer holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settled<T> {
@@ -210,5 +244,82 @@ mod use_debounced_query_extra_tests {
                 loading: false
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod use_debounced_query_depth_tests {
+    use super::*;
+
+    #[test]
+    fn effect_disables_only_on_null() {
+        assert_eq!(
+            debounced_query_effect(None, 150),
+            DebouncedQueryEffect::Disabled
+        );
+        assert_eq!(
+            debounced_query_effect(Some(""), 150),
+            DebouncedQueryEffect::FetchAfter {
+                url: "".into(),
+                delay_ms: 150
+            }
+        );
+        assert_eq!(
+            debounced_query_effect(Some("/api/x"), 0),
+            DebouncedQueryEffect::FetchAfter {
+                url: "/api/x".into(),
+                delay_ms: 0
+            }
+        );
+    }
+
+    #[test]
+    fn response_action_checks_ok_before_status() {
+        assert_eq!(debounced_response_action(true, 200), DebouncedResponseAction::ParseJson);
+        assert_eq!(debounced_response_action(true, 500), DebouncedResponseAction::ParseJson);
+        assert_eq!(debounced_response_action(false, 404), DebouncedResponseAction::Fail(404));
+        assert_eq!(debounced_response_action(false, 0), DebouncedResponseAction::Fail(0));
+        assert_eq!(debounced_query_error(0), "request failed: 0");
+        assert_eq!(debounced_query_error(503), "request failed: 503");
+    }
+
+    #[test]
+    fn failure_is_cleared_by_a_new_url_and_old_answers_are_invisible() {
+        let mut state = DebouncedQueryState::<u32>::default();
+        state.set_url(Some("/a".into()));
+        state.settle_failure("/a", false);
+        assert!(state.view().failed);
+        assert!(!state.view().loading);
+        assert_eq!(state.view().data, None);
+        // Same URL's failure remains failed until a new URL or answer.
+        state.set_url(Some("/b".into()));
+        assert!(state.view().loading);
+        assert!(!state.view().failed);
+        // A success for the old URL does not show for /b.
+        state.settle_data("/a", 9);
+        assert_eq!(state.view().data, None);
+        assert!(state.view().loading);
+        state.settle_data("/b", 2);
+        assert_eq!(state.view().data, Some(2));
+        assert!(!state.view().loading);
+    }
+
+    #[test]
+    fn null_url_after_data_hides_the_data() {
+        let mut state = DebouncedQueryState::<u32>::default();
+        state.set_url(Some("/a".into()));
+        state.settle_data("/a", 5);
+        state.set_url(None);
+        assert_eq!(
+            state.view(),
+            DebouncedQueryView {
+                data: None,
+                failed: false,
+                loading: false
+            }
+        );
+        // The settled record itself is kept tagged with its URL.
+        assert_eq!(state.current(), None);
+        assert_eq!(state.settled.as_ref().unwrap().url, "/a");
     }
 }

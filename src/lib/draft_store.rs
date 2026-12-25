@@ -198,7 +198,8 @@ impl DraftStore {
         let storage = self.storage.as_ref()?;
         let raw = storage.get_item(&format!("{STORAGE_PREFIX}{key}"))?;
         let payload = parse_stored_draft(&raw)?;
-        if payload.text.is_empty() || payload.text.chars().count() > MAX_STORED_DRAFT_LENGTH {
+        // `text.length` counts UTF-16 units.
+        if payload.text.is_empty() || payload.text.encode_utf16().count() > MAX_STORED_DRAFT_LENGTH {
             return None;
         }
         let draft = ChatDraft { value: payload.text, images: Vec::new(), references: None };
@@ -211,6 +212,7 @@ impl DraftStore {
             .get_item(storage_key)
             .and_then(|raw| parse_stored_draft(&raw))
             .map(|payload| payload.at)
+            .filter(|at| at.is_finite())
             .unwrap_or(0.0)
     }
 
@@ -250,7 +252,7 @@ impl DraftStore {
         };
         let storage_key = format!("{STORAGE_PREFIX}{key}");
         let text = self.drafts.get(key).map(|draft| draft.value.clone()).unwrap_or_default();
-        if text.is_empty() || text.chars().count() > MAX_STORED_DRAFT_LENGTH {
+        if text.is_empty() || text.encode_utf16().count() > MAX_STORED_DRAFT_LENGTH {
             storage.remove_item(&storage_key);
             self.storage = Some(storage);
             return;
@@ -723,5 +725,144 @@ mod tests {
         store.set_draft("next", draft("n"));
         let result = store.rekey_draft("missing", "next", None).unwrap();
         assert_eq!(result.value, "n");
+    }
+}
+
+#[cfg(test)]
+mod draft_store_depth_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Storage {
+        values: HashMap<String, String>,
+        order: Vec<String>,
+    }
+
+    impl DraftStorage for Storage {
+        fn length(&self) -> usize {
+            self.order.len()
+        }
+        fn key(&self, index: usize) -> Option<String> {
+            self.order.get(index).cloned()
+        }
+        fn get_item(&self, key: &str) -> Option<String> {
+            self.values.get(key).cloned()
+        }
+        fn set_item(&mut self, key: &str, value: &str) {
+            if !self.values.contains_key(key) {
+                self.order.push(key.to_string());
+            }
+            self.values.insert(key.to_string(), value.to_string());
+        }
+        fn remove_item(&mut self, key: &str) {
+            self.values.remove(key);
+            self.order.retain(|existing| existing != key);
+        }
+    }
+
+    fn draft(value: &str) -> ChatDraft {
+        ChatDraft { value: value.into(), images: Vec::new(), references: None }
+    }
+
+    #[test]
+    fn the_length_limit_counts_utf16_units() {
+        // 10_001 astral characters are 20_002 UTF-16 units: over the limit even
+        // though `chars().count()` is 10_001.
+        let text = "😀".repeat(MAX_STORED_DRAFT_LENGTH / 2 + 1);
+        assert_eq!(text.encode_utf16().count(), MAX_STORED_DRAFT_LENGTH + 2);
+        let mut store = DraftStore::new(Some(Box::new(Storage::default())));
+        store.set_draft("s", draft(&text));
+        store.flush(1.0);
+        let state = store.storage.as_ref().unwrap();
+        assert!(state.get_item("pi-web:draft:s").is_none());
+        // One unit under the limit is stored.
+        let ok = format!("a{}", "😀".repeat(MAX_STORED_DRAFT_LENGTH / 2 - 1));
+        assert_eq!(ok.encode_utf16().count(), MAX_STORED_DRAFT_LENGTH - 1);
+        store.set_draft("s", draft(&ok));
+        store.flush(2.0);
+        assert!(store.storage.as_ref().unwrap().get_item("pi-web:draft:s").is_some());
+    }
+
+    #[test]
+    fn a_hold_removes_the_stored_copy_and_only_the_last_release_restores_it() {
+        let mut store = DraftStore::new(Some(Box::new(Storage::default())));
+        store.set_draft("s", draft("hello"));
+        store.flush(1.0);
+        assert!(store.storage.as_ref().unwrap().get_item("pi-web:draft:s").is_some());
+        let first = store.hold_stored_draft("s");
+        assert!(store.storage.as_ref().unwrap().get_item("pi-web:draft:s").is_none());
+        let second = store.hold_stored_draft("s");
+        store.release_stored_draft(first);
+        store.flush(2.0);
+        assert!(store.storage.as_ref().unwrap().get_item("pi-web:draft:s").is_none());
+        store.release_stored_draft(second);
+        assert!(store.pending_stores().contains("s"));
+        store.flush(3.0);
+        assert!(store.storage.as_ref().unwrap().get_item("pi-web:draft:s").is_some());
+    }
+
+    #[test]
+    fn an_empty_text_removes_the_stored_copy_but_keeps_images_in_memory() {
+        let mut store = DraftStore::new(Some(Box::new(Storage::default())));
+        store.set_draft("s", draft("text"));
+        store.flush(1.0);
+        let image = ChatDraftImage { data: "aGVsbG8=".into(), mime_type: "image/png".into() };
+        store.set_draft(
+            "s",
+            ChatDraft { value: String::new(), images: vec![image.clone()], references: None },
+        );
+        store.flush(2.0);
+        assert!(store.storage.as_ref().unwrap().get_item("pi-web:draft:s").is_none());
+        assert_eq!(store.get_draft("s").unwrap().images, vec![image]);
+    }
+
+    #[test]
+    fn a_malformed_or_non_finite_timestamp_sorts_as_zero() {
+        let storage = Storage::default();
+        assert_eq!(DraftStore::stored_draft_time(&storage, "missing"), 0.0);
+        let mut storage = Storage::default();
+        storage.set_item("k", "{\"text\":\"x\",\"at\":12.5}");
+        assert_eq!(DraftStore::stored_draft_time(&storage, "k"), 12.5);
+        storage.set_item("k", "{\"text\":\"x\",\"at\":\"nope\"}");
+        assert_eq!(DraftStore::stored_draft_time(&storage, "k"), 0.0);
+        storage.set_item("k", "{\"text\":\"x\",\"at\":1e999}");
+        assert_eq!(DraftStore::stored_draft_time(&storage, "k"), 0.0);
+    }
+
+    #[test]
+    fn merging_text_only_joins_when_both_sides_have_content() {
+        assert_eq!(merge_restored_submission_text("", "cur"), "cur");
+        assert_eq!(merge_restored_submission_text("  \n", "cur"), "cur");
+        assert_eq!(merge_restored_submission_text("sub", "  "), "sub");
+        assert_eq!(merge_restored_submission_text("sub", "cur"), "sub\n\ncur");
+    }
+
+    #[test]
+    fn rekey_merges_next_first_and_limits_references() {
+        let mut store = DraftStore::default();
+        let reference = |id: &str| SessionReferenceTarget {
+            id: id.into(),
+            title: id.into(),
+            cwd: None,
+            modified: None,
+        };
+        let next = ChatDraft {
+            value: "next".into(),
+            images: Vec::new(),
+            references: Some(vec![reference("a")]),
+        };
+        let previous = ChatDraft {
+            value: "prev".into(),
+            images: Vec::new(),
+            references: Some(vec![reference("a"), reference("b")]),
+        };
+        store.set_draft("next", next);
+        let merged = store.rekey_draft("prev", "next", Some(&previous)).unwrap();
+        assert_eq!(merged.value, "next\n\nprev");
+        assert_eq!(
+            merged.references.unwrap().iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec!["a", "b"]
+        );
+        assert!(store.get_draft("prev").is_none());
     }
 }

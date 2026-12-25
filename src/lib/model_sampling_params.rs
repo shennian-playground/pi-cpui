@@ -9,10 +9,107 @@ use crate::lib::mcp_import_links::ParseJsonc;
 
 pub const MODULE: &str = "lib/model-sampling-params.ts";
 
-/// `JSON.stringify(value, null, 2)`, which the crate has no JSON writer for.
-///
-/// TODO(untranslated): `JSON.stringify()` is JavaScript's; the callback stands in for it.
-pub type Stringify<'a> = &'a dyn Fn(&ConfigValue) -> String;
+/// `JSON.stringify(value, null, 2)` — the writer the source uses for `samplingParams`, for
+/// `models.json` and for `auth.json`. It is `JSON.stringify`'s: two-space indent, keys in
+/// insertion order, a string escaped as JSON escapes it, a number written as JavaScript writes
+/// it, and a member whose value is `undefined` left out (`null` in an array).
+pub fn json_stringify_pretty(value: &ConfigValue) -> String {
+    fn write(value: &ConfigValue, depth: usize) -> Option<String> {
+        match value {
+            // `undefined` has no JSON text: left out of an object, `null` in an array.
+            ConfigValue::Undefined => None,
+            ConfigValue::Null => Some("null".to_string()),
+            ConfigValue::Bool(flag) => Some(flag.to_string()),
+            ConfigValue::Number(number) => Some(json_number(*number)),
+            ConfigValue::String(text) => Some(json_string(text)),
+            ConfigValue::Array(items) => {
+                if items.is_empty() {
+                    return Some("[]".to_string());
+                }
+                let pad = "  ".repeat(depth + 1);
+                let close = "  ".repeat(depth);
+                let items: Vec<String> = items
+                    .iter()
+                    .map(|item| {
+                        let text = write(item, depth + 1).unwrap_or_else(|| "null".to_string());
+                        format!("{pad}{text}")
+                    })
+                    .collect();
+                Some(format!("[\n{}\n{close}]", items.join(",\n")))
+            }
+            ConfigValue::Object(entries) => {
+                let pad = "  ".repeat(depth + 1);
+                let close = "  ".repeat(depth);
+                let members: Vec<String> = entries
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        write(value, depth + 1)
+                            .map(|text| format!("{pad}{}: {text}", json_string(key)))
+                    })
+                    .collect();
+                if members.is_empty() {
+                    return Some("{}".to_string());
+                }
+                Some(format!("{{\n{}\n{close}}}", members.join(",\n")))
+            }
+        }
+    }
+    // `JSON.stringify(undefined)` is the value `undefined`, which no caller here passes on.
+    write(value, 0).unwrap_or_else(|| "undefined".to_string())
+}
+
+/// A JSON string, as `JSON.stringify` writes it: quotes and backslashes escaped, the short
+/// escapes for `\b` `\f` `\n` `\r` `\t`, every other control character as `\u00xx`.
+fn json_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            character if (character as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", character as u32));
+            }
+            character => out.push(character),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A number as JavaScript writes it: `1` not `1.0`, no leading zero, and an exponent only past
+/// 1e21 or below 1e-6 (`1e+21`, `1e-7`). `NaN` and the infinities are `null`, as JSON has none.
+fn json_number(number: f64) -> String {
+    if !number.is_finite() {
+        return "null".to_string();
+    }
+    if number == 0.0 {
+        // `-0` is `0` in JSON.
+        return "0".to_string();
+    }
+    let magnitude = number.abs();
+    if magnitude >= 1e-6 && magnitude < 1e21 {
+        return format!("{number}");
+    }
+    // `1e-7`, `1.5e-7`, `1e+21`: the exponent carries its sign, the mantissa keeps no zeros.
+    let text = format!("{number:e}");
+    match text.split_once('e') {
+        Some((mantissa, exponent)) => {
+            let exponent: i32 = exponent.parse().unwrap_or(0);
+            if exponent < 0 {
+                format!("{mantissa}e{exponent}")
+            } else {
+                format!("{mantissa}e+{exponent}")
+            }
+        }
+        None => text,
+    }
+}
 
 /// `SAMPLING_PARAMS_FIELDS`.
 pub const SAMPLING_PARAMS_FIELDS: [&str; 2] = ["samplingParams", "samplingParamsByThinkingLevel"];
@@ -54,11 +151,11 @@ pub fn sampling_params_apply(api: Option<&str>) -> bool {
 pub const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 /// The field's text: blank when unset, a draft string as typed, an object indented.
-pub fn sampling_params_text(value: &ConfigValue, stringify: Stringify<'_>) -> String {
+pub fn sampling_params_text(value: &ConfigValue) -> String {
     match value {
         ConfigValue::Undefined => String::new(),
         ConfigValue::String(text) => text.clone(),
-        other => stringify(other),
+        other => json_stringify_pretty(other),
     }
 }
 
@@ -75,18 +172,12 @@ pub fn parse_sampling_params_text(text: &str, parse: ParseJsonc<'_>) -> ConfigVa
 
 /// The text to show once the stored value changes: the typed text while it still reads as that value
 /// (so typing is never reformatted), else the value itself (Clear, an undo, another model).
-pub fn sync_sampling_params_text(
-    text: &str,
-    value: &ConfigValue,
-    parse: ParseJsonc<'_>,
-    stringify: Stringify<'_>,
-) -> String {
-    if sampling_params_text(&parse_sampling_params_text(text, parse), stringify)
-        == sampling_params_text(value, stringify)
+pub fn sync_sampling_params_text(text: &str, value: &ConfigValue, parse: ParseJsonc<'_>) -> String {
+    if sampling_params_text(&parse_sampling_params_text(text, parse)) == sampling_params_text(value)
     {
         text.to_string()
     } else {
-        sampling_params_text(value, stringify)
+        sampling_params_text(value)
     }
 }
 
@@ -174,7 +265,10 @@ pub fn check_sampling_params(config: &ConfigValue) -> Result<(), SamplingParamsE
                         Some(ConfigValue::String(id)) => id.clone(),
                         _ => "?".to_string(),
                     };
-                    return Err(SamplingParamsError::new(&format!("{provider_id}/{id}"), field));
+                    return Err(SamplingParamsError::new(
+                        &format!("{provider_id}/{id}"),
+                        field,
+                    ));
                 }
             }
         }
@@ -185,44 +279,6 @@ pub fn check_sampling_params(config: &ConfigValue) -> Result<(), SamplingParamsE
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A `JSON.stringify(value, null, 2)` stand-in: objects one key per line, everything else flat.
-    fn stringify(value: &ConfigValue) -> String {
-        fn render(value: &ConfigValue, depth: usize) -> String {
-            let pad = "  ".repeat(depth + 1);
-            let close = "  ".repeat(depth);
-            match value {
-                ConfigValue::Undefined => "undefined".to_string(),
-                ConfigValue::Null => "null".to_string(),
-                ConfigValue::Bool(flag) => flag.to_string(),
-                ConfigValue::Number(number) => format!("{number}"),
-                ConfigValue::String(text) => format!("\"{text}\""),
-                ConfigValue::Array(items) => {
-                    if items.is_empty() {
-                        return "[]".to_string();
-                    }
-                    let items: Vec<String> = items
-                        .iter()
-                        .map(|item| format!("{pad}{}", render(item, depth + 1)))
-                        .collect();
-                    format!("[\n{}\n{close}]", items.join(",\n"))
-                }
-                ConfigValue::Object(entries) => {
-                    if entries.is_empty() {
-                        return "{}".to_string();
-                    }
-                    let entries: Vec<String> = entries
-                        .iter()
-                        .map(|(key, value)| {
-                            format!("{pad}\"{key}\": {}", render(value, depth + 1))
-                        })
-                        .collect();
-                    format!("{{\n{}\n{close}}}", entries.join(",\n"))
-                }
-            }
-        }
-        render(value, 0)
-    }
 
     /// A `parseJsonc` stand-in for the few documents the tests write.
     fn parse(text: &str) -> Result<ConfigValue, String> {
@@ -309,7 +365,10 @@ mod tests {
         }
     }
 
-    fn expect(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, word: &str) -> Result<(), String> {
+    fn expect(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+        word: &str,
+    ) -> Result<(), String> {
         for expected in word.chars() {
             if chars.next() != Some(expected) {
                 return Err(format!("expected {word}"));
@@ -318,7 +377,9 @@ mod tests {
         Ok(())
     }
 
-    fn parse_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Result<String, String> {
+    fn parse_string(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    ) -> Result<String, String> {
         if chars.next() != Some('"') {
             return Err("expected string".to_string());
         }
@@ -348,31 +409,37 @@ mod tests {
 
     #[test]
     fn the_field_shows_blank_as_typed_or_indented() {
-        assert_eq!(sampling_params_text(&ConfigValue::Undefined, &stringify), "");
+        assert_eq!(sampling_params_text(&ConfigValue::Undefined), "");
         assert_eq!(
-            sampling_params_text(&s("{\"temperature\": 1"), &stringify),
+            sampling_params_text(&s("{\"temperature\": 1")),
             "{\"temperature\": 1",
             "a draft string is shown as typed"
         );
         assert_eq!(
-            sampling_params_text(
-                &object(vec![("temperature", ConfigValue::Number(1.0))]),
-                &stringify
-            ),
+            sampling_params_text(&object(vec![("temperature", ConfigValue::Number(1.0))]),),
             "{\n  \"temperature\": 1\n}"
         );
     }
 
     #[test]
     fn only_an_object_is_stored_anything_else_stays_text() {
-        assert_eq!(parse_sampling_params_text("  ", &parse), ConfigValue::Undefined);
-        assert_eq!(parse_sampling_params_text("", &parse), ConfigValue::Undefined);
+        assert_eq!(
+            parse_sampling_params_text("  ", &parse),
+            ConfigValue::Undefined
+        );
+        assert_eq!(
+            parse_sampling_params_text("", &parse),
+            ConfigValue::Undefined
+        );
         assert_eq!(
             parse_sampling_params_text("{\"temperature\": 0.2}", &parse),
             object(vec![("temperature", ConfigValue::Number(0.2))])
         );
         assert_eq!(parse_sampling_params_text("[1, 2]", &parse), s("[1, 2]"));
-        assert_eq!(parse_sampling_params_text("\"text\"", &parse), s("\"text\""));
+        assert_eq!(
+            parse_sampling_params_text("\"text\"", &parse),
+            s("\"text\"")
+        );
         assert_eq!(parse_sampling_params_text("{broken", &parse), s("{broken"));
     }
 
@@ -381,25 +448,29 @@ mod tests {
         // While the text still reads as the value, the text is shown.
         let text = "{\n  \"temperature\": 1\n}";
         let value = object(vec![("temperature", ConfigValue::Number(1.0))]);
-        assert_eq!(sync_sampling_params_text(text, &value, &parse, &stringify), text);
+        assert_eq!(sync_sampling_params_text(text, &value, &parse), text);
         let typed = "{\"temperature\": 1}";
-        assert_eq!(
-            sync_sampling_params_text(typed, &value, &parse, &stringify),
-            typed
-        );
+        assert_eq!(sync_sampling_params_text(typed, &value, &parse), typed);
         // Another value: the value's own text.
         let other = object(vec![("temperature", ConfigValue::Number(2.0))]);
         assert_eq!(
-            sync_sampling_params_text(typed, &other, &parse, &stringify),
+            sync_sampling_params_text(typed, &other, &parse),
             "{\n  \"temperature\": 2\n}"
         );
         // Cleared: blank.
-        assert_eq!(sync_sampling_params_text(typed, &ConfigValue::Undefined, &parse, &stringify), "");
+        assert_eq!(
+            sync_sampling_params_text(typed, &ConfigValue::Undefined, &parse),
+            ""
+        );
     }
 
     #[test]
     fn the_apis_that_take_sampling_params() {
-        for api in ["openai-completions", "openai-responses", "azure-openai-responses"] {
+        for api in [
+            "openai-completions",
+            "openai-responses",
+            "azure-openai-responses",
+        ] {
             assert!(sampling_params_apply(Some(api)), "{api}");
         }
         assert!(!sampling_params_apply(Some("anthropic")));
@@ -414,7 +485,10 @@ mod tests {
         let field = SamplingParamsField::SamplingParams;
         assert!(valid_sampling_params(field, &ConfigValue::Undefined));
         assert!(valid_sampling_params(field, &object(vec![])));
-        assert!(valid_sampling_params(field, &object(vec![("temperature", ConfigValue::Number(1.0))])));
+        assert!(valid_sampling_params(
+            field,
+            &object(vec![("temperature", ConfigValue::Number(1.0))])
+        ));
         assert!(!valid_sampling_params(field, &s("{}")));
         assert!(!valid_sampling_params(field, &ConfigValue::Null));
 
@@ -423,7 +497,10 @@ mod tests {
         assert!(valid_sampling_params(
             field,
             &object(vec![
-                ("low", object(vec![("temperature", ConfigValue::Number(0.2))])),
+                (
+                    "low",
+                    object(vec![("temperature", ConfigValue::Number(0.2))])
+                ),
                 ("high", object(vec![])),
                 ("medium", ConfigValue::Undefined),
             ])
@@ -461,13 +538,22 @@ mod tests {
             error.message(),
             "samplingParams of acme/fast must be a JSON object"
         );
-        let by_level = SamplingParamsError::new("acme/fast", SamplingParamsField::SamplingParamsByThinkingLevel);
+        let by_level = SamplingParamsError::new(
+            "acme/fast",
+            SamplingParamsField::SamplingParamsByThinkingLevel,
+        );
         assert_eq!(
             by_level.message(),
             "samplingParamsByThinkingLevel of acme/fast must be a JSON object of objects per thinking level"
         );
-        assert_eq!(SamplingParamsField::SamplingParams.as_str(), "samplingParams");
-        assert_eq!(SamplingParamsField::SamplingParamsByThinkingLevel.as_str(), SAMPLING_PARAMS_FIELDS[1]);
+        assert_eq!(
+            SamplingParamsField::SamplingParams.as_str(),
+            "samplingParams"
+        );
+        assert_eq!(
+            SamplingParamsField::SamplingParamsByThinkingLevel.as_str(),
+            SAMPLING_PARAMS_FIELDS[1]
+        );
     }
 
     #[test]
@@ -479,10 +565,7 @@ mod tests {
                 object(vec![(
                     "models",
                     ConfigValue::Array(vec![
-                        object(vec![
-                            ("id", s("fast")),
-                            ("samplingParams", object(vec![])),
-                        ]),
+                        object(vec![("id", s("fast")), ("samplingParams", object(vec![]))]),
                         // A blank id is dropped by the store.
                         object(vec![("id", s(" ")), ("samplingParams", s("nope"))]),
                     ]),
@@ -491,5 +574,97 @@ mod tests {
         )]);
         assert!(check_sampling_params(&config).is_ok());
         assert!(check_sampling_params(&s("nope")).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod model_sampling_params_depth_tests {
+    //! `json_stringify_pretty()` against `JSON.stringify(value, null, 2)`'s output: two-space
+    //! indent, insertion order, JSON string escaping and JavaScript number text.
+    use super::*;
+
+    fn s(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    #[test]
+    fn containers_are_indented_two_spaces() {
+        assert_eq!(
+            json_stringify_pretty(&ConfigValue::object(vec![
+                ("temperature", ConfigValue::Number(1.0)),
+                ("top_p", ConfigValue::Number(0.9)),
+            ])),
+            "{\n  \"temperature\": 1,\n  \"top_p\": 0.9\n}"
+        );
+        assert_eq!(
+            json_stringify_pretty(&ConfigValue::Array(vec![
+                ConfigValue::Number(1.0),
+                ConfigValue::Array(vec![ConfigValue::Number(2.0)]),
+            ])),
+            "[\n  1,\n  [\n    2\n  ]\n]"
+        );
+        assert_eq!(json_stringify_pretty(&ConfigValue::object(Vec::<(String, ConfigValue)>::new())), "{}");
+        assert_eq!(json_stringify_pretty(&ConfigValue::Array(vec![])), "[]");
+        assert_eq!(json_stringify_pretty(&ConfigValue::Null), "null");
+        assert_eq!(json_stringify_pretty(&ConfigValue::Bool(true)), "true");
+    }
+
+    #[test]
+    fn undefined_is_left_out_of_an_object_and_null_in_an_array() {
+        // `JSON.stringify({a: undefined})` is `{}`; in an array it is `null`.
+        assert_eq!(
+            json_stringify_pretty(&ConfigValue::object(vec![
+                ("a", ConfigValue::Undefined),
+                ("b", ConfigValue::Number(1.0)),
+            ])),
+            "{\n  \"b\": 1\n}"
+        );
+        assert_eq!(
+            json_stringify_pretty(&ConfigValue::Array(vec![
+                ConfigValue::Undefined,
+                ConfigValue::Number(1.0),
+            ])),
+            "[\n  null,\n  1\n]"
+        );
+    }
+
+    #[test]
+    fn strings_are_escaped_as_json_escapes_them() {
+        assert_eq!(json_stringify_pretty(&s("a\"b\\c")), "\"a\\\"b\\\\c\"");
+        assert_eq!(json_stringify_pretty(&s("a\nb\tc\rd")), "\"a\\nb\\tc\\rd\"");
+        assert_eq!(json_stringify_pretty(&s("\u{8}\u{c}")), "\"\\b\\f\"");
+        assert_eq!(json_stringify_pretty(&s("\u{1}")), "\"\\u0001\"");
+        // Non-ASCII is written as itself, not escaped.
+        assert_eq!(json_stringify_pretty(&s("é 中")), "\"é 中\"");
+    }
+
+    #[test]
+    fn numbers_read_as_javascript_writes_them() {
+        assert_eq!(json_stringify_pretty(&ConfigValue::Number(1.0)), "1");
+        assert_eq!(json_stringify_pretty(&ConfigValue::Number(-0.0)), "0");
+        assert_eq!(json_stringify_pretty(&ConfigValue::Number(0.5)), "0.5");
+        assert_eq!(
+            json_stringify_pretty(&ConfigValue::Number(9_007_199_254_740_991.0)),
+            "9007199254740991"
+        );
+        // Past 1e21 and below 1e-6 JavaScript uses an exponent with a sign.
+        assert_eq!(json_stringify_pretty(&ConfigValue::Number(1e21)), "1e+21");
+        assert_eq!(
+            json_stringify_pretty(&ConfigValue::Number(1.5e-7)),
+            "1.5e-7"
+        );
+        assert_eq!(
+            json_stringify_pretty(&ConfigValue::Number(1e-6)),
+            "0.000001"
+        );
+        // `JSON.stringify(NaN)` and the infinities are `null`.
+        assert_eq!(
+            json_stringify_pretty(&ConfigValue::Number(f64::NAN)),
+            "null"
+        );
+        assert_eq!(
+            json_stringify_pretty(&ConfigValue::Number(f64::INFINITY)),
+            "null"
+        );
     }
 }

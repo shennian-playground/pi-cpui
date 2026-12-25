@@ -1047,3 +1047,115 @@ mod tests {
         ));
     }
 }
+
+
+#[cfg(test)]
+mod mcp_add_depth_tests {
+    use super::*;
+
+    fn text(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    #[test]
+    fn add_values_accept_text_and_reference_objects_only() {
+        let value = ConfigValue::object(vec![
+            ("FIELD".to_string(), text("abc")),
+            (
+                "REF".to_string(),
+                ConfigValue::object(vec![("reference".to_string(), text("TOKEN"))]),
+            ),
+        ]);
+        let parsed = read_mcp_add_values(Some(&value)).unwrap();
+        assert_eq!(
+            parsed,
+            vec![
+                ("FIELD".to_string(), McpImportFieldValue::Text("abc".to_string())),
+                ("REF".to_string(), McpImportFieldValue::Reference("TOKEN".to_string())),
+            ]
+        );
+        assert_eq!(read_mcp_add_values(None), Some(Vec::new()));
+        assert_eq!(read_mcp_add_values(Some(&text("nope"))), None);
+        assert_eq!(
+            read_mcp_add_values(Some(&ConfigValue::object(vec![(
+                "X".to_string(),
+                ConfigValue::object(vec![("reference".to_string(), ConfigValue::Number(1.0))]),
+            )]))),
+            None
+        );
+    }
+
+    #[test]
+    fn secret_references_require_string_names() {
+        let value = ConfigValue::object(vec![
+            ("headers.Authorization".to_string(), text("AUTH_TOKEN")),
+            ("headers.X".to_string(), text("X_TOKEN")),
+        ]);
+        assert_eq!(
+            read_mcp_add_secret_references(Some(&value)).unwrap(),
+            vec![
+                ("headers.Authorization".to_string(), "AUTH_TOKEN".to_string()),
+                ("headers.X".to_string(), "X_TOKEN".to_string()),
+            ]
+        );
+        let invalid = ConfigValue::object(vec![(
+            "headers.Authorization".to_string(),
+            ConfigValue::Bool(true),
+        )]);
+        assert_eq!(read_mcp_add_secret_references(Some(&invalid)), None);
+        assert_eq!(read_mcp_add_secret_references(None), Some(Vec::new()));
+    }
+
+    #[test]
+    fn host_environment_names_skip_env_and_commands() {
+        let config = ConfigValue::object(vec![
+            ("url".to_string(), text("https://${HOST_TOKEN}@example.test")),
+            (
+                "headers".to_string(),
+                ConfigValue::object(vec![
+                    ("Authorization".to_string(), text("Bearer ${AUTH_TOKEN}")),
+                    ("X-Other".to_string(), text("plain")),
+                ]),
+            ),
+            ("env".to_string(), ConfigValue::object(vec![("LOCAL".to_string(), text("${LOCAL}"))])),
+        ]);
+        let names = mcp_host_env_names(
+            &config,
+            &|value| {
+                value
+                    .split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
+                    .filter(|part| !part.is_empty())
+                    .map(|part| part.to_string())
+                    .collect()
+            },
+            &|value| value.starts_with('!'),
+            &[
+                ("HOST_TOKEN".to_string(), "a".to_string()),
+                ("AUTH_TOKEN".to_string(), "b".to_string()),
+                ("LOCAL".to_string(), "c".to_string()),
+            ],
+        );
+        assert_eq!(names, vec!["AUTH_TOKEN".to_string()]);
+        let no_password = mcp_host_env_names(
+            &ConfigValue::object(vec![(
+                "url".to_string(),
+                text("https://${PI_WEB_PASSWORD}@example.test"),
+            )]),
+            &|_| vec!["PI_WEB_PASSWORD".to_string()],
+            &|_| false,
+            &[("PI_WEB_PASSWORD".to_string(), "secret".to_string())],
+        );
+        assert!(no_password.is_empty());
+    }
+
+    #[test]
+    fn the_request_limits_match_the_source() {
+        assert_eq!(MCP_ADD_MAX_TEXT, 256 * 1024);
+        assert_eq!(MAX_FIELD_VALUE, 64 * 1024);
+        assert_eq!(MAX_FIELDS, 200);
+        assert_eq!(MAX_FIELD_REFERENCE, 256);
+        assert_eq!(McpScope::Global.as_str(), "global");
+        assert_eq!(McpScope::Project.as_str(), "project");
+        assert_eq!(McpRefusalReason::HostEnvConfirm.as_str(), "host-env-confirm");
+    }
+}

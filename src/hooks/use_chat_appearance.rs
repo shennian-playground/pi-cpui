@@ -162,6 +162,8 @@ pub struct AppearanceStore {
     pub width_stored: Option<String>,
     pub font_stored: Option<String>,
     pub listeners: usize,
+    /// How many listener callbacks `set` has run so far (`listeners.forEach`).
+    pub notified: u64,
 }
 
 impl AppearanceStore {
@@ -205,8 +207,27 @@ impl AppearanceStore {
             AppearanceKey::Width => self.width_stored = Some(appearance_storage_value(next)),
             AppearanceKey::FontSize => self.font_stored = Some(appearance_storage_value(next)),
         }
+        self.notified += self.listeners as u64;
         appearance_storage_value(next)
     }
+}
+
+/// `readStoredPreference(key)`: the storage read's result, with a throw mapped
+/// to the `null` the source returns from its catch.
+pub fn read_stored_preference(
+    read: impl FnOnce() -> Result<Option<String>, ()>,
+) -> Option<String> {
+    read().ok().flatten()
+}
+
+/// `setPreference`'s best-effort storage write: returns whether it succeeded.
+/// The source swallows both a throw and the absence of `window`.
+pub fn write_stored_preference(
+    key: &str,
+    value: &str,
+    write: impl FnOnce(&str, &str) -> Result<(), ()>,
+) -> bool {
+    write(key, value).is_ok()
 }
 
 #[cfg(test)]
@@ -294,5 +315,76 @@ mod use_chat_appearance_extra_tests {
         assert_eq!(store.listeners, 1);
         store.unsubscribe();
         assert_eq!(store.listeners, 0);
+    }
+}
+
+#[cfg(test)]
+mod use_chat_appearance_depth_tests {
+    use super::*;
+
+    #[test]
+    fn storage_read_and_write_are_best_effort() {
+        assert_eq!(
+            read_stored_preference(|| Ok(Some("1500".to_string()))),
+            Some("1500".to_string())
+        );
+        assert_eq!(read_stored_preference(|| Ok(None)), None);
+        assert_eq!(read_stored_preference(|| Err(())), None);
+        assert!(write_stored_preference("k", "v", |key, value| {
+            assert_eq!((key, value), ("k", "v"));
+            Ok(())
+        }));
+        assert!(!write_stored_preference("k", "v", |_, _| Err(())));
+    }
+
+    #[test]
+    fn each_set_notifies_every_subscribed_listener_and_keeps_storage_keyed() {
+        let mut store = AppearanceStore::default();
+        store.subscribe();
+        store.subscribe();
+        assert_eq!(store.listeners, 2);
+        let raw = store.set(AppearanceKey::Width, 100.0);
+        assert_eq!(raw, "820");
+        assert_eq!(store.notified, 2);
+        assert_eq!(store.width_stored.as_deref(), Some("820"));
+        assert_eq!(store.font_stored, None);
+        let raw = store.set(AppearanceKey::FontSize, 30.0);
+        assert_eq!(raw, "24");
+        assert_eq!(store.notified, 4);
+        assert_eq!(store.font_stored.as_deref(), Some("24"));
+        assert_eq!(store.width_stored.as_deref(), Some("820"));
+        store.unsubscribe();
+        store.set(AppearanceKey::Width, 1200.0);
+        assert_eq!(store.notified, 5);
+        assert_eq!(store.listeners, 1);
+        assert_eq!(store.width_stored.as_deref(), Some("1200"));
+    }
+
+    #[test]
+    fn clamping_edges_match_javascript_rounding() {
+        assert_eq!(clamp_chat_content_width(819.5), 820.0);
+        assert_eq!(clamp_chat_content_width(2000.4), 2000.0);
+        assert_eq!(clamp_chat_content_width(f64::INFINITY), 820.0);
+        assert_eq!(clamp_chat_content_font_size(Some(12.4)), 12.0);
+        assert_eq!(clamp_chat_content_font_size(Some(24.5)), 24.0);
+        assert_eq!(clamp_chat_content_font_size(Some(f64::NEG_INFINITY)), 14.0);
+        assert_eq!(terminal_font_size(Some(12.0)), 11.0);
+        assert_eq!(terminal_font_size(Some(24.0)), 23.0);
+    }
+
+    #[test]
+    fn server_read_does_not_cache_and_later_set_builds_from_storage() {
+        let mut store = AppearanceStore::default();
+        assert_eq!(store.snapshot(true), ChatAppearance::default());
+        assert!(store.appearance.is_none());
+        // set calls getSnapshot (client): builds default first, then applies.
+        let raw = store.set(AppearanceKey::Width, 1400.0);
+        assert_eq!(raw, "1400");
+        assert_eq!(
+            store.appearance,
+            Some(ChatAppearance { width: 1400.0, font_size: 14.0 })
+        );
+        assert_eq!(store.width_stored.as_deref(), Some("1400"));
+        assert_eq!(store.notified, 0);
     }
 }

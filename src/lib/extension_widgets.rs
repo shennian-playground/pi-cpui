@@ -141,3 +141,53 @@ mod tests {
         );
     }
 }
+
+
+#[cfg(test)]
+mod extension_widgets_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_widget_keeps_its_order_and_placement_on_update() {
+        let widgets = vec![ExtensionWidgetItem {
+            key: "a".to_string(),
+            lines: vec!["one".to_string()],
+            placement: WidgetPlacement::AboveEditor,
+        }];
+        let next = update_extension_widgets(
+            &widgets,
+            "a",
+            Some(vec!["updated".to_string()]),
+            WidgetPlacement::BelowEditor,
+        );
+        assert_eq!(next.len(), 1);
+        assert_eq!(next[0].lines, vec!["updated".to_string()]);
+        assert_eq!(next[0].placement, WidgetPlacement::BelowEditor);
+    }
+
+    #[test]
+    fn removing_preserves_other_widgets_in_order() {
+        let widgets = vec![
+            ExtensionWidgetItem {
+                key: "a".to_string(),
+                lines: vec!["1".to_string()],
+                placement: WidgetPlacement::AboveEditor,
+            },
+            ExtensionWidgetItem {
+                key: "b".to_string(),
+                lines: vec!["2".to_string()],
+                placement: WidgetPlacement::BelowEditor,
+            },
+        ];
+        let next = update_extension_widgets(&widgets, "a", None, WidgetPlacement::AboveEditor);
+        assert_eq!(next, vec![widgets[1].clone()]);
+        let unchanged = update_extension_widgets(&widgets, "missing", None, WidgetPlacement::AboveEditor);
+        assert_eq!(unchanged, widgets);
+    }
+
+    #[test]
+    fn the_default_placement_is_above_the_editor() {
+        assert_eq!(WidgetPlacement::default(), WidgetPlacement::AboveEditor);
+        assert_eq!(WidgetPlacement::AboveEditor.as_str(), "aboveEditor");
+    }
+}

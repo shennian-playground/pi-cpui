@@ -62,18 +62,26 @@ pub const PARENT_TOOL_TEXT_LIMIT: usize = 4_000;
 /// `clipToolText()`: `text` cut to `PARENT_TOOL_TEXT_LIMIT` around a note, keeping
 /// every character (a surrogate pair in the source) whole.
 pub fn clip_tool_text(text: &str) -> String {
-    let characters: Vec<char> = text.chars().collect();
-    if characters.len() <= PARENT_TOOL_TEXT_LIMIT {
+    // `text.length` is UTF-16 units; the surrogate checks keep both halves of a
+    // pair on the same side of the cut.
+    let units: Vec<u16> = text.encode_utf16().collect();
+    if units.len() <= PARENT_TOOL_TEXT_LIMIT {
         return text.to_string();
     }
     let keep = PARENT_TOOL_TEXT_LIMIT / 2;
-    let head = keep;
-    let tail = characters.len() - keep;
+    let mut head = keep;
+    let mut tail = units.len() - keep;
+    if (0xd800..=0xdbff).contains(&units[head - 1]) {
+        head -= 1;
+    }
+    if (0xdc00..=0xdfff).contains(&units[tail]) {
+        tail += 1;
+    }
     format!(
         "{}[… {} characters omitted …]{}",
-        characters[..head].iter().collect::<String>(),
+        String::from_utf16_lossy(&units[..head]),
         tail - head,
-        characters[tail..].iter().collect::<String>()
+        String::from_utf16_lossy(&units[tail..])
     )
 }
 
@@ -255,14 +263,11 @@ pub fn parent_context_messages(messages: &[ParentMessage]) -> Vec<JsonValue> {
                         "toolCallId".to_string(),
                         JsonValue::Text(tool_call_id.clone()),
                     ),
-                    (
-                        "toolName".to_string(),
-                        match tool_name {
-                            Some(name) => JsonValue::Text(name.clone()),
-                            None => JsonValue::Null,
-                        },
-                    ),
                 ];
+                // `toolName: undefined` is dropped by `JSON.stringify`.
+                if let Some(name) = tool_name {
+                    object.push(("toolName".to_string(), JsonValue::Text(name.clone())));
+                }
                 if *is_error {
                     object.push(("isError".to_string(), JsonValue::Bool(true)));
                 }
@@ -294,7 +299,8 @@ fn older(count: usize) -> String {
 pub fn serialize_parent_context(messages: &[ParentMessage], limit: usize) -> String {
     let visible = parent_context_messages(messages);
     let whole = json_stringify(&JsonValue::Array(visible.clone()));
-    if whole.chars().count() <= limit {
+    let units = |value: &str| value.encode_utf16().count();
+    if units(&whole) <= limit {
         return whole;
     }
     let mut kept: Vec<String> = Vec::new();
@@ -303,7 +309,7 @@ pub fn serialize_parent_context(messages: &[ParentMessage], limit: usize) -> Str
     while index > 0 {
         index -= 1;
         let item = json_stringify(&visible[index]);
-        let next = size + item.chars().count() + if kept.is_empty() { 0 } else { 1 };
+        let next = size + units(&item) + if kept.is_empty() { 0 } else { 1 };
         if next > limit {
             break;
         }
@@ -323,14 +329,19 @@ pub fn serialize_parent_context(messages: &[ParentMessage], limit: usize) -> Str
         Some(newest) => json_stringify(newest),
         None => "null".to_string(),
     };
-    let characters: Vec<char> = newest.chars().collect();
-    // Never start on the second half of a pair (an emoji cut in two): every character
-    // is whole here, so only the length is trimmed.
-    let start = characters.len().saturating_sub(limit);
+    let newest_units: Vec<u16> = newest.encode_utf16().collect();
+    // Never start on the second half of a pair (an emoji cut in two).
+    let mut start = newest_units.len().saturating_sub(limit);
+    if newest_units
+        .get(start)
+        .is_some_and(|unit| (0xdc00..=0xdfff).contains(unit))
+    {
+        start += 1;
+    }
     format!(
         "[Parent context truncated: {} omitted, and the start of the latest one]\n…{}",
         older(visible.len().saturating_sub(1)),
-        characters[start..].iter().collect::<String>()
+        String::from_utf16_lossy(&newest_units[start..])
     )
 }
 
@@ -604,5 +615,201 @@ mod tests {
         assert!(exact.no_context_files);
         assert_eq!(exact.system_prompt.as_deref(), Some(" "));
         assert_eq!(exact.system_prompt_override, Some(()));
+    }
+}
+
+#[cfg(test)]
+mod subagent_prompt_depth_tests {
+    use super::*;
+
+    fn object(pairs: Vec<(&str, JsonValue)>) -> JsonValue {
+        JsonValue::Object(
+            pairs
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
+    }
+
+    fn text(value: &str) -> JsonValue {
+        JsonValue::Text(value.to_string())
+    }
+
+    #[test]
+    fn an_exact_prompt_sends_the_profile_body_alone() {
+        let plan = build_subagent_prompt_plan(
+            "profile",
+            &[],
+            false,
+            false,
+            None,
+            "task",
+            Some("context"),
+        );
+        assert!(plan.chat_only);
+        assert_eq!(plan.append_system_prompt, vec!["profile"]);
+        assert_eq!(plan.delegated_task, "task\n\ncontext");
+        assert_eq!(plan.exact_system_prompt.as_deref(), Some("profile"));
+        // Replace mode with tools behaves the same way.
+        let plan = build_subagent_prompt_plan(
+            "profile",
+            &["read".to_string()],
+            false,
+            false,
+            Some("replace"),
+            "task",
+            Some("ctx"),
+        );
+        assert!(!plan.chat_only);
+        assert_eq!(plan.exact_system_prompt.as_deref(), Some("profile"));
+        // Append mode keeps the context in the system prompt and the task alone.
+        let plan = build_subagent_prompt_plan(
+            "profile",
+            &["read".to_string()],
+            false,
+            false,
+            Some("append"),
+            "task",
+            Some("ctx"),
+        );
+        assert_eq!(plan.append_system_prompt, vec!["profile", "ctx"]);
+        assert_eq!(plan.delegated_task, "task");
+        assert_eq!(plan.exact_system_prompt, None);
+        // An empty context is the same as none.
+        let plan = build_subagent_prompt_plan(
+            "profile",
+            &[],
+            false,
+            false,
+            None,
+            "task",
+            Some(""),
+        );
+        assert_eq!(plan.delegated_task, "task");
+    }
+
+    #[test]
+    fn a_long_tool_text_keeps_the_start_and_end_in_utf16_units() {
+        let short = "a".repeat(PARENT_TOOL_TEXT_LIMIT);
+        assert_eq!(clip_tool_text(&short), short);
+        let long = "a".repeat(PARENT_TOOL_TEXT_LIMIT + 100);
+        let clipped = clip_tool_text(&long);
+        assert!(clipped.starts_with("a".repeat(2000).as_str()));
+        assert!(clipped.ends_with("a".repeat(2000).as_str()));
+        assert!(clipped.contains("[… 100 characters omitted …]"));
+        // A pair straddling the cut stays whole.
+        let text = format!("{}😀{}", "a".repeat(1999), "a".repeat(2100));
+        let clipped = clip_tool_text(&text);
+        assert!(!clipped.contains('\u{FFFD}'));
+        // Emoji count as two units each.
+        let emoji = format!("{}b", "😀".repeat(2001));
+        let clipped = clip_tool_text(&emoji);
+        assert!(clipped.contains("characters omitted"));
+    }
+
+    #[test]
+    fn arguments_clip_every_nested_string() {
+        let long = "x".repeat(PARENT_TOOL_TEXT_LIMIT + 1);
+        let value = object(vec![
+            ("a", text(&long)),
+            ("b", JsonValue::Array(vec![text(&long), JsonValue::Number(1.0)])),
+        ]);
+        let clipped = clip_tool_arguments(&value);
+        let JsonValue::Object(entries) = &clipped else { panic!() };
+        assert!(matches!(&entries[0].1, JsonValue::Text(text) if text.contains("characters omitted")));
+        let JsonValue::Array(items) = &entries[1].1 else { panic!() };
+        assert!(matches!(&items[0], JsonValue::Text(text) if text.contains("characters omitted")));
+        assert_eq!(items[1], JsonValue::Number(1.0));
+    }
+
+    #[test]
+    fn visible_content_names_text_and_omits_images() {
+        let content = JsonValue::Array(vec![
+            object(vec![("type", text("text")), ("text", text("hi"))]),
+            object(vec![("type", text("image")), ("mimeType", text("image/png"))]),
+            object(vec![("type", text("thinking")), ("thinking", text("t"))]),
+            JsonValue::Text("loose".to_string()),
+        ]);
+        assert_eq!(
+            visible_content(&content, |value| value.to_string()),
+            JsonValue::Array(vec![
+                object(vec![("type", text("text")), ("text", text("hi"))]),
+                object(vec![("type", text("text")), ("text", text("[image/png image omitted]"))]),
+            ])
+        );
+        assert_eq!(
+            visible_content(&text("a"), |value| format!("[{value}]")),
+            text("[a]")
+        );
+        assert_eq!(visible_content(&JsonValue::Null, |v| v.to_string()), text(""));
+    }
+
+    #[test]
+    fn the_parent_conversation_drops_unknown_roles_and_absent_tool_names() {
+        let messages = vec![
+            ParentMessage::User {
+                content: text("hello"),
+            },
+            ParentMessage::Assistant {
+                content: vec![
+                    object(vec![("type", text("text")), ("text", text("answer"))]),
+                    object(vec![("type", text("thinking")), ("thinking", text("hidden"))]),
+                ],
+            },
+            ParentMessage::ToolResult {
+                tool_call_id: "call".into(),
+                tool_name: None,
+                is_error: true,
+                content: text("out"),
+            },
+            ParentMessage::Other,
+        ];
+        let visible = parent_context_messages(&messages);
+        assert_eq!(visible.len(), 3);
+        assert_eq!(
+            visible[0],
+            object(vec![("role", text("user")), ("content", text("hello"))])
+        );
+        let JsonValue::Object(assistant) = &visible[1] else { panic!() };
+        let JsonValue::Array(blocks) = &assistant[1].1 else { panic!() };
+        assert_eq!(blocks.len(), 1);
+        let JsonValue::Object(tool) = &visible[2] else { panic!() };
+        assert!(!tool.iter().any(|(key, _)| key == "toolName"));
+        assert!(tool.iter().any(|(key, value)| key == "isError" && *value == JsonValue::Bool(true)));
+    }
+
+    #[test]
+    fn the_parent_context_keeps_the_newest_whole_messages() {
+        let messages: Vec<ParentMessage> = (0..10)
+            .map(|index| ParentMessage::User {
+                content: text(&format!("message {index}")),
+            })
+            .collect();
+        let whole = serialize_parent_context(&messages, 10_000);
+        assert!(whole.starts_with('['));
+        let limited = serialize_parent_context(&messages, 200);
+        assert!(limited.starts_with("[Parent context truncated: "));
+        assert!(limited.contains("older messages omitted]"));
+        // The newest message is in the kept part.
+        assert!(limited.contains("message 9"));
+        // A single newest message larger than the limit keeps its end.
+        let big = vec![ParentMessage::User {
+            content: text(&"z".repeat(500)),
+        }];
+        let limited = serialize_parent_context(&big, 100);
+        assert!(limited.contains("and the start of the latest one"));
+    }
+
+    #[test]
+    fn the_exact_loader_has_no_prompt_of_its_own() {
+        let append = subagent_prompt_loader_options(&["p".to_string()], None);
+        assert!(!append.no_context_files);
+        assert_eq!(append.system_prompt, None);
+        assert_eq!(append.system_prompt_override, None);
+        let exact = subagent_prompt_loader_options(&["p".to_string()], Some("body"));
+        assert!(exact.no_context_files);
+        assert_eq!(exact.system_prompt.as_deref(), Some(" "));
+        assert_eq!(exact.system_prompt_override, Some(()));
+        assert!(exact.no_prompt_templates && exact.no_themes);
     }
 }

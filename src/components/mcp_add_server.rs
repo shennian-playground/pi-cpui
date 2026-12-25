@@ -1200,3 +1200,59 @@ mod tests {
         assert!(view.use_name.is_none());
     }
 }
+
+#[cfg(test)]
+mod mcp_add_server_depth_tests {
+    use super::*;
+
+    fn simple_field(kind: &str) -> McpImportField {
+        McpImportField {
+            id: "token".into(),
+            kind: kind.into(),
+            label: "Token".into(),
+            targets: Vec::new(),
+            optional: false,
+            default_value: None,
+            options: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn catalogs_and_refusals_match_the_source() {
+        assert_eq!(
+            mcp_catalog_labels(),
+            &["glama.ai", "smithery.ai", "mcp.so", "MCP Registry", "github.com/mcp"]
+        );
+        assert_eq!(MCP_CATALOGS.len(), 5);
+        assert_eq!(mcp_add_refusal_key("server-invalid"), Some("mcp.add.refused.server-invalid"));
+        assert_eq!(mcp_add_refusal_key("web-password"), Some("mcp.add.blocked.web-password"));
+        assert_eq!(mcp_add_refusal_key("other"), None);
+        assert_eq!(NAME_NOTE_CODES, ["name-derived", "name-sanitized", "name-deduplicated", "name-taken"]);
+        assert_eq!(names_hidden_line(), "mcp.detail.valuesHidden");
+    }
+
+    #[test]
+    fn name_editing_and_input_kinds() {
+        assert!(!name_edited(None, Some("s")));
+        assert!(name_edited(Some("typed"), Some("s")));
+        assert!(!name_edited(Some("s"), Some("s")));
+        assert!(name_edited(Some(""), None));
+
+        let field = simple_field("password");
+        let extras = McpAddFieldExtras::default();
+        let typing = mcp_add_field_input_view(&field, &[field.clone()], None, None, None, None, &extras);
+        assert_eq!(typing.input_type, "password");
+        assert_eq!(typing.class, "mcp-add-input");
+        assert_eq!(typing.label, "Token");
+        assert!(typing.takes_variable);
+
+        let select = true;
+        let _ = select;
+        let mut kind = simple_field("select");
+        kind.options = vec!["a".into(), "b".into()];
+        let view = mcp_add_field_input_view(&kind, &[kind.clone()], Some("custom"), None, None, None, &extras);
+        assert_eq!(view.input_type, "select");
+        assert!(view.choose_option.is_some());
+        assert_eq!(view.options, vec!["a".to_string(), "b".to_string()]);
+    }
+}

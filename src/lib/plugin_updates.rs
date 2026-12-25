@@ -3,8 +3,11 @@
 
 use crate::lib::mcp_config_values::ConfigValue;
 use crate::lib::mcp_import_links::ParseJsonc;
+use crate::lib::node_cli::{
+    node_cli_invocation, NodeCliInvocation, NodeCliLookupOptions, NodeCliName,
+};
 use crate::lib::npm_source::parse_npm_source;
-use crate::lib::project_command_env::is_host_runtime_variable;
+use crate::lib::project_command_env::sanitize_project_command_environment;
 
 pub const MODULE: &str = "lib/plugin-updates.ts";
 
@@ -163,9 +166,9 @@ pub fn result(
 /// `.npmrc`, which expands `${VAR}` from this environment into the registry it names, auth tokens
 /// included.
 ///
-/// TODO(untranslated): `sanitizeProjectCommandEnvironment()` lives in `lib/project-command-env.ts`,
-/// which belongs to another manifest line and only has `isHostRuntimeVariable()` so far. The loop below
-/// is that function's body; once that line translates it, call it instead.
+/// `sanitizeProjectCommandEnvironment()` is `lib/project-command-env.rs`'s, as the source imports it:
+/// the host's variables without the ones that configure or guard this process. `windows` is
+/// `process.platform === "win32"`, where the dropped names compare case-insensitively.
 pub fn update_check_environment(
     overrides: Option<&[(String, String)]>,
     base: &[(String, String)],
@@ -184,23 +187,27 @@ pub fn update_check_environment(
         }
         None => base.to_vec(),
     };
-    merged
-        .into_iter()
-        .filter(|(name, _)| !is_host_runtime_variable(name, if windows { "win32" } else { "" }))
-        .collect()
+    sanitize_project_command_environment(&merged, if windows { "win32" } else { "" })
+}
+
+/// `nodeCliInvocation("npm", args)`: the bundled `npm-cli.js` through `node` when it is there, else
+/// the bare command. `lib/node-cli.rs` is the translation.
+pub fn npm_cli_invocation(args: &[String]) -> NodeCliInvocation {
+    node_cli_invocation(NodeCliName::Npm, args, &NodeCliLookupOptions::default())
 }
 
 /// `join(installedPath, "package.json")`.
 fn package_json_path(installed_path: &str) -> String {
-    let separator = if installed_path.ends_with('/') { "" } else { "/" };
+    let separator = if installed_path.ends_with('/') {
+        ""
+    } else {
+        "/"
+    };
     format!("{installed_path}{separator}package.json")
 }
 
 /// `readInstalledVersion()`: the version the installed package declares.
-pub fn read_installed_version(
-    package_json: &str,
-    parse: ParseJsonc<'_>,
-) -> Result<String, String> {
+pub fn read_installed_version(package_json: &str, parse: ParseJsonc<'_>) -> Result<String, String> {
     let parsed = parse(package_json)?;
     match parsed.get("version") {
         Some(ConfigValue::String(version)) if semver::valid(version) => Ok(version.clone()),
@@ -262,7 +269,11 @@ pub struct PluginUpdateContext<'a> {
     /// `process.env`.
     pub env: Vec<(String, String)>,
     /// `execFileAsync()`: the child's stdout, or the error it failed with.
-    pub run_command: Box<dyn Fn(&str, &[String], &str, &[(String, String)]) -> Result<String, String> + 'a>,
+    pub run_command:
+        Box<dyn Fn(&str, &[String], &str, &[(String, String)]) -> Result<String, String> + 'a>,
+    /// `nodeCliInvocation("npm", args)`: what a bare `npm` runs as. `npm_cli_invocation()` is the
+    /// crate's, through `lib/node-cli.rs`; a test passes its own.
+    pub npm_invocation: Box<dyn Fn(&[String]) -> NodeCliInvocation + 'a>,
     /// `existsSync()`.
     pub exists: Box<dyn Fn(&str) -> bool + 'a>,
     /// `readFileSync(path, "utf8")`.
@@ -278,7 +289,13 @@ fn check_npm_package(
 ) -> Result<PluginUpdateResult, String> {
     let installed_path = match &pkg.installed_path {
         Some(path) if (context.exists)(path) => path,
-        _ => return Ok(result(pkg, PluginUpdateState::Error, Some("Package is not installed.".to_string()))),
+        _ => {
+            return Ok(result(
+                pkg,
+                PluginUpdateState::Error,
+                Some("Package is not installed.".to_string()),
+            ))
+        }
     };
     let Some(npm) = parse_npm_source(&pkg.source) else {
         return Ok(result(pkg, PluginUpdateState::Unsupported, None));
@@ -296,7 +313,10 @@ fn check_npm_package(
             Some("Invalid npmCommand.".to_string()),
         ));
     }
-    let current = read_installed_version(&(context.read_text)(&package_json_path(installed_path))?, context.parse)?;
+    let current = read_installed_version(
+        &(context.read_text)(&package_json_path(installed_path))?,
+        context.parse,
+    )?;
     let mut args = command_args;
     args.push("view".to_string());
     args.push(npm.spec.clone());
@@ -304,9 +324,13 @@ fn check_npm_package(
     args.push("--json".to_string());
     let env = update_check_environment(None, &context.env, context.windows);
     // A bare `npm` resolves to `npm.cmd` on Windows, which `execFile` cannot spawn (CVE-2024-27980);
-    // the host runs the bundled `npm-cli.js` through `node` instead.
-    //
-    // TODO(untranslated): `nodeCliInvocation()` (`lib/node-cli.ts`) is the host's half of that.
+    // `nodeCliInvocation("npm", args)` runs the bundled `npm-cli.js` through `node` instead.
+    let (command, args) = if command == "npm" {
+        let invocation = (context.npm_invocation)(&args);
+        (invocation.command, invocation.args)
+    } else {
+        (command, args)
+    };
     let stdout = (context.run_command)(&command, &args, &context.cwd, &env)?;
     let range = match &npm.version {
         Some(version) if semver::valid_range(version) => Some(version.clone()),
@@ -328,10 +352,19 @@ fn check_git_package(
 ) -> Result<PluginUpdateResult, String> {
     let installed_path = match &pkg.installed_path {
         Some(path) if (context.exists)(path) => path.clone(),
-        _ => return Ok(result(pkg, PluginUpdateState::Error, Some("Package is not installed.".to_string()))),
+        _ => {
+            return Ok(result(
+                pkg,
+                PluginUpdateState::Error,
+                Some("Package is not installed.".to_string()),
+            ))
+        }
     };
     let mut git_env = context.env.clone();
-    match git_env.iter_mut().find(|(name, _)| name == "GIT_TERMINAL_PROMPT") {
+    match git_env
+        .iter_mut()
+        .find(|(name, _)| name == "GIT_TERMINAL_PROMPT")
+    {
         Some(slot) => slot.1 = "0".to_string(),
         None => git_env.push(("GIT_TERMINAL_PROMPT".to_string(), "0".to_string())),
     }
@@ -437,10 +470,10 @@ pub struct PluginUpdateFilter {
 
 /// The parts of `semver` this file uses: `valid`, `validRange`, `gt`, `maxSatisfying` and `rcompare`.
 ///
-/// TODO(untranslated): `semver` is a dependency, not part of pi-web's source. The crate has no semver
-/// crate, so this is a port of the strict parsing and of the range syntax npm sources use (`=`, `<`,
-/// `<=`, `>`, `>=`, `^`, `~`, x-ranges, `||`). Pre-release ordering follows semver's rules; a
-/// pre-release is never satisfied by a range without one, as `semver` decides.
+/// `semver` is npm's dependency, not part of pi-web's source, and the crate has no semver crate: this
+/// is a port of the strict parsing and of the range syntax npm sources use (`=`, `<`, `<=`, `>`, `>=`,
+/// `^`, `~`, x-ranges, `||`). Pre-release ordering follows semver's rules; a pre-release is never
+/// satisfied by a range without one, as `semver` decides.
 pub mod semver {
     use std::cmp::Ordering;
 
@@ -519,14 +552,12 @@ pub mod semver {
             Some(index) => {
                 let build = &text[index + 1..];
                 if build.is_empty()
-                    || !build
-                        .split('.')
-                        .all(|part| {
-                            !part.is_empty()
-                                && part.chars().all(|character| {
-                                    character.is_ascii_alphanumeric() || character == '-'
-                                })
-                        })
+                    || !build.split('.').all(|part| {
+                        !part.is_empty()
+                            && part.chars().all(|character| {
+                                character.is_ascii_alphanumeric() || character == '-'
+                            })
+                    })
                 {
                     return None;
                 }
@@ -715,7 +746,12 @@ pub mod semver {
 
     fn parse_comparator(text: &str) -> Option<Comparator> {
         let text = text.trim();
-        if text.is_empty() || text == "*" || text == "x" || text == "X" || text.eq_ignore_ascii_case("latest") {
+        if text.is_empty()
+            || text == "*"
+            || text == "x"
+            || text == "X"
+            || text.eq_ignore_ascii_case("latest")
+        {
             return Some(Comparator::Any);
         }
         for (prefix, build) in [
@@ -858,7 +894,9 @@ pub mod semver {
                 .filter_map(parse_comparator)
                 .collect();
             allows_prerelease(&comparators, version)
-                && comparators.iter().all(|comparator| holds(comparator, version))
+                && comparators
+                    .iter()
+                    .all(|comparator| holds(comparator, version))
         })
     }
 
@@ -965,12 +1003,18 @@ mod tests {
     }
 
     fn skip_space(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-        while chars.peek().is_some_and(|character| character.is_whitespace()) {
+        while chars
+            .peek()
+            .is_some_and(|character| character.is_whitespace())
+        {
             chars.next();
         }
     }
 
-    fn expect(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, word: &str) -> Result<(), String> {
+    fn expect(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+        word: &str,
+    ) -> Result<(), String> {
         for expected in word.chars() {
             if chars.next() != Some(expected) {
                 return Err("Unexpected token in JSON".to_string());
@@ -979,7 +1023,9 @@ mod tests {
         Ok(())
     }
 
-    fn parse_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Result<String, String> {
+    fn parse_string(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    ) -> Result<String, String> {
         if chars.next() != Some('"') {
             return Err("Unexpected token in JSON".to_string());
         }
@@ -1051,7 +1097,13 @@ mod tests {
             }
         }
 
-        fn run(&self, command: &str, args: &[String], cwd: &str, _env: &[(String, String)]) -> Result<String, String> {
+        fn run(
+            &self,
+            command: &str,
+            args: &[String],
+            cwd: &str,
+            _env: &[(String, String)],
+        ) -> Result<String, String> {
             self.calls
                 .borrow_mut()
                 .push((command.to_string(), args.to_vec(), cwd.to_string()));
@@ -1072,6 +1124,10 @@ mod tests {
             windows: false,
             env: vec![("PATH".to_string(), "/usr/bin".to_string())],
             run_command: Box::new(|command, args, cwd, env| host.run(command, args, cwd, env)),
+            npm_invocation: Box::new(|args| NodeCliInvocation {
+                command: "npm".to_string(),
+                args: args.to_vec(),
+            }),
             exists: Box::new(|path| host.exists(path)),
             read_text: Box::new(|path| host.read_text(path)),
             parse: &parse,
@@ -1137,7 +1193,11 @@ mod tests {
 
     #[test]
     fn a_result_names_the_package_the_way_the_panel_does() {
-        let npm = result(&pkg("npm:@acme/pi-plugin@^1.0.0", "project", None), PluginUpdateState::UpToDate, None);
+        let npm = result(
+            &pkg("npm:@acme/pi-plugin@^1.0.0", "project", None),
+            PluginUpdateState::UpToDate,
+            None,
+        );
         assert_eq!(npm.display_name, "@acme/pi-plugin");
         assert_eq!(npm.kind, "npm");
         assert_eq!(npm.scope, PluginScope::Project);
@@ -1161,7 +1221,10 @@ mod tests {
             ("PATH".to_string(), "/usr/bin".to_string()),
             ("PORT".to_string(), "3000".to_string()),
             ("NODE_ENV".to_string(), "production".to_string()),
-            ("NEXT_PUBLIC_API".to_string(), "http://localhost".to_string()),
+            (
+                "NEXT_PUBLIC_API".to_string(),
+                "http://localhost".to_string(),
+            ),
             ("PI_WEB_PASSWORD".to_string(), "hunter2".to_string()),
             ("NPM_TOKEN".to_string(), "secret".to_string()),
         ];
@@ -1192,7 +1255,10 @@ mod tests {
             ]
         );
         // On Windows the names compare without case.
-        let windows = vec![("port".to_string(), "3000".to_string()), ("Path".to_string(), "C:\\".to_string())];
+        let windows = vec![
+            ("port".to_string(), "3000".to_string()),
+            ("Path".to_string(), "C:\\".to_string()),
+        ];
         assert_eq!(
             update_check_environment(None, &windows, true),
             vec![("Path".to_string(), "C:\\".to_string())]
@@ -1224,8 +1290,14 @@ mod tests {
         // A list: the highest, or the highest that satisfies the range.
         let list = "[\"1.0.0\",\"1.4.0\",\"2.0.0\",\"not a version\"]";
         assert_eq!(read_latest_version(list, None, &parse).unwrap(), "2.0.0");
-        assert_eq!(read_latest_version(list, Some("^1.0.0"), &parse).unwrap(), "1.4.0");
-        assert_eq!(read_latest_version(list, Some("~1.0.0"), &parse).unwrap(), "1.0.0");
+        assert_eq!(
+            read_latest_version(list, Some("^1.0.0"), &parse).unwrap(),
+            "1.4.0"
+        );
+        assert_eq!(
+            read_latest_version(list, Some("~1.0.0"), &parse).unwrap(),
+            "1.0.0"
+        );
         // Valid JSON that names no usable version.
         for stdout in ["\"latest\"", "[]", "[1, 2]", "{}"] {
             assert_eq!(
@@ -1242,10 +1314,8 @@ mod tests {
 
     #[test]
     fn an_npm_package_is_compared_with_what_npm_publishes() {
-        let host = FakeHost::new(vec![
-            ("/pi/acme/package.json", "{\"version\":\"1.0.0\"}"),
-        ])
-        .answering(vec![Ok("\"1.4.0\"".to_string())]);
+        let host = FakeHost::new(vec![("/pi/acme/package.json", "{\"version\":\"1.0.0\"}")])
+            .answering(vec![Ok("\"1.4.0\"".to_string())]);
         let context = ctx(&host, vec![pkg("npm:acme", "project", Some("/pi/acme"))]);
         let results = check_plugin_updates(&context, None);
         assert_eq!(results.len(), 1);
@@ -1267,15 +1337,24 @@ mod tests {
         let host = FakeHost::new(vec![("/pi/acme/package.json", "{\"version\":\"1.4.0\"}")])
             .answering(vec![Ok("\"1.4.0\"".to_string())]);
         let context = ctx(&host, vec![pkg("npm:acme", "project", Some("/pi/acme"))]);
-        assert_eq!(check_plugin_updates(&context, None)[0].state, PluginUpdateState::UpToDate);
+        assert_eq!(
+            check_plugin_updates(&context, None)[0].state,
+            PluginUpdateState::UpToDate
+        );
     }
 
     #[test]
     fn a_configured_npm_command_is_used_and_a_range_picks_the_version() {
         let host = FakeHost::new(vec![("/pi/acme/package.json", "{\"version\":\"1.0.0\"}")])
             .answering(vec![Ok("[\"1.0.0\",\"1.4.0\",\"2.0.0\"]".to_string())]);
-        let mut context = ctx(&host, vec![pkg("npm:acme@^1.0.0", "user", Some("/pi/acme"))]);
-        context.npm_command = Some(vec!["/opt/npm".to_string(), "--no-update-notifier".to_string()]);
+        let mut context = ctx(
+            &host,
+            vec![pkg("npm:acme@^1.0.0", "user", Some("/pi/acme"))],
+        );
+        context.npm_command = Some(vec![
+            "/opt/npm".to_string(),
+            "--no-update-notifier".to_string(),
+        ]);
         let results = check_plugin_updates(&context, None);
         assert_eq!(results[0].state, PluginUpdateState::UpdateAvailable);
         let calls = host.calls.borrow();
@@ -1301,10 +1380,16 @@ mod tests {
         let context = ctx(&host, vec![pkg("npm:acme", "user", Some("/pi/acme"))]);
         let results = check_plugin_updates(&context, None);
         assert_eq!(results[0].state, PluginUpdateState::Error);
-        assert_eq!(results[0].message.as_deref(), Some("Package is not installed."));
+        assert_eq!(
+            results[0].message.as_deref(),
+            Some("Package is not installed.")
+        );
         // No installed path at all.
         let context = ctx(&host, vec![pkg("npm:acme", "user", None)]);
-        assert_eq!(check_plugin_updates(&context, None)[0].state, PluginUpdateState::Error);
+        assert_eq!(
+            check_plugin_updates(&context, None)[0].state,
+            PluginUpdateState::Error
+        );
         // An empty command.
         let host = FakeHost::new(vec![("/pi/acme/package.json", "{\"version\":\"1.0.0\"}")]);
         let mut context = ctx(&host, vec![pkg("npm:acme", "user", Some("/pi/acme"))]);
@@ -1345,13 +1430,23 @@ mod tests {
                 Ok("origin/main\n".to_string()),
                 Ok(format!("{head}\trefs/heads/main\n")),
             ]);
-        let context = ctx(&host, vec![pkg("git:https://host/acme/repo.git", "user", Some("/pi/repo"))]);
+        let context = ctx(
+            &host,
+            vec![pkg(
+                "git:https://host/acme/repo.git",
+                "user",
+                Some("/pi/repo"),
+            )],
+        );
         let results = check_plugin_updates(&context, None);
         assert_eq!(results[0].state, PluginUpdateState::UpToDate);
         assert_eq!(results[0].kind, "git");
         let calls = host.calls.borrow();
         assert_eq!(
-            calls.iter().map(|(command, args, _)| (command.as_str(), args.join(" "))).collect::<Vec<_>>(),
+            calls
+                .iter()
+                .map(|(command, args, _)| (command.as_str(), args.join(" ")))
+                .collect::<Vec<_>>(),
             vec![
                 ("git", "rev-parse HEAD".to_string()),
                 ("git", "rev-parse --abbrev-ref @{upstream}".to_string()),
@@ -1365,8 +1460,18 @@ mod tests {
             Ok("origin/main\n".to_string()),
             Ok(format!("{other}\trefs/heads/main\n")),
         ]);
-        let context = ctx(&host, vec![pkg("git:https://host/acme/repo.git", "user", Some("/pi/repo"))]);
-        assert_eq!(check_plugin_updates(&context, None)[0].state, PluginUpdateState::UpdateAvailable);
+        let context = ctx(
+            &host,
+            vec![pkg(
+                "git:https://host/acme/repo.git",
+                "user",
+                Some("/pi/repo"),
+            )],
+        );
+        assert_eq!(
+            check_plugin_updates(&context, None)[0].state,
+            PluginUpdateState::UpdateAvailable
+        );
 
         // No upstream: the remote HEAD is asked for instead.
         let host = FakeHost::new(vec![("/pi/repo/package.json", "{}")]).answering(vec![
@@ -1374,8 +1479,18 @@ mod tests {
             Err("fatal: no upstream".to_string()),
             Ok(format!("{head}\tHEAD\n")),
         ]);
-        let context = ctx(&host, vec![pkg("git:https://host/acme/repo.git", "user", Some("/pi/repo"))]);
-        assert_eq!(check_plugin_updates(&context, None)[0].state, PluginUpdateState::UpToDate);
+        let context = ctx(
+            &host,
+            vec![pkg(
+                "git:https://host/acme/repo.git",
+                "user",
+                Some("/pi/repo"),
+            )],
+        );
+        assert_eq!(
+            check_plugin_updates(&context, None)[0].state,
+            PluginUpdateState::UpToDate
+        );
         assert_eq!(host.calls.borrow()[2].1.join(" "), "ls-remote origin HEAD");
     }
 
@@ -1386,7 +1501,14 @@ mod tests {
             Ok("origin/main\n".to_string()),
             Ok("not a hash\n".to_string()),
         ]);
-        let context = ctx(&host, vec![pkg("git:https://host/acme/repo.git", "user", Some("/pi/repo"))]);
+        let context = ctx(
+            &host,
+            vec![pkg(
+                "git:https://host/acme/repo.git",
+                "user",
+                Some("/pi/repo"),
+            )],
+        );
         let results = check_plugin_updates(&context, None);
         assert_eq!(results[0].state, PluginUpdateState::Error);
         assert_eq!(
@@ -1396,7 +1518,14 @@ mod tests {
         // A failed command is reported as the error's message.
         let host = FakeHost::new(vec![("/pi/repo/package.json", "{}")])
             .answering(vec![Err("git: command not found".to_string())]);
-        let context = ctx(&host, vec![pkg("git:https://host/acme/repo.git", "user", Some("/pi/repo"))]);
+        let context = ctx(
+            &host,
+            vec![pkg(
+                "git:https://host/acme/repo.git",
+                "user",
+                Some("/pi/repo"),
+            )],
+        );
         assert_eq!(
             check_plugin_updates(&context, None)[0].message.as_deref(),
             Some("git: command not found")
@@ -1409,7 +1538,10 @@ mod tests {
             ("/pi/a/package.json", "{\"version\":\"1.0.0\"}"),
             ("/pi/b/package.json", "{\"version\":\"1.0.0\"}"),
         ])
-        .answering(vec![Ok("\"2.0.0\"".to_string()), Ok("\"2.0.0\"".to_string())]);
+        .answering(vec![
+            Ok("\"2.0.0\"".to_string()),
+            Ok("\"2.0.0\"".to_string()),
+        ]);
         let packages = vec![
             pkg("npm:a", "project", Some("/pi/a")),
             pkg("npm:b", "user", Some("/pi/b")),
@@ -1452,7 +1584,9 @@ mod tests {
         assert!(semver::valid("1.2.3-alpha.1"));
         assert!(semver::valid("1.2.3+build.5"));
         assert!(semver::valid("1.2.3-rc.1+build.5"));
-        for invalid in ["1.2", "1", "01.2.3", "1.2.3.4", "^1.2.3", "1.2.x", "", "v1.2.3", "1.2.3-"] {
+        for invalid in [
+            "1.2", "1", "01.2.3", "1.2.3.4", "^1.2.3", "1.2.x", "", "v1.2.3", "1.2.3-",
+        ] {
             assert!(!semver::valid(invalid), "{invalid}");
         }
     }
@@ -1467,15 +1601,37 @@ mod tests {
         assert!(semver::gt("1.0.0", "1.0.0-rc.1"));
         assert!(semver::gt("1.0.0-rc.2", "1.0.0-rc.1"));
         assert!(semver::gt("1.0.0-alpha.1", "1.0.0-alpha"));
-        assert!(semver::gt("1.0.0-alpha.beta", "1.0.0-alpha.1"), "numbers sort first");
+        assert!(
+            semver::gt("1.0.0-alpha.beta", "1.0.0-alpha.1"),
+            "numbers sort first"
+        );
         // An unparsable version is never greater.
         assert!(!semver::gt("latest", "1.0.0"));
-        assert_eq!(semver::rcompare("1.0.0", "2.0.0"), std::cmp::Ordering::Greater);
+        assert_eq!(
+            semver::rcompare("1.0.0", "2.0.0"),
+            std::cmp::Ordering::Greater
+        );
     }
 
     #[test]
     fn the_range_syntax_npm_sources_use_is_understood() {
-        for range in ["1.2.3", "^1.2.3", "~1.2.3", ">=1.2.3", ">1.2.3", "<=1.2.3", "<1.2.3", "=1.2.3", "1.x", "1.2.x", "*", "1", "1.2", "latest", "^1.0.0 || ^2.0.0"] {
+        for range in [
+            "1.2.3",
+            "^1.2.3",
+            "~1.2.3",
+            ">=1.2.3",
+            ">1.2.3",
+            "<=1.2.3",
+            "<1.2.3",
+            "=1.2.3",
+            "1.x",
+            "1.2.x",
+            "*",
+            "1",
+            "1.2",
+            "latest",
+            "^1.0.0 || ^2.0.0",
+        ] {
             assert!(semver::valid_range(range), "{range}");
         }
         for range in ["", "not a range", "^", ">=x.y"] {
@@ -1516,7 +1672,11 @@ mod tests {
         ];
         for (version, range, expected) in cases {
             let parsed = semver::parse(version).expect(version);
-            assert_eq!(semver::satisfies(&parsed, range), expected, "{version} in {range}");
+            assert_eq!(
+                semver::satisfies(&parsed, range),
+                expected,
+                "{version} in {range}"
+            );
         }
     }
 
@@ -1534,9 +1694,381 @@ mod tests {
             .iter()
             .map(|version| version.to_string())
             .collect();
-        assert_eq!(semver::max_satisfying(&versions, "^1.0.0").as_deref(), Some("1.4.1"));
-        assert_eq!(semver::max_satisfying(&versions, "*").as_deref(), Some("2.0.0"));
+        assert_eq!(
+            semver::max_satisfying(&versions, "^1.0.0").as_deref(),
+            Some("1.4.1")
+        );
+        assert_eq!(
+            semver::max_satisfying(&versions, "*").as_deref(),
+            Some("2.0.0")
+        );
         assert_eq!(semver::max_satisfying(&versions, "^3.0.0"), None);
         assert_eq!(UPDATE_CHECK_TIMEOUT_MS, 10_000);
+    }
+}
+
+#[cfg(test)]
+mod plugin_updates_depth_tests {
+    //! `updateCheckEnvironment()`, `isPluginSourceCheckable()`, `readLatestVersion()` and the npm
+    //! invocation, from `plugin-updates.ts`.
+    use super::*;
+    use std::cell::RefCell;
+
+    fn s(value: &str) -> String {
+        value.to_string()
+    }
+
+    fn env(entries: &[(&str, &str)]) -> Vec<(String, String)> {
+        entries
+            .iter()
+            .map(|(name, value)| (s(name), s(value)))
+            .collect()
+    }
+
+    fn parse(text: &str) -> Result<ConfigValue, String> {
+        let mut chars = text.trim().chars().peekable();
+        parse_value(&mut chars)
+    }
+
+    fn parse_value(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    ) -> Result<ConfigValue, String> {
+        skip_space(chars);
+        match chars.peek().copied() {
+            Some('{') => {
+                chars.next();
+                let mut entries = Vec::new();
+                loop {
+                    skip_space(chars);
+                    match chars.peek().copied() {
+                        Some('}') => {
+                            chars.next();
+                            return Ok(ConfigValue::Object(entries));
+                        }
+                        Some(',') => {
+                            chars.next();
+                        }
+                        Some('"') => {
+                            let key = parse_string(chars)?;
+                            skip_space(chars);
+                            if chars.next() != Some(':') {
+                                return Err("expected :".to_string());
+                            }
+                            entries.push((key, parse_value(chars)?));
+                        }
+                        _ => return Err("bad object".to_string()),
+                    }
+                }
+            }
+            Some('[') => {
+                chars.next();
+                let mut items = Vec::new();
+                loop {
+                    skip_space(chars);
+                    match chars.peek().copied() {
+                        Some(']') => {
+                            chars.next();
+                            return Ok(ConfigValue::Array(items));
+                        }
+                        Some(',') => {
+                            chars.next();
+                        }
+                        _ => items.push(parse_value(chars)?),
+                    }
+                }
+            }
+            Some('"') => Ok(ConfigValue::String(parse_string(chars)?)),
+            _ => {
+                let mut number = String::new();
+                while let Some(character) = chars.peek().copied() {
+                    if character.is_ascii_digit() || "+-.eE".contains(character) {
+                        number.push(character);
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+                number
+                    .parse::<f64>()
+                    .map(ConfigValue::Number)
+                    .map_err(|_| "Unexpected token".to_string())
+            }
+        }
+    }
+
+    fn skip_space(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+        while chars
+            .peek()
+            .is_some_and(|character| character.is_whitespace())
+        {
+            chars.next();
+        }
+    }
+
+    fn parse_string(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    ) -> Result<String, String> {
+        if chars.next() != Some('"') {
+            return Err("expected string".to_string());
+        }
+        let mut text = String::new();
+        loop {
+            match chars.next() {
+                Some('"') => return Ok(text),
+                Some(character) => text.push(character),
+                None => return Err("unterminated".to_string()),
+            }
+        }
+    }
+
+    #[test]
+    fn the_update_check_environment_drops_the_hosts_own_variables() {
+        // `sanitizeProjectCommandEnvironment({ ...base, ...overrides })`.
+        let base = env(&[
+            ("PATH", "/usr/bin"),
+            ("PORT", "3000"),
+            ("NEXT_PUBLIC_X", "1"),
+            ("PI_WEB_PASSWORD", "secret"),
+        ]);
+        let environment = update_check_environment(None, &base, false);
+        assert_eq!(
+            environment,
+            env(&[("PATH", "/usr/bin")]),
+            "the base is sanitized"
+        );
+        let overrides = env(&[("HOME", "/home/me"), ("PORT", "4000")]);
+        let environment = update_check_environment(Some(&overrides), &base, false);
+        assert_eq!(
+            environment,
+            env(&[("PATH", "/usr/bin"), ("HOME", "/home/me")]),
+            "an override replaces the base's value, and is sanitized too"
+        );
+        // On win32 the dropped names compare case-insensitively.
+        let base = env(&[("port", "3000"), ("Path", "/usr/bin")]);
+        assert!(update_check_environment(None, &base, false)
+            .iter()
+            .any(|(name, _)| name == "port"));
+        assert!(update_check_environment(None, &base, true)
+            .iter()
+            .all(|(name, _)| name != "port"));
+    }
+
+    #[test]
+    fn a_pinned_or_local_source_is_not_checkable() {
+        // An npm source without a version, or with a range, is checkable; a pinned one is not.
+        assert!(is_plugin_source_checkable("npm:acme"));
+        assert!(is_plugin_source_checkable("npm:@scope/acme@^1.2.0"));
+        assert!(is_plugin_source_checkable("npm:acme@latest"));
+        assert!(!is_plugin_source_checkable("npm:acme@1.2.3"));
+        // A git source without a ref is checkable; a ref pins it.
+        assert!(is_plugin_source_checkable("git:https://github.com/o/r.git"));
+        assert!(is_plugin_source_checkable("https://github.com/o/r.git"));
+        assert!(is_plugin_source_checkable("ssh://git@github.com/o/r.git"));
+        assert!(!is_plugin_source_checkable(
+            "git:https://github.com/o/r.git@v1"
+        ));
+        assert!(is_plugin_source_checkable("git:git@github.com:o/r.git"));
+        assert!(!is_plugin_source_checkable(
+            "git:git@github.com:o/r.git@main"
+        ));
+        // Anything else is local.
+        assert!(!is_plugin_source_checkable("./packages/acme"));
+        assert!(!is_plugin_source_checkable("file:/tmp/acme"));
+    }
+
+    #[test]
+    fn the_latest_version_is_the_string_or_the_newest_satisfying_the_range() {
+        // A plain string answer.
+        assert_eq!(
+            read_latest_version("\"2.0.0\"", None, &parse).unwrap(),
+            "2.0.0"
+        );
+        // An array: the newest by semver order.
+        assert_eq!(
+            read_latest_version("[\"1.0.0\",\"1.10.0\",\"1.9.0\"]", None, &parse).unwrap(),
+            "1.10.0"
+        );
+        // With a range: the newest that satisfies it.
+        assert_eq!(
+            read_latest_version("[\"1.0.0\",\"1.9.0\",\"2.0.0\"]", Some("^1.0.0"), &parse).unwrap(),
+            "1.9.0"
+        );
+        // Nothing usable is the source's error.
+        assert_eq!(
+            read_latest_version("\"nope\"", None, &parse).unwrap_err(),
+            "Unexpected response from npm view."
+        );
+        assert_eq!(
+            read_latest_version("[\"1.0.0\"]", Some("^2.0.0"), &parse).unwrap_err(),
+            "Unexpected response from npm view."
+        );
+    }
+
+    #[test]
+    fn the_installed_version_must_be_a_strict_semver() {
+        assert_eq!(
+            read_installed_version("{\"version\":\"1.2.3\"}", &parse).unwrap(),
+            "1.2.3"
+        );
+        assert_eq!(
+            read_installed_version("{\"version\":\"1.2\"}", &parse).unwrap_err(),
+            "Installed package version is unavailable."
+        );
+        assert_eq!(
+            read_installed_version("{\"name\":\"acme\"}", &parse).unwrap_err(),
+            "Installed package version is unavailable."
+        );
+    }
+
+    /// The commands the fake host was asked to run.
+    struct Host {
+        calls: RefCell<Vec<(String, Vec<String>)>>,
+    }
+
+    /// `execFileAsync()`'s recorder: every command, answering `1.5.0`.
+    fn run(
+        host: &Host,
+    ) -> impl Fn(&str, &[String], &str, &[(String, String)]) -> Result<String, String> + '_ {
+        move |command, args, _cwd, _env| {
+            host.calls.borrow_mut().push((s(command), args.to_vec()));
+            Ok("\"1.5.0\"".to_string())
+        }
+    }
+
+    #[test]
+    fn a_bare_npm_runs_through_node_and_a_named_command_does_not() {
+        let files = RefCell::new(vec![(
+            s("/installed/package.json"),
+            s("{\"version\":\"1.0.0\"}"),
+        )]);
+        let npm_invocation = |args: &[String]| NodeCliInvocation {
+            command: "node".to_string(),
+            args: std::iter::once("/node/npm-cli.js".to_string())
+                .chain(args.iter().cloned())
+                .collect(),
+        };
+        let host = Host {
+            calls: RefCell::new(Vec::new()),
+        };
+        let context = PluginUpdateContext {
+            cwd: "/work".to_string(),
+            packages: vec![ConfiguredPackage {
+                source: "npm:acme@^1.0.0".to_string(),
+                scope: "user".to_string(),
+                installed_path: Some("/installed".to_string()),
+            }],
+            npm_command: None,
+            offline: false,
+            windows: false,
+            env: env(&[("PATH", "/usr/bin")]),
+            run_command: Box::new(run(&host)),
+            npm_invocation: Box::new(npm_invocation),
+            exists: Box::new(|path| files.borrow().iter().any(|(key, _)| key == path || key.starts_with(&format!("{path}/")))),
+            read_text: Box::new(|path| {
+                files
+                    .borrow()
+                    .iter()
+                    .find(|(key, _)| key == path)
+                    .map(|(_, text)| text.clone())
+                    .ok_or_else(|| "ENOENT".to_string())
+            }),
+            parse: &parse,
+        };
+        let results = check_plugin_updates(&context, None);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].state, PluginUpdateState::UpdateAvailable);
+        // The bundled script ran through node, with `view acme@^1.0.0 version --json` after it.
+        assert_eq!(
+            host.calls.borrow().as_slice(),
+            &[(
+                "node".to_string(),
+                vec![
+                    "/node/npm-cli.js".to_string(),
+                    "view".to_string(),
+                    "acme@^1.0.0".to_string(),
+                    "version".to_string(),
+                    "--json".to_string(),
+                ]
+            )]
+        );
+
+        // A command that is not a bare `npm` is run as it is, with the settings' arguments.
+        let host = Host {
+            calls: RefCell::new(Vec::new()),
+        };
+        let context = PluginUpdateContext {
+            packages: vec![ConfiguredPackage {
+                source: "npm:acme".to_string(),
+                scope: "user".to_string(),
+                installed_path: Some("/installed".to_string()),
+            }],
+            npm_command: Some(vec!["/opt/bin/npm".to_string(), "--silent".to_string()]),
+            run_command: Box::new(run(&host)),
+            ..context
+        };
+        let results = check_plugin_updates(&context, None);
+        assert_eq!(results[0].state, PluginUpdateState::UpdateAvailable);
+        assert_eq!(
+            host.calls.borrow()[0],
+            (
+                "/opt/bin/npm".to_string(),
+                vec![
+                    "--silent".to_string(),
+                    "view".to_string(),
+                    "acme".to_string(),
+                    "version".to_string(),
+                    "--json".to_string(),
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn an_uninstalled_package_is_an_error_and_an_offline_check_never_runs() {
+        let files = RefCell::new(Vec::<(String, String)>::new());
+        let context = PluginUpdateContext {
+            cwd: "/work".to_string(),
+            packages: vec![ConfiguredPackage {
+                source: "npm:acme".to_string(),
+                scope: "user".to_string(),
+                installed_path: None,
+            }],
+            npm_command: None,
+            offline: true,
+            windows: false,
+            env: Vec::new(),
+            run_command: Box::new(|_, _, _, _| panic!("nothing runs")),
+            npm_invocation: Box::new(|args| NodeCliInvocation {
+                command: "npm".to_string(),
+                args: args.to_vec(),
+            }),
+            exists: Box::new(|_| false),
+            read_text: Box::new(|_| Ok(String::new())),
+            parse: &parse,
+        };
+        let results = check_plugin_updates(&context, None);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].state, PluginUpdateState::Error);
+        assert_eq!(
+            results[0].message.as_deref(),
+            Some("Update checks are disabled while PI_OFFLINE is set.")
+        );
+        // Installed, but not on disk: the source's message.
+        let context = PluginUpdateContext {
+            offline: false,
+            packages: vec![ConfiguredPackage {
+                source: "npm:acme".to_string(),
+                scope: "project".to_string(),
+                installed_path: Some("/gone".to_string()),
+            }],
+            ..context
+        };
+        let results = check_plugin_updates(&context, None);
+        assert_eq!(results[0].state, PluginUpdateState::Error);
+        assert_eq!(
+            results[0].message.as_deref(),
+            Some("Package is not installed.")
+        );
+        assert_eq!(results[0].scope, PluginScope::Project);
     }
 }

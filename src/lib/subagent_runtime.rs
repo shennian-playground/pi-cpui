@@ -1351,3 +1351,222 @@ mod tests {
         assert!(TURN_LIMIT_INSTRUCTION.starts_with("You have reached your turn limit."));
     }
 }
+
+#[cfg(test)]
+mod subagent_runtime_depth_tests {
+    use super::*;
+
+    fn object(pairs: Vec<(&str, JsonValue)>) -> JsonValue {
+        JsonValue::Object(
+            pairs
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
+    }
+
+    fn text(value: &str) -> JsonValue {
+        JsonValue::Text(value.to_string())
+    }
+
+    #[test]
+    fn a_turn_limit_error_lists_undelivered_messages_in_order() {
+        assert_eq!(
+            turn_limit_error(5, &[]),
+            "Subagent reached its turn limit (5) without completing the task."
+        );
+        assert_eq!(
+            turn_limit_error(2, &["one".into(), "two".into()]),
+            "Subagent reached its turn limit (2) without completing the task. These queued messages were not delivered:\n- one\n- two"
+        );
+    }
+
+    #[test]
+    fn only_running_and_queued_become_interrupted() {
+        for status in [
+            SubagentStatus::Running,
+            SubagentStatus::Queued,
+        ] {
+            assert_eq!(
+                settle_orphaned_subagent_status(status),
+                SubagentStatus::Interrupted
+            );
+        }
+        for status in [
+            SubagentStatus::Starting,
+            SubagentStatus::Completed,
+            SubagentStatus::Failed,
+            SubagentStatus::Aborted,
+            SubagentStatus::Interrupted,
+        ] {
+            assert_eq!(settle_orphaned_subagent_status(status), status);
+        }
+    }
+
+    #[test]
+    fn steering_is_refused_after_an_error_an_abort_or_a_used_turn_limit() {
+        let clean = StoredRun::default();
+        assert!(can_steer_after_turn(None, false, false, None));
+        assert!(can_steer_after_turn(Some("endTurn"), false, false, Some(&clean)));
+        assert!(!can_steer_after_turn(Some("error"), false, false, None));
+        assert!(!can_steer_after_turn(Some("aborted"), false, false, None));
+        assert!(!can_steer_after_turn(None, true, false, None));
+        assert!(!can_steer_after_turn(None, false, true, None));
+        let reached = StoredRun {
+            turn_limit_reached: true,
+            ..Default::default()
+        };
+        assert!(!can_steer_after_turn(None, false, false, Some(&reached)));
+        let used = StoredRun {
+            turns_used: true,
+            ..Default::default()
+        };
+        assert!(!can_steer_after_turn(None, false, false, Some(&used)));
+    }
+
+    #[test]
+    fn a_model_reference_prefers_the_whole_text_then_a_thinking_suffix() {
+        let runtime = ModelRuntimeView::new(vec![
+            ModelRef {
+                provider: "p".into(),
+                id: "m".into(),
+            },
+            ModelRef {
+                provider: "q".into(),
+                id: "qwen3:8b".into(),
+            },
+        ]);
+        assert_eq!(parse_subagent_model(&runtime, None), Ok(None));
+        assert_eq!(parse_subagent_model(&runtime, Some("  ")), Ok(None));
+        assert_eq!(
+            parse_subagent_model(&runtime, Some("p/m")).unwrap().unwrap().0.id,
+            "m"
+        );
+        assert_eq!(
+            parse_subagent_model(&runtime, Some("qwen3:8b")).unwrap().unwrap().0.id,
+            "qwen3:8b"
+        );
+        let parsed = parse_subagent_model(&runtime, Some("p/m:high")).unwrap().unwrap();
+        assert_eq!(parsed.0.id, "m");
+        assert_eq!(parsed.1.as_deref(), Some("high"));
+        assert_eq!(
+            parse_subagent_model(&runtime, Some("p/m:nope")),
+            Err("Subagent model not found: p/m:nope".to_string())
+        );
+        assert_eq!(
+            parse_subagent_model(&runtime, Some("missing")),
+            Err("Subagent model not found: missing".to_string())
+        );
+    }
+
+    #[test]
+    fn an_ambiguous_bare_id_is_refused() {
+        let runtime = ModelRuntimeView::new(vec![
+            ModelRef { provider: "a".into(), id: "same".into() },
+            ModelRef { provider: "b".into(), id: "same".into() },
+        ]);
+        assert_eq!(
+            find_subagent_model(&runtime, "same"),
+            Err("Subagent model is ambiguous; use provider/modelId: same".to_string())
+        );
+        assert_eq!(
+            find_subagent_model(&runtime, "a/same").unwrap().unwrap().provider,
+            "a"
+        );
+    }
+
+    #[test]
+    fn the_expected_model_falls_back_to_the_parent_and_never_throws() {
+        let runtime = ModelRuntimeView::new(vec![ModelRef {
+            provider: "p".into(),
+            id: "m".into(),
+        }]);
+        let parent = ModelRef {
+            provider: "parent".into(),
+            id: "pm".into(),
+        };
+        assert_eq!(
+            expected_subagent_model(&runtime, Some("p/m"), None, Some(&parent)),
+            Some(ModelRef { provider: "p".into(), id: "m".into() })
+        );
+        assert_eq!(
+            expected_subagent_model(&runtime, Some("  "), Some("p/m"), Some(&parent)),
+            Some(ModelRef { provider: "p".into(), id: "m".into() })
+        );
+        assert_eq!(
+            expected_subagent_model(&runtime, None, None, Some(&parent)),
+            Some(parent.clone())
+        );
+        // A bad reference is silently no model at all.
+        assert_eq!(
+            expected_subagent_model(&runtime, Some("nope"), None, Some(&parent)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_read_only_pin_refuses_a_write_capable_child() {
+        let read_only = vec!["read".to_string(), "grep".to_string()];
+        let error = refuse_write_capable_child(
+            Some(&read_only),
+            "writer",
+            &["read".to_string(), "bash".to_string()],
+        )
+        .unwrap_err();
+        assert!(error.contains("\"writer\" subagent"));
+        assert!(error.contains("(bash)"));
+        // Read-only child tools run.
+        assert!(refuse_write_capable_child(
+            Some(&read_only),
+            "explore",
+            &["read".to_string(), "grep".to_string()]
+        )
+        .is_ok());
+        // No pin means no refusal.
+        assert!(refuse_write_capable_child(None, "writer", &["bash".to_string()]).is_ok());
+        assert!(refuse_read_only_worktree_isolation(Some(&read_only)).is_err());
+        assert!(refuse_read_only_worktree_isolation(None).is_ok());
+    }
+
+    #[test]
+    fn a_report_reads_every_answer_the_run_appended() {
+        let entries = vec![
+            object(vec![
+                ("type", text("message")),
+                ("id", text("e0")),
+                (
+                    "message",
+                    object(vec![
+                        ("role", text("assistant")),
+                        ("stopReason", text("endTurn")),
+                        ("content", text("before")),
+                    ]),
+                ),
+            ]),
+            object(vec![
+                ("type", text("message")),
+                ("id", text("e1")),
+                (
+                    "message",
+                    object(vec![
+                        ("role", text("assistant")),
+                        ("stopReason", text("endTurn")),
+                        ("content", text("answer")),
+                    ]),
+                ),
+            ]),
+        ];
+        assert_eq!(run_result_text(Some(&entries), 1), Some("answer".into()));
+        // An edit with no replacement drops its message.
+        let dropped = vec![
+            entries[1].clone(),
+            object(vec![
+                ("type", text("context_edit")),
+                ("targetId", text("e1")),
+                ("replacement", JsonValue::Null),
+            ]),
+        ];
+        assert_eq!(run_result_text(Some(&dropped), 0), None);
+        assert_eq!(run_result_text(None, 0), None);
+    }
+}

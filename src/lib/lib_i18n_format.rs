@@ -334,3 +334,114 @@ mod tests {
         assert_eq!(format_short_relative_time(f64::NAN, Locale::En, now), "");
     }
 }
+
+#[cfg(test)]
+mod lib_i18n_format_depth_tests {
+    use super::*;
+
+    fn params(entries: &[(&str, &str)]) -> HashMap<String, String> {
+        entries
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
+    }
+
+    fn messages() -> MessagesByLocale {
+        let mut en = HashMap::new();
+        en.insert("greet".to_string(), "Hello {name}".to_string());
+        let mut zh = HashMap::new();
+        zh.insert("greet".to_string(), "你好 {name}".to_string());
+        let mut all = HashMap::new();
+        all.insert("en".to_string(), en);
+        all.insert("zh-CN".to_string(), zh);
+        all
+    }
+
+    #[test]
+    fn the_interpolation_rules_match_source() {
+        // `{name}` where `params` has a value;
+        // unknown placeholders stay as written.
+        assert_eq!(
+            interpolate_message("Hi {name}, {count} items {unknown}", &params(&[("name", "A"), ("count", "2")])),
+            "Hi A, 2 items {unknown}"
+        );
+        assert_eq!(interpolate_message("{bad key}", &params(&[("bad key", "x")])), "{bad key}");
+        assert_eq!(interpolate_message("no placeholders", &HashMap::new()), "no placeholders");
+        assert_eq!(interpolate_message("{a.b-c_d}", &params(&[("a.b-c_d", "v")])), "v");
+    }
+
+    #[test]
+    fn the_translation_falls_back_to_english_then_the_key() {
+        let messages = messages();
+        assert_eq!(
+            translate_message(Locale::ZhCn, "greet", &messages, &params(&[("name", "A")])),
+            "你好 A"
+        );
+        assert_eq!(
+            translate_message(Locale::Ko, "greet", &messages, &params(&[("name", "A")])),
+            "Hello A"
+        );
+        assert_eq!(
+            translate_message(Locale::En, "missing", &messages, &HashMap::new()),
+            "missing"
+        );
+    }
+
+    #[test]
+    fn the_relative_unit_follows_the_rounded_value() {
+        // 59.6 s is "1 minute ago", not "60 seconds ago".
+        assert_eq!(relative_time_unit(59_600.0).0, RelativeTimeUnit::Minute);
+        // 23.5 h is "1 day ago", not "24 hours ago".
+        assert_eq!(relative_time_unit(23.5 * 3_600_000.0).0, RelativeTimeUnit::Day);
+        // A negative difference reads past.
+        assert_eq!(relative_time_unit(-90_000.0).0, RelativeTimeUnit::Minute);
+        assert_eq!(relative_time_unit(-90_000.0).2, -2);
+        assert_eq!(relative_time_unit(0.0).0, RelativeTimeUnit::Second);
+    }
+
+    #[test]
+    fn the_compact_time_matches_the_units() {
+        let now = 1_000_000_000.0;
+        assert_eq!(format_short_relative_time(now + 1_000.0, Locale::En, now), "now");
+        assert_eq!(format_short_relative_time(now - 5.0 * 60_000.0, Locale::En, now), "5m");
+        assert_eq!(format_short_relative_time(now - 3.0 * 3_600_000.0, Locale::En, now), "3h");
+        assert_eq!(format_short_relative_time(now - 2.0 * 86_400_000.0, Locale::En, now), "2d");
+        assert_eq!(format_short_relative_time(now - 10.0 * 86_400_000.0, Locale::En, now), "1w");
+        assert_eq!(format_short_relative_time(now - 40.0 * 86_400_000.0, Locale::En, now), "1mo");
+        assert_eq!(format_short_relative_time(now - 400.0 * 86_400_000.0, Locale::En, now), "1y");
+        assert_eq!(format_short_relative_time(now - 5.0 * 60_000.0, Locale::ZhCn, now), "5分");
+        // A future time reads "now"; an invalid one is empty.
+        assert_eq!(format_short_relative_time(f64::NAN, Locale::En, now), "");
+    }
+
+    #[test]
+    fn the_updated_time_shows_today_as_clock_time() {
+        let today = LocalDate { year: 2024, month: 1, day: 2 };
+        let now = Timestamp { epoch_ms: 1_000_000.0, date: today, hour: 12, minute: 0 };
+        assert_eq!(
+            format_updated_time(Some(Timestamp { epoch_ms: 0.0, date: today, hour: 9, minute: 5 }), now.clone()),
+            "09:05"
+        );
+        // An earlier day uses the relative time.
+        let older = Timestamp {
+            epoch_ms: 1_000_000.0 - 3_600_000.0,
+            date: LocalDate { year: 2024, month: 1, day: 1 },
+            hour: 23,
+            minute: 0,
+        };
+        assert_eq!(format_updated_time(Some(older), now), "1 hour ago");
+        assert_eq!(format_updated_time(None, now), "");
+        // An invalid timestamp is empty.
+        assert_eq!(format_updated_time(Some(Timestamp { epoch_ms: f64::NAN, date: today, hour: 0, minute: 0 }), now), "");
+    }
+
+    #[test]
+    fn the_unit_tables_match_source() {
+        assert_eq!(
+            SHORT_TIME_UNITS_EN,
+            ShortTimeUnits { now: "now", minute: "m", hour: "h", day: "d", week: "w", month: "mo", year: "y" }
+        );
+        assert_eq!(SHORT_TIME_UNITS_ZH_CN.minute, "分");
+        assert_eq!(SHORT_TIME_UNITS_AR.now, "الآن");
+    }
+}

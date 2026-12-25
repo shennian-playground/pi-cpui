@@ -300,12 +300,17 @@ pub fn attribute(value: &str) -> String {
 /// `buildReferenceBlock()`: the block one token becomes — the tag naming the source
 /// session, a line marking the quote as background, and the bounded transcript.
 pub fn build_reference_block(reference: &ReferenceSession, token_title: &str) -> String {
-    let title = match reference.title.as_deref().map(str::trim) {
-        Some(title) if !title.is_empty() => title.to_string(),
-        _ => match token_title.trim() {
-            title if !title.is_empty() => title.to_string(),
-            _ => "(untitled session)".to_string(),
-        },
+    // `(ref.title || tokenTitle || "").trim() || "(untitled session)"`: the
+    // `||` runs before `trim()`, so a whitespace-only ref title does not fall
+    // back to the token's title — it becomes the untitled placeholder.
+    let chosen = match reference.title.as_deref() {
+        Some(title) if !title.is_empty() => title,
+        _ if !token_title.is_empty() => token_title,
+        _ => "",
+    };
+    let title = match chosen.trim() {
+        "" => "(untitled session)".to_string(),
+        title => title.to_string(),
     };
     let mut attributes = vec![
         format!("title=\"{}\"", attribute(&title)),
@@ -735,6 +740,109 @@ mod tests {
             modified_at: None,
         };
         assert_eq!(resolve_session_reference_for_send(ID, &deps, None), None);
+    }
+}
+
+#[cfg(test)]
+mod session_reference_depth_tests {
+    use super::*;
+
+    fn reference(title: Option<&str>, markdown: &str) -> ReferenceSession {
+        ReferenceSession {
+            id: "id<1>".into(),
+            path: "/s/a&b.jsonl".into(),
+            title: title.map(str::to_string),
+            cwd: Some("/repo".into()),
+            modified: None,
+            markdown: markdown.into(),
+            message_count: 2,
+            omitted_messages: 1,
+        }
+    }
+
+    #[test]
+    fn attribute_escapes_markup_and_collapses_line_breaks() {
+        assert_eq!(attribute("a & <b> \"c\"\r\n\r\nd"), "a &amp; &lt;b&gt; &quot;c&quot; d");
+        assert_eq!(attribute("\n  x  \n"), "x");
+        assert_eq!(attribute(""), "");
+        assert_eq!(attribute("a\nb"), "a b");
+    }
+
+    #[test]
+    fn a_blank_reference_title_does_not_fall_back_to_the_token_title() {
+        let block = build_reference_block(&reference(Some("   "), "body"), "Token");
+        assert!(block.starts_with("<session-reference title=\"(untitled session)\" "));
+        let block = build_reference_block(&reference(None, "body"), "  Token  ");
+        assert!(block.starts_with("<session-reference title=\"Token\" "));
+        let block = build_reference_block(&reference(Some(""), ""), " ");
+        assert!(block.starts_with("<session-reference title=\"(untitled session)\" "));
+        assert!(block.contains("(no user or assistant messages on this branch)"));
+    }
+
+    #[test]
+    fn the_block_attributes_are_in_the_sources_order() {
+        let block = build_reference_block(&reference(Some("T"), "hello"), "");
+        let first = block.lines().next().unwrap();
+        assert_eq!(
+            first,
+            "<session-reference title=\"T\" id=\"id&lt;1&gt;\" path=\"/s/a&amp;b.jsonl\" cwd=\"/repo\" messages=\"2\" omitted=\"1\">"
+        );
+        // An empty cwd/modified attribute is omitted.
+        let mut ref_without = reference(None, "x");
+        ref_without.cwd = Some(String::new());
+        ref_without.modified = Some(String::new());
+        let block = build_reference_block(&ref_without, "T");
+        assert!(!block.lines().next().unwrap().contains("cwd=\"\""));
+        assert!(!block.lines().next().unwrap().contains("modified=\"\""));
+    }
+
+    #[test]
+    fn code_ranges_cover_fences_indented_lines_and_inline_spans() {
+        let text = "a `b` c\n```\nd\n```\n    e\n";
+        let ranges = code_ranges(text);
+        assert!(ranges.iter().any(|(start, end)| &text[*start..*end] == "`b`"));
+        // "a `b` c" is 7 bytes, so the fence opens at offset 8.
+        assert!(ranges.iter().any(|(start, _)| *start == 8));
+        let text = "a `x` and ``y`` and `z`";
+        let refs = find_session_references(text);
+        assert!(refs.is_empty());
+    }
+
+    #[test]
+    fn an_escaped_token_is_protected_and_a_token_in_code_too() {
+        let token = "[T](#session:550e8400-e29b-41d4-a716-446655440000)";
+        assert_eq!(find_session_references(token).len(), 1);
+        assert!(!find_session_references(token)[0].protected);
+        assert!(find_session_references(&format!("\\{}", token))[0].protected);
+        assert!(find_session_references(&format!("`{}`", token))[0].protected);
+        // Two backslashes are an escaped backslash, not an escape.
+        assert!(!find_session_references(&format!("\\\\{}", token))[0].protected);
+    }
+
+    #[test]
+    fn the_shared_budget_names_later_references_as_unquoted() {
+        let text = "[A](#session:550e8400-e29b-41d4-a716-446655440000) [B](#session:550e8400-e29b-41d4-a716-446655440001)";
+        let mut describe = |id: &str, _max: usize| {
+            Some(ReferenceSession {
+                id: id.into(),
+                path: "/p".into(),
+                title: None,
+                cwd: None,
+                modified: None,
+                // A block a little over the 200-character floor.
+                markdown: "x".repeat(300),
+                message_count: 1,
+                omitted_messages: 0,
+            })
+        };
+        // The first block spends most of 350; the second sees under 200 left.
+        let expanded = expand_session_references(text, &mut describe, Some(350));
+        assert!(expanded.contains("<session-reference"));
+        assert!(expanded.contains("budget is used up: B"));
+        // With the default budget both are quoted.
+        let expanded = expand_session_references(text, &mut describe, None);
+        assert_eq!(expanded.matches("<session-reference").count(), 2);
+        assert!(!expanded.contains("budget is used up"));
     }
 }
 

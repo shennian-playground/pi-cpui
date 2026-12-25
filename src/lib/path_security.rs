@@ -20,9 +20,12 @@
 //! are tried first and the first canonical match ends the walk, and the rest
 //! are still tried because a link can land in another root).
 //!
-//! TODO(untranslated): `fs.realpathSync` and the platform's `sep` — the
-//! filesystem and the OS; the resolver selection, the case folding, the two
-//! prefix rules and the root walk order are below.
+//! `fs.realpathSync` is translated with
+//! `std::fs::canonicalize` (`resolve_real_root_std`);
+//! the platform's `sep` stays a parameter, as the
+//! port's separator is `/`. The resolver selection,
+//! the case folding, the two prefix rules and the
+//! root walk order are below.
 
 pub const MODULE: &str = "lib/path-security.ts";
 
@@ -144,6 +147,14 @@ pub fn resolve_real_root(
     real_path: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
     real_path(root)
+}
+
+/// `resolveRealRoot(root)` with `fs.realpathSync`:
+/// the canonical path, or `None` when it throws.
+pub fn resolve_real_root_std(root: &str) -> Option<String> {
+    std::fs::canonicalize(root)
+        .ok()
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 /// `resolveRealRoots`: only the roots that resolved.
@@ -422,5 +433,50 @@ mod tests {
         // Duplicates collapse into the set.
         let roots = vec!["/a".to_string(), "/a".to_string()];
         assert_eq!(resolve_real_roots(&roots, |root| Some(root.to_string())), vec!["/a".to_string()]);
+    }
+}
+
+#[cfg(test)]
+mod path_security_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_real_root_is_the_canonical_path() {
+        let dir = std::env::temp_dir().join(format!(
+            "pi-cpui-security-{}/",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(
+            resolve_real_root_std(dir.to_str().unwrap()),
+            Some(std::fs::canonicalize(&dir).unwrap().to_string_lossy().into_owned())
+        );
+        assert_eq!(
+            resolve_real_root_std("/definitely/missing/root"),
+            None
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stale_root_is_dropped_from_the_roots() {
+        let dir = std::env::temp_dir().join(format!(
+            "pi-cpui-security-roots-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("real")).unwrap();
+        std::fs::create_dir_all(dir.join("gone")).unwrap();
+        std::fs::remove_dir_all(dir.join("gone")).unwrap();
+        let roots = vec![
+            dir.join("real").to_string_lossy().into_owned(),
+            dir.join("gone").to_string_lossy().into_owned(),
+        ];
+        assert_eq!(
+            resolve_real_roots(&roots, resolve_real_root_std),
+            vec![dir.join("real").to_string_lossy().into_owned()]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -127,3 +127,54 @@ mod tests {
         assert_eq!(resolve_browser_locale(&languages(&["de", "ja"])), Locale::En);
     }
 }
+
+#[cfg(test)]
+mod lib_i18n_locales_depth_tests {
+    use super::*;
+
+    fn languages(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn the_registry_order_matches_source() {
+        let options = locale_options();
+        let ids: Vec<&str> = options.iter().map(|option| option.id).collect();
+        assert_eq!(ids, vec!["en", "zh-CN", "zh-TW", "ko", "ru", "ar"]);
+        assert_eq!(options[1].label, "简体中文");
+        assert_eq!(options[5].label, "العربية");
+    }
+
+    #[test]
+    fn the_locale_predicate_matches_the_registry() {
+        assert!(is_locale("en"));
+        assert!(is_locale("zh-CN"));
+        assert!(!is_locale("fr"));
+        assert!(!is_locale("en-US"));
+    }
+
+    #[test]
+    fn the_browser_languages_resolve_like_source() {
+        assert_eq!(resolve_browser_locale(&languages(&["fr", "en-US"])), Locale::En);
+        assert_eq!(resolve_browser_locale(&languages(&["en-GB"])), Locale::En);
+        assert_eq!(resolve_browser_locale(&languages(&["zh"])), Locale::ZhCn);
+        assert_eq!(resolve_browser_locale(&languages(&["zh-Hans-CN"])), Locale::ZhCn);
+        assert_eq!(resolve_browser_locale(&languages(&["zh-SG"])), Locale::ZhCn);
+        assert_eq!(resolve_browser_locale(&languages(&["zh-TW"])), Locale::ZhTw);
+        assert_eq!(resolve_browser_locale(&languages(&["zh-HK"])), Locale::ZhTw);
+        assert_eq!(resolve_browser_locale(&languages(&["zh-Hant"])), Locale::ZhTw);
+        assert_eq!(resolve_browser_locale(&languages(&["zh-XX"])), Locale::ZhCn);
+        assert_eq!(resolve_browser_locale(&languages(&["ko-KR"])), Locale::Ko);
+        assert_eq!(resolve_browser_locale(&languages(&["ru"])), Locale::Ru);
+        assert_eq!(resolve_browser_locale(&languages(&["ar-EG"])), Locale::Ar);
+        assert_eq!(resolve_browser_locale(&languages(&["de", "ja"])), Locale::En);
+        assert_eq!(resolve_browser_locale(&[]), Locale::En);
+    }
+
+    #[test]
+    fn the_packs_load_from_the_registry() {
+        assert_eq!(load_locale(Locale::En).label, "English");
+        assert_eq!(load_locale(Locale::ZhTw).id, "zh-TW");
+        assert_eq!(load_locale(Locale::Ar).messages.len(), 1917);
+    }
+}

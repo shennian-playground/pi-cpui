@@ -235,3 +235,68 @@ mod tests {
         assert_eq!(CONFIG_KEY_SECRET, "pi-web:mcp-config-key-secret");
     }
 }
+
+
+#[cfg(test)]
+mod mcp_config_key_depth_tests {
+    use super::*;
+
+    fn sign(text: &str) -> String {
+        text.to_string()
+    }
+
+    #[test]
+    fn nested_objects_sort_keys_recursively() {
+        let value = ConfigValue::object(vec![(
+            "outer".to_string(),
+            ConfigValue::object(vec![
+                ("z".to_string(), ConfigValue::Number(1.0)),
+                ("a".to_string(), ConfigValue::Number(2.0)),
+            ]),
+        )]);
+        assert_eq!(
+            canonical_json_at_root(&value),
+            r#"{"outer":{"a":2,"z":1}}"#
+        );
+    }
+
+    #[test]
+    fn strings_and_control_characters_are_escaped() {
+        let value = ConfigValue::object(vec![
+            ("key".to_string(), ConfigValue::String("a\"b\\c\nd\t".to_string())),
+            ("control".to_string(), ConfigValue::String("\u{1}".to_string())),
+        ]);
+        assert_eq!(
+            canonical_json_at_root(&value),
+            r#"{"control":"\u0001","key":"a\"b\\c\nd\t"}"#
+        );
+    }
+
+    #[test]
+    fn the_depth_marker_is_not_valid_json_and_stops_recursion() {
+        let deep = ConfigValue::Array(vec![ConfigValue::Array(vec![
+            ConfigValue::Number(1.0),
+        ])]);
+        assert_eq!(canonical_json(&deep, MCP_CONFIG_KEY_MAX_DEPTH - 1), "[<too deep>]");
+        assert_eq!(canonical_json(&deep, MCP_CONFIG_KEY_MAX_DEPTH), TOO_DEEP);
+    }
+
+    #[test]
+    fn the_signing_callback_sees_the_canonical_text() {
+        let value = ConfigValue::object(vec![
+            ("b".to_string(), ConfigValue::Bool(true)),
+            ("a".to_string(), ConfigValue::Null),
+        ]);
+        assert_eq!(mcp_config_key(&value, &sign), r#"{"a":null,"b":true}"#);
+    }
+
+    #[test]
+    fn a_non_object_validation_result_does_not_replace_the_written_entry() {
+        let written = ConfigValue::object(vec![("command".to_string(), ConfigValue::String("npx".to_string()))]);
+        let invalid = ConfigValue::String("invalid".to_string());
+        assert_eq!(
+            mcp_entry_config_key(&written, Some(&invalid), &sign),
+            canonical_json_at_root(&written)
+        );
+    }
+}

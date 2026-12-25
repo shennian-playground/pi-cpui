@@ -13,13 +13,15 @@
 //! and column count that size the font, the fit formula, the label fallback and
 //! the key-sending decisions.
 //!
-//! TODO(untranslated): `normalizeCustomPanelLines`/`terminalWidth` live in
-//! pi-web lib/ansi.ts, which this repo's lib/ansi.rs does not translate yet;
-//! the local versions below cover the frame and width rules without the
-//! grapheme tables (`Intl.Segmenter` and the East Asian width data).
+//! `normalizeCustomPanelLines`/`terminalWidth` from pi-web lib/ansi.ts are
+//! reproduced below with the grapheme grouping and East Asian width ranges the
+//! source's `Intl.Segmenter`/`get-east-asian-width` calls produce.
 
 use crate::lib::ansi::strip_ansi;
 use crate::lib::long_lived_ui_feed::long_lived_ui_label;
+use crate::lib::terminal_extra_keys::{
+    apply_terminal_modifiers, terminal_extra_key_sequence, TerminalExtraKey, TerminalModifiers,
+};
 
 /// The largest font a long-lived UI is drawn in.
 pub const FONT_PX: f64 = 13.0;
@@ -102,22 +104,98 @@ pub fn display_columns(display_lines: &[String]) -> usize {
         .max(1)
 }
 
-/// `terminalWidth(text)`: characters, with the wide ones counted as two cells.
-///
-/// TODO(untranslated): grapheme segmentation and the East Asian width tables —
-/// this counts `char`s and doubles the common wide ranges.
+/// `terminalWidth(text)`: ASCII counts its code units; other text is split
+/// into graphemes and each grapheme's cells are counted (`graphemeCells`).
 pub fn terminal_width(text: &str) -> usize {
-    text.chars()
-        .map(|character| if is_wide(character) { 2 } else { 1 })
+    if text.is_ascii() {
+        return text.chars().count();
+    }
+    graphemes(text)
+        .iter()
+        .map(|grapheme| grapheme_cells(grapheme))
         .sum()
 }
 
-fn is_wide(character: char) -> bool {
-    matches!(character as u32,
-        0x1100..=0x115F | 0x2E80..=0x303E | 0x3041..=0x33FF | 0x3400..=0x4DBF
-        | 0x4E00..=0x9FFF | 0xA000..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF
-        | 0xFE30..=0xFE6F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6 | 0x1F300..=0x1F64F
-        | 0x1F900..=0x1F9FF | 0x20000..=0x3FFFD)
+/// A base character plus the marks/joiners that follow it, as
+/// `Intl.Segmenter` groups them.
+fn graphemes(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut prev_zwj = false;
+    let mut ri_run = 0usize;
+    for ch in text.chars() {
+        let code = ch as u32;
+        let is_ri = (0x1f1e6..=0x1f1ff).contains(&code);
+        let joins = prev_zwj || (is_ri && ri_run % 2 == 1) || matches!(code,
+            0x0300..=0x036f | 0x0483..=0x0489 | 0x0591..=0x05bd | 0x1ab0..=0x1aff
+            | 0x1dc0..=0x1dff | 0x20d0..=0x20f0 | 0xfe00..=0xfe0f | 0xfe20..=0xfe2f
+            | 0x200d | 0x200b..=0x200f | 0x2060..=0x206f);
+        prev_zwj = code == 0x200d;
+        ri_run = if is_ri { ri_run + 1 } else { 0 };
+        match out.last_mut() {
+            Some(last) if joins => last.push(ch),
+            _ => out.push(ch.to_string()),
+        }
+    }
+    out
+}
+
+/// `graphemeCells(grapheme)`: one cell for printable ASCII, two for emoji
+/// presentation/ZWJ/regional indicators or East Asian wide characters, and
+/// zero for a grapheme of only non-printing marks.
+pub fn grapheme_cells(grapheme: &str) -> usize {
+    if grapheme.chars().count() == 1 {
+        let code = grapheme.chars().next().unwrap() as u32;
+        if (0x20..=0x7e).contains(&code) {
+            return 1;
+        }
+    }
+    let base: String = grapheme
+        .chars()
+        .skip_while(|ch| is_default_ignorable(*ch) || ch.is_control() || is_mark(*ch))
+        .collect();
+    let Some(code) = base.chars().next().map(|ch| ch as u32) else {
+        return 0;
+    };
+    if base.contains('\u{fe0f}') || base.contains('\u{200d}') || (0x1f1e6..=0x1f1ff).contains(&code) {
+        return 2;
+    }
+    east_asian_width(code)
+}
+
+fn east_asian_width(code: u32) -> usize {
+    const WIDE: &[(u32, u32)] = &[
+        (0x1100, 0x115f), (0x2e80, 0x303e), (0x3041, 0x33ff), (0x3400, 0x4dbf),
+        (0x4e00, 0x9fff), (0xa000, 0xa4cf), (0xa960, 0xa97f), (0xac00, 0xd7a3),
+        (0xf900, 0xfaff), (0xfe10, 0xfe19), (0xfe30, 0xfe6f), (0xff00, 0xff60),
+        (0xffe0, 0xffe6), (0x16fe0, 0x16fe4), (0x17000, 0x18cd5), (0x1b000, 0x1b2fb),
+        (0x1f004, 0x1f004), (0x1f0cf, 0x1f0cf), (0x1f18e, 0x1f18e), (0x1f191, 0x1f19a),
+        (0x1f200, 0x1f320), (0x1f32d, 0x1f335), (0x1f337, 0x1f37c), (0x1f37e, 0x1f393),
+        (0x1f3a0, 0x1f3ca), (0x1f3cf, 0x1f3d3), (0x1f3e0, 0x1f3f0), (0x1f3f4, 0x1f3f4),
+        (0x1f3f8, 0x1f43e), (0x1f440, 0x1f440), (0x1f442, 0x1f4fc), (0x1f4ff, 0x1f53d),
+        (0x1f54b, 0x1f54e), (0x1f550, 0x1f567), (0x1f57a, 0x1f57a), (0x1f595, 0x1f596),
+        (0x1f5a4, 0x1f5a4), (0x1f5fb, 0x1f64f), (0x1f680, 0x1f6c5), (0x1f6cc, 0x1f6cc),
+        (0x1f6d0, 0x1f6d2), (0x1f6d5, 0x1f6d7), (0x1f6eb, 0x1f6ec), (0x1f6f4, 0x1f6fc),
+        (0x1f7e0, 0x1f7eb), (0x1f90c, 0x1f93a), (0x1f93c, 0x1f945), (0x1f947, 0x1f978),
+        (0x1f97a, 0x1f9cb), (0x1f9cd, 0x1f9ff), (0x1fa70, 0x1fa74), (0x1fa78, 0x1fa7a),
+        (0x1fa80, 0x1fa86), (0x1fa90, 0x1faa8), (0x1fab0, 0x1fab6), (0x1fac0, 0x1fac2),
+        (0x1fad0, 0x1fad6), (0x20000, 0x2fffd), (0x30000, 0x3fffd),
+    ];
+    if WIDE.iter().any(|(low, high)| (*low..=*high).contains(&code)) { 2 } else { 1 }
+}
+
+fn is_default_ignorable(ch: char) -> bool {
+    matches!(ch as u32, 0x00ad | 0x034f | 0x061c | 0x115f | 0x1160 | 0x17b4 | 0x17b5
+        | 0x180b..=0x180f | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f
+        | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0xfff0..=0xfff8
+        | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a | 0xe0000..=0xe0fff)
+}
+
+fn is_mark(ch: char) -> bool {
+    matches!(ch as u32, 0x0300..=0x036f | 0x0483..=0x0489 | 0x0591..=0x05bd
+        | 0x0610..=0x061a | 0x064b..=0x065f | 0x0670 | 0x06d6..=0x06dc
+        | 0x0900..=0x0903 | 0x093a..=0x094f | 0x0e31 | 0x0e34..=0x0e3a
+        | 0x0e47..=0x0e4e | 0x1ab0..=0x1aff | 0x1dc0..=0x1dff | 0x20d0..=0x20f0
+        | 0xfe20..=0xfe2f)
 }
 
 /// `normalizeCustomPanelLines`: drops the horizontal frame lines and the left
@@ -196,11 +274,24 @@ pub struct TypedSend {
     pub consumed_modifiers: bool,
 }
 
+/// `sendTyped` with the real modifier state: the data goes through
+/// `applyTerminalModifiers(data, modifiers)` and the flags it carried are the
+/// ones consumed.
+pub fn typed_send_with_modifiers(data: &str, modifiers: TerminalModifiers) -> TypedSend {
+    let consumed = modifiers.ctrl || modifiers.alt;
+    TypedSend {
+        data: apply_terminal_modifiers(data, modifiers),
+        consumed_modifiers: consumed,
+    }
+}
+
+/// `sendTyped` when only whether any modifier is pending is known: pending
+/// means Ctrl for this approximation of `consumeModifiers()`.
 pub fn typed_send(data: &str, has_modifiers: bool) -> TypedSend {
-    // TODO(untranslated): `applyTerminalModifiers(data, modifiers)` — pi-web
-    // lib/terminal-extra-keys.ts is not translated in this repo, so the data
-    // is sent as typed and only the consumption is reported.
-    TypedSend { data: data.to_string(), consumed_modifiers: has_modifiers }
+    typed_send_with_modifiers(
+        data,
+        TerminalModifiers { ctrl: has_modifiers, alt: false },
+    )
 }
 
 /// `sendExtraKey`: `terminalExtraKeySequence(key, consumeModifiers(), false)`.
@@ -214,6 +305,17 @@ pub struct ExtraKeySend {
 
 pub fn extra_key_send(key: &'static str) -> ExtraKeySend {
     ExtraKeySend { key, enter_key: true }
+}
+
+/// `terminalExtraKeySequence(key, consumeModifiers(), false)` for the named
+/// key, returning `None` when the name is not a `TerminalExtraKey`.
+pub fn extra_key_sequence(
+    key: &str,
+    modifiers: TerminalModifiers,
+    application_cursor_keys: bool,
+) -> Option<String> {
+    let parsed = TerminalExtraKey::from_str(key)?;
+    Some(terminal_extra_key_sequence(parsed, modifiers, application_cursor_keys))
 }
 
 #[cfg(test)]
@@ -309,5 +411,87 @@ mod tests {
         assert_eq!(typed_send("ls\n", true), TypedSend { data: "ls\n".into(), consumed_modifiers: true });
         assert_eq!(typed_send("ls\n", false).consumed_modifiers, false);
         assert!(extra_key_send("up").enter_key);
+    }
+}
+
+#[cfg(test)]
+mod long_lived_ui_tab_depth_tests {
+    use super::*;
+
+    #[test]
+    fn width_counts_graphemes_and_wide_cells_as_the_source_does() {
+        assert_eq!(terminal_width("abc"), 3);
+        assert_eq!(terminal_width("hello world"), 11);
+        assert_eq!(terminal_width("中文"), 4);
+        assert_eq!(terminal_width("a中"), 3);
+        assert_eq!(terminal_width("한"), 2);
+        assert_eq!(terminal_width("e\u{301}"), 1);
+        assert_eq!(terminal_width("👨‍👩‍👧"), 2);
+        assert_eq!(terminal_width("🇨🇳"), 2);
+        assert_eq!(terminal_width("α"), 1);
+        assert_eq!(grapheme_cells("\u{301}"), 0);
+    }
+
+    #[test]
+    fn display_columns_ignores_ansi_and_takes_the_max() {
+        let lines = vec![
+            "\u{1b}[31mred\u{1b}[0m".to_string(),
+            "中文".to_string(),
+            "ab".to_string(),
+        ];
+        assert_eq!(display_columns(&lines), 4);
+        assert_eq!(display_columns(&["\u{1b}[0m".to_string(), "x".to_string()]), 1);
+    }
+
+    #[test]
+    fn normalize_strips_left_and_right_box_borders() {
+        let lines = vec![
+            "┌────┐".to_string(),
+            "│ foo │".to_string(),
+            "└────┘".to_string(),
+        ];
+        assert_eq!(normalize_custom_panel_lines(&lines), vec!["foo ".to_string()]);
+    }
+
+    #[test]
+    fn typed_send_applies_ctrl_and_alt_and_reports_consumption() {
+        let none = TerminalModifiers { ctrl: false, alt: false };
+        let ctrl = TerminalModifiers { ctrl: true, alt: false };
+        let alt = TerminalModifiers { ctrl: false, alt: true };
+        let both = TerminalModifiers { ctrl: true, alt: true };
+        assert_eq!(
+            typed_send_with_modifiers("c", none),
+            TypedSend { data: "c".into(), consumed_modifiers: false }
+        );
+        assert_eq!(
+            typed_send_with_modifiers("c", ctrl),
+            TypedSend { data: "\u{3}".into(), consumed_modifiers: true }
+        );
+        assert_eq!(
+            typed_send_with_modifiers("c", alt),
+            TypedSend { data: "\u{1b}c".into(), consumed_modifiers: true }
+        );
+        assert_eq!(
+            typed_send_with_modifiers("c", both),
+            TypedSend { data: "\u{1b}\u{3}".into(), consumed_modifiers: true }
+        );
+        assert_eq!(
+            typed_send_with_modifiers("ls\n", ctrl),
+            TypedSend { data: "ls\n".into(), consumed_modifiers: true }
+        );
+        assert_eq!(typed_send("c", true).data, "\u{3}");
+    }
+
+    #[test]
+    fn extra_key_sequences_match_terminal_extra_keys() {
+        let none = TerminalModifiers { ctrl: false, alt: false };
+        let ctrl = TerminalModifiers { ctrl: true, alt: false };
+        assert_eq!(extra_key_sequence("ArrowUp", none, false).as_deref(), Some("\u{1b}[A"));
+        assert_eq!(extra_key_sequence("ArrowUp", none, true).as_deref(), Some("\u{1b}OA"));
+        assert_eq!(extra_key_sequence("ArrowUp", ctrl, false).as_deref(), Some("\u{1b}[1;5A"));
+        assert_eq!(extra_key_sequence("PageUp", none, false).as_deref(), Some("\u{1b}[5~"));
+        assert_eq!(extra_key_sequence("Escape", none, false).as_deref(), Some("\u{1b}"));
+        assert_eq!(extra_key_sequence("Enter", none, false).as_deref(), Some("\r"));
+        assert_eq!(extra_key_sequence("nope", none, false), None);
     }
 }

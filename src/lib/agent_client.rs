@@ -257,3 +257,70 @@ mod tests {
         assert_eq!(error.missing_cwd.as_deref(), Some("/gone"));
     }
 }
+
+#[cfg(test)]
+mod agent_client_depth_tests {
+    use super::*;
+
+    #[test]
+    fn encode_uri_component_keeps_only_the_ecmascript_unreserved_set() {
+        // `encodeURIComponent` leaves A-Z a-z 0-9 - _ . ! ~ * ' ( ) alone.
+        let keep = "AZaz09-_.!~*'()";
+        assert_eq!(encode_uri_component(keep), keep);
+        for (input, encoded) in [
+            ("~!*'()", "~!*'()"),
+            ("+", "%2B"),
+            ("&=", "%26%3D"),
+            ("#?[]", "%23%3F%5B%5D"),
+            ("\n", "%0A"),
+            ("中", "%E4%B8%AD"),
+            ("😀", "%F0%9F%98%80"),
+        ] {
+            assert_eq!(encode_uri_component(input), encoded, "input {input:?}");
+        }
+    }
+
+    #[test]
+    fn a_two_hundred_status_can_still_be_an_error() {
+        let body = AgentCommandBody {
+            success: Some(false),
+            error: Some("refused".into()),
+            accepted: Some(true),
+            ..Default::default()
+        };
+        let error = resolve_agent_command::<u8>(200, body).unwrap_err();
+        assert_eq!(error.status, 200);
+        assert_eq!(error.message, "refused");
+        // `isPromptRejectedError` requires `accepted === false`.
+        assert_ne!(error.code.as_deref(), Some(PROMPT_REJECTED_CODE));
+        assert!(!is_prompt_rejected_error(&error));
+    }
+
+    #[test]
+    fn extension_reported_is_a_code_not_a_rejection_rule() {
+        let mut error = AgentCommandError::new("ext", 400);
+        error.code = Some(EXTENSION_REPORTED_CODE.into());
+        error.accepted = Some(false);
+        // `isPromptRejectedError` looks only at `prompt_rejected`.
+        assert!(!is_prompt_rejected_error(&error));
+        assert_eq!(error.name(), "AgentCommandError");
+        assert_eq!(error.to_string(), "ext");
+    }
+
+    #[test]
+    fn missing_cwd_and_message_are_independent_fields() {
+        let body = AgentCommandBody::<i32> {
+            error: Some("Directory does not exist: /x".into()),
+            reason: Some("cwd-missing".into()),
+            cwd: Some("/x".into()),
+            accepted: Some(false),
+            code: Some(PROMPT_REJECTED_CODE.into()),
+            ..Default::default()
+        };
+        let error = resolve_agent_command(404, body).unwrap_err();
+        assert_eq!(error.missing_cwd.as_deref(), Some("/x"));
+        assert_eq!(error.code.as_deref(), Some("prompt_rejected"));
+        assert!(is_prompt_rejected_error(&error));
+        assert_eq!(error.message, "Directory does not exist: /x");
+    }
+}

@@ -80,6 +80,15 @@ pub const TURN_FILES_BACKGROUND: &str = "var(--bg-subtle)";
 pub const TURN_FILES_BORDER: &str = "1px solid var(--border)";
 pub const TURN_FILES_FONT_FAMILY: &str = "var(--font-mono)";
 pub const TURN_FILES_COLOR: &str = "var(--text)";
+pub const TURN_FILES_CURSOR: &str = "pointer";
+/// The wrapping flex row around the buttons.
+pub const TURN_FILES_DISPLAY: &str = "flex";
+pub const TURN_FILES_WRAP: &str = "wrap";
+pub const TURN_FILES_ALIGN_ITEMS: &str = "center";
+/// The button's own layout.
+pub const TURN_FILES_BUTTON_DISPLAY: &str = "inline-flex";
+pub const TURN_FILES_BUTTON_TYPE: &str = "button";
+pub const TURN_FILES_PADDING: &str = "2px 8px";
 
 #[cfg(test)]
 mod tests {
@@ -90,7 +99,7 @@ mod tests {
         crate::lib::lib_i18n_format::interpolate_message(message, params)
     }
 
-    fn file(path: &str) -> WrittenFile {
+    pub(super) fn file(path: &str) -> WrittenFile {
         WrittenFile {
             file_path: path.to_string(),
         }
@@ -156,5 +165,59 @@ mod tests {
             turn_written_files_label(&|key, _| key.to_string()),
             "chat.filesWritten"
         );
+    }
+}
+
+#[cfg(test)]
+mod turn_written_files_depth_tests {
+    use super::*;
+    use super::tests::*;
+
+    fn en(key: &str, params: &[(&str, &str)]) -> String {
+        let message = crate::lib::lib_i18n_messages_en::message(key).unwrap_or(key);
+        crate::lib::lib_i18n_format::interpolate_message(message, params)
+    }
+
+    #[test]
+    fn container_and_button_layout_match_the_source() {
+        assert_eq!(TURN_FILES_DISPLAY, "flex");
+        assert_eq!(TURN_FILES_WRAP, "wrap");
+        assert_eq!(TURN_FILES_ALIGN_ITEMS, "center");
+        assert_eq!(TURN_FILES_GAP, 6.0);
+        assert_eq!(TURN_FILES_MARGIN_TOP, 6.0);
+        assert_eq!(TURN_FILES_BUTTON_DISPLAY, "inline-flex");
+        assert_eq!(TURN_FILES_ALIGN_ITEMS, "center");
+        assert_eq!(TURN_FILES_BUTTON_GAP, 4.0);
+        assert_eq!(TURN_FILES_PADDING, "2px 8px");
+        assert_eq!(TURN_FILES_PADDING_Y, 2.0);
+        assert_eq!(TURN_FILES_PADDING_X, 8.0);
+        assert_eq!(TURN_FILES_FONT_SIZE, 12.0);
+        assert_eq!(TURN_FILES_FONT_FAMILY, "var(--font-mono)");
+        assert_eq!(TURN_FILES_COLOR, "var(--text)");
+        assert_eq!(TURN_FILES_BACKGROUND, "var(--bg-subtle)");
+        assert_eq!(TURN_FILES_BORDER, "1px solid var(--border)");
+        assert_eq!(TURN_FILES_RADIUS, 6.0);
+        assert_eq!(TURN_FILES_CURSOR, "pointer");
+        assert_eq!(TURN_FILES_BUTTON_TYPE, "button");
+        assert_eq!(TURN_FILES_ICON_SIZE, 12.0);
+    }
+
+    #[test]
+    fn each_button_keeps_the_source_path_as_its_tooltip() {
+        let path = "/work/a/b.ts";
+        let button = turn_written_file_button(&file(path), &en);
+        assert_eq!(button.file_path, path);
+        assert_eq!(button.name, "b.ts");
+        assert_eq!(button.label, en("chat.openWrittenFile", &[("name", "b.ts")]));
+        assert_eq!(button.label, "Open b.ts");
+    }
+
+    #[test]
+    fn label_interpolates_every_file_name() {
+        let buttons = turn_written_file_buttons(&[file("/x/alpha.rs"), file("/x/beta.md")], &en);
+        assert_eq!(buttons.len(), 2);
+        assert_eq!(buttons[0].label, "Open alpha.rs");
+        assert_eq!(buttons[1].label, "Open beta.md");
+        assert_eq!(turn_written_files_label(&en), "Files changed");
     }
 }

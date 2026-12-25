@@ -208,6 +208,26 @@ pub fn summarize_names(names: &[String], more: impl Fn(usize) -> String, limit: 
     format!("{} {}", names[..limit].join(", "), more(names.len() - limit))
 }
 
+
+pub const UPLOAD_CONFLICT_STRATEGIES: [&str; 3] = ["error", "overwrite", "skip"];
+
+pub fn parse_upload_conflict_strategy(value: Option<&str>) -> Option<UploadConflictStrategy> {
+    match value {
+        None => Some(UploadConflictStrategy::Error),
+        Some("error") => Some(UploadConflictStrategy::Error),
+        Some("overwrite") => Some(UploadConflictStrategy::Overwrite),
+        Some("skip") => Some(UploadConflictStrategy::Skip),
+        Some(_) => None,
+    }
+}
+
+/// Git's `is_ntfs_dotgit()`: `.git` with optional trailing dot,
+/// `git~1` short name, or `.git::$INDEX_ALLOCATION`, case-insensitive.
+pub fn is_git_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    matches!(lower.as_str(), ".git" | ".git." | "git~1" | ".git::$index_allocation")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +339,172 @@ mod tests {
         let names: Vec<String> = (0..7).map(|index| index.to_string()).collect();
         assert_eq!(summarize_names(&names[..3], |_| "more".into(), 5), "0, 1, 2");
         assert_eq!(summarize_names(&names, |count| format!("+{count}"), 5), "0, 1, 2, 3, 4 +2");
+    }
+}
+
+#[cfg(test)]
+mod file_upload_client_depth_tests {
+    use super::*;
+    use super::tests::*;
+
+    fn file(name: &str, size: u64, mime: &str) -> FileInfo {
+        FileInfo {
+            name: name.into(),
+            size,
+            mime_type: mime.into(),
+            webkit_relative_path: String::new(),
+        }
+    }
+
+    fn picked(name: &str, relative: &str) -> FileInfo {
+        FileInfo {
+            name: name.into(),
+            size: 1,
+            mime_type: "text/plain".into(),
+            webkit_relative_path: relative.into(),
+        }
+    }
+
+    #[test]
+    fn the_strategy_names_match_source() {
+        assert_eq!(UPLOAD_CONFLICT_STRATEGIES, ["error", "overwrite", "skip"]);
+        assert_eq!(
+            parse_upload_conflict_strategy(None),
+            Some(UploadConflictStrategy::Error)
+        );
+        assert_eq!(
+            parse_upload_conflict_strategy(Some("overwrite")),
+            Some(UploadConflictStrategy::Overwrite)
+        );
+        assert_eq!(parse_upload_conflict_strategy(Some("nope")), None);
+    }
+
+    #[test]
+    fn the_git_names_are_never_uploaded() {
+        // `isGitName` matches Git's own `is_ntfs_dotgit()`.
+        for name in [
+            ".git",
+            ".git.",
+            ".GIT",
+            "git~1",
+            "GIT~1",
+            ".git::$INDEX_ALLOCATION",
+        ] {
+            assert!(is_git_name(name), "{name}");
+        }
+        assert!(!is_git_name("git"));
+        assert!(!is_git_name(".github"));
+        assert!(!is_git_name("x.git"));
+    }
+
+    #[test]
+    fn the_total_is_the_sum_of_the_sizes() {
+        // `uploadTotalBytes` reduces over the items.
+        let items = vec![
+            UploadItem { file: file("a", 10, "text/plain"), path: "a".into() },
+            UploadItem { file: file("b", 20, "text/plain"), path: "b".into() },
+        ];
+        assert_eq!(upload_total_bytes(&items), 30);
+        assert_eq!(upload_total_bytes(&[]), 0);
+    }
+
+    #[test]
+    fn the_picked_folder_drops_dot_entries() {
+        // `pickedFolderItems` leaves dot entries inside
+        // the folder out; the folder itself is the
+        // user's choice.
+        let items = picked_folder_items(&[
+            picked("a.txt", "folder/a.txt"),
+            picked(".DS_Store", "folder/.DS_Store"),
+            picked("config", "folder/sub/.git/config"),
+        ]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].path, "folder/a.txt");
+    }
+
+    #[test]
+    fn the_top_entries_dedupe_by_folder() {
+        // `uploadTopEntries` lists a file, or the top
+        // folder of a file uploaded inside one.
+        let entries = upload_top_entries(&[
+            "a.txt".into(),
+            "dir/b.txt".into(),
+            "dir/c.txt".into(),
+            "dir2/d.txt".into(),
+        ]);
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].path, "a.txt");
+        assert!(!entries[0].is_dir);
+        assert_eq!(entries[1].path, "dir");
+        assert!(entries[1].is_dir);
+        assert_eq!(entries[2].path, "dir2");
+        assert!(entries[2].is_dir);
+    }
+
+    #[test]
+    fn the_mention_text_uses_the_top_entries() {
+        // `dropMentionText` mentions a file, or a
+        // dropped folder (`folder/`) rather than each
+        // of its files.
+        let items = vec![
+            UploadItem {
+                file: file("a.txt", 1, "text/plain"),
+                path: "a.txt".into(),
+            },
+            UploadItem {
+                file: file("b.txt", 1, "text/plain"),
+                path: "dir/b.txt".into(),
+            },
+        ];
+        let present = vec!["a.txt".into(), "dir/b.txt".into()];
+        let text = drop_mention_text(&items, &present);
+        let mention = build_at_mentions_text(&[
+            FileIndexEntry { path: "a.txt".into(), is_dir: false },
+            FileIndexEntry { path: "dir".into(), is_dir: true },
+        ]);
+        assert_eq!(text, mention);
+        // Nothing present mentions nothing.
+        assert_eq!(drop_mention_text(&items, &[]), "");
+    }
+
+    #[test]
+    fn the_name_summary_is_limited() {
+        // `summarizeNames(names, more, limit = 5)`.
+        let names = vec!["a".into(), "b".into(), "c".into()];
+        assert_eq!(
+            summarize_names(&names, |count| format!("and {count} more"), 5),
+            "a, b, c"
+        );
+        let names = vec![
+            "a".into(),
+            "b".into(),
+            "c".into(),
+            "d".into(),
+            "e".into(),
+            "f".into(),
+        ];
+        assert_eq!(
+            summarize_names(&names, |count| format!("and {count} more"), 5),
+            "a, b, c, d, e and 1 more"
+        );
+    }
+
+    #[test]
+    fn the_progress_percent_reports_only_computable_totals() {
+        // `onProgress(Math.round((loaded / total) * 100))`.
+        assert_eq!(upload_progress_percent(0, 100, true), Some(0));
+        assert_eq!(upload_progress_percent(50, 100, true), Some(50));
+        assert_eq!(upload_progress_percent(75, 100, true), Some(75));
+        assert_eq!(upload_progress_percent(1, 3, true), Some(33));
+        assert_eq!(upload_progress_percent(0, 0, true), None);
+        assert_eq!(upload_progress_percent(10, 100, false), None);
+    }
+
+    #[test]
+    fn the_endpoint_carries_type_and_conflict() {
+        assert_eq!(
+            upload_endpoint("dir", UploadConflictStrategy::Overwrite),
+            "/api/files/dir?type=upload&conflict=overwrite"
+        );
     }
 }

@@ -33,6 +33,23 @@ pub fn entry_label_justify(align: EntryLabelAlign) -> &'static str {
 pub const ENTRY_LABEL_ICON_PATH: &str = "M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z";
 pub const ENTRY_LABEL_ICON_VIEW_BOX: [f32; 4] = [0.0, 0.0, 24.0, 24.0];
 pub const ENTRY_LABEL_ICON_STROKE: f32 = 2.0;
+/// The icon svg's props: currentColor in both, round joins and caps, hidden
+/// from assistive tech, and it never shrinks in the pill's flex row.
+pub const ENTRY_LABEL_ICON_FILL: &str = "currentColor";
+pub const ENTRY_LABEL_ICON_STROKE_COLOR: &str = "currentColor";
+pub const ENTRY_LABEL_ICON_LINE_CAP: &str = "round";
+pub const ENTRY_LABEL_ICON_LINE_JOIN: &str = "round";
+pub const ENTRY_LABEL_ICON_ARIA_HIDDEN: bool = true;
+pub const ENTRY_LABEL_ICON_FLEX_SHRINK: f32 = 0.0;
+/// The mark's container and pill layout values.
+pub const ENTRY_LABEL_DATA_ATTRIBUTE: &str = "data-entry-label";
+pub const ENTRY_LABEL_DISPLAY: &str = "flex";
+pub const ENTRY_LABEL_FLEX_WRAP: &str = "wrap";
+pub const ENTRY_LABEL_MIN_WIDTH: f32 = 0.0;
+pub const ENTRY_LABEL_PILL_DISPLAY: &str = "inline-flex";
+pub const ENTRY_LABEL_PILL_ALIGN_ITEMS: &str = "center";
+pub const ENTRY_LABEL_PILL_MAX_WIDTH: &str = "100%";
+pub const ENTRY_LABEL_PILL_PADDING: &str = "1px 8px";
 pub const ENTRY_LABEL_BORDER: &str = "1px solid color-mix(in srgb, var(--accent) 45%, transparent)";
 pub const ENTRY_LABEL_BACKGROUND: &str = "color-mix(in srgb, var(--accent) 10%, transparent)";
 pub const ENTRY_LABEL_COLOR: &str = "var(--accent)";
@@ -137,5 +154,54 @@ mod tests {
     fn the_icon_is_a_bookmark() {
         assert!(ENTRY_LABEL_ICON_PATH.starts_with("M19 21l-7-5-7 5V5"));
         assert_eq!(ENTRY_LABEL_ICON_VIEW_BOX, [0.0, 0.0, 24.0, 24.0]);
+    }
+}
+
+#[cfg(test)]
+mod entry_label_depth_tests {
+    use super::*;
+
+    #[test]
+    fn container_layout_matches_the_source_div() {
+        assert_eq!(ENTRY_LABEL_DATA_ATTRIBUTE, "data-entry-label");
+        assert_eq!(ENTRY_LABEL_DISPLAY, "flex");
+        assert_eq!(ENTRY_LABEL_FLEX_WRAP, "wrap");
+        assert_eq!(ENTRY_LABEL_GAP, 4.0);
+        assert_eq!(ENTRY_LABEL_MARGIN_BOTTOM, 4.0);
+        assert_eq!(ENTRY_LABEL_MIN_WIDTH, 0.0);
+        assert!(ENTRY_LABEL_WRAP);
+    }
+
+    #[test]
+    fn pill_layout_matches_the_source_span() {
+        assert_eq!(ENTRY_LABEL_PILL_DISPLAY, "inline-flex");
+        assert_eq!(ENTRY_LABEL_PILL_ALIGN_ITEMS, "center");
+        assert_eq!(ENTRY_LABEL_ICON_GAP, 5.0);
+        assert_eq!(ENTRY_LABEL_PILL_MAX_WIDTH, "100%");
+        assert_eq!(ENTRY_LABEL_PILL_PADDING, "1px 8px");
+        assert_eq!(ENTRY_LABEL_PADDING_Y, 1.0);
+        assert_eq!(ENTRY_LABEL_PADDING_X, 8.0);
+        assert_eq!(ENTRY_LABEL_RADIUS, 999.0);
+        assert_eq!(ENTRY_LABEL_LINE_HEIGHT, 1.6);
+        assert_eq!(ENTRY_LABEL_LABEL_DIR, "auto");
+    }
+
+    #[test]
+    fn icon_svg_props_match_the_source() {
+        assert_eq!(ENTRY_LABEL_ICON_FILL, "currentColor");
+        assert_eq!(ENTRY_LABEL_ICON_STROKE_COLOR, "currentColor");
+        assert_eq!(ENTRY_LABEL_ICON_STROKE, 2.0);
+        assert_eq!(ENTRY_LABEL_ICON_LINE_CAP, "round");
+        assert_eq!(ENTRY_LABEL_ICON_LINE_JOIN, "round");
+        assert!(ENTRY_LABEL_ICON_ARIA_HIDDEN);
+        assert_eq!(ENTRY_LABEL_ICON_FLEX_SHRINK, 0.0);
+        assert_eq!(ENTRY_LABEL_ICON_SIZE, 11.0);
+    }
+
+    #[test]
+    fn the_label_clips_with_an_ellipsis_on_one_line() {
+        assert_eq!(ENTRY_LABEL_LABEL_OVERFLOW, "hidden");
+        assert_eq!(ENTRY_LABEL_LABEL_TEXT_OVERFLOW, "ellipsis");
+        assert_eq!(ENTRY_LABEL_LABEL_WHITE_SPACE, "nowrap");
     }
 }

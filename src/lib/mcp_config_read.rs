@@ -1954,3 +1954,140 @@ mod tests {
         assert_eq!(mcp_availability(None, Ok(()), None, None).available, true);
     }
 }
+
+
+#[cfg(test)]
+mod mcp_config_read_depth_tests {
+    use super::*;
+
+    fn text(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    #[test]
+    fn config_paths_use_the_agent_and_project_locations() {
+        assert_eq!(global_mcp_config_path("/home/u/.pi/agent/"), "/home/u/.pi/agent/mcp.json");
+        assert_eq!(project_mcp_config_path("/repo/"), "/repo/.pi/mcp.json");
+        assert!(has_parent_directory_segment("/repo/../secret"));
+        assert!(!has_parent_directory_segment("/repo/.pi/mcp.json"));
+        assert_eq!(McpScope::Global.as_str(), "global");
+        assert_eq!(McpScope::Project.as_str(), "project");
+    }
+
+    #[test]
+    fn a_resolved_file_honours_size_and_regular_file_checks() {
+        let meta = FileMeta {
+            is_file: true,
+            size: 3,
+            mode: 0o600,
+        };
+        assert_eq!(
+            read_resolved_config_file(&meta, Some(3), |limit| {
+                assert_eq!(limit, 4);
+                Ok::<Vec<u8>, ()>(vec![b'a', b'b', b'c']).ok()
+            }),
+            ResolvedConfigFileRead::Ok {
+                text: "abc".to_string(),
+                mode: 0o600,
+            }
+        );
+        let too_large = read_resolved_config_file(&meta, Some(2), |_| Some(vec![b'x'; 3]));
+        assert!(matches!(
+            too_large,
+            ResolvedConfigFileRead::Err {
+                reason: FileProblemReason::TooLarge,
+                ..
+            }
+        ));
+        let not_file = read_resolved_config_file(
+            &FileMeta {
+                is_file: false,
+                size: 0,
+                mode: 0,
+            },
+            None,
+            |_| None,
+        );
+        assert!(matches!(
+            not_file,
+            ResolvedConfigFileRead::Err {
+                reason: FileProblemReason::NotAFile,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn parsing_a_config_text_accepts_a_bom_and_records_the_codemode_flag() {
+        let mut info = McpConfigFileInfo::new(McpScope::Global, "/agent/mcp.json".to_string());
+        let entries = parse_config_text(
+            &mut info,
+            "\u{feff}{\"autoEnableCodemode\":true,\"mcpServers\":{\"docs\":{\"command\":\"npx\"}}}",
+            |_| {
+                Ok(ConfigValue::object(vec![
+                    ("autoEnableCodemode".to_string(), ConfigValue::Bool(true)),
+                    (
+                        "mcpServers".to_string(),
+                        ConfigValue::object(vec![(
+                            "docs".to_string(),
+                            ConfigValue::object(vec![("command".to_string(), text("npx"))]),
+                        )]),
+                    ),
+                ]))
+            },
+        );
+        assert_eq!(info.auto_enable_codemode, Some(true));
+        assert!(info.problems.is_empty());
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "docs");
+    }
+
+    #[test]
+    fn parsing_reports_a_non_object_mcp_servers_field() {
+        let mut info = McpConfigFileInfo::new(McpScope::Project, "/repo/.pi/mcp.json".to_string());
+        let entries = parse_config_text(&mut info, "{}", |_| {
+            Ok(ConfigValue::object(vec![(
+                "mcpServers".to_string(),
+                ConfigValue::Array(vec![]),
+            )]))
+        });
+        assert!(entries.is_empty());
+        assert_eq!(info.problems[0].reason, FileProblemReason::InvalidShape);
+    }
+
+    #[test]
+    fn a_project_file_over_the_server_cap_is_refused() {
+        let mut servers = Vec::new();
+        for index in 0..=MCP_PROJECT_MAX_SERVERS {
+            servers.push((
+                format!("s{index}"),
+                ConfigValue::object(vec![("command".to_string(), text("npx"))]),
+            ));
+        }
+        let mut info = McpConfigFileInfo::new(McpScope::Project, "/repo/.pi/mcp.json".to_string());
+        let entries = parse_config_text(&mut info, "{}", |_| {
+            Ok(ConfigValue::object(vec![(
+                "mcpServers".to_string(),
+                ConfigValue::object(servers.clone()),
+            )]))
+        });
+        assert!(entries.is_empty());
+        assert_eq!(info.problems[0].reason, FileProblemReason::TooManyServers);
+    }
+
+    #[test]
+    fn an_override_merges_over_the_global_entry_by_key() {
+        let base = ConfigValue::object(vec![
+            ("command".to_string(), text("npx")),
+            ("cwd".to_string(), text("/old")),
+        ]);
+        let override_value = ConfigValue::object(vec![
+            ("cwd".to_string(), text("/new")),
+            ("exposure".to_string(), text("direct")),
+        ]);
+        let merged = merge_config(&base, &override_value);
+        assert_eq!(merged.get("command"), Some(&text("npx")));
+        assert_eq!(merged.get("cwd"), Some(&text("/new")));
+        assert_eq!(merged.get("exposure"), Some(&text("direct")));
+    }
+}

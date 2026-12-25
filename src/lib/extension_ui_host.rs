@@ -2800,3 +2800,92 @@ mod tests {
         assert_eq!(ExtensionUiHost::NO_OPS.len(), 12);
     }
 }
+
+
+#[cfg(test)]
+mod extension_ui_host_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_dialog_timeout_needs_a_positive_finite_number() {
+        assert_eq!(dialog_timeout_ms(None), None);
+        assert_eq!(dialog_timeout_ms(Some(0.0)), None);
+        assert_eq!(dialog_timeout_ms(Some(-5.0)), None);
+        assert_eq!(dialog_timeout_ms(Some(f64::INFINITY)), None);
+        assert_eq!(dialog_timeout_ms(Some(f64::NAN)), None);
+        assert_eq!(dialog_timeout_ms(Some(12.9)), Some(12));
+    }
+
+    #[test]
+    fn a_long_timer_is_armed_in_steps() {
+        assert_eq!(dialog_timer_delay_ms(100, 100), 0);
+        assert_eq!(dialog_timer_delay_ms(1_000, 500), 500);
+        assert_eq!(
+            dialog_timer_delay_ms(MAX_TIMER_MS + 10_000, 0),
+            MAX_TIMER_MS
+        );
+        assert_eq!(
+            dialog_timer_delay_ms(u64::MAX, 0),
+            MAX_TIMER_MS
+        );
+    }
+
+    #[test]
+    fn each_dialog_method_parses_its_own_answer_type() {
+        let confirmed = UiResponse::confirmed("id", true);
+        let cancelled = UiResponse::cancelled("id");
+        assert_eq!(
+            parse_dialog_response(UiMethod::Confirm, &confirmed),
+            UiValue::Bool(true)
+        );
+        assert_eq!(
+            parse_dialog_response(UiMethod::Confirm, &cancelled),
+            UiValue::Bool(false)
+        );
+        let value = UiResponse::value("id", "chosen");
+        assert_eq!(
+            parse_dialog_response(UiMethod::Select, &value),
+            UiValue::String("chosen".to_string())
+        );
+        assert_eq!(
+            parse_dialog_response(UiMethod::Input, &cancelled),
+            UiValue::Undefined
+        );
+        assert_eq!(
+            parse_dialog_response(UiMethod::Notify, &value),
+            UiValue::Undefined
+        );
+        assert_eq!(default_dialog_value(UiMethod::Confirm), UiValue::Bool(false));
+        assert_eq!(default_dialog_value(UiMethod::Editor), UiValue::Undefined);
+    }
+
+    #[test]
+    fn custom_ui_dimensions_follow_the_source_bounds() {
+        assert_eq!(get_custom_ui_width(None), 92);
+        assert_eq!(get_custom_ui_width(Some(f64::NAN)), 92);
+        assert_eq!(get_custom_ui_width(Some(39.4)), 40);
+        assert_eq!(get_custom_ui_width(Some(39.5)), 40);
+        assert_eq!(get_custom_ui_width(Some(80.6)), 81);
+        assert_eq!(get_custom_ui_width(Some(500.0)), 140);
+        assert_eq!(custom_ui_render_width(100, None), 100);
+        assert_eq!(custom_ui_render_width(100, Some(72)), 72);
+    }
+
+    #[test]
+    fn a_blocked_message_is_present_only_when_requested() {
+        assert_eq!(custom_ui_blocked_message(None), None);
+        assert_eq!(
+            custom_ui_blocked_message(Some(&CustomUiBlocked::default())),
+            Some(String::new())
+        );
+        assert_eq!(
+            custom_ui_blocked_message(Some(&CustomUiBlocked {
+                message: Some("waiting".to_string()),
+            })),
+            Some("waiting".to_string())
+        );
+        assert_eq!(first_line("  one  \ntwo"), "one");
+        assert_eq!(first_line(""), "");
+        assert_eq!(WEB_CARD_MAX_MESSAGE_CHARS, 64 * 1024);
+    }
+}

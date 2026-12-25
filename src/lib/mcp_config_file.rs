@@ -1291,3 +1291,106 @@ mod tests {
         );
     }
 }
+
+
+#[cfg(test)]
+mod mcp_config_file_depth_tests {
+    use super::*;
+
+    fn text(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    fn object(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
+        ConfigValue::object(entries.into_iter().map(|(key, value)| (key.to_string(), value)).collect())
+    }
+
+    #[test]
+    fn a_patch_removes_only_defaults_from_full_entries() {
+        let mut entry = object(vec![
+            ("command", text("npx")),
+            ("enabled", ConfigValue::Bool(false)),
+            ("exposure", text("direct")),
+        ]);
+        assert!(patch_mcp_server_entry(
+            &mut entry,
+            &McpServerConfigPatch {
+                enabled: Some(true),
+                exposure: Some("codemode".to_string()),
+            }
+        ));
+        assert!(entry.get("enabled").is_none());
+        assert!(entry.get("exposure").is_none());
+        assert!(!patch_mcp_server_entry(
+            &mut entry,
+            &McpServerConfigPatch {
+                enabled: Some(true),
+                exposure: Some("codemode".to_string()),
+            }
+        ));
+    }
+
+    #[test]
+    fn an_override_keeps_explicit_defaults() {
+        let mut entry = object(vec![("enabled", ConfigValue::Bool(false))]);
+        assert!(patch_mcp_server_entry(
+            &mut entry,
+            &McpServerConfigPatch {
+                enabled: Some(true),
+                exposure: Some("codemode".to_string()),
+            }
+        ));
+        assert_eq!(entry.get("enabled"), Some(&ConfigValue::Bool(true)));
+        assert_eq!(entry.get("exposure"), Some(&text("codemode")));
+    }
+
+    #[test]
+    fn inserting_at_an_old_index_restores_the_order() {
+        let mut document = object(vec![
+            (
+                "mcpServers",
+                object(vec![("a", object(vec![])), ("b", object(vec![]))]),
+            ),
+        ]);
+        insert_mcp_server_entry(&mut document, "c", object(vec![]), Some(1));
+        let names: Vec<&str> = document
+            .get("mcpServers")
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(names, vec!["a", "c", "b"]);
+    }
+
+    #[test]
+    fn serialization_keeps_the_first_indentation_and_trailing_newline() {
+        let document = object(vec![("mcpServers", object(vec![]))]);
+        let rendered = serialize_mcp_config(&document, Some("{\n    \"a\": 1\n}\n"), &|_, indent| {
+            format!("indent={indent}")
+        });
+        assert_eq!(rendered, "indent=    \n");
+        let default_render = serialize_mcp_config(&document, None, &|_, indent| indent.to_string());
+        assert_eq!(default_render, "  \n");
+    }
+
+    #[test]
+    fn an_unparsable_document_reports_the_parser_error_without_quoting_the_file() {
+        let error = parse_mcp_config_document(
+            Some("secret json"),
+            "/agent/mcp.json",
+            &|_| Err("invalid token".to_string()),
+        )
+        .unwrap_err();
+        assert_eq!(error.reason, McpConfigWriteReason::Unparsable);
+        assert_eq!(error.message, "/agent/mcp.json: invalid token");
+        let error = parse_mcp_config_document(
+            Some("{}"),
+            "/agent/mcp.json",
+            &|_| Ok(object(vec![("mcpServers", ConfigValue::Bool(true))])),
+        )
+        .unwrap_err();
+        assert_eq!(error.reason, McpConfigWriteReason::InvalidShape);
+    }
+}

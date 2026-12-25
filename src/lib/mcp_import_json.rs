@@ -2040,3 +2040,64 @@ mod tests {
         assert!(is_mcp_exposure(Some("codemode")));
     }
 }
+
+
+#[cfg(test)]
+mod mcp_import_json_depth_tests {
+    use super::*;
+
+    fn text(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    #[test]
+    fn entry_flavors_are_detected_from_their_keys() {
+        let cline = ConfigValue::object(vec![("autoApprove".to_string(), ConfigValue::Bool(true))]);
+        assert!(is_cline_entry(&cline));
+        let gemini = ConfigValue::object(vec![("httpUrl".to_string(), text("https://x"))]);
+        assert!(is_gemini_entry(&gemini));
+        let normal = ConfigValue::object(vec![("command".to_string(), text("npx"))]);
+        assert!(!is_cline_entry(&normal));
+        assert!(!is_gemini_entry(&normal));
+        assert!(looks_like_server(&normal));
+    }
+
+    #[test]
+    fn transports_are_normalized_from_their_type_names() {
+        assert_eq!(read_type("stdio"), Transport::Stdio);
+        assert_eq!(read_type("local"), Transport::Stdio);
+        assert_eq!(read_type("streamable-http"), Transport::Http);
+        assert_eq!(read_type("SSE"), Transport::Sse);
+        assert_eq!(read_type("websocket"), Transport::Ws);
+        assert_eq!(read_type("other"), Transport::Unknown);
+    }
+
+    #[test]
+    fn the_legacy_sse_refusal_suggests_its_mcp_sibling() {
+        assert_eq!(
+            sibling_mcp_url("https://example.test/sse"),
+            Some("https://example.test/mcp".to_string())
+        );
+        assert_eq!(sibling_mcp_url("https://example.test/mcp"), None);
+        let note = sse_refusal(Some("docs"), Some("https://example.test/sse"));
+        assert_eq!(note.code, "sse-transport");
+        assert!(note.params.iter().any(|(key, value)| key == "suggestedUrl" && value == "https://example.test/mcp"));
+    }
+
+    #[test]
+    fn config_values_are_converted_to_source_text() {
+        assert_eq!(as_string(&text("hello")), Some("hello".to_string()));
+        assert_eq!(as_string(&ConfigValue::Number(1.0)), Some("1".to_string()));
+        assert_eq!(as_string(&ConfigValue::Null), None);
+    }
+
+    #[test]
+    fn shell_words_are_split_for_install_command_strings() {
+        assert_eq!(
+            split_shell_words("npx -y '@scope/pkg' \"/a b\""),
+            Some(vec!["npx".to_string(), "-y".to_string(), "@scope/pkg".to_string(), "/a b".to_string()])
+        );
+        assert_eq!(split_shell_words("echo 'open"), None);
+        assert_eq!(split_shell_words("echo a | b"), None);
+    }
+}

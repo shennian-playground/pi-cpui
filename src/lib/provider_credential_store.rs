@@ -3,7 +3,7 @@
 
 use crate::lib::mcp_config_values::ConfigValue;
 use crate::lib::mcp_import_links::ParseJsonc;
-use crate::lib::model_sampling_params::Stringify;
+use crate::lib::model_sampling_params::json_stringify_pretty;
 use crate::lib::provider_listing::ProviderCredentialType;
 
 pub const MODULE: &str = "lib/provider-credential-store.ts";
@@ -99,7 +99,6 @@ pub fn update_stored_credentials<T>(
     io: &dyn AuthFileIo,
     update: &dyn Fn(&mut Vec<(String, ConfigValue)>) -> (T, bool),
     parse: ParseJsonc<'_>,
-    stringify: Stringify<'_>,
 ) -> Result<T, String> {
     ensure_auth_file(auth_path, io)?;
     let handle = io.lock(auth_path, &AUTH_LOCK_OPTIONS)?;
@@ -111,7 +110,10 @@ pub fn update_stored_credentials<T>(
         // Read as pi's AuthStorage does: an empty file holds no credentials, and a byte-order mark
         // (Notepad, Windows PowerShell 5.1's UTF-8) is not JSON.
         let content = io.read_text(auth_path)?;
-        let content = content.strip_prefix('\u{feff}').unwrap_or(&content).to_string();
+        let content = content
+            .strip_prefix('\u{feff}')
+            .unwrap_or(&content)
+            .to_string();
         let parsed = if content.is_empty() {
             ConfigValue::Object(Vec::new())
         } else {
@@ -128,7 +130,7 @@ pub fn update_stored_credentials<T>(
             }
             io.write_text(
                 auth_path,
-                &stringify(&ConfigValue::Object(credentials)),
+                &json_stringify_pretty(&ConfigValue::Object(credentials)),
                 AUTH_FILE_MODE,
             )?;
             io.chmod(auth_path, AUTH_FILE_MODE)?;
@@ -150,7 +152,6 @@ pub fn store_provider_credential(
     auth_path: &str,
     io: &dyn AuthFileIo,
     parse: ParseJsonc<'_>,
-    stringify: Stringify<'_>,
 ) -> Result<(), String> {
     update_stored_credentials(
         auth_path,
@@ -163,7 +164,6 @@ pub fn store_provider_credential(
             ((), true)
         },
         parse,
-        stringify,
     )
 }
 
@@ -177,7 +177,6 @@ pub fn remove_stored_credential_if_type(
     auth_path: &str,
     io: &dyn AuthFileIo,
     parse: ParseJsonc<'_>,
-    stringify: Stringify<'_>,
 ) -> Result<CredentialRemovalResult, String> {
     update_stored_credentials(
         auth_path,
@@ -191,16 +190,12 @@ pub fn remove_stored_credential_if_type(
                 _ => "unknown".to_string(),
             };
             if stored_type != expected_type.as_str() {
-                return (
-                    CredentialRemovalResult::TypeMismatch { stored_type },
-                    false,
-                );
+                return (CredentialRemovalResult::TypeMismatch { stored_type }, false);
             }
             credentials.remove(slot);
             (CredentialRemovalResult::Removed, true)
         },
         parse,
-        stringify,
     )
 }
 
@@ -264,7 +259,12 @@ mod tests {
         }
 
         fn chmod(&self, path: &str, mode: u32) -> Result<(), String> {
-            if let Some(slot) = self.files.borrow_mut().iter_mut().find(|(key, _, _)| key == path) {
+            if let Some(slot) = self
+                .files
+                .borrow_mut()
+                .iter_mut()
+                .find(|(key, _, _)| key == path)
+            {
                 slot.2 = mode;
             }
             Ok(())
@@ -369,12 +369,18 @@ mod tests {
     }
 
     fn skip_space(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-        while chars.peek().is_some_and(|character| character.is_whitespace()) {
+        while chars
+            .peek()
+            .is_some_and(|character| character.is_whitespace())
+        {
             chars.next();
         }
     }
 
-    fn expect(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, word: &str) -> Result<(), String> {
+    fn expect(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+        word: &str,
+    ) -> Result<(), String> {
         for expected in word.chars() {
             if chars.next() != Some(expected) {
                 return Err("Unexpected token in JSON".to_string());
@@ -383,7 +389,9 @@ mod tests {
         Ok(())
     }
 
-    fn parse_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Result<String, String> {
+    fn parse_string(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    ) -> Result<String, String> {
         if chars.next() != Some('"') {
             return Err("Unexpected token in JSON".to_string());
         }
@@ -403,26 +411,6 @@ mod tests {
         }
     }
 
-    fn stringify(value: &ConfigValue) -> String {
-        match value {
-            ConfigValue::Undefined | ConfigValue::Null => "null".to_string(),
-            ConfigValue::Bool(flag) => flag.to_string(),
-            ConfigValue::Number(number) => format!("{number}"),
-            ConfigValue::String(text) => format!("\"{text}\""),
-            ConfigValue::Array(items) => {
-                let items: Vec<String> = items.iter().map(stringify).collect();
-                format!("[{}]", items.join(","))
-            }
-            ConfigValue::Object(entries) => {
-                let entries: Vec<String> = entries
-                    .iter()
-                    .map(|(key, value)| format!("\"{key}\":{}", stringify(value)))
-                    .collect();
-                format!("{{{}}}", entries.join(","))
-            }
-        }
-    }
-
     fn api_key() -> ConfigValue {
         object(vec![("type", s("api_key")), ("key", s("sk-1"))])
     }
@@ -430,15 +418,8 @@ mod tests {
     #[test]
     fn a_credential_is_stored_and_the_file_stays_private() {
         let io = MemoryIo::default();
-        store_provider_credential(
-            "acme",
-            &api_key(),
-            "/home/me/.pi/auth.json",
-            &io,
-            &parse,
-            &stringify,
-        )
-        .unwrap();
+        store_provider_credential("acme", &api_key(), "/home/me/.pi/auth.json", &io, &parse)
+            .unwrap();
         // The directory and the file were made first, both private.
         assert_eq!(
             io.dirs.borrow().as_slice(),
@@ -447,30 +428,36 @@ mod tests {
         let files = io.files.borrow();
         let (_, text, mode) = &files[0];
         assert_eq!(*mode, AUTH_FILE_MODE);
-        assert_eq!(text, "{\"acme\":{\"type\":\"api_key\",\"key\":\"sk-1\"}}");
+        assert_eq!(text, "{\n  \"acme\": {\n    \"type\": \"api_key\",\n    \"key\": \"sk-1\"\n  }\n}");
         assert_eq!(*io.releases.borrow(), vec![1], "the lock is released");
-        assert_eq!(*io.locks.borrow(), vec!["/home/me/.pi/auth.json".to_string()]);
+        assert_eq!(
+            *io.locks.borrow(),
+            vec!["/home/me/.pi/auth.json".to_string()]
+        );
     }
 
     #[test]
     fn an_empty_or_bom_prefixed_file_holds_no_credentials() {
         let io = MemoryIo::default();
-        io.files
-            .borrow_mut()
-            .push(("/a/auth.json".to_string(), "\u{feff}".to_string(), AUTH_FILE_MODE));
-        store_provider_credential("acme", &api_key(), "/a/auth.json", &io, &parse, &stringify).unwrap();
+        io.files.borrow_mut().push((
+            "/a/auth.json".to_string(),
+            "\u{feff}".to_string(),
+            AUTH_FILE_MODE,
+        ));
+        store_provider_credential("acme", &api_key(), "/a/auth.json", &io, &parse).unwrap();
         assert!(io.files.borrow()[0].1.contains("\"acme\""));
     }
 
     #[test]
     fn a_file_that_is_not_an_object_is_refused() {
         let io = MemoryIo::default();
-        io.files
-            .borrow_mut()
-            .push(("/a/auth.json".to_string(), "[1]".to_string(), AUTH_FILE_MODE));
+        io.files.borrow_mut().push((
+            "/a/auth.json".to_string(),
+            "[1]".to_string(),
+            AUTH_FILE_MODE,
+        ));
         let error =
-            store_provider_credential("acme", &api_key(), "/a/auth.json", &io, &parse, &stringify)
-                .unwrap_err();
+            store_provider_credential("acme", &api_key(), "/a/auth.json", &io, &parse).unwrap_err();
         assert_eq!(error, "Invalid auth.json: expected an object");
         assert_eq!(*io.writes.borrow(), 0, "nothing is written");
         assert_eq!(*io.releases.borrow(), vec![1], "the lock is still released");
@@ -483,8 +470,7 @@ mod tests {
             ..MemoryIo::default()
         };
         let error =
-            store_provider_credential("acme", &api_key(), "/a/auth.json", &io, &parse, &stringify)
-                .unwrap_err();
+            store_provider_credential("acme", &api_key(), "/a/auth.json", &io, &parse).unwrap_err();
         assert_eq!(error, "Lock compromised");
         assert_eq!(*io.releases.borrow(), vec![1]);
     }
@@ -503,13 +489,13 @@ mod tests {
             "/a/auth.json",
             &io,
             &parse,
-            &stringify,
         )
         .unwrap();
         assert_eq!(removed, CredentialRemovalResult::Removed);
         assert_eq!(removed.status(), "removed");
         assert_eq!(
-            io.files.borrow()[0].1, "{\"other\":{\"type\":\"oauth\"}}",
+            io.files.borrow()[0].1,
+            "{\n  \"other\": {\n    \"type\": \"oauth\"\n  }\n}",
             "only the one credential goes"
         );
 
@@ -526,7 +512,6 @@ mod tests {
             "/a/auth.json",
             &io,
             &parse,
-            &stringify,
         )
         .unwrap();
         assert_eq!(
@@ -552,7 +537,6 @@ mod tests {
                 "/a/auth.json",
                 &io,
                 &parse,
-                &stringify,
             )
             .unwrap()
             .status(),
@@ -567,7 +551,6 @@ mod tests {
             "/a/auth.json",
             &io,
             &parse,
-            &stringify,
         )
         .unwrap();
         assert_eq!(missing, CredentialRemovalResult::NotFound);
@@ -587,5 +570,190 @@ mod tests {
         assert_eq!(AUTH_LOCK_OPTIONS.stale_ms, 30_000);
         assert_eq!(AUTH_FILE_MODE, 0o600);
         assert_eq!(AUTH_DIR_MODE, 0o700);
+    }
+}
+
+#[cfg(test)]
+mod provider_credential_store_depth_tests {
+    //! `ensureAuthFile()` and `updateStoredCredentials()`'s lock and error rules, from the source's
+    //! bodies: a private `auth.json` holding `{}`, a byte-order mark that is not JSON, and a
+    //! compromised lock that stops the write.
+    use super::*;
+    use std::cell::RefCell;
+
+    fn s(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    #[derive(Default)]
+    struct Files {
+        files: RefCell<Vec<(String, String, u32)>>,
+        dirs: RefCell<Vec<(String, u32)>>,
+        writes: RefCell<usize>,
+        compromised: RefCell<Option<String>>,
+    }
+
+    impl AuthFileIo for Files {
+        fn exists(&self, path: &str) -> bool {
+            self.files.borrow().iter().any(|(key, _, _)| key == path)
+                || self.dirs.borrow().iter().any(|(key, _)| key == path)
+        }
+        fn make_dir(&self, path: &str, mode: u32) -> Result<(), String> {
+            self.dirs.borrow_mut().push((path.to_string(), mode));
+            Ok(())
+        }
+        fn read_text(&self, path: &str) -> Result<String, String> {
+            match self.files.borrow().iter().find(|(key, _, _)| key == path) {
+                Some((_, text, _)) => Ok(text.clone()),
+                None => Err(format!("ENOENT: no such file, open '{path}'")),
+            }
+        }
+        fn write_text(&self, path: &str, text: &str, mode: u32) -> Result<(), String> {
+            *self.writes.borrow_mut() += 1;
+            let mut files = self.files.borrow_mut();
+            match files.iter_mut().find(|(key, _, _)| key == path) {
+                Some(slot) => {
+                    slot.1 = text.to_string();
+                    slot.2 = mode;
+                }
+                None => files.push((path.to_string(), text.to_string(), mode)),
+            }
+            Ok(())
+        }
+        fn chmod(&self, path: &str, mode: u32) -> Result<(), String> {
+            if let Some(slot) = self
+                .files
+                .borrow_mut()
+                .iter_mut()
+                .find(|(key, _, _)| key == path)
+            {
+                slot.2 = mode;
+            }
+            Ok(())
+        }
+        fn dirname(&self, path: &str) -> String {
+            match path.rfind('/') {
+                Some(0) => "/".to_string(),
+                Some(index) => path[..index].to_string(),
+                None => ".".to_string(),
+            }
+        }
+        fn lock(&self, _path: &str, _options: &LockOptions) -> Result<u64, String> {
+            Ok(1)
+        }
+        fn release(&self, _path: &str, _handle: u64) -> Result<(), String> {
+            Ok(())
+        }
+        fn compromised_error(&self) -> Option<String> {
+            self.compromised.borrow().clone()
+        }
+    }
+
+    #[test]
+    fn the_modes_and_the_lock_are_the_sources() {
+        // `mode: 0o600` for the file, `0o700` for the directory it makes.
+        assert_eq!(AUTH_FILE_MODE, 0o600);
+        assert_eq!(AUTH_DIR_MODE, 0o700);
+        // `retries: 10, factor: 2, minTimeout: 100, maxTimeout: 10_000, randomize: true, stale: 30_000`.
+        assert_eq!(AUTH_LOCK_OPTIONS.retries, 10);
+        assert_eq!(AUTH_LOCK_OPTIONS.factor, 2);
+        assert_eq!(AUTH_LOCK_OPTIONS.min_timeout_ms, 100);
+        assert_eq!(AUTH_LOCK_OPTIONS.max_timeout_ms, 10_000);
+        assert!(AUTH_LOCK_OPTIONS.randomize);
+        assert_eq!(AUTH_LOCK_OPTIONS.stale_ms, 30_000);
+    }
+
+    #[test]
+    fn a_missing_file_is_made_private_and_empty() {
+        let io = Files::default();
+        ensure_auth_file("/home/me/.pi/auth.json", &io).unwrap();
+        assert_eq!(
+            io.dirs.borrow().as_slice(),
+            &[("/home/me/.pi".to_string(), AUTH_DIR_MODE)]
+        );
+        assert_eq!(
+            io.files.borrow().as_slice(),
+            &[(
+                "/home/me/.pi/auth.json".to_string(),
+                "{}".to_string(),
+                AUTH_FILE_MODE
+            )]
+        );
+        // An existing file is left alone.
+        let io = Files::default();
+        io.dirs.borrow_mut().push(("/home/me/.pi".to_string(), AUTH_DIR_MODE));
+        io.files.borrow_mut().push((
+            "/home/me/.pi/auth.json".to_string(),
+            "{\"acme\":{\"type\":\"api_key\"}}".to_string(),
+            AUTH_FILE_MODE,
+        ));
+        ensure_auth_file("/home/me/.pi/auth.json", &io).unwrap();
+        assert_eq!(*io.writes.borrow(), 0);
+        assert_eq!(io.dirs.borrow().len(), 1);
+    }
+
+    #[test]
+    fn the_removal_result_names_its_status() {
+        assert_eq!(CredentialRemovalResult::Removed.status(), "removed");
+        assert_eq!(CredentialRemovalResult::NotFound.status(), "not_found");
+        assert_eq!(
+            CredentialRemovalResult::TypeMismatch {
+                stored_type: "oauth".to_string()
+            }
+            .status(),
+            "type_mismatch"
+        );
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_not_json() {
+        // `content.replace(/^\uFEFF/, "")`: the mark is stripped before `JSON.parse`.
+        let io = Files::default();
+        io.files.borrow_mut().push((
+            "/a/auth.json".to_string(),
+            "\u{feff}{\"acme\":{\"type\":\"api_key\",\"key\":\"sk-1\"}}".to_string(),
+            AUTH_FILE_MODE,
+        ));
+        let result = remove_stored_credential_if_type(
+            "acme",
+            ProviderCredentialType::ApiKey,
+            "/a/auth.json",
+            &io,
+            &|text| Ok(parse_auth(text)),
+        );
+        assert_eq!(result.unwrap(), CredentialRemovalResult::Removed);
+        let written = io.files.borrow()[0].1.clone();
+        // `JSON.stringify(parsed, null, 2)`.
+        assert_eq!(written, "{}");
+    }
+
+    #[test]
+    fn a_compromised_lock_stops_before_and_after_the_update() {
+        let io = Files::default();
+        io.files
+            .borrow_mut()
+            .push(("/a/auth.json".to_string(), "{}".to_string(), AUTH_FILE_MODE));
+        *io.compromised.borrow_mut() = Some("Lock compromised".to_string());
+        let result = store_provider_credential(
+            "acme",
+            &ConfigValue::object(vec![("type", s("api_key"))]),
+            "/a/auth.json",
+            &io,
+            &|text| Ok(parse_auth(text)),
+        );
+        assert_eq!(result, Err("Lock compromised".to_string()));
+        assert_eq!(*io.writes.borrow(), 0, "nothing is written");
+    }
+
+    /// The few documents these tests write.
+    fn parse_auth(text: &str) -> ConfigValue {
+        let trimmed = text.trim();
+        if trimmed == "{}" {
+            return ConfigValue::object(Vec::<(String, ConfigValue)>::new());
+        }
+        ConfigValue::object(vec![(
+            "acme",
+            ConfigValue::object(vec![("type", s("api_key")), ("key", s("sk-1"))]),
+        )])
     }
 }

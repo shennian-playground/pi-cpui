@@ -121,3 +121,58 @@ mod tests {
         assert!(!std::ptr::eq(chains_for("test-store"), chains_for("other-store")));
     }
 }
+
+#[cfg(test)]
+mod key_serializer_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_chain_replaces_the_tail_and_cleans_up() {
+        let mut chain = TaskChain::new();
+        let first = chain.begin("k");
+        assert!(chain.has_chain("k"));
+        let second = chain.begin("k");
+        assert_ne!(first, second);
+        // The old tail's cleanup does nothing.
+        chain.finish("k", first);
+        assert!(chain.has_chain("k"));
+        chain.finish("k", second);
+        assert!(!chain.has_chain("k"));
+    }
+
+    #[test]
+    fn keys_are_independent() {
+        let mut chain = TaskChain::new();
+        let a = chain.begin("a");
+        let b = chain.begin("b");
+        chain.finish("a", a);
+        assert!(!chain.has_chain("a"));
+        assert!(chain.has_chain("b"));
+        chain.finish("b", b);
+        assert!(!chain.has_chain("b"));
+    }
+
+    #[test]
+    fn the_serializer_runs_one_task_per_key() {
+        // `serializeByKey`: the second task for a
+        // key replaces the chain, the first tail's
+        // settle removes nothing.
+        let mut serializer = KeySerializer::default();
+        let first = serializer.serialize_by_key("store", "key");
+        let second = serializer.serialize_by_key("store", "key");
+        assert_ne!(first, second);
+        serializer.tail_settled("store", "key", first);
+        // Still chained.
+        let third = serializer.serialize_by_key("store", "key");
+        assert_ne!(second, third);
+        serializer.tail_settled("store", "key", third);
+        // The chain ran out.
+        serializer.tail_settled("store", "key", third);
+    }
+
+    #[test]
+    fn a_store_key_keeps_one_map() {
+        assert!(std::ptr::eq(chains_for("test-store"), chains_for("test-store")));
+        assert!(!std::ptr::eq(chains_for("test-store"), chains_for("other-store")));
+    }
+}

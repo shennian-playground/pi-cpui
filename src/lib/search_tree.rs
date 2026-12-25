@@ -235,3 +235,61 @@ mod tests {
         assert!(a.children[0].children.iter().all(|node| !node.is_dir));
     }
 }
+
+#[cfg(test)]
+mod search_tree_depth_tests {
+    use super::*;
+
+    #[test]
+    fn directories_sort_before_files_lexicographically_at_every_level() {
+        let paths = vec![
+            "b.txt".to_string(),
+            "a.txt".to_string(),
+            "zdir/inner.ts".to_string(),
+            "adir/inner.ts".to_string(),
+        ];
+        let tree = build_search_tree(&paths);
+        let names: Vec<&str> = tree.iter().map(|node| node.name.as_str()).collect();
+        assert_eq!(names, vec!["adir", "zdir", "a.txt", "b.txt"]);
+    }
+
+    #[test]
+    fn an_existing_directory_path_wins_over_a_later_file_claim() {
+        // The Map keeps the first node for a path, so `a` stays a directory
+        // after `a/b` created it even when `a` appears later.
+        let tree = build_search_tree(&["a/b".to_string(), "a".to_string()]);
+        assert_eq!(tree.len(), 1);
+        assert_eq!(tree[0].name, "a");
+        assert!(tree[0].is_dir);
+        assert_eq!(tree[0].children.len(), 1);
+        assert_eq!(tree[0].children[0].path, "a/b");
+    }
+
+    #[test]
+    fn shared_prefix_reuses_the_same_intermediate_nodes() {
+        let tree = build_search_tree(&[
+            "src/lib/a.ts".to_string(),
+            "src/lib/b.ts".to_string(),
+            "src/main.rs".to_string(),
+        ]);
+        assert_eq!(tree.len(), 1);
+        let src = &tree[0];
+        assert_eq!(src.children.len(), 2);
+        let lib = src.children.iter().find(|node| node.name == "lib").unwrap();
+        assert!(lib.is_dir);
+        assert_eq!(lib.children.len(), 2);
+        let file = src.children.iter().find(|node| node.name == "main.rs").unwrap();
+        assert!(!file.is_dir);
+    }
+
+    #[test]
+    fn empty_and_empty_segment_paths_keep_source_split_behaviour() {
+        assert_eq!(build_search_tree(&[]), Vec::<SearchTreeNode>::new());
+        let tree = build_search_tree(&["a//b".to_string()]);
+        assert_eq!(tree[0].name, "a");
+        // split("/") keeps the empty segment as a child node named "".
+        assert_eq!(tree[0].children[0].name, "");
+        assert_eq!(tree[0].children[0].path, "a/");
+        assert_eq!(tree[0].children[0].children[0].path, "a//b");
+    }
+}

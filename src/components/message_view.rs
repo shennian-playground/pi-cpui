@@ -6253,3 +6253,90 @@ mod tests {
         assert_eq!(get_apply_patch_input_text(&Json::Null, None), "");
     }
 }
+
+#[cfg(test)]
+mod message_view_depth_tests {
+    use super::*;
+
+    #[test]
+    fn result_card_colors_and_sizes() {
+        assert_eq!(paired_result_background(true), "rgba(248,113,113,0.04)");
+        assert_eq!(paired_result_background(false), "var(--bg-subtle)");
+        assert_eq!(paired_result_color(true, false), "var(--danger)");
+        assert_eq!(paired_result_color(false, true), "var(--text-dim)");
+        assert_eq!(paired_result_color(false, false), "var(--text-muted)");
+        assert_eq!(result_images_border(true), "1px solid rgba(248,113,113,0.3)");
+        assert_eq!(result_images_border(false), "1px solid rgba(34,197,94,0.15)");
+        assert_eq!(RESULT_IMAGE_MAX_WIDTH, "min(100%, 720px)");
+        assert_eq!(RESULT_IMAGE_MAX_HEIGHT, 520.0);
+        assert_eq!(USER_IMAGE_MAX_WIDTH, 240.0);
+        assert_eq!(USER_IMAGE_MAX_HEIGHT, 240.0);
+    }
+
+    #[test]
+    fn thousands_grouping_and_compaction_parts() {
+        assert_eq!(group_thousands(0), "0");
+        assert_eq!(group_thousands(999), "999");
+        assert_eq!(group_thousands(1000), "1,000");
+        assert_eq!(group_thousands(1234567), "1,234,567");
+        assert_eq!(group_thousands(-1234), "-1,234");
+        assert_eq!(compaction_file_parts(0, 0), Vec::<String>::new());
+        assert_eq!(compaction_file_parts(3, 2), vec!["3 read".to_string(), "2 modified".to_string()]);
+        assert_eq!(compaction_file_parts(0, 1), vec!["1 modified".to_string()]);
+        assert_eq!(compaction_tokens_before(&Json::Null), None);
+        let details = Json::Object(vec![("tokensBefore".into(), Json::Number(1200.0))]);
+        assert_eq!(compaction_tokens_before(&details), Some(1200.0));
+    }
+
+    #[test]
+    fn copy_markdown_and_message_constants() {
+        assert_eq!(copy_button_color(true), "var(--accent)");
+        assert_eq!(copy_button_color(false), "var(--text-dim)");
+        assert_eq!(copy_button_key(true), "i18n.copied");
+        assert_eq!(copy_button_key(false), "i18n.copy");
+        assert_eq!(COPY_RESET_MS, 1500);
+        assert_eq!(MESSAGE_BUBBLE_RADIUS, 12.0);
+        assert_eq!(MESSAGE_BUBBLE_PADDING, "8px 12px");
+        assert_eq!(MESSAGE_BUBBLE_LINE_HEIGHT, 1.6);
+        assert_eq!(MESSAGE_MAX_WIDTH, "85%");
+        assert_eq!(MESSAGE_ACTION_HEIGHT, 22.0);
+        assert_eq!(MESSAGE_ACTION_PADDING, "3px 8px");
+        assert_eq!(MESSAGE_ACTION_GAP, 4.0);
+        assert_eq!(MESSAGE_ACTION_RADIUS, 5.0);
+        assert_eq!(MESSAGE_ACTION_FONT_SIZE, 11.0);
+        assert_eq!(MESSAGE_ROW_MARGIN_BOTTOM, 16.0);
+        assert_eq!(MESSAGE_COPY_ICON_SIZE, 11.0);
+        assert_eq!(user_bubble_shadow(true), Some("0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent)"));
+        assert_eq!(user_bubble_shadow(false), None);
+        assert!(!markdown_is_oversized("hello"));
+        assert!(markdown_is_oversized(&"x".repeat(MAX_MARKDOWN_CHARS + 1)));
+        assert_eq!(markdown_reveal_key(true), "i18n.showRawText");
+        assert_eq!(markdown_reveal_key(false), "i18n.showMarkdown");
+        assert_eq!(safe_markdown_max_height(Some(120.0)), Some(120.0));
+        assert_eq!(safe_markdown_max_height(None), None);
+    }
+
+    #[test]
+    fn thinking_and_assistant_helpers() {
+        assert_eq!(truncation_notice_key(true), "chat.truncatedWithoutAnswer");
+        assert_eq!(truncation_notice_key(false), "chat.truncatedByOutputLimit");
+        assert_eq!(compact_button_key(true), "chat.compacting");
+        assert_eq!(compact_button_key(false), "chat.compactContext");
+        assert_eq!(THINKING_BLOCK_RADIUS, 7.0);
+        assert_eq!(THINKING_BLOCK_PADDING, "6px 10px");
+        assert_eq!(THINKING_TOGGLE_EXPANDED_WIDTH, 14.0);
+        assert_eq!(THINKING_ICON_SIZE, 11.0);
+        let t = |key: &str| format!("[{key}]");
+        assert_eq!(
+            thinking_body_text(true, Some("err"), "body", &t),
+            "[i18n.loadingThinking]"
+        );
+        assert_eq!(thinking_body_text(false, Some("err"), "body", &t), "err");
+        assert_eq!(thinking_body_text(false, None, "body", &t), "body");
+        assert_eq!(clip_preview_line("short"), "short");
+        let long = "x".repeat(EDIT_PREVIEW_MAX_LINE_CHARS + 5);
+        let clipped = clip_preview_line(&long);
+        assert!(clipped.ends_with('\u{2026}'));
+        assert_eq!(clipped.chars().count(), EDIT_PREVIEW_MAX_LINE_CHARS + 1);
+    }
+}

@@ -2213,3 +2213,96 @@ mod tests {
         assert!(!minimap_toggle_unavailable(true, true));
     }
 }
+
+#[cfg(test)]
+mod app_shell_depth_tests {
+    use super::*;
+
+    #[test]
+    fn agent_strip_and_top_panel_toggles() {
+        assert_eq!(toggle_agent_strip_lock(false), (true, (AGENT_STRIP_LOCK_STORAGE_KEY, true)));
+        assert_eq!(toggle_agent_strip_lock(true), (false, (AGENT_STRIP_LOCK_STORAGE_KEY, false)));
+        assert!(agent_strip_locked_from(Some(true)));
+        assert!(!agent_strip_locked_from(None));
+        assert_eq!(system_info_toggle_loads(None, TopPanel::Tools), true);
+        assert_eq!(system_info_toggle_loads(Some(TopPanel::Tools), TopPanel::Tools), false);
+        assert_eq!(panel_closed_by(Some(TopPanel::Agents), TopPanel::Agents), None);
+        assert_eq!(panel_closed_by(Some(TopPanel::Branches), TopPanel::Agents), Some(TopPanel::Branches));
+    }
+
+    #[test]
+    fn top_panel_positions_and_phone_rules() {
+        let bar = BarRect { top: 10.0, left: 0.0, width: 1400.0, height: 40.0 };
+        assert_eq!(bar.bottom(), 50.0);
+        let agents = top_panel_position(TopPanel::Agents, bar, Some(120.0));
+        assert_eq!(agents, TopPanelPos { top: 120.0, left: 0.0, width: AGENT_PANEL_WIDTH });
+        let no_strip = top_panel_position(TopPanel::Agents, bar, None);
+        assert_eq!(no_strip.top, 50.0);
+        let other = top_panel_position(TopPanel::Tools, bar, Some(120.0));
+        assert_eq!(other, TopPanelPos { top: 50.0, left: 0.0, width: 1400.0 });
+        let narrow = BarRect { top: 0.0, left: 0.0, width: 300.0, height: 40.0 };
+        assert_eq!(top_panel_position(TopPanel::Agents, narrow, None).width, AGENT_PANEL_WIDTH.min(300.0));
+
+        let toggle = toggle_top_panel(Some(TopPanel::Agents), TopPanel::Agents, true, true, true);
+        assert_eq!(toggle.panel, None);
+        assert!(toggle.close_sidebar);
+        assert!(toggle.open_mobile_more);
+        let open = toggle_top_panel(None, TopPanel::Tools, false, false, false);
+        assert_eq!(open.panel, Some(TopPanel::Tools));
+        assert!(!open.close_sidebar);
+        assert!(!open.open_mobile_more);
+        assert!(mobile_minimap_stays_open(false, false, None, false));
+        assert!(!mobile_minimap_stays_open(true, false, None, false));
+        assert!(!mobile_minimap_stays_open(false, false, Some(TopPanel::Debug), false));
+        assert_eq!(toolbar_feed_for(Some(3), 3), Some(3));
+        assert_eq!(toolbar_feed_for(Some(3), 4), None);
+        assert_eq!(toolbar_feed_for(None, 4), None);
+    }
+
+    #[test]
+    fn shell_visibility_decisions() {
+        assert!(right_panel_full_width(true, true, false));
+        assert!(!right_panel_full_width(true, true, true));
+        assert!(!right_panel_full_width(true, false, false));
+        assert!(reclamps_on_open(true));
+        assert!(!reclamps_on_open(false));
+        assert!(shows_session_stats_button(false, true, true, false));
+        assert!(!shows_session_stats_button(false, false, true, true));
+        assert!(shows_session_stats_button(true, false, false, false));
+        assert!(stats_button_covered(true, true, true));
+        assert!(!stats_button_covered(false, true, true));
+        assert!(shows_trust_warning(true, true, false));
+        assert!(!shows_trust_warning(true, true, true));
+        assert!(should_notify_agent_end(false, false, false, true));
+        assert!(!should_notify_agent_end(true, false, false, true));
+        assert!(!should_notify_agent_end(false, true, false, true));
+        assert!(!should_notify_agent_end(false, false, false, false));
+        assert_eq!(shows_debug_button(true), true);
+        assert_eq!(shows_debug_button(false), false);
+        assert!(shows_top_bar_session_title(false, false, true));
+        assert!(!shows_top_bar_session_title(true, false, true));
+        assert!(!shows_top_bar_session_title(false, true, true));
+        assert!(!shows_top_bar_session_title(false, false, false));
+        assert!(minimap_toggle_unavailable(true, false));
+        assert!(!minimap_toggle_unavailable(true, true));
+    }
+
+    #[test]
+    fn titles_and_new_session_draft_keys() {
+        assert_eq!(new_session_draft_key(false, Some("/work"), "d1"), Some("new:d1:/work".to_string()));
+        assert_eq!(new_session_draft_key(true, Some("/work"), "d1"), None);
+        assert_eq!(new_session_draft_key(false, None, "d1"), None);
+        assert_eq!(window_title(Some("demo")), "demo - Pi Web");
+        assert_eq!(window_title(Some("")), "Pi Web");
+        assert_eq!(window_title(None), "Pi Web");
+        assert_eq!(active_cwd_name(Some("/home/me/demo")), Some("demo".to_string()));
+        assert_eq!(active_cwd_name(Some("/")), Some("/".to_string()));
+        assert_eq!(active_cwd_name(None), None);
+        assert!(has_recent_projects(&[None, Some("/p")], &["", "/x"]));
+        assert!(has_recent_projects(&[None], &["/x"]));
+        assert!(!has_recent_projects(&[None], &[""]));
+        assert!(settings_footer_disabled("skills", None));
+        assert!(!settings_footer_disabled("skills", Some("/work")));
+        assert!(!settings_footer_disabled("models", None));
+    }
+}

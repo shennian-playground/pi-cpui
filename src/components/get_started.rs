@@ -79,12 +79,9 @@ pub enum GetStartedProjectStep {
 pub enum GetStartedModelStep {
     Hidden,
     Pending,
-    /// The providers step, with the settings target its buttons open.
-    ///
-    /// TODO(untranslated): `ModelsSettingsTarget` is a union in
-    /// lib/settings-navigation.ts (`oauth`/`apikey` with `providerId`, or
-    /// `add-provider`) and has no Rust type yet; it is carried here as its
-    /// discriminant strings until the lib type exists.
+    /// The providers step, with the settings target its buttons open
+    /// (`ModelsSettingsTarget` from lib/settings-navigation.ts: `oauth`/
+    /// `apikey` with a `providerId`, or `add-provider`).
     Models { targets: Vec<ModelsSettingsTarget> },
 }
 
@@ -299,5 +296,77 @@ mod tests {
         assert_eq!(second.aria_current, None);
         assert!(!spec.onboarding);
         assert_eq!(spec.title, "Get Started");
+    }
+}
+
+#[cfg(test)]
+mod get_started_depth_tests {
+    use super::*;
+
+    #[test]
+    fn models_settings_targets_carry_the_settings_navigation_union() {
+        let targets = vec![
+            ModelsSettingsTarget::OAuth { provider_id: "anthropic".into() },
+            ModelsSettingsTarget::ApiKey { provider_id: "openai".into() },
+            ModelsSettingsTarget::AddProvider,
+        ];
+        assert_eq!(targets.len(), 3);
+        assert_eq!(targets[0], ModelsSettingsTarget::OAuth { provider_id: "anthropic".into() });
+        assert_eq!(targets[1], ModelsSettingsTarget::ApiKey { provider_id: "openai".into() });
+        assert_eq!(targets[2], ModelsSettingsTarget::AddProvider);
+    }
+
+    #[test]
+    fn model_step_with_providers_keeps_them_in_order() {
+        let project = GetStartedProjectStep::Done { folder: "~/work".into() };
+        let model = GetStartedModelStep::Models {
+            targets: vec![
+                ModelsSettingsTarget::ApiKey { provider_id: "a".into() },
+                ModelsSettingsTarget::OAuth { provider_id: "b".into() },
+                ModelsSettingsTarget::AddProvider,
+            ],
+        };
+        let spec = get_started_spec(&project, &model);
+        assert!(spec.onboarding);
+        assert_eq!(spec.onboarding_labelled_by, MODEL_STEP_ID);
+        match model {
+            GetStartedModelStep::Models { targets } => {
+                assert_eq!(targets[0], ModelsSettingsTarget::ApiKey { provider_id: "a".into() });
+                assert_eq!(targets[1], ModelsSettingsTarget::OAuth { provider_id: "b".into() });
+                assert_eq!(targets[2], ModelsSettingsTarget::AddProvider);
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn starter_step_paths_are_the_fixed_source_constants() {
+        assert_eq!(starter_project_path(), format!("~/{}/{}", DEFAULT_CWD_PARENT, STARTER_DIR));
+        assert_eq!(empty_project_path(2024, 2, 29), "~/pi-cwd/20240229");
+        match get_started_project_step(2024, 2, 29) {
+            GetStartedProjectStep::Choose { starter_path, empty_path } => {
+                assert_eq!(starter_path, "~/pi-cwd/starter");
+                assert_eq!(empty_path, "~/pi-cwd/20240229");
+            }
+            _ => panic!("choose expected"),
+        }
+    }
+
+    #[test]
+    fn get_started_keys_are_the_nine_source_keys() {
+        assert_eq!(
+            GET_STARTED_KEYS,
+            [
+                "workspace.getStarted",
+                "workspace.stepProject",
+                "workspace.stepModel",
+                "workspace.starterProject",
+                "workspace.starterProjectHint",
+                "workspace.emptyProject",
+                "workspace.emptyProjectHint",
+                "workspace.openFolder",
+                "workspace.openFolderHint",
+            ]
+        );
     }
 }

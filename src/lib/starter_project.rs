@@ -89,8 +89,15 @@ pub const STARTER_FILES: [(&str, &str); 3] = [
 
 /// `starterProjectPath(home)`: `~/pi-cwd/starter`.
 pub fn starter_project_path(home: &str) -> String {
+    if home.is_empty() {
+        return format!("{DEFAULT_CWD_PARENT}/{STARTER_DIR}");
+    }
     let base = home.trim_end_matches('/');
-    format!("{base}/{DEFAULT_CWD_PARENT}/{STARTER_DIR}")
+    if base.is_empty() {
+        format!("/{DEFAULT_CWD_PARENT}/{STARTER_DIR}")
+    } else {
+        format!("{base}/{DEFAULT_CWD_PARENT}/{STARTER_DIR}")
+    }
 }
 
 /// What `ensureStarterProject` found when it tried to create the folder.
@@ -108,10 +115,9 @@ pub enum StarterFolder {
 pub fn starter_project_should_write_files(
     mkdir_result: Result<StarterFolder, String>,
 ) -> Result<StarterFolder, String> {
-    match mkdir_result {
-        Ok(folder) => Ok(folder),
-        Err(_) => Err("mkdir failed".to_string()),
-    }
+    // `if (code === "EEXIST") return dir; throw error;` — every other error is
+    // propagated unchanged.
+    mkdir_result
 }
 
 /// `ensureStarterProject(home)`: the path, with the files written through
@@ -215,5 +221,76 @@ mod tests {
             |_, _| panic!("no files are written after a mkdir error"),
         );
         assert_eq!(result.unwrap_err(), "EACCES");
+    }
+}
+
+#[cfg(test)]
+mod starter_project_depth_tests {
+    use super::*;
+
+    #[test]
+    fn starter_path_handles_empty_and_root_home() {
+        assert_eq!(starter_project_path(""), "pi-cwd/starter");
+        assert_eq!(starter_project_path("/"), "/pi-cwd/starter");
+        assert_eq!(starter_project_path("///"), "/pi-cwd/starter");
+        assert_eq!(starter_project_path("/home/me//"), "/home/me/pi-cwd/starter");
+    }
+
+    #[test]
+    fn mkdir_errors_propagate_and_eexist_does_not_write() {
+        assert_eq!(
+            starter_project_should_write_files(Err("EACCES: nope".into())),
+            Err("EACCES: nope".to_string())
+        );
+        assert_eq!(
+            starter_project_should_write_files(Ok(StarterFolder::AlreadyThere)),
+            Ok(StarterFolder::AlreadyThere)
+        );
+        assert_eq!(
+            starter_project_should_write_files(Ok(StarterFolder::Created)),
+            Ok(StarterFolder::Created)
+        );
+        // A parent mkdir error stops before creating the folder or writing.
+        let result = ensure_starter_project(
+            "/home/me",
+            |_| Err("parent denied".into()),
+            |_| panic!("mkdir dir must not run when parent fails"),
+            |_, _| panic!("writes must not run when parent fails"),
+        );
+        assert_eq!(result, Err("parent denied".to_string()));
+    }
+
+    #[test]
+    fn a_write_failure_propagates_and_stops_following_writes() {
+        let mut written = 0;
+        let result = ensure_starter_project(
+            "/home/me",
+            |_| Ok(()),
+            |_| Ok(StarterFolder::Created),
+            |path, _| {
+                written += 1;
+                if path.ends_with("sales.csv") {
+                    Err("ENOSPC".into())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert_eq!(result, Err("ENOSPC".to_string()));
+        assert_eq!(written, 2);
+    }
+
+    #[test]
+    fn the_file_table_order_and_contents_are_non_empty() {
+        assert_eq!(
+            STARTER_FILES.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+            vec!["AGENTS.md", "sales.csv", "notes.md"]
+        );
+        assert!(STARTER_FILES.iter().all(|(_, content)| !content.is_empty()));
+        // Tips mentioned by the guide are the actual sample files.
+        assert!(AGENTS_MD.contains("`notes.md`"));
+        assert!(STARTER_FILES
+            .iter()
+            .all(|(name, _)| AGENTS_MD.contains(name) || *name == "AGENTS.md"));
     }
 }

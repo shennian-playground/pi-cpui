@@ -37,7 +37,9 @@ fn apply_headers(headers: &mut Vec<(String, String)>, extra: &[(String, String)]
     for (name, value) in extra {
         match headers
             .iter_mut()
-            .find(|(existing, _)| existing.eq_ignore_ascii_case(name))
+            // `Object.assign()` replaces only the same string key; a
+            // differently-cased name is a second header, as in the source.
+            .find(|(existing, _)| existing == name)
         {
             Some((_, existing)) => *existing = value.clone(),
             None => headers.push((name.clone(), value.clone())),
@@ -55,6 +57,11 @@ fn parse_range(range_header: &str) -> Option<(Option<u64>, Option<u64>)> {
     let parse = |text: &str| -> Option<Option<u64>> {
         if text.is_empty() {
             return Some(None);
+        }
+        // `\d*` is ASCII digits; Rust's `parse::<u64>()` would also take a
+        // leading '+'.
+        if !text.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
         }
         text.parse::<u64>().ok().map(Some)
     };
@@ -367,5 +374,118 @@ mod tests {
         assert_eq!(parse_range("bytes=1-2-3"), None);
         assert_eq!(parse_range("bytes=a-1"), None);
         assert_eq!(parse_range("bytes=1-1 "), None);
+    }
+}
+
+#[cfg(test)]
+mod file_stream_response_depth_tests {
+    use super::*;
+
+    fn header<'a>(response: &'a StreamFileResponse, name: &str) -> Option<&'a str> {
+        response
+            .headers
+            .iter()
+            .find(|(header, _)| header == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn range(size: u64, range_header: &str) -> StreamFileResponse {
+        stream_file(
+            Path::new("/repo/a.bin"),
+            size,
+            "application/octet-stream",
+            Some(range_header),
+            false,
+            &[],
+            None,
+        )
+    }
+
+    #[test]
+    fn the_range_regex_accepts_only_ascii_digits() {
+        assert_eq!(parse_range("bytes=+1-2"), None);
+        assert_eq!(parse_range("bytes=1-+2"), None);
+        assert_eq!(parse_range("bytes=01-02"), Some((Some(1), Some(2))));
+        // Larger than u64: the source's Number is finite, but the range is then
+        // refused by the satisfiability check; a parse failure is a 416 too.
+        let huge = range(10, "bytes=99999999999999999999999999-");
+        assert_eq!(huge.status, 416);
+    }
+
+    #[test]
+    fn a_suffix_larger_than_the_file_starts_at_zero() {
+        let response = range(10, "bytes=-500");
+        assert_eq!(response.status, 206);
+        assert_eq!(response.body, StreamFileBody::Range { start: 0, end: 9 });
+        assert_eq!(header(&response, "Content-Range"), Some("bytes 0-9/10"));
+        assert_eq!(header(&response, "Content-Length"), Some("10"));
+        // A zero-length suffix asks for nothing.
+        assert_eq!(range(10, "bytes=-0").status, 416);
+    }
+
+    #[test]
+    fn a_start_at_or_past_the_size_is_not_satisfiable() {
+        assert_eq!(range(10, "bytes=10-").status, 416);
+        assert_eq!(range(10, "bytes=10-20").status, 416);
+        assert_eq!(range(10, "bytes=9-9").status, 206);
+        // The empty file serves fully without a range, but refuses any range.
+        let full = stream_file(
+            Path::new("/repo/empty"),
+            0,
+            "application/octet-stream",
+            None,
+            false,
+            &[],
+            None,
+        );
+        assert_eq!(full.status, 200);
+        assert_eq!(header(&full, "Content-Length"), Some("0"));
+        assert_eq!(range(0, "bytes=-1").status, 416);
+        assert_eq!(range(0, "bytes=0-0").status, 416);
+    }
+
+    #[test]
+    fn extra_headers_replace_only_the_exact_key() {
+        let extra = vec![
+            ("content-type".to_string(), "text/lower".to_string()),
+            ("X-A".to_string(), "1".to_string()),
+        ];
+        let response = stream_file(
+            Path::new("/repo/a.md"),
+            3,
+            "text/markdown",
+            None,
+            false,
+            &extra,
+            None,
+        );
+        // Both spellings are present, as `Object.assign()` would leave them.
+        assert_eq!(header(&response, "Content-Type"), Some("text/markdown"));
+        assert_eq!(header(&response, "content-type"), Some("text/lower"));
+        assert_eq!(header(&response, "X-A"), Some("1"));
+        assert_eq!(response.headers.len(), 8);
+    }
+
+    #[test]
+    fn the_svg_policy_comes_before_extra_headers() {
+        let extra = vec![(
+            "Content-Security-Policy".to_string(),
+            "default-src 'self'".to_string(),
+        )];
+        let response = stream_file(
+            Path::new("/repo/x.svg"),
+            1,
+            "image/svg+xml",
+            None,
+            false,
+            &extra,
+            None,
+        );
+        assert_eq!(
+            header(&response, "Content-Security-Policy"),
+            Some("default-src 'self'")
+        );
+        // The rest of the SVG policy is replaced with the key.
+        assert_eq!(header(&response, "Referrer-Policy"), Some("no-referrer"));
     }
 }

@@ -170,6 +170,9 @@ pub fn basename(path: &str) -> String {
 /// `path.dirname` for the posix paths git prints.
 pub fn dirname(path: &str) -> String {
     let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return if path.starts_with('/') { "/".to_string() } else { ".".to_string() };
+    }
     match trimmed.rsplit_once('/') {
         Some(("", _)) => "/".to_string(),
         Some((parent, _)) => parent.to_string(),
@@ -235,7 +238,9 @@ pub fn worktree_base_suffix(configured: Option<&str>) -> String {
 /// `resolveWorktreeBaseDir(repoRoot)`: `resolve(repoRoot + suffix)`.
 pub fn resolve_worktree_base_dir(repo_root: &str, suffix_env: Option<&str>) -> String {
     let suffix = worktree_base_suffix(suffix_env);
-    format!("{}{suffix}", resolve_path(repo_root))
+    // `resolve(`${resolve(repoRoot)}${worktreeBaseSuffix()}`)`: the suffix is
+    // part of the path being resolved, so `..`/extra separators fold too.
+    resolve_path(&format!("{}{suffix}", resolve_path(repo_root)))
 }
 
 /// `path.resolve` for the absolute paths this module resolves.
@@ -432,6 +437,19 @@ pub fn list_worktrees_from_registered(registered: Vec<RegisteredWorktree>) -> Ve
         .collect()
 }
 
+/// `listRegisteredWorktrees`' missing rule: `prunable === true ||
+/// !existsSync(path)`. Marks vanished paths missing before filtering.
+pub fn mark_missing_worktrees(
+    registered: &mut [RegisteredWorktree],
+    exists: impl Fn(&str) -> bool,
+) {
+    for worktree in registered.iter_mut() {
+        if !worktree.missing && !exists(&worktree.path) {
+            worktree.missing = true;
+        }
+    }
+}
+
 /// `findCurrentWorktreePath(worktrees, cwd)`: the listed worktree whose path
 /// is the real cwd.
 pub fn find_current_worktree_path(
@@ -561,6 +579,107 @@ pub fn extract_git_error(stderr: Option<&str>, error_message: impl FnOnce() -> S
         Some(stderr) if !stderr.is_empty() => stderr.to_string(),
         _ => error_message(),
     }
+}
+
+/// The cache slot `resolveProject` keeps per cwd: the info and its expiry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectCacheEntry {
+    pub cwd: String,
+    pub info: ProjectInfo,
+    pub expires_at: u64,
+}
+
+/// What `resolveProject` does for a lookup: a fresh cached answer, a stale
+/// answer returned while a background refresh runs, or no cache entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProjectCacheLookup {
+    Fresh(ProjectInfo),
+    Stale(ProjectInfo),
+    Miss,
+}
+
+/// Whether a refresh started or joined an in-flight promise for the cwd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefreshStart {
+    Started { generation: u64 },
+    Shared,
+}
+
+/// `resolveProject`'s caches over a `globalThis` state: the TTL entries, the
+/// generation bumped by invalidation and the in-flight refresh keys.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ProjectCacheState {
+    pub entries: Vec<ProjectCacheEntry>,
+    pub generation: u64,
+    pub inflight: Vec<String>,
+}
+
+impl ProjectCacheState {
+    /// `resolveProject(cwd)`'s lookup: fresh returns directly; a stale entry
+    /// returns immediately while the caller starts a background refresh; a
+    /// miss awaits the refresh.
+    pub fn lookup(&self, cwd: &str, now: u64) -> ProjectCacheLookup {
+        match self.entries.iter().find(|entry| entry.cwd == cwd) {
+            Some(entry) if entry.expires_at > now => {
+                ProjectCacheLookup::Fresh(entry.info.clone())
+            }
+            Some(entry) => ProjectCacheLookup::Stale(entry.info.clone()),
+            None => ProjectCacheLookup::Miss,
+        }
+    }
+
+    /// `invalidateProjectCache`: clear every entry, bump the generation (so an
+    /// older in-flight refresh does not write) and clear the refresh map.
+    pub fn invalidate(&mut self) {
+        self.entries.clear();
+        self.generation = self.generation.saturating_add(1);
+        self.inflight.clear();
+    }
+
+    /// `refreshProject(cwd)`: an in-flight refresh for the same cwd is shared;
+    /// otherwise one starts with the current generation.
+    pub fn begin_refresh(&mut self, cwd: &str) -> RefreshStart {
+        if self.inflight.iter().any(|key| key == cwd) {
+            return RefreshStart::Shared;
+        }
+        self.inflight.push(cwd.to_string());
+        RefreshStart::Started {
+            generation: self.generation,
+        }
+    }
+
+    /// The refresh's `then`: only the same generation writes the cache; the
+    /// in-flight entry is always removed by the `finally`.
+    pub fn finish_refresh(
+        &mut self,
+        cwd: &str,
+        generation: u64,
+        info: ProjectInfo,
+        now: u64,
+    ) -> bool {
+        self.inflight.retain(|key| key != cwd);
+        if generation != self.generation {
+            return false;
+        }
+        self.entries.retain(|entry| entry.cwd != cwd);
+        self.entries.push(ProjectCacheEntry {
+            cwd: cwd.to_string(),
+            info,
+            expires_at: now.saturating_add(PROJECT_CACHE_TTL_MS),
+        });
+        true
+    }
+
+    /// The refresh's `finally` on a rejected task: drop the in-flight key.
+    pub fn finish_refresh_failure(&mut self, cwd: &str) {
+        self.inflight.retain(|key| key != cwd);
+    }
+}
+
+/// `resolveProject`'s transient-failure branch: a cwd-only fallback for this
+/// request only, never cached; the caller's error is logged.
+pub fn transient_resolution_fallback(cwd: &str) -> ProjectInfo {
+    project_fallback(cwd)
 }
 
 #[cfg(test)]
@@ -984,5 +1103,108 @@ prunable gitdir file points to non-existent location
         );
         assert_eq!(extract_git_error(Some("  "), || "fallback".to_string()), "fallback");
         assert_eq!(extract_git_error(None, || "fallback".to_string()), "fallback");
+    }
+}
+
+#[cfg(test)]
+mod worktree_depth_tests {
+    use super::*;
+
+    fn info(root: &str, branch: Option<&str>) -> ProjectInfo {
+        ProjectInfo {
+            project_root: root.to_string(),
+            branch: branch.map(|b| b.to_string()),
+            is_worktree: false,
+            is_top_level: true,
+        }
+    }
+
+    #[test]
+    fn dirname_and_basename_handle_root_and_trailing_slashes() {
+        assert_eq!(dirname("/"), "/");
+        assert_eq!(dirname("///"), "/");
+        assert_eq!(dirname("/a/b/"), "/a");
+        assert_eq!(dirname("a"), ".");
+        assert_eq!(basename("/"), "");
+        assert_eq!(basename("/a/b/"), "b");
+        assert_eq!(basename("a"), "a");
+    }
+
+    #[test]
+    fn cache_lookup_ttl_stale_miss_and_invalidation() {
+        let mut cache = ProjectCacheState::default();
+        assert_eq!(cache.lookup("/a", 100), ProjectCacheLookup::Miss);
+        let started = cache.begin_refresh("/a");
+        assert_eq!(started, RefreshStart::Started { generation: 0 });
+        // A concurrent refresh for the same cwd is shared.
+        assert_eq!(cache.begin_refresh("/a"), RefreshStart::Shared);
+        assert!(cache.finish_refresh("/a", 0, info("/a", Some("main")), 100));
+        assert_eq!(
+            cache.lookup("/a", 60_099),
+            ProjectCacheLookup::Fresh(info("/a", Some("main")))
+        );
+        // At exactly expiresAt the entry is stale, not fresh.
+        assert_eq!(
+            cache.lookup("/a", 60_100),
+            ProjectCacheLookup::Stale(info("/a", Some("main")))
+        );
+        // Invalidating bumps the generation and clears entries; an older
+        // in-flight refresh must not write its result.
+        let started = cache.begin_refresh("/b");
+        let generation = match started {
+            RefreshStart::Started { generation } => generation,
+            _ => panic!("expected start"),
+        };
+        cache.invalidate();
+        assert_eq!(cache.lookup("/a", 100), ProjectCacheLookup::Miss);
+        assert!(!cache.finish_refresh("/b", generation, info("/b", None), 100));
+        assert_eq!(cache.lookup("/b", 100), ProjectCacheLookup::Miss);
+        assert!(cache.inflight.is_empty());
+    }
+
+    #[test]
+    fn a_failed_refresh_clears_inflight_without_caching() {
+        let mut cache = ProjectCacheState::default();
+        cache.begin_refresh("/a");
+        cache.finish_refresh_failure("/a");
+        assert!(cache.inflight.is_empty());
+        assert_eq!(cache.lookup("/a", 0), ProjectCacheLookup::Miss);
+        // Transient failures use the fallback for that request only.
+        let fallback = transient_resolution_fallback("/a");
+        assert_eq!(fallback.project_root, "/a");
+        assert_eq!(fallback.branch, None);
+        assert!(!fallback.is_worktree);
+        assert!(!fallback.is_top_level);
+    }
+
+    #[test]
+    fn vanished_worktrees_are_marked_missing_before_filtering() {
+        let mut registered = vec![
+            RegisteredWorktree { path: "/a".into(), branch: Some("main".into()), missing: false },
+            RegisteredWorktree { path: "/gone".into(), branch: Some("x".into()), missing: false },
+        ];
+        mark_missing_worktrees(&mut registered, |path| path == "/a");
+        assert!(!registered[0].missing);
+        assert!(registered[1].missing);
+        let listed = list_worktrees_from_registered(registered);
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].is_main);
+    }
+
+    #[test]
+    fn base_dir_resolves_suffix_segments() {
+        assert_eq!(
+            resolve_worktree_base_dir("/repos/app/", Some("/wt")),
+            "/repos/app/wt"
+        );
+        assert_eq!(
+            resolve_worktree_base_dir("/repos/app", Some("-wt/../x")),
+            "/repos/x"
+        );
+        // A blank suffix falls back to the default.
+        assert_eq!(
+            resolve_worktree_base_dir("/repos/app", Some("   ")),
+            "/repos/app-worktrees"
+        );
     }
 }

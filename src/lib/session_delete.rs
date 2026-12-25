@@ -364,3 +364,125 @@ mod tests {
         assert_eq!(SUBAGENT_META_TYPE, "pi-web:subagent");
     }
 }
+
+#[cfg(test)]
+mod session_delete_depth_tests {
+    use super::*;
+
+    fn ids(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn a_missing_target_is_listed_once_in_request_order() {
+        let (targets, missing) = delete_targets(
+            &ids(&["b", "a", "b", "c", "a", "d"]),
+            |id| (id == "a" || id == "d").then(|| format!("/s/{id}.jsonl")),
+        );
+        assert_eq!(
+            targets,
+            vec![
+                ("a".to_string(), "/s/a.jsonl".to_string()),
+                ("d".to_string(), "/s/d.jsonl".to_string())
+            ]
+        );
+        assert_eq!(missing, ids(&["b", "c"]));
+    }
+
+    #[test]
+    fn a_family_with_no_children_is_its_target_alone() {
+        let plan = plan_delete_families(&ids(&["solo"]), &HashMap::new(), &[], false);
+        assert_eq!(plan.deleted_session_ids, ids(&["solo"]));
+        assert!(plan.running.is_empty());
+        assert!(plan_delete_families(&[], &HashMap::new(), &[], true)
+            .deleted_session_ids
+            .is_empty());
+    }
+
+    #[test]
+    fn a_shared_child_is_deleted_only_under_its_first_family() {
+        let mut children: HashMap<String, Vec<String>> = HashMap::new();
+        add_child(&mut children, "a", "shared");
+        add_child(&mut children, "b", "shared");
+        let plan = plan_delete_families(&ids(&["a", "b"]), &children, &[], false);
+        // `a` visits shared and a; `b` then sees shared already deleted.
+        assert_eq!(plan.deleted_session_ids, ids(&["shared", "a", "b"]));
+    }
+
+    #[test]
+    fn a_running_descendant_keeps_the_whole_family_even_when_named_last() {
+        let mut children: HashMap<String, Vec<String>> = HashMap::new();
+        add_child(&mut children, "parent", "child");
+        add_child(&mut children, "child", "grandchild");
+        let plan = plan_delete_families(
+            &ids(&["parent"]),
+            &children,
+            &["grandchild".to_string()],
+            true,
+        );
+        assert!(plan.deleted_session_ids.is_empty());
+        assert_eq!(plan.running, ids(&["parent"]));
+        // The same ids without `keepRunning` all go.
+        let plan = plan_delete_families(
+            &ids(&["parent"]),
+            &children,
+            &["grandchild".to_string()],
+            false,
+        );
+        assert_eq!(
+            plan.deleted_session_ids,
+            ids(&["grandchild", "child", "parent"])
+        );
+    }
+
+    #[test]
+    fn the_parent_walk_reads_each_deleted_file_at_most_once() {
+        let deleted: HashMap<String, String> = [
+            ("/s/a".to_string(), "/s/a".to_string()),
+            ("/s/b".to_string(), "/s/b".to_string()),
+        ]
+        .into_iter()
+        .collect();
+        let mut cache: HashMap<String, Option<String>> = HashMap::new();
+        let calls = std::cell::Cell::new(0);
+        let read = |path: &str| {
+            calls.set(calls.get() + 1);
+            match path {
+                "/s/a" => Some("/s/b".to_string()),
+                _ => Some("/s/keep".to_string()),
+            }
+        };
+        assert_eq!(
+            surviving_parent(Some("/s/a"), &deleted, &mut cache, PathPlatform::Posix, read)
+                .as_deref(),
+            Some("/s/keep")
+        );
+        assert_eq!(calls.get(), 2);
+        // A second walk reuses the cached parent and reads nothing.
+        assert_eq!(
+            surviving_parent(Some("/s/a"), &deleted, &mut cache, PathPlatform::Posix, |_| {
+                panic!("cached")
+            })
+            .as_deref(),
+            Some("/s/keep")
+        );
+    }
+
+    #[test]
+    fn only_a_parent_that_is_in_the_deleted_key_map_needs_a_rewrite() {
+        let deleted: HashMap<String, String> = [("/s/x".to_string(), "/s/REAL".to_string())]
+            .into_iter()
+            .collect();
+        assert!(needs_reparent(
+            Some("/s/x"),
+            &deleted,
+            PathPlatform::Posix
+        ));
+        // The key map's value is the real path; only the key is matched.
+        assert!(!needs_reparent(
+            Some("/s/REAL"),
+            &deleted,
+            PathPlatform::Posix
+        ));
+    }
+}

@@ -119,7 +119,9 @@ pub fn skills_suffix(
 
 /// Whether the child needs the prompt projection: a name list, or an exact prompt.
 pub fn subagent_skills_needs_projection(options: &SubagentSkillsOptions) -> bool {
-    options.skills.is_some() || options.exact_system_prompt.is_some()
+    // `names !== undefined` is `loadSkills && skills !== undefined`: the list is
+    // ignored entirely when skills loading is off.
+    (options.load_skills && options.skills.is_some()) || options.exact_system_prompt.is_some()
 }
 
 /// What the child's resource loader is given.
@@ -302,7 +304,7 @@ mod tests {
         assert!(loader.no_skills);
         // `load_skills: false` loads no catalog, so there is nothing to override.
         assert!(!loader.skills_override);
-        assert!(loader.extension_factories);
+        assert!(!loader.extension_factories);
         assert!(!subagent_skills_needs_projection(&options(true, None)));
         assert!(subagent_skills_needs_projection(&named));
     }
@@ -337,6 +339,168 @@ mod tests {
         assert_eq!(
             skills_system_prompt(&exact, "skills", "pi's prompt"),
             Some("profile body\n\nskills".to_string())
+        );
+    }
+}
+
+#[cfg(test)]
+mod subagent_skills_depth_tests {
+    use super::*;
+
+    fn skill(name: &str) -> DiscoveredSkill {
+        DiscoveredSkill {
+            name: name.to_string(),
+            file_path: format!("/skills/{name}/SKILL.md"),
+            base_dir: format!("/skills/{name}"),
+        }
+    }
+
+    fn options(load_skills: bool, skills: Option<&[&str]>) -> SubagentSkillsOptions {
+        SubagentSkillsOptions {
+            load_skills,
+            skills: skills.map(|names| names.iter().map(|name| name.to_string()).collect()),
+            exact_system_prompt: None,
+        }
+    }
+
+    #[test]
+    fn names_are_trimmed_deduped_and_load_off_wins() {
+        assert_eq!(
+            subagent_name_list(&[
+                " a ".to_string(),
+                "a".to_string(),
+                "".to_string(),
+                "  ".to_string(),
+                "b".to_string()
+            ]),
+            vec!["a".to_string(), "b".to_string()]
+        );
+        assert_eq!(
+            subagent_skill_names(true, Some(&[" a ".to_string()])),
+            Some(vec!["a".to_string()])
+        );
+        assert_eq!(subagent_skill_names(false, Some(&["a".to_string()])), None);
+        assert_eq!(subagent_skill_names(true, None), None);
+    }
+
+    #[test]
+    fn projection_needs_a_loaded_name_list_or_an_exact_prompt() {
+        assert!(!subagent_skills_needs_projection(&options(false, None)));
+        assert!(!subagent_skills_needs_projection(&options(false, Some(&["a"]))));
+        assert!(subagent_skills_needs_projection(&options(true, Some(&["a"]))));
+        let mut exact = options(false, None);
+        exact.exact_system_prompt = Some("body".into());
+        assert!(subagent_skills_needs_projection(&exact));
+    }
+
+    #[test]
+    fn the_loader_mirrors_the_projection_decision() {
+        let plain = subagent_skills_loader_options(&options(false, None));
+        assert!(plain.no_skills);
+        assert!(!plain.skills_override);
+        assert!(!plain.extension_factories);
+        let named = subagent_skills_loader_options(&options(true, Some(&["a"])));
+        assert!(!named.no_skills);
+        assert!(named.skills_override);
+        assert!(named.extension_factories);
+        let mut exact = options(true, None);
+        exact.exact_system_prompt = Some("b".into());
+        let exact = subagent_skills_loader_options(&exact);
+        assert!(!exact.no_skills);
+        assert!(exact.skills_override);
+        assert!(exact.extension_factories);
+    }
+
+    #[test]
+    fn a_named_skill_keeps_its_body_and_location() {
+        let discovered = vec![skill("one"), skill("two")];
+        let read = |path: &str| {
+            if path.ends_with("one/SKILL.md") {
+                Ok("---\nname: one\n---\nbody\n".to_string())
+            } else {
+                Err("ENOENT".to_string())
+            }
+        };
+        let format = |_: &[DiscoveredSkill], _: &str| "catalog".to_string();
+        let context = SkillsSuffixContext {
+            discovered: &discovered,
+            active_tools: &[],
+            format_for_prompt: &format,
+            read_skill_text: &read,
+        };
+        let text = skills_suffix(
+            &options(true, Some(&["one", "two", "missing"])),
+            subagent_skill_names(true, Some(&["one".to_string(), "two".to_string(), "missing".to_string()]))
+                .as_deref(),
+            &context,
+        );
+        assert!(text.contains("## Skill: one\nLocation: /skills/one/SKILL.md\nBase directory for relative references: /skills/one\n\nbody"));
+        assert!(text.contains("Skill \"two\" unreadable at /skills/two/SKILL.md: ENOENT"));
+        assert!(text.contains("Skill \"missing\" not found in SDK discovery."));
+    }
+
+    #[test]
+    fn replace_mode_uses_the_catalog_only_with_a_reader_tool() {
+        let discovered = vec![skill("one")];
+        let format = |_: &[DiscoveredSkill], reader: &str| format!("catalog:{reader}");
+        let read = |_: &str| Ok(String::new());
+        fn make<'a>(
+            discovered: &'a [DiscoveredSkill],
+            tools: &'a [String],
+            format: &'a dyn Fn(&[DiscoveredSkill], &str) -> String,
+            read: &'a dyn Fn(&str) -> Result<String, String>,
+        ) -> SkillsSuffixContext<'a> {
+            SkillsSuffixContext {
+                discovered,
+                active_tools: tools,
+                format_for_prompt: format,
+                read_skill_text: read,
+            }
+        }
+        let read_tool = vec!["read".to_string()];
+        assert_eq!(
+            skills_suffix(&options(true, None), None, &make(&discovered, &read_tool, &format, &read)),
+            "catalog:read"
+        );
+        let bash_tool = vec!["bash".to_string()];
+        assert_eq!(
+            skills_suffix(&options(true, None), None, &make(&discovered, &bash_tool, &format, &read)),
+            "catalog:bash"
+        );
+        // `read` wins over `bash`.
+        let both = vec!["bash".to_string(), "read".to_string()];
+        assert_eq!(
+            skills_suffix(&options(true, None), None, &make(&discovered, &both, &format, &read)),
+            "catalog:read"
+        );
+        let none: &'static [String] = &[];
+        assert_eq!(skills_suffix(&options(true, None), None, &make(&discovered, none, &format, &read)), "");
+        // Loading off is always empty.
+        assert_eq!(
+            skills_suffix(&options(false, Some(&["one"])), None, &make(&discovered, &read_tool, &format, &read)),
+            ""
+        );
+    }
+
+    #[test]
+    fn named_mode_hides_the_catalog_and_the_prompt_projection_joins_sections() {
+        assert_eq!(skills_override(&[skill("a")], Some(&[])), Some(Vec::new()));
+        assert_eq!(skills_override(&[skill("a")], None), None);
+        let plain = options(true, Some(&["a"]));
+        assert_eq!(skills_system_prompt(&plain, "", "event"), None);
+        assert_eq!(
+            skills_system_prompt(&plain, "skills", "event"),
+            Some("event\n\nskills".to_string())
+        );
+        let mut exact = options(true, Some(&["a"]));
+        exact.exact_system_prompt = Some("exact".into());
+        assert_eq!(
+            skills_system_prompt(&exact, "", "event"),
+            Some("exact".to_string())
+        );
+        assert_eq!(
+            skills_system_prompt(&exact, "skills", "event"),
+            Some("exact\n\nskills".to_string())
         );
     }
 }

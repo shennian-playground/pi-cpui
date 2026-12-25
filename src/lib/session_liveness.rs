@@ -461,3 +461,21 @@ mod tests {
         assert!(validate_provider_fields("n", "s", Some("/tmp/x")).is_ok());
     }
 }
+
+/// `registerSessionLivenessProvider`: register on the shared registry; the
+/// returned token is the disposer.
+pub fn register_session_liveness_provider(
+    registry: &mut SessionLivenessRegistry,
+    provider: Box<dyn SessionLivenessProvider>,
+) -> Result<LivenessRegistration, String> {
+    registry.register(provider)
+}
+
+/// `hasActiveSessionLivenessProvider`.
+pub fn has_active_session_liveness_provider(
+    registry: &SessionLivenessRegistry,
+    session: &SessionIdentity,
+) -> bool {
+    registry.has_active_provider(session)
+}
+

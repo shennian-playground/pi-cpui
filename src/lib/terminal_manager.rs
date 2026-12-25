@@ -979,3 +979,28 @@ mod terminal_manager_depth_tests {
         assert!(!can_write_terminal(Some(&exited)));
     }
 }
+
+/// `hasTerminal`: the registry holds the id.
+pub fn has_terminal(records: &[(String, TerminalRecord)], id: &str) -> bool {
+    records.iter().any(|(name, _)| name == id)
+}
+
+/// `getTerminalCwd`: the record's cwd, when the id exists.
+pub fn get_terminal_cwd<'a>(records: &'a [(String, TerminalRecord)], id: &str) -> Option<&'a str> {
+    records.iter().find(|(name, _)| name == id).map(|(_, record)| record.cwd.as_str())
+}
+
+#[cfg(test)]
+mod terminal_manager_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn registry_lookups() {
+        let records = vec![("t1".to_string(), TerminalRecord { cwd: "/w".into(), ..Default::default() })];
+        assert!(has_terminal(&records, "t1"));
+        assert!(!has_terminal(&records, "t2"));
+        assert_eq!(get_terminal_cwd(&records, "t1"), Some("/w"));
+        assert_eq!(get_terminal_cwd(&records, "t2"), None);
+    }
+}
+

@@ -25,12 +25,16 @@ for rs in sorted(ROOT.rglob("*.rs")):
     if rel.name in ("mod.rs", "root.rs", "theme.rs", "model.rs", "main.rs", "lib.rs") or "i18n" in rel.name:
         continue
     stem = kebab(rs.stem)
+    pascal = "".join(part.capitalize() for part in stem.split("-"))
+    own = rel.parts[0] if len(rel.parts) > 1 else ""
+    dirs = [own] + [d for d in ("lib", "components", "hooks", "app") if d != own]
     cands = []
-    for d in ("lib", "components", "hooks", "app"):
-        for ext in (".ts", ".tsx"):
-            p = SRC / d / (stem + ext)
-            if p.exists():
-                cands.append(p)
+    for d in dirs:
+        for name in (stem, pascal):
+            for ext in (".ts", ".tsx"):
+                p = SRC / d / (name + ext)
+                if p.exists():
+                    cands.append(p)
     if not cands:
         continue
     st = cands[0].read_text(errors="ignore")

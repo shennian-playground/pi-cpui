@@ -1121,3 +1121,55 @@ mod mcp_entry_request_depth_tests {
         .is_none());
     }
 }
+
+/// The HTTP answer a refusal route sends: status plus JSON body text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct McpRefusalHttpResponse {
+    pub status: u16,
+    pub body: String,
+}
+
+fn refusal_body_json(error: &str, reason: McpRefusalReason, path: Option<&str>, name: Option<&str>) -> String {
+    let mut fields = vec![
+        format!("\"error\":{}", crate::lib::builtin_extensions::json_string(error)),
+        format!("\"reason\":{}", crate::lib::builtin_extensions::json_string(reason.as_str())),
+    ];
+    if let Some(path) = path {
+        fields.push(format!("\"path\":{}", crate::lib::builtin_extensions::json_string(path)));
+    }
+    if let Some(name) = name {
+        fields.push(format!("\"name\":{}", crate::lib::builtin_extensions::json_string(name)));
+    }
+    format!("{{{}}}", fields.join(","))
+}
+
+/// `mcpRefusalResponse`: `{ error, reason, ...params }` at `status`.
+pub fn mcp_refusal_response(
+    status: u16,
+    reason: McpRefusalReason,
+    error: &str,
+    path: Option<&str>,
+    name: Option<&str>,
+) -> McpRefusalHttpResponse {
+    McpRefusalHttpResponse { status, body: refusal_body_json(error, reason, path, name) }
+}
+
+/// `mcpEntryRefusalResponse`: the refusal's own body at its status.
+pub fn mcp_entry_refusal_response(refusal: &McpEntryRefusal) -> McpRefusalHttpResponse {
+    mcp_refusal_response(refusal.status, refusal.reason, &refusal.error, refusal.path.as_deref(), refusal.name.as_deref())
+}
+
+#[cfg(test)]
+mod mcp_entry_request_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn refusal_responses_carry_status_and_body() {
+        let response = mcp_refusal_response(403, McpRefusalReason::ProjectUntrusted, "no", Some("/p"), None);
+        assert_eq!(response.status, 403);
+        assert_eq!(response.body, r#"{"error":"no","reason":"project-untrusted","path":"/p"}"#);
+        let refusal = mcp_entry_refusal(404, McpRefusalReason::ServerMissing, "gone", None, Some("s"));
+        assert_eq!(mcp_entry_refusal_response(&refusal).body, r#"{"error":"gone","reason":"server-missing","name":"s"}"#);
+    }
+}
+

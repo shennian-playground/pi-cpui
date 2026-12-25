@@ -331,3 +331,43 @@ mod http_dispatcher_depth_tests {
         assert_eq!(direct.sources_https, "direct");
     }
 }
+
+/// The settings values `configureHttpDispatcherFromSettings` reads, parsed:
+/// the idle timeout and the proxy, each absent when unset or invalid.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpDispatcherSettings {
+    pub idle_timeout_ms: Option<u64>,
+    pub proxy: Option<String>,
+}
+
+/// `readHttpIdleTimeoutMs` over the settings file's raw value.
+pub fn read_http_idle_timeout_ms(raw: Option<&str>) -> Option<u64> {
+    parse_http_idle_timeout_ms(raw)
+}
+
+/// `configureHttpDispatcherFromSettings`'s decision: parse both settings;
+/// installing the dispatcher is the host's.
+pub fn configure_http_dispatcher_from_settings(
+    idle_timeout_raw: Option<&str>,
+    proxy_raw: Option<&str>,
+) -> HttpDispatcherSettings {
+    HttpDispatcherSettings {
+        idle_timeout_ms: parse_http_idle_timeout_ms(idle_timeout_raw),
+        proxy: parse_http_proxy(proxy_raw),
+    }
+}
+
+#[cfg(test)]
+mod http_dispatcher_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn settings_parse_together() {
+        assert_eq!(read_http_idle_timeout_ms(Some("disabled")), Some(0));
+        let settings = configure_http_dispatcher_from_settings(Some("5000"), Some("http://127.0.0.1:8080"));
+        assert_eq!(settings.idle_timeout_ms, Some(5000));
+        assert_eq!(settings.proxy.as_deref(), Some("http://127.0.0.1:8080"));
+        assert_eq!(configure_http_dispatcher_from_settings(None, Some("ftp://x")), HttpDispatcherSettings::default());
+    }
+}
+

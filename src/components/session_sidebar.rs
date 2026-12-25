@@ -37,6 +37,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         name: String,
         cwd: String,
         current: bool,
+        pinned: bool,
         rows: Vec<Row>,
     }
     let mut groups: Vec<Group> = Vec::new();
@@ -46,6 +47,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 name: g.name.to_string(),
                 cwd: String::new(),
                 current: true,
+                pinned: false,
                 rows: g
                     .sessions
                     .iter()
@@ -81,7 +83,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             if visible.is_empty() && !current {
                 continue;
             }
-            groups.push(Group { name: name.clone(), cwd, current, rows: visible });
+            let pinned = visible.iter().any(|r| r.pinned);
+            groups.push(Group { name: name.clone(), cwd, current, pinned, rows: visible });
         }
         let rank = |cwd: &str| shell.project_order.iter().position(|k| k == cwd);
         groups.sort_by(|a, b| match (rank(&a.cwd), rank(&b.cwd)) {
@@ -115,7 +118,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .group_expansion
                         .get(&group.name)
                         .copied()
-                        .unwrap_or(group.current);
+                        .unwrap_or(group.current || group.pinned);
                     // Group header: inset 6, toggle pl 5, chevron 12,
                     // gap 3, name 12px/600 muted (current: text).
                     let (_, header) = ui

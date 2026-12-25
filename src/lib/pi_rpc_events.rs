@@ -263,7 +263,7 @@ mod pi_rpc_events_tests {
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
-            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false, output_tokens: 0, timestamp_ms: 0 }
+            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false, output_tokens: 0, timestamp_ms: 0, thinking: String::new() }
         );
     }
 }

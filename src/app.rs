@@ -291,6 +291,13 @@ impl Shell {
 
     /// Switch the agent to an existing session file and backfill history.
     pub fn select_session(&mut self, path: &str) {
+        // Current project follows the selected session (session-tree current).
+        for (_, rows) in &self.groups {
+            if let Some(row) = rows.iter().find(|r| r.path == path) {
+                self.cwd = row.cwd.clone();
+                break;
+            }
+        }
         let Some(agent) = &self.agent else { return };
         let fields = format!(
             "\"sessionPath\":{}",

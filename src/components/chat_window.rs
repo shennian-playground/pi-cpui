@@ -1730,7 +1730,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .fill()
                 .show(|ui, index| {
                     let msg = &messages[index];
-                    ui.row().w_fill().py(7).children(|ui| {
+                    ui.row().w_fill().py(8).children(|ui| {
                         ui.spacer();
                         ui.column().w(lay.content_w).children(|ui| {
                             if message(ui, msg.role, &msg.text, expanded.contains(&index), &model_label, msg.output_tokens, msg.timestamp_ms, &msg.tool_output, &msg.thinking) {

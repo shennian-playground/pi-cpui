@@ -1715,7 +1715,8 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // pi-web .new-session-hero: padding 0 52 0 16, inner
                 // max-width 820 on the composer's left edge, brand row
                 // gap 12 margin-bottom 20 (logo 40, name mono 22/700).
-                ui.column().fill().justify_end().children(|ui| {
+                ui.spacer();
+                ui.column().children(|ui| {
                     ui.row().w_fill().pl(16).pr(52).children(|ui| {
                         ui.spacer();
                         ui.column().w(lay.content_w).pb(20).children(|ui| {
@@ -1769,6 +1770,11 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .text_color(c(theme::DIM()));
             }
             composer(shell, ui);
+            if messages.is_empty() {
+                // ChatWindow.tsx:1707: a flex-1 spacer under the composer
+                // centres hero+composer in the empty new-session page.
+                ui.spacer();
+            }
         });
         // The minimap's room is kept while it hides: the column stays put when
         // it shows, and the composer's padding keeps matching it (#1991).

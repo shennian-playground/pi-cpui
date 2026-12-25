@@ -14,7 +14,7 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
     User { text: String },
-    Assistant { text: String, streaming: bool, output_tokens: u64 },
+    Assistant { text: String, streaming: bool, output_tokens: u64, timestamp_ms: u64 },
     Tool {
         tool_call_id: String,
         name: String,
@@ -87,7 +87,7 @@ impl ConversationState {
                 self.settled = false;
             }
             "compaction_start" => {
-                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), streaming: true, output_tokens: 0 });
+                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), streaming: true, output_tokens: 0, timestamp_ms: 0 });
             }
             "compaction_end" => {
                 if let Some(ConversationRow::Assistant { text, streaming, .. }) = self.rows.last_mut() {
@@ -118,12 +118,14 @@ impl ConversationState {
                             text: current,
                             streaming,
                             output_tokens,
+                            timestamp_ms,
                         }) = self.rows.last_mut()
                         {
                             if *streaming {
                                 *current = text;
                                 *streaming = false;
                                 *output_tokens = usage_output(message);
+                                *timestamp_ms = timestamp_ms_of(message);
                                 return;
                             }
                         }
@@ -131,7 +133,7 @@ impl ConversationState {
                             self.rows.push(ConversationRow::Assistant {
                                 text,
                                 streaming: false,
-                                output_tokens: usage_output(message),
+                                output_tokens: usage_output(message), timestamp_ms: timestamp_ms(message),
                             });
                         }
                     }
@@ -158,6 +160,7 @@ impl ConversationState {
                         text,
                         streaming: true,
                         output_tokens: 0,
+                        timestamp_ms: 0,
                     }),
                 }
             }
@@ -235,7 +238,7 @@ mod pi_rpc_events_tests {
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
-            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false, output_tokens: 0 }
+            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false, output_tokens: 0, timestamp_ms: 0 }
         );
     }
 }
@@ -262,7 +265,7 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
             "assistant" => {
                 let text = message_text(message);
                 if !text.is_empty() {
-                    rows.push(ConversationRow::Assistant { text, streaming: false, output_tokens: usage_output(message) });
+                    rows.push(ConversationRow::Assistant { text, streaming: false, output_tokens: usage_output(message), timestamp_ms: timestamp_ms(message) });
                 }
                 if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
                     for block in blocks {
@@ -397,6 +400,17 @@ pub fn thinking_from_state(line: &str) -> Option<String> {
 
 fn usage_output(message: &SettingsValue) -> u64 {
     match field(message, "usage").and_then(|usage| field(usage, "output")) {
+        Some(SettingsValue::Number(n)) => *n as u64,
+        _ => 0,
+    }
+}
+
+fn timestamp_ms(message: &SettingsValue) -> u64 {
+    timestamp_ms_of(message)
+}
+
+fn timestamp_ms_of(message: &SettingsValue) -> u64 {
+    match field(message, "timestamp") {
         Some(SettingsValue::Number(n)) => *n as u64,
         _ => 0,
     }

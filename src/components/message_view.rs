@@ -3943,14 +3943,14 @@ impl Json {
 
 /// One message row: the user's bubble, the assistant's header and blocks, a
 /// tool card. Returns whether the tool card was clicked to expand.
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, output_tokens: u64) -> bool {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, output_tokens: u64, timestamp_ms: u64) -> bool {
     match role {
         Role::User => {
             user_bubble(ui, text, false);
             false
         }
         Role::Assistant => {
-            assistant_bubble(ui, text, model_label, output_tokens);
+            assistant_bubble(ui, text, model_label, output_tokens, timestamp_ms);
             false
         }
         Role::Tool => tool_card(ui, text, expanded),
@@ -3979,7 +3979,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool) {
 }
 
 /// The assistant's bubble: its header line, its markdown, its stats line.
-fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, output_tokens: u64) {
+fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, output_tokens: u64, timestamp_ms: u64) {
     ui.column().w_fill().gap(4).children(|ui| {
         ui.row().gap(6).items_center().children(|ui| {
             ui.icon(IconName::Cpu).size(12).text_color(c(theme::DIM));
@@ -3993,7 +3993,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, output_token
                 .text_size(11)
                 .text_color(c(theme::DIM));
             ui.spacer();
-            ui.text("00:20").text_size(11).text_color(c(theme::DIM));
+            ui.text(&format_hhmm(timestamp_ms)).text_size(11).text_color(c(theme::DIM));
         });
     });
 }
@@ -6339,4 +6339,20 @@ mod message_view_depth_tests {
         assert!(clipped.ends_with('\u{2026}'));
         assert_eq!(clipped.chars().count(), EDIT_PREVIEW_MAX_LINE_CHARS + 1);
     }
+}
+
+/// Local HH:MM from epoch ms (system timezone offset via libc-free
+/// approximation: read /etc/localtime is overkill; use UTC+8 default
+/// overridden by TZ offset env minutes when set).
+fn format_hhmm(timestamp_ms: u64) -> String {
+    if timestamp_ms == 0 {
+        return String::new();
+    }
+    let offset_min: i64 = std::env::var("PI_CPUI_TZ_OFFSET_MIN")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(480);
+    let local_ms = timestamp_ms as i64 + offset_min * 60_000;
+    let minutes = local_ms.div_euclid(60_000);
+    format!("{:02}:{:02}", (minutes.div_euclid(60)).rem_euclid(24), minutes.rem_euclid(60))
 }

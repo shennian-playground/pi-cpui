@@ -1607,3 +1607,79 @@ mod session_list_scanner_depth2_tests {
         assert_eq!(scan_session_file_info(None), None);
     }
 }
+
+/// The host file-system layer: enumerate session files one level down
+/// (`*.jsonl` in each project directory; symlinks kept, unreadable
+/// entries skipped), as the source's enumerate does.
+pub fn enumerate_session_files_std(sessions_dir: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    let Ok(projects) = std::fs::read_dir(sessions_dir) else {
+        return files;
+    };
+    for project in projects.flatten() {
+        let Ok(entries) = std::fs::read_dir(project.path()) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|ext| ext == "jsonl") {
+                files.push(path.to_string_lossy().into_owned());
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// `fileFingerprint`: size and mtime from `stat`.
+pub fn file_fingerprint_std(path: &str) -> Option<Fingerprint> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime_ms = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_millis() as f64;
+    Some(Fingerprint {
+        size: meta.len(),
+        mtime_ms,
+    })
+}
+
+/// Read a whole session file's lines (the host streaming `createReadStream`
+/// feeds `read_lines`; here the file is read in chunks through it).
+pub fn read_session_lines_std(path: &str) -> std::io::Result<Vec<String>> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut chunks = Vec::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        chunks.push(buffer[..read].to_vec());
+    }
+    Ok(lines_of(&chunks.concat()))
+}
+
+#[cfg(test)]
+mod session_list_scanner_host_tests {
+    use super::*;
+
+    #[test]
+    fn enumerate_and_fingerprint_std() {
+        let dir = std::env::temp_dir().join(format!("pi-cpui-scan-{}", std::process::id()));
+        let project = dir.join("proj");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("a.jsonl"), "{\"type\":\"session\"}\n").unwrap();
+        std::fs::write(project.join("b.txt"), "x").unwrap();
+        let files = enumerate_session_files_std(&dir.to_string_lossy());
+        assert_eq!(files.len(), 1);
+        assert!(files[0].ends_with("a.jsonl"));
+        let fingerprint = file_fingerprint_std(&files[0]).unwrap();
+        assert!(fingerprint.size > 0);
+        assert_eq!(read_session_lines_std(&files[0]).unwrap().len(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

@@ -287,3 +287,9 @@ mod tests {
         assert_eq!(count.get(), 1);
     }
 }
+
+/// `createLongLivedUiFeed`.
+pub fn create_long_lived_ui_feed(handlers: Box<dyn LongLivedUiHandlers>) -> LongLivedUiFeed {
+    LongLivedUiFeed::new(handlers)
+}
+

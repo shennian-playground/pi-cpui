@@ -666,3 +666,9 @@ mod tests {
         assert_eq!(count.get(), 1);
     }
 }
+
+/// `createStreamingStore`.
+pub fn create_streaming_store() -> StreamingStore {
+    StreamingStore::new()
+}
+

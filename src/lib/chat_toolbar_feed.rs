@@ -428,3 +428,9 @@ mod tests {
         assert!(feed.debug_snapshot_reader().is_some());
     }
 }
+
+/// `createChatToolbarFeed`.
+pub fn create_chat_toolbar_feed() -> ChatToolbarFeed {
+    ChatToolbarFeed::new()
+}
+

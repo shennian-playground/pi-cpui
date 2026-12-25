@@ -398,3 +398,20 @@ mod tests {
         assert_eq!(WEB_CARD_BACKGROUND, "transparent");
     }
 }
+
+/// `loadWebCardModule`'s decision: dedupe by the params' search string; a
+/// miss fetches `/api/web-plugins?<search>` no-store.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WebCardModuleLoad {
+    JoinInFlight,
+    Fetch(String),
+}
+
+pub fn load_web_card_module(in_flight: &[String], search: &str) -> WebCardModuleLoad {
+    if in_flight.iter().any(|key| key == search) {
+        WebCardModuleLoad::JoinInFlight
+    } else {
+        WebCardModuleLoad::Fetch(web_card_module_url(search))
+    }
+}
+

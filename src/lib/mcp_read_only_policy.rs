@@ -335,3 +335,19 @@ mod mcp_read_only_policy_depth_tests {
         assert_eq!(WRITE_CAPABLE_TOOLS, ["bash", "powershell", "edit", "write"]);
     }
 }
+
+/// `createSubagentMcpPolicyExtension`: the hidden inline extension carrying
+/// the subagent MCP policy; its factory registers the tool-call guard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubagentMcpPolicyExtension {
+    pub name: &'static str,
+    pub hidden: bool,
+}
+
+pub fn create_subagent_mcp_policy_extension() -> SubagentMcpPolicyExtension {
+    SubagentMcpPolicyExtension {
+        name: SUBAGENT_MCP_POLICY_EXTENSION_NAME,
+        hidden: true,
+    }
+}
+

@@ -405,3 +405,21 @@ mod session_view_prefetch_depth_tests {
         assert!(!select_epoch_applies(epoch, newer));
     }
 }
+
+/// The prefetch module state `resetSessionViewPrefetchForTests` clears:
+/// in-flight flights, revalidations, the hover timer, the epoch.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SessionViewPrefetchState {
+    pub flights: Vec<String>,
+    pub revalidations: Vec<String>,
+    pub hover_timer_armed: bool,
+    pub navigation_epoch: u64,
+}
+
+impl SessionViewPrefetchState {
+    /// `resetSessionViewPrefetchForTests`.
+    pub fn reset_session_view_prefetch_for_tests(&mut self) {
+        *self = Self::default();
+    }
+}
+

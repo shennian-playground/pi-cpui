@@ -66,8 +66,7 @@ pub fn message_scroll_target(
     scroll_top: f64,
     viewport_offset: f64,
 ) -> f64 {
-    let _ = scroll_top;
-    element_top + container_top - viewport_offset
+    element_top - container_top + scroll_top - viewport_offset
 }
 
 /// `followLiveOutput`'s guard, all three conditions.
@@ -181,7 +180,10 @@ impl TranscriptScrollState {
     /// `scrollToBottom(behavior)`: the container scrolls to its own
     /// `scrollHeight`, and `previousScrollTop` records where it landed.
     pub fn scroll_to_bottom(&mut self, behavior: &'static str) -> &'static str {
-        self.scroll_top = self.scroll_height;
+        // The browser clamps `scrollTo({ top: scrollHeight })` to the maximum
+        // scroll position (`scrollHeight - clientHeight`, never below 0).
+        let max_scroll_top = (self.scroll_height - self.client_height).max(0.0);
+        self.scroll_top = self.scroll_height.min(max_scroll_top).max(0.0);
         self.previous_scroll_top = self.scroll_top;
         behavior
     }
@@ -343,7 +345,7 @@ mod use_transcript_scroll_extra_tests {
         state.scroll_height = 1500.0;
         state.client_height = 500.0;
         assert_eq!(state.layout(3, false, 0.0), LayoutScroll::FirstJumpInstant);
-        assert_eq!(state.scroll_top, 1500.0);
+        assert_eq!(state.scroll_top, 1000.0);
         assert!(state.initial_scroll_done);
         // Later message counts follow only when idle and near the bottom.
         assert_eq!(state.layout(4, true, 0.0), LayoutScroll::None);
@@ -466,5 +468,58 @@ mod use_transcript_scroll_extra_tests {
         let mut state = TranscriptScrollState::new(false);
         assert_eq!(state.layout(0, false, 0.0), LayoutScroll::None);
         assert!(!state.initial_scroll_done);
+    }
+}
+
+#[cfg(test)]
+mod use_transcript_scroll_depth_tests {
+    use super::*;
+
+    #[test]
+    fn message_scroll_target_uses_element_minus_container_plus_scroll() {
+        // 500 - 100 + 200 - 16 = 584; a different containerTop/scrollTop pair
+        // with the same sum still distinguishes the signs.
+        assert_eq!(message_scroll_target(500.0, 100.0, 200.0, 16.0), 584.0);
+        assert_eq!(message_scroll_target(500.0, 100.0, 0.0, 16.0), 384.0);
+        assert_eq!(message_scroll_target(100.0, 300.0, 400.0, 16.0), 184.0);
+        assert_eq!(message_scroll_target(0.0, 0.0, 0.0, 16.0), -16.0);
+    }
+
+    #[test]
+    fn scroll_to_bottom_clamps_to_the_containers_max_scroll() {
+        let mut state = TranscriptScrollState::new(true);
+        state.scroll_height = 1500.0;
+        state.client_height = 500.0;
+        state.scroll_to_bottom(SCROLL_BEHAVIOR_AUTO);
+        assert_eq!(state.scroll_top, 1000.0);
+        assert_eq!(state.previous_scroll_top, 1000.0);
+        // Content shorter than the box cannot scroll below zero.
+        state.scroll_height = 200.0;
+        state.scroll_to_bottom(SCROLL_BEHAVIOR_AUTO);
+        assert_eq!(state.scroll_top, 0.0);
+    }
+
+    #[test]
+    fn layout_decisions_prefer_prompt_then_first_jump_then_idle_follow() {
+        assert_eq!(layout_scroll_decision(0, true, false, false, true), LayoutScroll::None);
+        assert_eq!(layout_scroll_decision(1, true, false, true, false), LayoutScroll::ScrollUserMsgToTop);
+        assert_eq!(layout_scroll_decision(1, false, false, true, false), LayoutScroll::FirstJumpInstant);
+        assert_eq!(layout_scroll_decision(1, false, true, true, true), LayoutScroll::None);
+        assert_eq!(layout_scroll_decision(1, false, true, false, true), LayoutScroll::FollowAuto);
+        assert_eq!(layout_scroll_decision(1, false, true, false, false), LayoutScroll::None);
+    }
+
+    #[test]
+    fn on_scroll_restarts_from_the_new_position() {
+        let mut state = TranscriptScrollState::new(true);
+        state.scroll_height = 1000.0;
+        state.client_height = 200.0;
+        state.is_near_bottom = false;
+        assert_eq!(state.on_scroll(700.0, true, false, true), ScrollAction::ScrollToBottomAuto);
+        // The scroll-to-bottom clamped to 800 and recorded it.
+        assert_eq!(state.scroll_top, 800.0);
+        assert_eq!(state.previous_scroll_top, 800.0);
+        // The button hides only on a change; its state follows should_show.
+        assert!(!state.show_scroll_to_bottom);
     }
 }

@@ -59,6 +59,26 @@ pub fn terminal_theme_round_trips(
     parse(Some(theme)).as_deref() == Some(theme)
 }
 
+/// The `createStoredChoice` write/read cycle for a terminal theme: writing
+/// stores the choice's own string, reading parses it back with the fallback on
+/// a missing or rejected value. Returns `(stored_raw, read_back)`.
+pub fn terminal_theme_set_then_read(
+    next: &str,
+    parse: impl Fn(Option<&str>) -> Option<String>,
+    fallback: &str,
+) -> (String, String) {
+    let stored = next.to_string();
+    let read_back = terminal_theme_from_storage(Some(&stored), parse, fallback);
+    (stored, read_back)
+}
+
+/// A second terminal theme choice replaces the same one-store value; the
+/// fallback only applies when the raw value is missing or rejected.
+pub fn terminal_theme_store_is_shared(storage_key: &str, default_theme: &str) -> bool {
+    let spec = terminal_theme_store_spec(storage_key, default_theme);
+    spec.storage_key == storage_key && spec.fallback == default_theme
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,5 +118,56 @@ mod tests {
         assert!(terminal_theme_round_trips("dark", parse));
         assert!(terminal_theme_round_trips("light", parse));
         assert!(!terminal_theme_round_trips("junk", parse));
+    }
+}
+
+#[cfg(test)]
+mod use_terminal_theme_depth_tests {
+    use super::*;
+
+    fn parse(raw: Option<&str>) -> Option<String> {
+        match raw {
+            Some("dark") | Some("light") | Some("system") => Some(raw.unwrap().to_string()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_theme_not_accepted_by_the_parser_falls_back() {
+        assert_eq!(
+            terminal_theme_from_storage(Some("solarized"), parse, "system"),
+            "system"
+        );
+        assert_eq!(
+            terminal_theme_from_storage(Some("DARK"), parse, "system"),
+            "system"
+        );
+        assert!(terminal_theme_store_is_shared("pi-terminal-theme", "system"));
+        assert!(!terminal_theme_store_is_shared("", "system"));
+    }
+
+    #[test]
+    fn set_then_read_preserves_the_exact_raw_string() {
+        assert_eq!(
+            terminal_theme_set_then_read("dark", parse, "system"),
+            ("dark".to_string(), "dark".to_string())
+        );
+        assert_eq!(
+            terminal_theme_set_then_read("bogus", parse, "system"),
+            ("bogus".to_string(), "system".to_string())
+        );
+        assert_eq!(
+            terminal_theme_set_then_read("system", parse, "dark"),
+            ("system".to_string(), "system".to_string())
+        );
+    }
+
+    #[test]
+    fn round_trip_rejects_normalized_or_unknown_values() {
+        let normalize = |raw: Option<&str>| raw.map(|value| value.trim().to_lowercase());
+        assert!(!terminal_theme_round_trips(" Dark ", normalize));
+        assert!(terminal_theme_round_trips("dark", normalize));
+        assert!(!terminal_theme_round_trips("", parse));
+        assert!(!terminal_theme_round_trips("bogus", parse));
     }
 }

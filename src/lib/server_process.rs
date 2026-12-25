@@ -95,6 +95,26 @@ pub fn ignore_closed_output(stream_count: usize) -> usize {
     stream_count
 }
 
+/// The default `[process.stdout, process.stderr]` pair's length.
+pub const DEFAULT_OUTPUT_STREAMS: usize = 2;
+
+/// The event registration `exitWithLauncher` picks after the marker/send
+/// checks: none for a gone IPC capability, otherwise `'disconnect'` or an
+/// immediate shutdown.
+pub fn launcher_disconnect_listener(connected: bool) -> Option<&'static str> {
+    if connected {
+        Some(LAUNCHER_GONE_EVENT)
+    } else {
+        None
+    }
+}
+
+/// The warning `ignoreClosedOutput` prevents: an unhandled stream `'error'`
+/// event; only the empty listener is attached.
+pub fn closed_output_listener_count(streams: usize) -> usize {
+    streams
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,5 +223,37 @@ mod tests {
     fn an_empty_error_listener_is_attached_per_stream() {
         assert_eq!(ignore_closed_output(2), 2);
         assert_eq!(ignore_closed_output(0), 0);
+    }
+}
+
+#[cfg(test)]
+mod server_process_depth_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn custom_deadline_flows_through_the_decision() {
+        let mut env = HashMap::new();
+        env.insert(LAUNCHER_IPC_ENV.to_string(), LAUNCHER_IPC_MARKER.to_string());
+        let mut get = |key: &str| env.get(key).cloned();
+        let mut deleted: Vec<String> = Vec::new();
+        let mut delete = |key: &str| deleted.push(key.to_string());
+        assert_eq!(
+            exit_with_launcher_decision(&mut get, &mut delete, true, false, 1200),
+            LauncherGuardDecision::ShutDownNow { deadline_ms: 1200 }
+        );
+        assert_eq!(deleted, vec![LAUNCHER_IPC_ENV.to_string()]);
+        let (deadline, code, signal) = launcher_gone_actions(1200);
+        assert_eq!(deadline, 1200);
+        assert_eq!(code, 143);
+        assert_eq!(signal, "SIGTERM");
+    }
+
+    #[test]
+    fn disconnect_listener_matches_connected_flag() {
+        assert_eq!(launcher_disconnect_listener(true), Some("disconnect"));
+        assert_eq!(launcher_disconnect_listener(false), None);
+        assert_eq!(DEFAULT_OUTPUT_STREAMS, 2);
+        assert_eq!(closed_output_listener_count(DEFAULT_OUTPUT_STREAMS), 2);
     }
 }

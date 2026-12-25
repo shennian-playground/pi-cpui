@@ -66,7 +66,7 @@ impl SkillsLoaderOptions {
 pub fn load_skills_with_install_info(
     cwd: &str,
     agent_dir: impl Fn() -> String,
-    reload_options: impl Fn(bool, bool) -> Option<bool>,
+    reload_options: impl Fn(&str, &str) -> Option<bool>,
     list_skills: impl Fn(&SkillsLoaderOptions, Option<bool>) -> (Vec<SkillInfo>, Vec<SkillDiagnostic>),
     annotate: impl Fn(Vec<SkillInfo>, &str, &str) -> Vec<SkillInfo>,
     trusted: impl Fn(&str, &str) -> bool,
@@ -76,7 +76,7 @@ pub fn load_skills_with_install_info(
     // A folder that needs trust and is untrusted gets no project resources
     // (`projectTrustReloadOptions` answers undefined), which the loader takes
     // as "no trust resolver".
-    let trust_options = reload_options(true, true);
+    let trust_options = reload_options(cwd, &agent_dir);
     let (skills, diagnostics) = list_skills(&options, trust_options);
     let skills = annotate(skills, cwd, &agent_dir);
     let project_resources_loaded = trusted(cwd, &agent_dir);
@@ -149,5 +149,62 @@ mod tests {
         );
         assert!(!response.project_resources_loaded);
         assert!(response.skills.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod skills_service_depth_tests {
+    use super::*;
+
+    #[test]
+    fn reload_options_receive_cwd_and_agent_dir() {
+        let mut seen: Vec<(String, String)> = Vec::new();
+        let response = load_skills_with_install_info(
+            "/repo",
+            || "/agent".to_string(),
+            |cwd, agent_dir| {
+                seen.push((cwd.to_string(), agent_dir.to_string()));
+                None
+            },
+            |options, reload| {
+                assert_eq!(options.cwd, "/repo");
+                assert_eq!(options.agent_dir, "/agent");
+                assert!(options.no_extensions);
+                assert_eq!(reload, None);
+                (vec![], vec![])
+            },
+            |skills, _, _| skills,
+            |_, _| false,
+        );
+        assert_eq!(seen, vec![("/repo".to_string(), "/agent".to_string())]);
+        assert!(!response.project_resources_loaded);
+    }
+
+    #[test]
+    fn diagnostics_and_skill_order_are_preserved() {
+        let input = vec![
+            SkillInfo { name: "a".into() },
+            SkillInfo { name: "b".into() },
+        ];
+        let response = load_skills_with_install_info(
+            "/repo",
+            || "/agent".to_string(),
+            |_, _| Some(true),
+            |_, _| (input.clone(), vec![SkillDiagnostic { message: "d1".into() }]),
+            |skills, _, _| {
+                skills
+                    .into_iter()
+                    .map(|mut skill| {
+                        skill.name = format!("annotated-{}", skill.name);
+                        skill
+                    })
+                    .collect()
+            },
+            |_, _| true,
+        );
+        let names: Vec<&str> = response.skills.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, vec!["annotated-a", "annotated-b"]);
+        assert_eq!(response.diagnostics[0].message, "d1");
+        assert!(response.project_resources_loaded);
     }
 }

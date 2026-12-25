@@ -51,6 +51,79 @@ pub fn session_list_url(summary: bool, force: bool) -> &'static str {
     }
 }
 
+/// `loadSessions`'s non-ok error: `HTTP ${res.status}`.
+pub fn session_list_http_error(status: u16) -> String {
+    format!("HTTP {status}")
+}
+
+/// The visible-tab poll's scheduler state: visibility gates arming and polling,
+/// and hiding clears the timer and aborts the in-flight request.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct PollSchedulerState {
+    pub stopped: bool,
+    pub visible: bool,
+    pub timer_armed: bool,
+    pub controller_active: bool,
+}
+
+impl PollSchedulerState {
+    pub fn new(visible: bool) -> Self {
+        Self {
+            stopped: false,
+            visible,
+            timer_armed: false,
+            controller_active: false,
+        }
+    }
+
+    /// `schedule()`: `clearTimer(); if (stopped || visibilityState !==
+    /// "visible") return; timer = setTimeout(poll, 2500)`.
+    pub fn schedule(&mut self) -> bool {
+        self.timer_armed = false;
+        if self.stopped || !self.visible {
+            return false;
+        }
+        self.timer_armed = true;
+        true
+    }
+
+    /// `poll()`'s entry: a stopped or hidden page does not start a request.
+    pub fn may_poll(&mut self) -> bool {
+        if self.stopped || !self.visible {
+            return false;
+        }
+        // A new controller aborts the previous one; only one is active.
+        self.controller_active = true;
+        true
+    }
+
+    /// `poll()`'s finally: clear the controller if it is still current, then
+    /// schedule the next tick (which checks visibility and stopped).
+    pub fn finish_poll(&mut self) -> bool {
+        self.controller_active = false;
+        self.schedule()
+    }
+
+    /// `visibilitychange`: visible polls now; hidden clears the timer and
+    /// aborts the in-flight request.
+    pub fn visibility_changed(&mut self, visible: bool) -> bool {
+        self.visible = visible;
+        if visible {
+            return self.may_poll();
+        }
+        self.timer_armed = false;
+        self.controller_active = false;
+        false
+    }
+
+    /// Cleanup: stopped, timer cleared, request aborted.
+    pub fn stop(&mut self) {
+        self.stopped = true;
+        self.timer_armed = false;
+        self.controller_active = false;
+    }
+}
+
 /// `sameIdsOr(previous, ids)`: returns the previous set when it holds exactly
 /// the same ids, so `setRunningSessionIds((previous) => sameIdsOr(...))`
 /// leaves the identity alone.
@@ -252,6 +325,19 @@ impl SessionCatalogState {
         // showLoading false, force false, summary false.
         (false, false, false)
     }
+
+    /// The poll's answer: marks the poll authoritative, records the request
+    /// start as the latest observation and replaces the suppressed set.
+    pub fn note_poll_answer(&mut self, started_at: u64, suppressed: &[String]) {
+        self.poll.note_poll(started_at);
+        self.suppressed_completion = suppressed.to_vec();
+    }
+
+    /// The details hydration timer is armed only while the effect is active
+    /// and the summary still owes details.
+    pub fn should_arm_hydration(active: bool, needs_details: bool) -> bool {
+        active && needs_details
+    }
 }
 
 #[cfg(test)]
@@ -426,5 +512,85 @@ mod use_session_catalog_extra_tests {
         assert_eq!(state.refresh_key_reload(), (false, false, false));
         assert_eq!(state.ui_revision_to_note(Some(4)), Some(4));
         assert_eq!(state.ui_revision_to_note(None), None);
+    }
+}
+
+#[cfg(test)]
+mod use_session_catalog_depth_tests {
+    use super::*;
+
+    fn ids(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    #[test]
+    fn poll_scheduler_respects_visibility_stop_and_single_request() {
+        let mut scheduler = PollSchedulerState::new(true);
+        assert!(scheduler.schedule());
+        assert!(scheduler.timer_armed);
+        assert!(scheduler.may_poll());
+        assert!(scheduler.controller_active);
+        // Poll's finally: controller cleared, next tick armed when visible.
+        assert!(scheduler.finish_poll());
+        assert!(!scheduler.controller_active);
+        // Hiding aborts and disarms; a hidden poll never starts.
+        assert!(!scheduler.visibility_changed(false));
+        assert!(!scheduler.timer_armed);
+        assert!(!scheduler.controller_active);
+        assert!(!scheduler.may_poll());
+        // Becoming visible polls immediately.
+        assert!(scheduler.visibility_changed(true));
+        assert!(scheduler.controller_active);
+        // A stopped scheduler never runs again.
+        scheduler.stop();
+        assert!(!scheduler.schedule());
+        assert!(!scheduler.may_poll());
+        assert!(!scheduler.finish_poll());
+    }
+
+    #[test]
+    fn poll_answer_sets_suppressed_and_observations_once() {
+        let mut state = SessionCatalogState::new();
+        state.note_poll_answer(2000, &ids(&["s9"]));
+        assert!(state.poll.authoritative);
+        assert_eq!(state.poll.latest, Some(2000));
+        assert_eq!(state.suppressed_completion, ids(&["s9"]));
+        // The next answer moves latest to before.
+        state.note_poll_answer(4500, &[]);
+        assert_eq!(state.poll.latest, Some(4500));
+        assert_eq!(state.poll.before, Some(2000));
+        assert!(state.suppressed_completion.is_empty());
+    }
+
+    #[test]
+    fn summary_errors_and_hydration_guards_match_source() {
+        assert_eq!(session_list_http_error(502), "HTTP 502");
+        assert!(SessionCatalogState::should_arm_hydration(true, true));
+        assert!(!SessionCatalogState::should_arm_hydration(false, true));
+        assert!(!SessionCatalogState::should_arm_hydration(true, false));
+        // A summary that still owes details leaves details_loaded false.
+        let mut state = SessionCatalogState::new();
+        let load = state.begin_load(true);
+        assert!(state.list_answer(load, 1, 2, true, true, &[], &[], &[], 100));
+        assert!(!state.details_loaded);
+        // A later non-summary answer sets it.
+        let load = state.begin_load(false);
+        assert!(state.list_answer(load, 2, 2, false, true, &[], &[], &[], 200));
+        assert!(state.details_loaded);
+    }
+
+    #[test]
+    fn a_list_error_from_an_older_load_is_ignored() {
+        let mut state = SessionCatalogState::new();
+        let first = state.begin_load(true);
+        let second = state.begin_load(false);
+        state.list_error(first, "old".into());
+        assert_eq!(state.error, None);
+        state.list_error(second, "new".into());
+        assert_eq!(state.error.as_deref(), Some("new"));
+        state.finish_load(first);
+        assert!(state.loading);
+        state.finish_load(second);
+        assert!(!state.loading);
     }
 }

@@ -278,6 +278,14 @@ impl DragState {
     }
 }
 
+/// What `onTouchMove` decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TouchMoveOutcome {
+    Ignore,
+    PreventDefault,
+    Teardown,
+}
+
 /// The machine around `dragRef` and the published view state.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct GroupDragMachine {
@@ -297,6 +305,12 @@ impl GroupDragMachine {
 
     /// `arm()`: the long press picked the group up.
     pub fn arm(&mut self) {
+        self.arm_with_scroll(None);
+    }
+
+    /// `arm()` reading `scrollElement()?.scrollTop ?? 0` for
+    /// `expectedScrollTop`.
+    pub fn arm_with_scroll(&mut self, scroll_top: Option<f64>) {
         if let Some(drag) = self.drag.as_mut() {
             if !group_drag_may_arm(drag.phase) {
                 return;
@@ -304,8 +318,46 @@ impl GroupDragMachine {
             drag.phase = DragPhase::Armed;
             drag.arm_x = drag.client_x;
             drag.arm_y = drag.client_y;
+            drag.expected_scroll_top = scroll_top.unwrap_or(0.0);
             self.publish();
         }
+    }
+
+    /// `teardown()`: drop the gesture without waiting for a release.
+    pub fn teardown(&mut self) {
+        self.drag = None;
+        self.published = None;
+    }
+
+    /// `onPointerCancel`: teardown only when the cancelled pointer is the
+    /// drag's own.
+    pub fn pointer_cancel(&mut self, pointer_id: i64) -> bool {
+        let Some(drag) = self.drag.as_ref() else {
+            return false;
+        };
+        if drag.pointer_id != pointer_id {
+            return false;
+        }
+        self.teardown();
+        true
+    }
+
+    /// `onOtherPointerDown`: a second pointer during a drag cancels it, so a
+    /// second finger is not a drag.
+    pub fn other_pointer_down(&mut self, pointer_id: i64) -> bool {
+        let Some(drag) = self.drag.as_ref() else {
+            return false;
+        };
+        if drag.pointer_id == pointer_id {
+            return false;
+        }
+        self.cancel();
+        true
+    }
+
+    /// `onBlur`: always teardown.
+    pub fn blur(&mut self) {
+        self.teardown();
     }
 
     /// `startDragging`: phase becomes `dragging`, the ghost box is taken from
@@ -459,6 +511,29 @@ impl GroupDragMachine {
         self.drag = None;
         self.published = None;
         commit
+    }
+
+    /// `onTouchMove`: what the header's non-passive touchmove listener does.
+    /// Before the long press (or with no drag) it leaves the list alone; while
+    /// picked up, a cancelable move is prevented; a non-cancelable move ends
+    /// the drag only when the list's scrollTop differs from what the drag left.
+    pub fn touch_move(&mut self, cancelable: bool, scroll_top: Option<f64>) -> TouchMoveOutcome {
+        let Some(drag) = self.drag.as_ref() else {
+            return TouchMoveOutcome::Ignore;
+        };
+        if drag.phase != DragPhase::Armed && drag.phase != DragPhase::Dragging {
+            return TouchMoveOutcome::Ignore;
+        }
+        if cancelable {
+            return TouchMoveOutcome::PreventDefault;
+        }
+        if let Some(scroll_top) = scroll_top {
+            if group_drag_touch_scrolled(drag.expected_scroll_top, scroll_top) {
+                self.teardown();
+                return TouchMoveOutcome::Teardown;
+            }
+        }
+        TouchMoveOutcome::Ignore
     }
 
     /// `onClickCapture`: a click at or before the suppressed time is eaten
@@ -840,5 +915,79 @@ mod use_group_drag_extra_tests {
         assert!(machine.drag.is_some());
         machine.visibility_changed("hidden");
         assert!(machine.drag.is_none());
+    }
+}
+
+#[cfg(test)]
+mod use_group_drag_depth_tests {
+    use super::*;
+
+    fn machine_with(pointer_type: &str, scroll_top: f64) -> GroupDragMachine {
+        let mut machine = GroupDragMachine::default();
+        machine.pointer_down(DragState::new(1, pointer_type, "p1", 50.0, 50.0));
+        machine.arm_with_scroll(Some(scroll_top));
+        machine
+    }
+
+    #[test]
+    fn arm_captures_the_list_scroll_top() {
+        let machine = machine_with("touch", 123.0);
+        assert_eq!(machine.drag.as_ref().unwrap().expected_scroll_top, 123.0);
+        // Without a scroll box the source uses `?? 0`.
+        let mut no_scroll = GroupDragMachine::default();
+        no_scroll.pointer_down(DragState::new(1, "touch", "p1", 0.0, 0.0));
+        no_scroll.arm_with_scroll(None);
+        assert_eq!(no_scroll.drag.as_ref().unwrap().expected_scroll_top, 0.0);
+    }
+
+    #[test]
+    fn touch_move_holds_prevents_or_tears_down_by_scroll() {
+        let mut machine = machine_with("touch", 100.0);
+        assert_eq!(machine.touch_move(true, None), TouchMoveOutcome::PreventDefault);
+        // A non-cancelable move inside the touch slop does not end the drag.
+        assert_eq!(machine.touch_move(false, Some(100.0)), TouchMoveOutcome::Ignore);
+        assert!(machine.drag.is_some());
+        // A real scroll ends it.
+        assert_eq!(machine.touch_move(false, Some(100.5)), TouchMoveOutcome::Teardown);
+        assert!(machine.drag.is_none());
+        // Pending drags leave touchmove alone.
+        let mut pending = GroupDragMachine::default();
+        pending.pointer_down(DragState::new(1, "touch", "p1", 0.0, 0.0));
+        assert_eq!(pending.touch_move(true, None), TouchMoveOutcome::Ignore);
+    }
+
+    #[test]
+    fn pointer_cancel_other_pointer_blur_and_teardown() {
+        let mut machine = machine_with("touch", 0.0);
+        assert!(!machine.pointer_cancel(2));
+        assert!(machine.drag.is_some());
+        assert!(machine.pointer_cancel(1));
+        assert!(machine.drag.is_none());
+
+        let mut other = machine_with("touch", 0.0);
+        assert!(!other.other_pointer_down(1));
+        assert!(other.other_pointer_down(2));
+        assert_eq!(other.drag.as_ref().unwrap().phase, DragPhase::Cancelled);
+
+        let mut blurred = machine_with("touch", 0.0);
+        blurred.blur();
+        assert!(blurred.drag.is_none());
+        assert!(blurred.published.is_none());
+
+        let mut torn = machine_with("touch", 0.0);
+        torn.teardown();
+        assert!(torn.drag.is_none());
+    }
+
+    #[test]
+    fn cancelled_pickup_still_suppresses_click_and_second_escape_is_unhandled() {
+        let mut machine = machine_with("mouse", 0.0);
+        machine.cancel();
+        assert_eq!(machine.drag.as_ref().unwrap().phase, DragPhase::Cancelled);
+        // The release of a cancelled pickup suppresses the following click.
+        assert_eq!(machine.pointer_up(1, 0.0, 0.0, 2000.0, None), None);
+        assert_eq!(machine.suppress_click_until, Some(2600.0));
+        assert!(machine.click_captured(2600.0));
+        assert!(machine.suppress_click_until.is_none());
     }
 }

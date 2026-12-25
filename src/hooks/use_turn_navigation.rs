@@ -193,6 +193,9 @@ pub struct MeasuredMessage {
     pub element_scroll_top: Option<f64>,
     /// The answer blocks, for `getAssistantAnswerMarkdown`.
     pub answer_blocks: Vec<ContentBlock>,
+    /// `isHiddenMessage(message)` for the anchor this message opens
+    /// (`true` when the message renders no element of its own).
+    pub hidden_message: bool,
 }
 
 /// `measureNow`'s walk: returns the turns it built. The streaming reply, when
@@ -207,6 +210,7 @@ pub fn measure_turns(
     }
     let mut turns: Vec<TurnInfo> = Vec::new();
     let mut current: Option<TurnInfo> = None;
+    let mut current_hidden = false;
     for measured in &all {
         let is_anchor = measured.is_anchor;
         let labels = &measured.labels;
@@ -223,6 +227,7 @@ pub fn measure_turns(
             if let Some(turn) = current.take() {
                 turns.push(turn);
             }
+            current_hidden = measured.hidden_message;
             current = Some(TurnInfo::new(
                 get_user_preview(&measured.message),
                 labels.clone(),
@@ -236,7 +241,7 @@ pub fn measure_turns(
         // A turn a hidden message opened starts where its first reply shows.
         if turn.scroll_top.is_none()
             && measured.element_scroll_top.is_some()
-            && measured.message.role != "assistant"
+            && current_hidden
         {
             turn.scroll_top = measured.element_scroll_top;
         }
@@ -484,6 +489,85 @@ impl TurnNavigationState {
         self.active_index = Some(index);
         Some(index)
     }
+
+    /// `scrollToNode`: locks the node BEFORE checking whether it was
+    /// measured; an unmeasured turn reveals history and waits.
+    pub fn begin_node_jump(
+        &mut self,
+        node_index: usize,
+        client_height: f64,
+        now: u64,
+    ) -> Option<JumpDecision> {
+        let node = self.nodes.get(node_index)?.clone();
+        self.lock.lock(node.index, now);
+        self.active_index = Some(node.index);
+        let decision = node_jump(&node, client_height);
+        if let JumpDecision::RevealPending(pending) = &decision {
+            self.reveal_pending(pending.clone());
+        }
+        Some(decision)
+    }
+
+    /// `scrollToAssistant`: a missing preview element reveals and waits
+    /// without locking; a present one scrolls smoothly and locks.
+    pub fn begin_assistant_jump(
+        &mut self,
+        node_index: usize,
+        assistant_index: usize,
+        assistant_element_scroll_top: Option<f64>,
+        client_height: f64,
+        now: u64,
+    ) -> Option<JumpDecision> {
+        let node = self.nodes.get(node_index)?.clone();
+        let decision = assistant_jump(
+            &node,
+            assistant_index,
+            assistant_element_scroll_top,
+            0.0,
+            0.0,
+            client_height,
+        );
+        match &decision {
+            JumpDecision::RevealPending(pending) => self.reveal_pending(pending.clone()),
+            JumpDecision::Scroll { .. } => {
+                self.lock.lock(node.index, now);
+                self.active_index = Some(node.index);
+            }
+        }
+        Some(decision)
+    }
+
+    /// `scrollToHeading`: a missing answer reveals (without locking); an
+    /// existing answer with a missing heading does nothing at all; a present
+    /// heading scrolls and locks.
+    pub fn begin_heading_jump(
+        &mut self,
+        node_index: usize,
+        assistant_index: usize,
+        heading_index: usize,
+        answer_present: bool,
+        heading_element_scroll_top: Option<f64>,
+        client_height: f64,
+        now: u64,
+    ) -> Option<JumpDecision> {
+        let node = self.nodes.get(node_index)?.clone();
+        let decision = heading_jump(
+            &node,
+            assistant_index,
+            heading_index,
+            answer_present,
+            heading_element_scroll_top,
+            client_height,
+        )?;
+        match &decision {
+            JumpDecision::RevealPending(pending) => self.reveal_pending(pending.clone()),
+            JumpDecision::Scroll { .. } => {
+                self.lock.lock(node.index, now);
+                self.active_index = Some(node.index);
+            }
+        }
+        Some(decision)
+    }
 }
 
 #[cfg(test)]
@@ -581,6 +665,7 @@ mod use_turn_navigation_extra_tests {
             labels: Vec::new(),
             element_scroll_top: scroll_top,
             answer_blocks: Vec::new(),
+            hidden_message: false,
         }
     }
 
@@ -923,5 +1008,145 @@ mod use_turn_navigation_extra_tests {
         // A page too short to scroll hides the rail.
         state.after_measure(vec![TurnInfo::new("a".into(), vec![], Some(0.0))], 0.0, 400.0, 400.0, 1000);
         assert!(!state.visible);
+    }
+}
+
+#[cfg(test)]
+mod use_turn_navigation_depth_tests {
+    use super::*;
+
+    fn msg(role: &str, text: Option<&str>, blocks: Option<Vec<ContentBlock>>) -> AgentMessage {
+        AgentMessage {
+            role: role.to_string(),
+            blocks,
+            text: text.map(|text| text.to_string()),
+        }
+    }
+
+    fn measured(
+        message: AgentMessage,
+        is_anchor: bool,
+        scroll_top: Option<f64>,
+        hidden_message: bool,
+    ) -> MeasuredMessage {
+        MeasuredMessage {
+            message,
+            is_anchor,
+            labels: Vec::new(),
+            element_scroll_top: scroll_top,
+            answer_blocks: Vec::new(),
+            hidden_message,
+        }
+    }
+
+    #[test]
+    fn a_hidden_anchor_takes_the_first_replys_scroll_top() {
+        let messages = vec![
+            measured(msg("user", Some("hidden"), None), true, None, true),
+            measured(
+                msg("assistant", None, Some(vec![ContentBlock::Text("reply".into())])),
+                false,
+                Some(120.0),
+                false,
+            ),
+        ];
+        let turns = measure_turns(&messages, None);
+        assert_eq!(turns[0].scroll_top, Some(120.0));
+        assert_eq!(turns[0].assistant_previews.len(), 1);
+        // A visible anchor keeps its own measured scroll top.
+        let visible = vec![
+            measured(msg("user", Some("shown"), None), true, Some(40.0), false),
+            measured(
+                msg("assistant", None, Some(vec![ContentBlock::Text("reply".into())])),
+                false,
+                Some(120.0),
+                false,
+            ),
+        ];
+        assert_eq!(measure_turns(&visible, None)[0].scroll_top, Some(40.0));
+    }
+
+    #[test]
+    fn a_pending_node_jump_locks_even_when_it_must_reveal() {
+        let mut state = TurnNavigationState::default();
+        state.nodes = create_turn_nodes(vec![
+            TurnInfo::new("a".into(), vec![], None),
+            TurnInfo::new("b".into(), vec![], Some(500.0)),
+        ]);
+        let decision = state.begin_node_jump(0, 400.0, 1000).unwrap();
+        assert_eq!(
+            decision,
+            JumpDecision::RevealPending(PendingNavigation {
+                node_index: 0,
+                target: JumpTarget::User
+            })
+        );
+        // Locked immediately by scrollToNode before the reveal.
+        assert!(state.lock.holds(1200));
+        assert_eq!(state.active_index, Some(0));
+        assert!(state.pending);
+        // A measured node scrolls and locks too.
+        let decision = state.begin_node_jump(1, 400.0, 1000).unwrap();
+        assert_eq!(
+            decision,
+            JumpDecision::Scroll {
+                target_top: 380.0,
+                behavior: "auto"
+            }
+        );
+        assert_eq!(state.lock.index, Some(1));
+    }
+
+    #[test]
+    fn assistant_jump_locks_only_when_it_scrolls() {
+        let mut turn = TurnInfo::new("a".into(), vec![], Some(0.0));
+        turn.assistant_previews.push(AssistantPreview {
+            markdown: "x".into(),
+            has_element: false,
+        });
+        let mut state = TurnNavigationState::default();
+        state.nodes = create_turn_nodes(vec![turn]);
+        assert!(matches!(
+            state.begin_assistant_jump(0, 0, None, 400.0, 1000).unwrap(),
+            JumpDecision::RevealPending(_)
+        ));
+        assert!(!state.lock.holds(1000));
+        assert!(state.pending);
+
+        let mut turn = TurnInfo::new("a".into(), vec![], Some(0.0));
+        turn.assistant_previews.push(AssistantPreview {
+            markdown: "x".into(),
+            has_element: true,
+        });
+        state.nodes = create_turn_nodes(vec![turn]);
+        assert!(matches!(
+            state.begin_assistant_jump(0, 0, Some(600.0), 400.0, 1000).unwrap(),
+            JumpDecision::Scroll { .. }
+        ));
+        assert!(state.lock.holds(1000));
+    }
+
+    #[test]
+    fn heading_jump_with_missing_heading_does_nothing_and_missing_answer_reveals() {
+        let mut state = TurnNavigationState::default();
+        state.nodes = create_turn_nodes(vec![TurnInfo::new("a".into(), vec![], Some(0.0))]);
+        // Answer exists (heading present true) but heading index missing.
+        assert!(state
+            .begin_heading_jump(0, 0, 1, true, None, 400.0, 1000)
+            .is_none());
+        assert!(!state.pending);
+        assert!(!state.lock.holds(1000));
+        // Answer missing: reveal pending.
+        assert!(matches!(
+            state.begin_heading_jump(0, 0, 1, false, None, 400.0, 1000).unwrap(),
+            JumpDecision::RevealPending(_)
+        ));
+        assert!(state.pending);
+        // Heading found: scroll and lock.
+        assert!(matches!(
+            state.begin_heading_jump(0, 0, 1, true, Some(700.0), 400.0, 1000).unwrap(),
+            JumpDecision::Scroll { .. }
+        ));
+        assert!(state.lock.holds(1000));
     }
 }

@@ -141,6 +141,54 @@ pub fn mutation_marks_row(
     row_is_skipped
 }
 
+/// The three things a `MutationRecord` can do to the rows list.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct MutationSteps {
+    pub forget: Vec<u64>,
+    pub adopt: Vec<u64>,
+    pub remeasure: Option<u64>,
+}
+
+/// The `MutationObserver` callback's per-record rules: a record on `rows`
+/// itself only counts `childList` (removed → forget, added → adopt); a row's
+/// own `style` attribute is skipped's own writing and ignored; any other
+/// record inside a skipped row marks it for re-measure.
+pub fn mutation_steps(
+    target_is_rows: bool,
+    kind: MutationKind,
+    attribute_name: Option<&str>,
+    target_parent_is_rows: bool,
+    row_is_skipped: bool,
+    row: Option<u64>,
+    removed: &[u64],
+    added: &[u64],
+) -> MutationSteps {
+    if target_is_rows {
+        if kind != MutationKind::ChildList {
+            return MutationSteps::default();
+        }
+        return MutationSteps {
+            forget: removed.to_vec(),
+            adopt: added.to_vec(),
+            remeasure: None,
+        };
+    }
+    if kind == MutationKind::Attributes
+        && attribute_name == Some(STYLE_ATTRIBUTE)
+        && target_parent_is_rows
+    {
+        return MutationSteps::default();
+    }
+    if row_is_skipped && row.is_some() {
+        MutationSteps {
+            remeasure: row,
+            ..Default::default()
+        }
+    } else {
+        MutationSteps::default()
+    }
+}
+
 /// The bookkeeping sets behind `skipOffscreenRows`.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct OffscreenRowsTracker {
@@ -283,6 +331,29 @@ impl OffscreenRowsTracker {
     pub fn remeasure_all(&mut self) -> Vec<u64> {
         let targets: Vec<u64> = self.skipped.clone();
         self.remeasure(&targets)
+    }
+
+    /// `skip(targets)`: measure every target first, then write
+    /// `contain-intrinsic-block-size` and `content-visibility: auto` and add
+    /// them to `skipped`. Returns the style writes in target order.
+    pub fn skip_targets(&mut self, targets: &[(u64, f64)]) -> Vec<(u64, [(&'static str, String); 2])> {
+        let mut writes = Vec::new();
+        for (row, size) in targets {
+            if !self.skipped.iter().any(|id| id == row) {
+                self.skipped.push(*row);
+            }
+            writes.push((*row, skip_style_writes(*size)));
+        }
+        writes
+    }
+
+    /// `forget(node)`'s guard: a node that is still a child of `rows` is left
+    /// alone; a detached one is unobserved and dropped from every set.
+    pub fn forget_if_detached(&mut self, row: u64, parent_is_rows: bool) -> bool {
+        if parent_is_rows {
+            return false;
+        }
+        self.forget(row)
     }
 
     /// The cleanup: unskips everything that is left.
@@ -486,5 +557,104 @@ mod use_skip_offscreen_rows_extra_tests {
         assert!(is_within_a_row(&[7, 8], 99, 7));
         assert!(!is_within_a_row(&[7, 8], 99, 5));
         assert!(!is_within_a_row(&[99], 99, 99));
+    }
+}
+
+#[cfg(test)]
+mod use_skip_offscreen_rows_depth_tests {
+    use super::*;
+
+    #[test]
+    fn mutation_steps_match_rows_childlist_and_style_skip() {
+        let steps = mutation_steps(
+            true,
+            MutationKind::ChildList,
+            None,
+            false,
+            false,
+            None,
+            &[1, 2],
+            &[3],
+        );
+        assert_eq!(steps.forget, vec![1, 2]);
+        assert_eq!(steps.adopt, vec![3]);
+        assert_eq!(steps.remeasure, None);
+        // Non-childList records on rows itself are ignored.
+        assert_eq!(
+            mutation_steps(true, MutationKind::Attributes, Some("class"), false, false, None, &[1], &[]),
+            MutationSteps::default()
+        );
+        // A row's own style attribute is skipping's write.
+        assert_eq!(
+            mutation_steps(false, MutationKind::Attributes, Some("style"), true, true, Some(7), &[], &[]),
+            MutationSteps::default()
+        );
+        // A content change inside a skipped row marks it for remeasure.
+        assert_eq!(
+            mutation_steps(false, MutationKind::ChildList, None, false, true, Some(7), &[], &[]).remeasure,
+            Some(7)
+        );
+        // A change in a non-skipped row marks nothing.
+        assert_eq!(
+            mutation_steps(false, MutationKind::CharacterData, None, false, false, Some(7), &[], &[]),
+            MutationSteps::default()
+        );
+    }
+
+    #[test]
+    fn skip_targets_writes_size_before_visibility_and_dedupes() {
+        let mut tracker = OffscreenRowsTracker::default();
+        let writes = tracker.skip_targets(&[(1, 82.5), (2, 40.0)]);
+        assert_eq!(writes.len(), 2);
+        assert_eq!(
+            writes[0].1,
+            [
+                ("contain-intrinsic-block-size", "82.5px".to_string()),
+                ("content-visibility", "auto".to_string())
+            ]
+        );
+        assert_eq!(tracker.skipped, vec![1, 2]);
+        // Skipping an already skipped row does not duplicate it.
+        tracker.skip_targets(&[(1, 82.5)]);
+        assert_eq!(tracker.skipped, vec![1, 2]);
+    }
+
+    #[test]
+    fn forget_leaves_a_still_attached_row_alone() {
+        let mut tracker = OffscreenRowsTracker::default();
+        tracker.skip_targets(&[(1, 10.0)]);
+        assert!(!tracker.forget_if_detached(1, true));
+        assert_eq!(tracker.skipped, vec![1]);
+        assert!(tracker.forget_if_detached(1, false));
+        assert!(tracker.skipped.is_empty());
+    }
+
+    #[test]
+    fn settled_entry_drops_stale_for_inside_and_foreign_rows() {
+        let mut tracker = OffscreenRowsTracker::default();
+        tracker.far_intersection(1, false, true);
+        tracker.remeasure(&[1]);
+        // Inside the near band now: not re-skipped, stale cleared.
+        tracker.inside.push(1);
+        assert!(!tracker.settled_entry(1, true));
+        assert!(tracker.stale.is_empty());
+        assert!(!tracker.skipped.contains(&1));
+
+        // A stale row no longer a child of rows is dropped from stale.
+        tracker.far_intersection(2, false, true);
+        tracker.remeasure(&[2]);
+        assert!(!tracker.settled_entry(2, false));
+        assert!(tracker.stale.is_empty());
+    }
+
+    #[test]
+    fn remeasure_all_and_width_settle_only_touch_skipped_rows() {
+        let mut tracker = OffscreenRowsTracker::default();
+        tracker.skip_targets(&[(1, 10.0), (2, 20.0)]);
+        assert_eq!(tracker.remeasure_all(), vec![1, 2]);
+        assert!(tracker.skipped.is_empty());
+        assert_eq!(tracker.stale, vec![1, 2]);
+        // Width change on equal values does nothing.
+        assert!(!tracker.width_changed(10.0, 10.0));
     }
 }

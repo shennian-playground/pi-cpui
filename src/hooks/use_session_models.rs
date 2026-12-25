@@ -212,6 +212,100 @@ pub fn models_retry_delay(attempt: usize) -> Option<u64> {
     MODELS_RETRY_DELAYS_MS.get(attempt).copied()
 }
 
+/// One step of the retry loop: stop immediately when aborted or the error is
+/// an AbortError; otherwise retry after the attempt's delay, or stop when the
+/// three delays are spent.
+pub fn models_retry_plan(attempt: usize, aborted: bool, abort_error: bool) -> Option<u64> {
+    if aborted || abort_error {
+        return None;
+    }
+    models_retry_delay(attempt)
+}
+
+/// `const modelCwd = newSessionCwd ?? session?.cwd ?? ""` — nullish
+/// coalescing, so an empty `newSessionCwd` is kept, not skipped.
+pub fn effective_model_cwd(new_session_cwd: Option<&str>, session_cwd: Option<&str>) -> String {
+    new_session_cwd
+        .or(session_cwd)
+        .unwrap_or("")
+        .to_string()
+}
+
+/// The default model is shown only when it is in the folder's `modelList`
+/// (same provider and id); otherwise the default is null.
+pub fn default_model_in_list(
+    default_model: Option<&SelectedModel>,
+    model_list: &[SelectedModel],
+) -> Option<SelectedModel> {
+    let default_model = default_model?;
+    model_list
+        .iter()
+        .find(|entry| {
+            entry.provider == default_model.provider && entry.model_id == default_model.model_id
+        })
+        .cloned()
+}
+
+/// `typeof d.missingCwd === "string" && d.missingCwd ? d.missingCwd : null`.
+pub fn missing_cwd_value(missing_cwd: Option<&str>) -> Option<String> {
+    match missing_cwd {
+        Some(value) if !value.is_empty() => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+/// `handleModelChange`'s `isNew` branch picks the model, its pending value and
+/// the automatic level shown while a pick hides the default:
+/// `pin ?? defaultThinkingLevel`.
+pub fn new_session_model_choice(
+    provider: &str,
+    model_id: &str,
+    pins: &[(String, String)],
+    default_thinking_level: Option<&str>,
+) -> (SelectedModel, Option<String>) {
+    let selected = SelectedModel {
+        provider: provider.to_string(),
+        model_id: model_id.to_string(),
+    };
+    let level = thinking_level_pin(pins, provider, model_id)
+        .map(|level| level.to_string())
+        .or_else(|| default_thinking_level.map(|level| level.to_string()));
+    (selected, level)
+}
+
+/// The `/api/models/default` PUT body: `JSON.stringify({ ...(cwd ? { cwd } :
+/// {}), ...edit })` — `cwd` omitted when absent, then the one edit field.
+pub fn save_default_preferences_body(
+    cwd: Option<&str>,
+    provider: Option<&str>,
+    model_id: Option<&str>,
+    thinking_level: Option<&str>,
+) -> String {
+    let mut fields: Vec<String> = Vec::new();
+    if let Some(cwd) = cwd {
+        fields.push(format!("\"cwd\":{}", json_string(cwd)));
+    }
+    if let (Some(provider), Some(model_id)) = (provider, model_id) {
+        fields.push(format!("\"provider\":{}", json_string(provider)));
+        fields.push(format!("\"modelId\":{}", json_string(model_id)));
+    }
+    if let Some(level) = thinking_level {
+        fields.push(format!("\"thinkingLevel\":{}", json_string(level)));
+    }
+    format!("{{{}}}", fields.join(","))
+}
+
+fn json_string(text: &str) -> String {
+    format!(
+        "\"{}\"",
+        text.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n")
+            .replace('\r', "\\r")
+            .replace('\t', "\\t")
+    )
+}
+
 /// The hook's state.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct SessionModelsState {
@@ -451,10 +545,10 @@ impl SessionModelsState {
 
     /// A switch's failure: restore the previous override, set the error
     /// notice, clear the pending flag.
-    pub fn fail_model_switch(&mut self, previous: Option<SelectedModel>) -> String {
+    pub fn fail_model_switch(&mut self, previous: Option<SelectedModel>, message: &str) -> String {
         self.model_switch_pending = false;
         self.current_model_override = previous;
-        switch_model_failed_message("nope")
+        switch_model_failed_message(message)
     }
 }
 
@@ -798,7 +892,7 @@ mod use_session_models_extra_tests {
         state.current_model_override = Some(model("p", "old"));
         let previous = state.begin_model_switch(model("p", "target"));
         assert_eq!(previous, Some(model("p", "old")));
-        state.fail_model_switch(previous);
+        state.fail_model_switch(previous, "nope");
         assert_eq!(state.current_model_override, Some(model("p", "old")));
         assert!(!state.model_switch_pending);
     }
@@ -819,5 +913,87 @@ mod use_session_models_extra_tests {
             "Failed to load models (HTTP 500)"
         );
         assert_eq!(load_models_error_message(Some("nope"), 400), "nope");
+    }
+}
+
+#[cfg(test)]
+mod use_session_models_depth_tests {
+    use super::*;
+
+    fn model(provider: &str, model_id: &str) -> SelectedModel {
+        SelectedModel {
+            provider: provider.to_string(),
+            model_id: model_id.to_string(),
+        }
+    }
+
+    #[test]
+    fn retry_plan_stops_on_abort_or_after_three_delays() {
+        assert_eq!(models_retry_plan(0, false, false), Some(2000));
+        assert_eq!(models_retry_plan(1, false, false), Some(5000));
+        assert_eq!(models_retry_plan(2, false, false), Some(10000));
+        assert_eq!(models_retry_plan(3, false, false), None);
+        assert_eq!(models_retry_plan(0, true, false), None);
+        assert_eq!(models_retry_plan(0, false, true), None);
+    }
+
+    #[test]
+    fn nullish_cwd_keeps_an_empty_new_session_cwd() {
+        assert_eq!(effective_model_cwd(Some(""), Some("/session")), "");
+        assert_eq!(effective_model_cwd(None, Some("/session")), "/session");
+        assert_eq!(effective_model_cwd(None, None), "");
+    }
+
+    #[test]
+    fn default_model_must_be_listed_and_missing_cwd_must_be_truthy() {
+        let list = vec![model("p", "m"), model("q", "n")];
+        assert_eq!(
+            default_model_in_list(Some(&model("p", "m")), &list),
+            Some(model("p", "m"))
+        );
+        assert_eq!(default_model_in_list(Some(&model("p", "n")), &list), None);
+        assert_eq!(default_model_in_list(None, &list), None);
+        assert_eq!(missing_cwd_value(Some("/gone")), Some("/gone".into()));
+        assert_eq!(missing_cwd_value(Some("")), None);
+        assert_eq!(missing_cwd_value(None), None);
+    }
+
+    #[test]
+    fn new_session_choice_uses_pin_before_default_level() {
+        let pins = vec![("p/m".to_string(), "high".to_string())];
+        let (selected, level) = new_session_model_choice("p", "m", &pins, Some("low"));
+        assert_eq!(selected, model("p", "m"));
+        assert_eq!(level.as_deref(), Some("high"));
+        let (_, level) = new_session_model_choice("p", "other", &pins, Some("low"));
+        assert_eq!(level.as_deref(), Some("low"));
+        let (_, level) = new_session_model_choice("p", "other", &pins, None);
+        assert_eq!(level, None);
+    }
+
+    #[test]
+    fn default_preferences_body_matches_spread_shape() {
+        assert_eq!(
+            save_default_preferences_body(Some("/repo"), Some("p"), Some("m"), None),
+            "{\"cwd\":\"/repo\",\"provider\":\"p\",\"modelId\":\"m\"}"
+        );
+        assert_eq!(
+            save_default_preferences_body(None, None, None, Some("high")),
+            "{\"thinkingLevel\":\"high\"}"
+        );
+        assert_eq!(
+            save_default_preferences_body(Some("/a\"b"), Some("p"), Some("m"), None),
+            "{\"cwd\":\"/a\\\"b\",\"provider\":\"p\",\"modelId\":\"m\"}"
+        );
+    }
+
+    #[test]
+    fn failed_switch_uses_the_actual_error_message() {
+        let mut state = SessionModelsState::default();
+        state.current_model_override = Some(model("p", "old"));
+        let previous = state.begin_model_switch(model("p", "target"));
+        let notice = state.fail_model_switch(previous, "network down");
+        assert_eq!(notice, "Failed to switch model: network down");
+        assert!(!state.model_switch_pending);
+        assert_eq!(state.current_model_override, Some(model("p", "old")));
     }
 }

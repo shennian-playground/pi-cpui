@@ -59,6 +59,13 @@ impl<T: Clone> RefreshingCacheState<T> {
         value
     }
 
+    /// A failed load keeps the old value and its old expiry untouched: the
+    /// next call sees the value as expired (or fresh if its TTL had not run
+    /// out) exactly as the source leaves `cache.value`/`cache.expiresAt`.
+    pub fn has_stale_value_after_failure(&self) -> bool {
+        self.value.is_some() && !self.in_flight && self.expires_at == 0
+    }
+
     /// The `load()` failure: the in-flight slot is cleared by the `finally`
     /// and the await answers with the last value when there is one; otherwise
     /// the error propagates.
@@ -161,5 +168,60 @@ mod tests {
         assert!(!state.in_flight);
         // The old value's expiry is unchanged: the next call loads again.
         assert_eq!(state.call(3001), CallOutcome::Awaited { started: true });
+    }
+}
+
+#[cfg(test)]
+mod refreshing_cache_depth_tests {
+    use super::*;
+
+    #[test]
+    fn zero_ttl_never_serves_a_fresh_value() {
+        let mut state: RefreshingCacheState<u32> = initial_state();
+        state.call(100);
+        state.finish_success(7, 100, 0);
+        // expires_at = 100; fresh requires expires_at > now strictly.
+        assert!(!state.is_fresh(100));
+        assert_eq!(state.call(100), CallOutcome::Awaited { started: true });
+    }
+
+    #[test]
+    fn a_failure_after_expiry_still_returns_the_last_value_and_keeps_expiry() {
+        let mut state: RefreshingCacheState<String> = initial_state();
+        state.call(100);
+        state.finish_success("old".into(), 100, 50);
+        assert!(state.is_fresh(149));
+        assert!(!state.is_fresh(150));
+        assert_eq!(state.call(150), CallOutcome::Awaited { started: true });
+        assert_eq!(
+            state.finish_failure(),
+            FailureOutcome::LastValue("old".to_string())
+        );
+        // The old expiry is not extended by a failure.
+        assert_eq!(state.expires_at, 150);
+        assert_eq!(state.call(151), CallOutcome::Awaited { started: true });
+    }
+
+    #[test]
+    fn concurrent_calls_share_only_one_in_flight_slot() {
+        let mut state: RefreshingCacheState<u32> = initial_state();
+        assert_eq!(state.call(1), CallOutcome::Awaited { started: true });
+        assert_eq!(state.call(2), CallOutcome::Awaited { started: false });
+        assert_eq!(state.call(3), CallOutcome::Awaited { started: false });
+        state.finish_success(9, 4, 10);
+        assert_eq!(state.call(14), CallOutcome::Cached(9));
+        // expires_at is 14 and exactly 14 is expired.
+        assert_eq!(state.call(14), CallOutcome::Awaited { started: true });
+        assert_eq!(state.call(15), CallOutcome::Awaited { started: false });
+    }
+
+    #[test]
+    fn expiry_saturation_does_not_wrap() {
+        let mut state: RefreshingCacheState<u32> = initial_state();
+        state.call(0);
+        state.finish_success(1, u64::MAX - 5, 100);
+        assert_eq!(state.expires_at, u64::MAX);
+        assert!(state.is_fresh(u64::MAX - 1));
+        assert!(!state.is_fresh(u64::MAX));
     }
 }

@@ -353,3 +353,138 @@ mod tests {
         assert_eq!(result, Err(TextEditError::conflict()));
     }
 }
+
+#[cfg(test)]
+mod text_edit_write_depth_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn entry(path: &str, size: u64, is_file: bool) -> ManagedEntry {
+        ManagedEntry { path: path.to_string(), size, is_file }
+    }
+
+    fn hash(data: &[u8]) -> String {
+        // Deterministic 64-hex digest stand-in.
+        let seed = data.iter().fold(0u64, |acc, b| acc.wrapping_mul(131).wrapping_add(*b as u64));
+        format!("{seed:064x}")
+    }
+
+    #[test]
+    fn a_change_between_the_initial_check_and_rename_is_a_conflict() {
+        let old = b"old".to_vec();
+        let base = hash(&old);
+        let reads = Cell::new(0);
+        let result = write_edited_text_file(
+            "/repo/a.txt",
+            Some("new"),
+            Some(&base),
+            |path| Ok(entry(path, 3, true)),
+            |_| {
+                reads.set(reads.get() + 1);
+                if reads.get() == 1 {
+                    old.clone()
+                } else {
+                    b"changed".to_vec()
+                }
+            },
+            hash,
+            |text, _| text.as_bytes().to_vec(),
+            |_, _| panic!("replace must not run after the pre-rename conflict"),
+        );
+        assert_eq!(result, Err(TextEditError::conflict()));
+    }
+
+    #[test]
+    fn base_file_size_boundary_is_inclusive_and_checked_before_read() {
+        let mut reads = 0;
+        let ok = check_same_editable_file(
+            &entry("/a", MAX_BASE_FILE_BYTES as u64, true),
+            "/a",
+            |_| {
+                reads += 1;
+                b"x".to_vec()
+            },
+        );
+        assert_eq!(ok.unwrap(), b"x");
+        assert_eq!(reads, 1);
+        let too_big = check_same_editable_file(
+            &entry("/a", MAX_BASE_FILE_BYTES as u64 + 1, true),
+            "/a",
+            |_| panic!("too large is not read"),
+        );
+        assert_eq!(too_big, Err(TextEditError::conflict()));
+        let moved = check_same_editable_file(
+            &entry("/b", 1, true),
+            "/a",
+            |_| panic!("different path is not read"),
+        );
+        assert_eq!(moved, Err(TextEditError::conflict()));
+    }
+
+    #[test]
+    fn a_second_authorization_not_a_file_is_a_bad_request() {
+        let old = b"old".to_vec();
+        let base = hash(&old);
+        let mut calls = 0;
+        let result = write_edited_text_file(
+            "/repo/a.txt",
+            Some("new"),
+            Some(&base),
+            |path| {
+                calls += 1;
+                if calls == 1 {
+                    Ok(entry(path, 3, true))
+                } else {
+                    Ok(entry(path, 0, false))
+                }
+            },
+            |_| panic!("no read after non-file authorization"),
+            hash,
+            |text, _| text.as_bytes().to_vec(),
+            |_, _| Ok(()),
+        );
+        assert_eq!(result, Err(TextEditError::bad_request(NOT_A_FILE_MESSAGE)));
+    }
+
+    #[test]
+    fn encoder_receives_the_current_bytes_and_replacement_gets_encoded_bytes() {
+        let old = b"old".to_vec();
+        let base = hash(&old);
+        let result = write_edited_text_file(
+            "/repo/a.txt",
+            Some("new"),
+            Some(&base),
+            |path| Ok(entry(path, 3, true)),
+            |_| old.clone(),
+            hash,
+            |text, current| {
+                assert_eq!(text, "new");
+                assert_eq!(current, b"old");
+                b"encoded!".to_vec()
+            },
+            |path, bytes| {
+                assert_eq!(path, "/repo/a.txt");
+                assert_eq!(bytes, b"encoded!");
+                Ok(())
+            },
+        );
+        assert_eq!(result, Ok(hash(b"encoded!")));
+    }
+
+    #[test]
+    fn replace_error_propagates() {
+        let old = b"old".to_vec();
+        let base = hash(&old);
+        let result = write_edited_text_file(
+            "/repo/a.txt",
+            Some("new"),
+            Some(&base),
+            |path| Ok(entry(path, 3, true)),
+            |_| old.clone(),
+            hash,
+            |text, _| text.as_bytes().to_vec(),
+            |_, _| Err(TextEditError::bad_request("rename failed")),
+        );
+        assert_eq!(result, Err(TextEditError::bad_request("rename failed")));
+    }
+}

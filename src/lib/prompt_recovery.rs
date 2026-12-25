@@ -68,28 +68,20 @@ pub enum MessageContent {
 /// characters gives two, of two characters one; padding and whitespace are
 /// ignored.
 pub fn base64_decoded_bytes(data: &str) -> usize {
-    let cleaned: Vec<u8> = data
-        .bytes()
-        .filter(|byte| !byte.is_ascii_whitespace())
-        .collect();
-    let mut padding = 0usize;
-    for byte in cleaned.iter().rev() {
-        if *byte == b'=' {
-            padding += 1;
-        } else {
-            break;
-        }
-    }
-    let significant = cleaned.len().saturating_sub(padding);
-    let full = significant / 4;
-    let remainder = significant % 4;
-    full * 3
-        + match remainder {
-            0 => 0,
-            1 => 0,
-            2 => 1,
-            _ => 2,
-        }
+    // Exact source formula from image-content.ts:
+    // `Math.max(0, Math.floor(data.length * 3 / 4) - padding)` where
+    // `padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0` and
+    // `data.length` is UTF-16 code units.
+    let padding = if data.ends_with("==") {
+        2
+    } else if data.ends_with('=') {
+        1
+    } else {
+        0
+    };
+    let length = data.encode_utf16().count();
+    let decoded = (length * 3) / 4;
+    decoded.saturating_sub(padding)
 }
 
 /// `extractMessageText`: a string content is the text; a block list keeps the
@@ -193,9 +185,12 @@ fn json_string(text: &str) -> String {
         match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
+            '\u{0008}' => out.push_str("\\b"),
+            '\u{000c}' => out.push_str("\\f"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            other if (other as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", other as u32)),
             other => out.push(other),
         }
     }
@@ -224,7 +219,7 @@ mod tests {
         assert_eq!(base64_decoded_bytes("AAA="), 2);
         assert_eq!(base64_decoded_bytes("AA=="), 1);
         assert_eq!(base64_decoded_bytes("AAAAAA=="), 4);
-        // Whitespace inside is ignored.
+        // Whitespace counts in `data.length` (5 * 3 / 4 floors to 3).
         assert_eq!(base64_decoded_bytes("AA AA"), 3);
     }
 
@@ -337,6 +332,94 @@ mod tests {
         assert_eq!(
             user_message_key(&MessageContent::Text("a\"b\nc".into())),
             "{\"text\":\"a\\\"b\\nc\",\"images\":[]}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod prompt_recovery_depth_tests {
+    use super::*;
+
+    #[test]
+    fn base64_bytes_uses_the_exact_length_formula() {
+        assert_eq!(base64_decoded_bytes("A"), 0);
+        assert_eq!(base64_decoded_bytes("AA"), 1);
+        assert_eq!(base64_decoded_bytes("AAA"), 2);
+        assert_eq!(base64_decoded_bytes("AAAA"), 3);
+        assert_eq!(base64_decoded_bytes("AA=="), 1);
+        assert_eq!(base64_decoded_bytes("AAA="), 2);
+        // Whitespace is part of `data.length` in the source formula.
+        assert_eq!(base64_decoded_bytes("A A A A"), (7 * 3) / 4);
+        // A single '=' gets one padding; two get two.
+        assert_eq!(base64_decoded_bytes("AAAA="), 2);
+    }
+
+    #[test]
+    fn sourced_image_prefers_upload_bytes_then_data_then_url() {
+        // uploadBytes wins even when data is also present (type url).
+        assert_eq!(
+            image_signature(&PromptBlock::SourcedImage {
+                source_type: Some("url".into()),
+                media_type: Some("image/webp".into()),
+                data: Some("AAAA".into()),
+                url: Some("https://x".into()),
+                upload_bytes: Some(99),
+            }),
+            "image:image/webp:99"
+        );
+        // Non-url source with uploadBytes ignores uploadBytes and uses data.
+        assert_eq!(
+            image_signature(&PromptBlock::SourcedImage {
+                source_type: Some("base64".into()),
+                media_type: None,
+                data: Some("AAAA".into()),
+                url: None,
+                upload_bytes: Some(99),
+            }),
+            "image::3"
+        );
+        // A sourced block with neither data nor url signs as an empty URL.
+        assert_eq!(
+            image_signature(&PromptBlock::SourcedImage {
+                source_type: Some("url".into()),
+                media_type: Some("image/png".into()),
+                data: None,
+                url: None,
+                upload_bytes: None,
+            }),
+            "url:image/png:"
+        );
+    }
+
+    #[test]
+    fn key_json_escapes_control_characters_and_keeps_image_order() {
+        let blocks = MessageContent::Blocks(vec![
+            PromptBlock::Text("a\u{0008}\u{000c}\u{0001}".into()),
+            PromptBlock::FlatImage { data: Some("AAAA".into()), mime_type: Some("image/png".into()) },
+            PromptBlock::FlatImage { data: Some("AA==".into()), mime_type: Some("image/jpeg".into()) },
+        ]);
+        assert_eq!(
+            user_message_key(&blocks),
+            "{\"text\":\"a\\b\\f\\u0001\",\"images\":[\"image:image/png:3\",\"image:image/jpeg:1\"]}"
+        );
+        // A text-only block list has an empty images array.
+        assert_eq!(
+            user_message_key(&MessageContent::Blocks(vec![PromptBlock::Text("x".into())])),
+            "{\"text\":\"x\",\"images\":[]}"
+        );
+    }
+
+    #[test]
+    fn non_text_and_empty_text_blocks_do_not_contribute() {
+        let blocks = MessageContent::Blocks(vec![
+            PromptBlock::Text(String::new()),
+            PromptBlock::Other,
+            PromptBlock::FlatImage { data: None, mime_type: None },
+        ]);
+        assert_eq!(extract_message_text(&blocks), "");
+        assert_eq!(
+            user_message_key(&blocks),
+            "{\"text\":\"\",\"images\":[\"image::0\"]}"
         );
     }
 }

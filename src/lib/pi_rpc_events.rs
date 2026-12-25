@@ -13,7 +13,7 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
-    User { text: String },
+    User { text: String, timestamp_ms: u64 },
     Assistant { text: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
     Tool {
         tool_call_id: String,
@@ -124,7 +124,7 @@ impl ConversationState {
                     "user" => {
                         let text = message_text(message);
                         if !text.is_empty() {
-                            self.rows.push(ConversationRow::User { text });
+                            self.rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message) });
                         }
                     }
                     "assistant" => {
@@ -265,7 +265,7 @@ mod pi_rpc_events_tests {
         apply(&mut state, "{\"type\":\"agent_settled\",\"aborted\":false}");
         assert!(state.settled && !state.agent_running);
         assert_eq!(state.rows.len(), 3);
-        assert_eq!(state.rows[0], ConversationRow::User { text: "run the tool".into() });
+        assert_eq!(state.rows[0], ConversationRow::User { text: "run the tool".into(), timestamp_ms: 0 });
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
@@ -290,7 +290,7 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
             "user" => {
                 let text = message_text(message);
                 if !text.is_empty() {
-                    rows.push(ConversationRow::User { text });
+                    rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message) });
                 }
             }
             "assistant" => {

@@ -3946,7 +3946,7 @@ impl Json {
 pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str) -> bool {
     match role {
         Role::User => {
-            user_bubble(ui, text, false);
+            user_bubble(ui, text, false, timestamp_ms);
             false
         }
         Role::Assistant => {
@@ -3975,8 +3975,9 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
 }
 
 /// The user's bubble: its text, `\r\n` normalized, in the user's own box.
-fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool) {
+fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64) {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    ui.column().w_fill().children(|ui| {
     ui.row().w_fill().children(|ui| {
         ui.spacer();
         ui.column()
@@ -3992,6 +3993,14 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool) {
             }))
             .max_w(697) // 85% of 820
             .children(|ui| markdown::render(ui, &normalized));
+    });
+    // Bottom row: timestamp right, 10px dim, marginTop 3.
+    if timestamp_ms > 0 {
+        ui.row().w_fill().mt(3).gap(6).items_center().children(|ui| {
+            ui.spacer();
+            ui.text(&format_message_time(timestamp_ms)).text_size(10).text_color(c(theme::DIM()));
+        });
+    }
     });
 }
 

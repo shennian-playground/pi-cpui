@@ -1124,7 +1124,7 @@ fn top_cell_state(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool) 
     let (_, resp) = row.children_with_response(|ui| {
         ui.icon(icon).size(15).text_color(c(color));
         if !label.is_empty() {
-            ui.text(label).text_size(12).text_color(c(color));
+            ui.text(label).text_size(12).truncate().text_color(c(color));
         }
     });
     !disabled && resp.clicked()

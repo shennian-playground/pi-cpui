@@ -1122,9 +1122,10 @@ fn top_cell_state(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool) 
     let row = if disabled { row } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
     let row = if label.is_empty() { row.w(36) } else { row.px(12) };
     let (_, resp) = row.children_with_response(|ui| {
-        ui.icon(icon).size(15).text_color(c(color));
+        // geom probe: action cells fs11, icon 12-13 (AppShell).
+        ui.icon(icon).size(13).text_color(c(color));
         if !label.is_empty() {
-            ui.text(label).text_size(12).truncate().text_color(c(color));
+            ui.text(label).text_size(11).truncate().text_color(c(color));
         }
     });
     !disabled && resp.clicked()

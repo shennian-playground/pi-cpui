@@ -1,5 +1,6 @@
 //! Minimal markdown rendering for the chat core: headings, bold,
-//! inline code, code fences, plain lines. Selectable text throughout.
+//! inline code, code fences, lists, quotes, tables, plain lines.
+//! Selectable text throughout.
 
 use cpui::Ui;
 
@@ -22,12 +23,52 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
             ui.heading(head.to_owned());
             continue;
         }
+        if let Some(head) = line.strip_prefix("## ").or_else(|| line.strip_prefix("### ")) {
+            ui.rich_text::<()>(|t| {
+                t.bold(head.to_owned());
+            })
+            .w_fill()
+            .selectable();
+            continue;
+        }
+        let trimmed = line.trim();
+        if trimmed == "---" || trimmed == "***" {
+            ui.separator();
+            continue;
+        }
         if line.is_empty() {
             ui.text(" ").text_sm();
             continue;
         }
-        let runs = parse_inline(line);
+        // Table row: cells joined, separator row skipped.
+        if trimmed.starts_with('|') && trimmed.ends_with('|') {
+            if trimmed.chars().all(|ch| matches!(ch, '|' | '-' | ':' | ' ')) {
+                continue;
+            }
+            let cells: Vec<&str> = trimmed
+                .trim_matches('|')
+                .split('|')
+                .map(str::trim)
+                .collect();
+            ui.row().w_fill().gap(12).children(|ui| {
+                for cell in cells {
+                    ui.text(cell).text_sm().truncate();
+                }
+            });
+            continue;
+        }
+        let (prefix, body) = if let Some(rest) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            ("•  ", rest)
+        } else if let Some(rest) = line.strip_prefix("> ") {
+            ("▌ ", rest)
+        } else {
+            ("", line)
+        };
+        let runs = parse_inline(body);
         ui.rich_text::<()>(|t| {
+            if !prefix.is_empty() {
+                t.text(prefix.to_owned());
+            }
             for (kind, chunk) in &runs {
                 match kind {
                     1 => {

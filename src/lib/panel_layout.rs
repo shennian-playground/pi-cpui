@@ -117,7 +117,9 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
             get_sidebar_max_width(width_f64, false, 0.0),
         ) as i32
     };
-    let minimap = !compact;
+    // ChatWindow: minimap room kept while it hides (desktop always),
+    // composer 52px = 16 + 36 rail.
+    let minimap = !mobile;
     let avail = width as i32 - sidebar_w - if minimap { theme::MINIMAP_W } else { 0 } - 32;
     let content_w = theme::CONTENT_W.min(avail).max(280);
     Layout { width, mobile, compact, sidebar_w, content_w, minimap }

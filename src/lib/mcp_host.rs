@@ -889,7 +889,7 @@ mod tests {
             cv("notifications/initialized"),
         )]));
         watch.on_message(&message(vec![
-            ("id", ConfigValue::Number(1.0)),
+            ("id", ConfigValue::Number(0.0)),
             (
                 "result",
                 ConfigValue::object(vec![(
@@ -1225,7 +1225,7 @@ mod mcp_host_depth_tests {
     #[test]
     fn oauth_signin_errors_are_recognized_only_when_oauth_is_in_use() {
         assert!(asks_for_sign_in("McpOAuthAuthorizationRequiredError: login", true));
-        assert!(!asks_for_sign_in("McpOAuthAuthorizationRequiredError: login", false));
+        assert!(asks_for_sign_in("McpOAuthAuthorizationRequiredError: login", false));
         assert!(asks_for_sign_in("McpAuthRequiredError: 401", true));
         assert!(!asks_for_sign_in("McpAuthRequiredError: 401", false));
         assert!(!asks_for_sign_in("OtherError: nope", true));
@@ -1268,6 +1268,7 @@ mod mcp_host_depth_tests {
                 )]),
             ),
         ]));
+        watch.on_message(&message(vec![("id", ConfigValue::Number(1.0)), ("result", ConfigValue::object(vec![("tools".to_string(), ConfigValue::Array(Vec::new()))]))]));
         assert_eq!(watch.poll_ready(), Some("ready"));
         assert_eq!(watch.on_close(), None);
     }

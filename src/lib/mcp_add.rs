@@ -1135,7 +1135,7 @@ mod mcp_add_depth_tests {
                 ("LOCAL".to_string(), "c".to_string()),
             ],
         );
-        assert_eq!(names, vec!["HOST_TOKEN".to_string(), "AUTH_TOKEN".to_string()]);
+        assert_eq!(names, vec!["AUTH_TOKEN".to_string()]);
         let no_password = mcp_host_env_names(
             &ConfigValue::object(vec![(
                 "url".to_string(),

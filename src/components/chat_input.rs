@@ -42,7 +42,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let _ = stacked;
     ui.row().w_fill().px(16).py(4).children(|ui| {
         ui.spacer();
-        ui.column().w(lay.content_w).gap(4).children(|ui| {
+        // web: composer_row bottom 752, controls y760 h32 (gap 8).
+        ui.column().w(lay.content_w).gap(8).children(|ui| {
             if shell.model_menu_open && !shell.models.is_empty() {
                 ui.column().gap(2).children(|ui| {
                     for (provider, id) in shell.models.clone() {
@@ -154,7 +155,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
             // Bottom bar (ChatInput controls): attach + model left,
             // thinking / preset / compact / sound right, margin-top 8.
-            ui.row().w_fill().gap(6).items_center().mt(4).children(|ui| {
+            ui.row().w_fill().gap(6).items_center().h(32).children(|ui| {
                 if ui.button("").icon(IconName::Image).ghost().small().w(32).clicked() {
                     shell.input.push_str("@图片路径 ");
                 }

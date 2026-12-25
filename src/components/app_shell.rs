@@ -1159,7 +1159,19 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let is_mobile = lay.mobile;
     let bar_h = if is_mobile { 44 } else { theme::TOP_BAR_H };
     let icon_size = if is_mobile { 16 } else { 13 };
-    let title = selected_session_title(shell.selected).unwrap_or("Pi Web");
+    let title_owned;
+    let title = if shell.groups.is_empty() {
+        selected_session_title(shell.selected).unwrap_or("Pi Web")
+    } else {
+        title_owned = shell
+            .groups
+            .iter()
+            .flat_map(|(_, rows)| rows.iter())
+            .nth(shell.selected)
+            .map(|row| row.title.clone())
+            .unwrap_or_else(|| "Pi Web".to_string());
+        &title_owned
+    };
 
     ui.row()
         .w_fill()

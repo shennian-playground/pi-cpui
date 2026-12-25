@@ -326,4 +326,53 @@ mod pi_rpc_client_tests {
         assert!(response.contains("sessionId"));
         client.shutdown();
     }
+
+    #[test]
+    #[ignore = "spawns pi against tools/mock_model.py"]
+    fn live_pi_mock_prompt_tool_round() {
+        let agent_dir = std::env::temp_dir().join(format!("pi-cpui-mock-agent-{}", std::process::id()));
+        std::fs::create_dir_all(&agent_dir).unwrap();
+        let models = concat!(
+            "{\"providers\":{\"mock\":{\"baseUrl\":\"http://127.0.0.1:18932/v1\",",
+            "\"api\":\"openai-completions\",\"apiKey\":\"mock\",\"models\":[{\"id\":\"mock-1\",",
+            "\"name\":\"Mock 1\",\"reasoning\":false,\"input\":[\"text\"],\"contextWindow\":128000,",
+            "\"maxTokens\":4096,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0}}]}}}"
+        );
+        std::fs::write(agent_dir.join("models.json"), models).unwrap();
+        let mut mock = std::process::Command::new("python3")
+            .args(["tools/mock_model.py", "18932"])
+            .spawn()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        let options = PiRpcOptions {
+            no_session: true,
+            cwd: Some("/tmp".to_string()),
+            provider: Some("mock".to_string()),
+            model: Some("mock-1".to_string()),
+            extra_args: vec!["--agent-dir".to_string(), agent_dir.to_string_lossy().into_owned()],
+            ..Default::default()
+        };
+        let mut client = PiRpcClient::spawn(&PiBinary::Pi, &options).unwrap();
+        client.send_command("prompt", "\"message\":\"run the tool\"").unwrap();
+        let mut saw_tool = false;
+        let mut saw_text = false;
+        loop {
+            let record = client.next_record().expect("record");
+            if let PiRpcRecord::Event { event_type, line } = &record {
+                if event_type == "tool_execution_end" && line.contains("mock-tool-ran") {
+                    saw_tool = true;
+                }
+                if line.contains("mock reply done") {
+                    saw_text = true;
+                }
+                if event_type == "agent_settled" {
+                    break;
+                }
+            }
+        }
+        assert!(saw_tool && saw_text);
+        client.shutdown();
+        let _ = mock.kill();
+        let _ = std::fs::remove_dir_all(&agent_dir);
+    }
 }

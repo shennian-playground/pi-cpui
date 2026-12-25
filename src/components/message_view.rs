@@ -3943,10 +3943,10 @@ impl Json {
 
 /// One message row: the user's bubble, the assistant's header and blocks, a
 /// tool card. Returns whether the tool card was clicked to expand.
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str) -> bool {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32) -> bool {
     match role {
         Role::User => {
-            user_bubble(ui, text, false, timestamp_ms);
+            user_bubble(ui, text, false, timestamp_ms, content_w);
             false
         }
         Role::Assistant => {
@@ -3975,7 +3975,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
 }
 
 /// The user's bubble: its text, `\r\n` normalized, in the user's own box.
-fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64) {
+fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64, content_w: i32) {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     ui.column().w_fill().children(|ui| {
     ui.row().w_fill().children(|ui| {
@@ -3991,7 +3991,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64)
             } else {
                 theme::USER_BG()
             }))
-            .max_w(697) // 85% of 820
+            .max_w(content_w * 85 / 100) // maxWidth 85%
             .children(|ui| markdown::render(ui, &normalized));
     });
     // Bottom row: timestamp right, 10px dim, marginTop 3.

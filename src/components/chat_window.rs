@@ -1775,7 +1775,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 }
                                 parts.join(" · ")
                             } else { String::new() };
-                            if message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking, &process_label) {
+                            if message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking, &process_label, lay.content_w) {
                                 toggled_cell.borrow_mut().push(index);
                             }
                         });

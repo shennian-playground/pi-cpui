@@ -4017,7 +4017,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             // gap 8, min-h 24, padding 2px 0, 12px muted, marginBottom 14;
             // parts "N 条消息" (+ tool calls / duration when known).
             ui.row().h(24).mb(14).gap(8).items_center().children(|ui| {
-                ui.icon(IconName::ChevronDown).size(12).text_color(c(theme::MUTED()));
+                ui.icon(IconName::ChevronRight).size(12).text_color(c(theme::MUTED()));
                 ui.text(process_label).text_size(12).text_color(c(theme::MUTED()));
             });
         }

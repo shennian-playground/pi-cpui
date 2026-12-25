@@ -63,7 +63,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     } else {
         for (name, rows) in &shell.groups {
             let cwd = rows.first().map(|r| r.cwd.clone()).unwrap_or_default();
-            let current = shell.cwd == cwd;
+            // pi-web: current project is the selected session's group
+            // (keptOpen keeps the outgoing one open for the page).
+            let current = shell.cwd == cwd
+                || rows.iter().any(|r| r.path == shell.selected_path);
             let mut visible: Vec<Row> = rows
                 .iter()
                 .filter(|r| !r.hidden && !shell.is_archived(r))

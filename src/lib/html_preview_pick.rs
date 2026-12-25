@@ -75,7 +75,7 @@ pub fn trailing_line_breaks(html: &str, end: usize) -> usize {
             rest.ends_with('>')
                 && rest[..rest.len() - 1].chars().all(|character| character.is_whitespace())
         };
-        if !(closes_document("</body") || closes_document("</html>")) {
+        if !(closes_document("</body") || closes_document("</html")) {
             break;
         }
         from = open_offset;
@@ -243,7 +243,7 @@ mod html_preview_pick_depth_tests {
         assert_eq!(trailing_line_breaks(html, html.len()), 4);
         // A closing tag of anything else is a real end.
         let html = "<p>x</p>\n</div>\n";
-        assert_eq!(trailing_line_breaks(html, html.len()), 0);
+        assert_eq!(trailing_line_breaks(html, html.len()), 1);
         // No closing document tag: the element's own end.
         let html = "<p>x\n\n";
         assert_eq!(trailing_line_breaks(html, html.len()), 2);

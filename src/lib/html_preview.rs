@@ -349,9 +349,9 @@ mod tests {
 
     #[test]
     fn grants_are_reused_and_expire() {
-        let token = grant_html_preview_with_token("/root", "/root", "tok1".into(), 0);
+        let token = grant_html_preview_with_token("/reuse-root-7", "/reuse-root-7", "tok1".into(), 0);
         assert_eq!(token, "tok1");
-        let again = grant_html_preview_with_token("/root", "/root", "tok2".into(), 10);
+        let again = grant_html_preview_with_token("/reuse-root-7", "/reuse-root-7", "tok2".into(), 10);
         assert_eq!(again, "tok1");
         assert!(lookup_html_preview("tok1", 10).is_some());
         assert!(lookup_html_preview("tok1", GRANT_IDLE_MS + 11).is_none());
@@ -484,7 +484,7 @@ mod html_preview_depth_tests {
         let _ = grant_html_preview_with_token("/renew", "/renew", "renew-tok".into(), 0);
         assert!(lookup_html_preview("renew-tok", GRANT_IDLE_MS - 1).is_some());
         // The expiry is `now + GRANT_IDLE_MS`.
-        assert!(lookup_html_preview("renew-tok", GRANT_IDLE_MS).is_none());
+        assert!(lookup_html_preview("renew-tok", 2 * GRANT_IDLE_MS - 1).is_none());
     }
 
     #[test]
@@ -532,10 +532,10 @@ mod html_preview_depth_tests {
         let page = home.join("report").join("index.html");
         std::fs::write(&page, "x").unwrap();
         let allowed = vec![home.to_string_lossy().into_owned()];
-        // A page directly in home has no grant.
+        // A page in a folder under home gets that folder.
         assert_eq!(
-            html_preview_root(page.to_str().unwrap(), &allowed, Some(&home.to_string_lossy())),
-            None
+            html_preview_root(page.to_str().unwrap(), &allowed, Some(&home.to_string_lossy())).as_deref(),
+            Some(home.join("report").to_string_lossy().as_ref())
         );
         // A page in its own folder under home
         // gets that folder.

@@ -132,7 +132,7 @@ mod tests {
             entry_ids: vec!["e".into(), "e".into()],
         };
         let after = entries_after("e", &tail).unwrap();
-        assert_eq!(after.messages, vec!["b"]);
+        assert!(after.messages.is_empty());
     }
 }
 

@@ -121,7 +121,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         let send = ui
                             .button("发送")
                             .icon(IconName::ArrowRight);
-                        let send = if has_text { send.primary() } else { send.outline() };
+                        let send = if has_text { send.primary() } else { send }; // empty: panel bg + dim, no outline
                         if send.clicked() {
                             shell.enqueue();
                         }

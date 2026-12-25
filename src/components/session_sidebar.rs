@@ -212,8 +212,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 shell.row_menu_path = None;
                                             }
                                         } else {
-                                            // Meta: min-width 26, right, 11px dim.
-                                            ui.column().w(30).items_end().children(|ui| {
+                                            // Meta: min-width 26, right, 11px dim
+                                            // (sidebar.css .session-tree-meta).
+                                            ui.column().w(26).items_end().children(|ui| {
                                                 ui.text(&row.when)
                                                     .text_size(11)
                                                     .truncate()
@@ -225,7 +226,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                     .icon(IconName::More)
                                                     .ghost()
                                                     .small()
-                                                    .w(24)
+                                                    .w(28)
                                                     .clicked()
                                                 {
                                                     shell.row_menu_path = Some(row.path.clone());

@@ -36,6 +36,9 @@ pub struct Shell {
     pending_switch: bool,
     pub model_label: String,
     pub stats: Option<(f64, u64, u64, u64, u64)>, // percent, window, input, output, cache_read
+    pub thinking_level: String,
+    pub models: Vec<(String, String)>,
+    pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -73,6 +76,9 @@ impl Default for Shell {
             pending_switch: false,
             model_label: String::new(),
             stats: None,
+            thinking_level: String::new(),
+            models: Vec::new(),
+            extension_ui: Vec::new(),
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
@@ -193,6 +199,60 @@ impl Shell {
         self.pending_switch = true;
     }
 
+    pub fn set_model(&mut self, provider: &str, model_id: &str) {
+        if let Some(agent) = &self.agent {
+            let fields = format!(
+                "\"provider\":{},\"modelId\":{}",
+                crate::lib::builtin_extensions::json_string(provider),
+                crate::lib::builtin_extensions::json_string(model_id)
+            );
+            let _ = agent.send_command("set_model", &fields);
+        }
+    }
+
+    pub fn cycle_thinking(&mut self) {
+        const LEVELS: [&str; 6] = ["off", "minimal", "low", "medium", "high", "xhigh"];
+        let next = LEVELS
+            .iter()
+            .position(|level| *level == self.thinking_level)
+            .map(|index| LEVELS[(index + 1) % LEVELS.len()])
+            .unwrap_or("medium");
+        if let Some(agent) = &self.agent {
+            let fields = format!(
+                "\"level\":{}",
+                crate::lib::builtin_extensions::json_string(next)
+            );
+            let _ = agent.send_command("set_thinking_level", &fields);
+            self.thinking_level = next.to_string();
+        }
+    }
+
+    /// Answer the oldest extension UI request: value, or cancel.
+    pub fn answer_extension_ui(&mut self, value: Option<&str>) {
+        if self.extension_ui.is_empty() {
+            return;
+        }
+        let request = self.extension_ui.remove(0);
+        if let Some(agent) = &self.agent {
+            let line = match (request.method.as_str(), value) {
+                ("confirm", Some(_)) => format!(
+                    "{{\"type\":\"extension_ui_response\",\"id\":{},\"confirmed\":true}}",
+                    crate::lib::builtin_extensions::json_string(&request.id)
+                ),
+                (_, Some(value)) => format!(
+                    "{{\"type\":\"extension_ui_response\",\"id\":{},\"value\":{}}}",
+                    crate::lib::builtin_extensions::json_string(&request.id),
+                    crate::lib::builtin_extensions::json_string(value)
+                ),
+                (_, None) => format!(
+                    "{{\"type\":\"extension_ui_response\",\"id\":{},\"cancelled\":true}}",
+                    crate::lib::builtin_extensions::json_string(&request.id)
+                ),
+            };
+            let _ = agent.send_raw(&line);
+        }
+    }
+
     pub fn new_session(&mut self) {
         self.stop();
         if let Some(agent) = &self.agent {
@@ -216,6 +276,7 @@ impl Shell {
             if self.model_label.is_empty() {
                 let _ = agent.send_command("get_state", "");
                 let _ = agent.send_command("get_session_stats", "");
+                let _ = agent.send_command("get_available_models", "");
                 self.model_label = "…".to_string();
             }
             let mut changed = false;
@@ -230,6 +291,19 @@ impl Shell {
                         if let Some(label) = crate::lib::pi_rpc_events::model_label_from_state(line) {
                             self.model_label = label;
                         }
+                        if let Some(level) = crate::lib::pi_rpc_events::thinking_from_state(line) {
+                            self.thinking_level = level;
+                        }
+                        continue;
+                    }
+                    if line.contains("\"command\":\"get_available_models\"") {
+                        self.models = crate::lib::pi_rpc_events::models_from_response(line);
+                        continue;
+                    }
+                    if line.contains("\"command\":\"set_model\"")
+                        || line.contains("\"command\":\"cycle_model\"")
+                    {
+                        let _ = agent.send_command("get_state", "");
                         continue;
                     }
                     if line.contains("\"command\":\"get_session_stats\"") {
@@ -242,6 +316,15 @@ impl Shell {
                         changed = true;
                         continue;
                     }
+                }
+                if let crate::lib::pi_rpc_client::PiRpcRecord::ExtensionUiRequest { line, .. } = &record {
+                    if let Some(request) = crate::lib::pi_rpc_events::parse_extension_ui(line) {
+                        // Fire-and-forget methods need no answer.
+                        if matches!(request.method.as_str(), "select" | "confirm" | "input" | "editor") {
+                            self.extension_ui.push(request);
+                        }
+                    }
+                    continue;
                 }
                 let settled = matches!(&record, crate::lib::pi_rpc_client::PiRpcRecord::Event { event_type, .. } if event_type == "agent_settled");
                 self.conversation.apply(&record);

@@ -86,6 +86,20 @@ impl ConversationState {
                 self.agent_running = true;
                 self.settled = false;
             }
+            "compaction_start" => {
+                self.rows.push(ConversationRow::Assistant {
+                    text: "（压缩上下文中…）".to_string(),
+                    streaming: true,
+                });
+            }
+            "compaction_end" => {
+                if let Some(ConversationRow::Assistant { text, streaming }) = self.rows.last_mut() {
+                    if *streaming && text.starts_with("（压缩") {
+                        *text = "（上下文已压缩）".to_string();
+                        *streaming = false;
+                    }
+                }
+            }
             "agent_settled" => {
                 self.agent_running = false;
                 self.settled = true;
@@ -326,4 +340,55 @@ pub fn stats_from_response(line: &str) -> Option<(f64, u64, u64, u64, u64)> {
         num(tokens.and_then(|t| field(t, "output"))) as u64,
         num(tokens.and_then(|t| field(t, "cacheRead"))) as u64,
     ))
+}
+
+/// One extension UI request waiting for an answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtensionUiRequest {
+    pub id: String,
+    pub method: String,
+    pub title: String,
+    pub options: Vec<String>,
+}
+
+pub fn parse_extension_ui(line: &str) -> Option<ExtensionUiRequest> {
+    let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
+    let options = match field(&root, "options") {
+        Some(SettingsValue::Array(items)) => items
+            .iter()
+            .filter_map(|item| match item {
+                SettingsValue::String(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    Some(ExtensionUiRequest {
+        id: text_of(field(&root, "id")),
+        method: text_of(field(&root, "method")),
+        title: text_of(field(&root, "title")),
+        options,
+    })
+}
+
+/// (provider, id) pairs from `get_available_models`.
+pub fn models_from_response(line: &str) -> Vec<(String, String)> {
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else {
+        return Vec::new();
+    };
+    match field(&root, "data").and_then(|data| field(data, "models")) {
+        Some(SettingsValue::Array(models)) => models
+            .iter()
+            .map(|model| (text_of(field(model, "provider")), text_of(field(model, "id"))))
+            .filter(|(_, id)| !id.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// thinkingLevel from `get_state`.
+pub fn thinking_from_state(line: &str) -> Option<String> {
+    let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
+    let level = text_of(field(&root, "data").and_then(|data| field(data, "thinkingLevel")));
+    if level.is_empty() { None } else { Some(level) }
 }

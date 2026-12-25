@@ -213,6 +213,15 @@ impl PiRpcClient {
         Ok(id)
     }
 
+    /// Send one raw JSONL record (extension_ui_response has no command id).
+    pub fn send_raw(&self, line: &str) -> std::io::Result<()> {
+        let mut stdin = self.stdin.lock().unwrap();
+        use std::io::Write;
+        stdin.write_all(line.as_bytes())?;
+        stdin.write_all(b"\n")?;
+        stdin.flush()
+    }
+
     /// The next stdout record if one is already queued.
     pub fn try_next_record(&self) -> Option<PiRpcRecord> {
         self.records.try_recv().ok()

@@ -47,6 +47,35 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             .rounded_lg()
             .bg(c(theme::PANEL))
             .children(|ui| {
+                if let Some(request) = shell.extension_ui.first().cloned() {
+                    ui.column().gap(6).children(|ui| {
+                        ui.text(&request.title).text_size(13).font_bold();
+                        ui.row().gap(6).children(|ui| {
+                            if request.method == "confirm" {
+                                if ui.button("确认").outline().clicked() {
+                                    shell.answer_extension_ui(Some(""));
+                                }
+                            } else {
+                                for option in &request.options {
+                                    if ui.button(option).outline().clicked() {
+                                        let value = option.clone();
+                                        shell.answer_extension_ui(Some(&value));
+                                    }
+                                }
+                                if request.options.is_empty()
+                                    && ui.button("提交输入框内容").outline().clicked()
+                                {
+                                    let value = shell.input.clone();
+                                    shell.input.clear();
+                                    shell.answer_extension_ui(Some(&value));
+                                }
+                            }
+                            if ui.button("取消").ghost().clicked() {
+                                shell.answer_extension_ui(None);
+                            }
+                        });
+                    });
+                }
                 ui.textarea(&mut shell.input)
                     .placeholder("立即引导 / 排队后续消息…")
                     .multiline(2)
@@ -63,13 +92,35 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.button("").icon(IconName::Image).ghost().small();
                     if !lay.mobile {
                         ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM));
-                        ui.text(if shell.model_label.is_empty() { "agentline/muse-spark-1.3" } else { &shell.model_label })
-                            .text_size(12)
-                            .text_color(c(theme::MUTED));
+                        if ui
+                            .button(if shell.model_label.is_empty() { "agentline/muse-spark-1.3" } else { &shell.model_label })
+                            .ghost()
+                            .small()
+                            .clicked()
+                            && !shell.models.is_empty()
+                        {
+                            let current = shell
+                                .models
+                                .iter()
+                                .position(|(provider, id)| {
+                                    format!("{provider}/{id}") == shell.model_label
+                                })
+                                .map(|index| (index + 1) % shell.models.len())
+                                .unwrap_or(0);
+                            let (provider, id) = shell.models[current].clone();
+                            shell.set_model(&provider, &id);
+                        }
                     }
                     ui.spacer();
                     ui.icon(IconName::Zap).size(13).text_color(c(theme::DIM));
-                    ui.text("off").text_size(12).text_color(c(theme::DIM));
+                    if ui
+                        .button(if shell.thinking_level.is_empty() { "off" } else { &shell.thinking_level })
+                        .ghost()
+                        .small()
+                        .clicked()
+                    {
+                        shell.cycle_thinking();
+                    }
                     if ui
                         .button(if labels { "引导" } else { "" })
                         .icon(IconName::Send)

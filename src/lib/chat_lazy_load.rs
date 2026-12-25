@@ -602,7 +602,7 @@ mod chat_lazy_load_depth_tests {
     fn the_sentinel_widens_before_it_loads_and_clears_the_cursor_after_a_miss() {
         let mut loading = false;
         let mut cursor = CursorRef { current: Some("same".into()) };
-        let mut widened = 0;
+        let widened = std::rc::Rc::new(std::cell::Cell::new(0)); let widened_in = widened.clone();
         let mut state = HistorySentinelState {
             loading_older: &mut loading,
             on_capture_scroll_anchor: Box::new(|| {}),
@@ -610,11 +610,11 @@ mod chat_lazy_load_depth_tests {
             has_earlier_messages: false,
             history_cursor: Some("same".into()),
             session_id: Box::new(|| Some("s".into())),
-            widen_visible_count: Box::new(|| widened += 1),
+            widen_visible_count: Box::new(move || widened_in.set(widened_in.get() + 1)),
             load_older_page: Box::new(|_, _| panic!("must not load")),
         };
         assert_eq!(on_history_sentinel(&[true], &mut state), HistorySentinelAction::Widened);
-        assert_eq!(widened, 1);
+        assert_eq!(widened.get(), 1);
         // Already loading, or nothing intersecting, does nothing at all.
         *state.loading_older = true;
         assert_eq!(on_history_sentinel(&[true], &mut state), HistorySentinelAction::Ignored);
@@ -623,7 +623,7 @@ mod chat_lazy_load_depth_tests {
         assert_eq!(on_history_sentinel(&[], &mut state), HistorySentinelAction::Ignored);
 
         // A cursor already requested is not asked for twice.
-        let mut load_calls = 0;
+        drop(state); let load_calls = std::rc::Rc::new(std::cell::Cell::new(0)); let load_calls_in = load_calls.clone();
         let mut state = HistorySentinelState {
             loading_older: &mut loading,
             on_capture_scroll_anchor: Box::new(|| {}),
@@ -632,9 +632,9 @@ mod chat_lazy_load_depth_tests {
             history_cursor: Some("c".into()),
             session_id: Box::new(|| Some("s".into())),
             widen_visible_count: Box::new(|| {}),
-            load_older_page: Box::new(|_, _| { load_calls += 1; true }),
+            load_older_page: Box::new(move |_, _| { load_calls_in.set(load_calls_in.get() + 1); true }),
         };
         assert_eq!(on_history_sentinel(&[true], &mut state), HistorySentinelAction::Ignored);
-        assert_eq!(load_calls, 0);
+        assert_eq!(load_calls.get(), 0);
     }
 }

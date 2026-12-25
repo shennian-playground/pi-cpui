@@ -50,7 +50,7 @@ pub fn dispatch_session_row_context_menu(
 mod tests {
     use super::*;
 
-    fn detail() -> SessionRowContextMenuDetail {
+    pub(super) fn detail() -> SessionRowContextMenuDetail {
         SessionRowContextMenuDetail {
             id: "550e8400-e29b-41d4-a716-446655440000".into(),
             path: "/tmp/s.jsonl".into(),
@@ -91,6 +91,7 @@ mod tests {
 #[cfg(test)]
 mod session_row_context_menu_depth_tests {
     use super::*;
+    use super::tests::*;
 
     #[test]
     fn every_listener_runs_and_a_claim_does_not_stop_the_rest() {

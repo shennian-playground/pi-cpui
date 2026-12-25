@@ -224,14 +224,14 @@ mod tests {
         values.iter().map(|value| value.to_string()).collect()
     }
 
-    fn temp_dir(tag: &str) -> std::path::PathBuf {
+    pub(super) fn temp_dir(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("pi-cpui-treevis-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
-    fn git_available() -> bool {
+    pub(super) fn git_available() -> bool {
         Command::new("git").arg("--version").output().map(|output| output.status.success()).unwrap_or(false)
     }
 
@@ -311,6 +311,7 @@ mod tests {
 #[cfg(test)]
 mod file_tree_visibility_depth_tests {
     use super::*;
+    use super::tests::*;
 
     #[test]
     fn the_read_only_environment_drops_the_server_variables() {

@@ -573,7 +573,7 @@ mod tests {
 mod use_resizable_panel_extra_tests {
     use super::*;
 
-    fn panel() -> ResizablePanelState {
+    pub(super) fn panel() -> ResizablePanelState {
         ResizablePanelState::new(320.0, 240.0, 600.0, 480.0, "--sidebar-width", true)
     }
 
@@ -834,6 +834,7 @@ mod use_resizable_panel_extra_tests {
 #[cfg(test)]
 mod use_resizable_panel_depth_tests {
     use super::*;
+    use super::use_resizable_panel_extra_tests::panel;
 
     #[test]
     fn read_stored_width_matches_parse_int_radix_ten() {

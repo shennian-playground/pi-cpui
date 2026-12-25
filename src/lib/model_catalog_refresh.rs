@@ -531,13 +531,14 @@ mod model_catalog_refresh_depth_tests {
         }
     }
 
-    #[derive(Default)]
     struct Fake {
         models: Rc<RefCell<Vec<CatalogModel>>>,
         added: Vec<CatalogModel>,
         outcome: Result<CatalogRefreshOutcome, String>,
         calls: Rc<RefCell<Vec<(Option<Vec<String>>, bool, bool)>>>,
     }
+
+    impl Default for Fake { fn default() -> Self { Self { models: Rc::new(RefCell::new(Vec::new())), added: Vec::new(), outcome: Err(String::new()), calls: Rc::new(RefCell::new(Vec::new())) } } }
 
     impl Fake {
         fn new(models: Vec<CatalogModel>, outcome: Result<CatalogRefreshOutcome, String>) -> Self {

@@ -170,6 +170,46 @@ pub fn real_path_or_resolved(
     realpath(&resolved).unwrap_or(resolved)
 }
 
+
+/// Lexical `path.resolve`: absolute, `.`/`..` folded without touching disk.
+pub fn resolve_lexical(path: &str) -> std::path::PathBuf {
+    let base = if std::path::Path::new(path).is_absolute() {
+        std::path::PathBuf::new()
+    } else {
+        std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("/"))
+    };
+    let mut out = base;
+    for part in std::path::Path::new(path).components() {
+        match part {
+            std::path::Component::RootDir => out = std::path::PathBuf::from("/"),
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => { out.pop(); }
+            std::path::Component::Normal(seg) => out.push(seg),
+            std::path::Component::Prefix(_) => {}
+        }
+    }
+    out
+}
+
+pub fn resolve_existing_path_std(target: &str) -> String {
+    resolve_existing_path(
+        target,
+        |t| resolve_lexical(t).to_string_lossy().into_owned(),
+        |t| std::path::Path::new(t).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+        |a, b| std::path::Path::new(a).join(b).to_string_lossy().into_owned(),
+        |a, _b| a.to_string(),
+        |t| std::fs::canonicalize(t).ok().map(|p| p.to_string_lossy().into_owned()),
+    )
+}
+
+pub fn real_path_or_resolved_std(path: &str) -> String {
+    real_path_or_resolved(
+        path,
+        |t| resolve_lexical(t).to_string_lossy().into_owned(),
+        |t| std::fs::canonicalize(t).ok().map(|p| p.to_string_lossy().into_owned()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,6 +367,7 @@ mod tests {
 #[cfg(test)]
 mod paths_depth_tests {
     use super::*;
+    use super::tests::*;
 
     #[test]
     fn resolve_lexical_makes_the_path_absolute() {

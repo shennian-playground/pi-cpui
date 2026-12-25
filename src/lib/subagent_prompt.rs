@@ -728,7 +728,7 @@ mod subagent_prompt_depth_tests {
             object(vec![("type", text("text")), ("text", text("hi"))]),
             object(vec![("type", text("image")), ("mimeType", text("image/png"))]),
             object(vec![("type", text("thinking")), ("thinking", text("t"))]),
-            JsonValue::Text("loose"),
+            JsonValue::Text("loose".to_string()),
         ]);
         assert_eq!(
             visible_content(&content, |value| value.to_string()),

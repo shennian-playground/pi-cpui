@@ -1007,7 +1007,7 @@ mod mcp_test_depth_tests {
     #[test]
     fn the_entry_timeout_is_the_shorter_of_its_own_and_the_request_limit() {
         // `Math.min(config.timeout ?? 60, requestTimeoutMs / 1000)`.
-        let unset = ConfigValue::object(vec![]);
+        let unset = ConfigValue::object(Vec::<(String, ConfigValue)>::new());
         assert_eq!(entry_timeout(&unset, MCP_TEST_REQUEST_TIMEOUT_MS), 15.0);
         let own = ConfigValue::object(vec![("timeout", ConfigValue::Number(5.0))]);
         assert_eq!(entry_timeout(&own, MCP_TEST_REQUEST_TIMEOUT_MS), 5.0);
@@ -1046,7 +1046,7 @@ mod mcp_test_depth_tests {
 
     #[test]
     fn presses_join_under_file_name_content_folder_and_sign_outs() {
-        let key = flight_key(&target(ConfigValue::object(vec![])), 0);
+        let key = flight_key(&target(ConfigValue::object(Vec::<(String, ConfigValue)>::new())), 0);
         assert_eq!(
             key,
             [
@@ -1060,7 +1060,7 @@ mod mcp_test_depth_tests {
             .join("\0")
         );
         // A sign-out since the test started makes a new key: the press starts a test of its own.
-        assert_ne!(key, flight_key(&target(ConfigValue::object(vec![])), 1));
+        assert_ne!(key, flight_key(&target(ConfigValue::object(Vec::<(String, ConfigValue)>::new())), 1));
     }
 
     #[test]
@@ -1073,11 +1073,11 @@ mod mcp_test_depth_tests {
                 ConfigValue::object(vec![("clientId", ConfigValue::String("id".to_string()))]),
             ),
         ]);
-        let target = target(config);
-        assert_eq!(sign_outs_of(&target, &counts), 0);
+        let target_entry = target(config);
+        assert_eq!(sign_outs_of(&target_entry, &counts), 0);
         let key = mcp_sign_in_key("docs", "https://x/mcp").unwrap();
         counts.note_sign_out(&key);
-        assert_eq!(sign_outs_of(&target, &counts), 1);
+        assert_eq!(sign_outs_of(&target_entry, &counts), 1);
         // An entry without an OAuth URL has no key: 0, not an error.
         let plain = target(ConfigValue::object(vec![(
             "command",

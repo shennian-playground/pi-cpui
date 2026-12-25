@@ -112,16 +112,16 @@ mod exact_system_prompt_depth_tests {
         // every run, so a session that reloads its
         // context files sends the new contents next
         // prompt.
-        let value = Rc::new(Cell::new("first".to_string()));
+        let value = Rc::new(std::cell::RefCell::new("first".to_string()));
         let value_in = value.clone();
         let extension = create_exact_system_prompt_extension(move || {
-            Some(value_in.get())
+            Some(value_in.borrow().clone())
         });
         assert_eq!(
             extension.before_agent_start().unwrap().system_prompt,
             "first"
         );
-        value.set("second".into());
+        *value.borrow_mut() = "second".into();
         assert_eq!(
             extension.before_agent_start().unwrap().system_prompt,
             "second"

@@ -205,6 +205,7 @@ mod tests {
     #[test]
     fn a_resolved_credential_wins_over_the_compatibility_headers() {
         let runtime = DiscoveryRuntime {
+            model_found: true,
             model_base_url: Some("https://acme.invalid/v1".to_string()),
             model_api: Some("openai-completions".to_string()),
             provider_base_url: Some("https://catalog.invalid".to_string()),

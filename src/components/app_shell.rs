@@ -2227,7 +2227,7 @@ mod app_shell_depth_tests {
         assert_eq!(system_info_toggle_loads(None, TopPanel::Tools), true);
         assert_eq!(system_info_toggle_loads(Some(TopPanel::Tools), TopPanel::Tools), false);
         assert_eq!(panel_closed_by(Some(TopPanel::Agents), TopPanel::Agents), None);
-        assert_eq!(panel_closed_by(Some(TopPanel::Files), TopPanel::Agents), Some(TopPanel::Files));
+        assert_eq!(panel_closed_by(Some(TopPanel::Branches), TopPanel::Agents), Some(TopPanel::Branches));
     }
 
     #[test]

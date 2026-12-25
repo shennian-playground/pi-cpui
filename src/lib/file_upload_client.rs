@@ -208,6 +208,26 @@ pub fn summarize_names(names: &[String], more: impl Fn(usize) -> String, limit: 
     format!("{} {}", names[..limit].join(", "), more(names.len() - limit))
 }
 
+
+pub const UPLOAD_CONFLICT_STRATEGIES: [&str; 3] = ["error", "overwrite", "skip"];
+
+pub fn parse_upload_conflict_strategy(value: Option<&str>) -> Option<UploadConflictStrategy> {
+    match value {
+        None => Some(UploadConflictStrategy::Error),
+        Some("error") => Some(UploadConflictStrategy::Error),
+        Some("overwrite") => Some(UploadConflictStrategy::Overwrite),
+        Some("skip") => Some(UploadConflictStrategy::Skip),
+        Some(_) => None,
+    }
+}
+
+/// Git's `is_ntfs_dotgit()`: `.git` with optional trailing dot,
+/// `git~1` short name, or `.git::$INDEX_ALLOCATION`, case-insensitive.
+pub fn is_git_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    matches!(lower.as_str(), ".git" | ".git." | "git~1" | ".git::$index_allocation")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,6 +345,7 @@ mod tests {
 #[cfg(test)]
 mod file_upload_client_depth_tests {
     use super::*;
+    use super::tests::*;
 
     fn file(name: &str, size: u64, mime: &str) -> FileInfo {
         FileInfo {

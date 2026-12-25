@@ -281,7 +281,7 @@ mod tests {
         values.iter().map(|value| value.to_string()).collect()
     }
 
-    fn temp_dir(tag: &str) -> PathBuf {
+    pub(super) fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("pi-cpui-upload-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -397,6 +397,7 @@ mod tests {
 #[cfg(test)]
 mod file_upload_depth_tests {
     use super::*;
+    use super::tests::*;
 
     #[test]
     fn the_async_variant_performs_the_same_staging_steps() {

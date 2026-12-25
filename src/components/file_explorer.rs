@@ -1474,7 +1474,7 @@ mod tests {
         interpolate_message(&en(key), params)
     }
 
-    fn entry(name: &str, is_dir: bool) -> FileEntry {
+    fn file_entry(name: &str, is_dir: bool) -> FileEntry {
         FileEntry {
             name: name.to_string(),
             is_dir,
@@ -1763,15 +1763,15 @@ mod tests {
 
     #[test]
     fn entries_become_nodes() {
-        let dir_node = node_from_entry("/repo", &entry("src", true));
+        let dir_node = node_from_entry("/repo", &file_entry("src", true));
         assert_eq!(dir_node.full_path, "/repo/src");
         assert_eq!(dir_node.children, Some(Vec::new()));
         assert!(!dir_node.loaded);
-        let file_node = node_from_entry("/repo", &entry("a.txt", false));
+        let file_node = node_from_entry("/repo", &file_entry("a.txt", false));
         assert_eq!(file_node.children, None);
         assert!(file_node.loaded);
         // The link fields are carried over.
-        let mut link = entry("out", true);
+        let mut link = file_entry("out", true);
         link.outside_link_target = Some("/tmp".into());
         link.outside_link_encloses = true;
         let link_node = node_from_entry("/repo", &link);

@@ -1264,7 +1264,7 @@ mod mcp_host_depth_tests {
                 "result",
                 ConfigValue::object(vec![(
                     "capabilities".to_string(),
-                    ConfigValue::object(vec![("tools".to_string(), ConfigValue::object(vec![]))]),
+                    ConfigValue::object(vec![("tools".to_string(), ConfigValue::object(Vec::<(String, ConfigValue)>::new()))]),
                 )]),
             ),
         ]));
@@ -1287,7 +1287,7 @@ mod mcp_host_depth_tests {
             &open,
             &|_| Ok(b"{}".to_vec()),
             &|_path, _roots| true,
-            &|_| Ok(ConfigValue::object(vec![])),
+            &|_| Ok(ConfigValue::object(Vec::<(String, ConfigValue)>::new())),
         );
         assert!(entries.is_empty());
     }

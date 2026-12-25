@@ -365,6 +365,7 @@ pub fn write_codemode_preference(
                 crate::lib::global_settings_file::default_tool_entries(settings)?.as_deref(),
                 preference,
             );
+            let result = codemode_preference_of(next.as_deref());
             match next {
                 None => {
                     settings.remove("defaultTools");
@@ -380,7 +381,7 @@ pub fn write_codemode_preference(
                     );
                 }
             }
-            Ok(codemode_preference_of(next.as_deref()))
+            Ok(result)
         },
     )
 }

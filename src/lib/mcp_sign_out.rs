@@ -421,7 +421,7 @@ mod mcp_sign_out_depth_tests {
             ConfigValue::Number(0.0),
             text(""),
             ConfigValue::Array(vec![]),
-            ConfigValue::object(vec![]),
+            ConfigValue::object(Vec::<(String, ConfigValue)>::new()),
         ] {
             assert_eq!(
                 mcp_oauth_url(&ConfigValue::object(vec![

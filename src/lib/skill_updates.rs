@@ -906,7 +906,7 @@ mod skill_updates_depth_tests {
     fn git_tree_hash_parsing_trims_and_validates() {
         assert_eq!(parse_git_tree_hash("  abcdef0123abcdef0123abcdef0123abcdef0123\n").unwrap(), "abcdef0123abcdef0123abcdef0123abcdef0123");
         assert_eq!(parse_git_tree_hash(&"A".repeat(40)).unwrap(), "A".repeat(40));
-        assert_eq!(parse_git_tree_hash("g".repeat(40)), Err(INVALID_TREE_HASH.to_string()));
+        assert_eq!(parse_git_tree_hash(&"g".repeat(40)), Err(INVALID_TREE_HASH.to_string()));
         assert_eq!(parse_git_tree_hash(&"a".repeat(39)), Err(INVALID_TREE_HASH.to_string()));
     }
 

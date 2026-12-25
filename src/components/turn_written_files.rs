@@ -99,7 +99,7 @@ mod tests {
         crate::lib::lib_i18n_format::interpolate_message(message, params)
     }
 
-    fn file(path: &str) -> WrittenFile {
+    pub(super) fn file(path: &str) -> WrittenFile {
         WrittenFile {
             file_path: path.to_string(),
         }
@@ -171,6 +171,7 @@ mod tests {
 #[cfg(test)]
 mod turn_written_files_depth_tests {
     use super::*;
+    use super::tests::*;
 
     fn en(key: &str, params: &[(&str, &str)]) -> String {
         let message = crate::lib::lib_i18n_messages_en::message(key).unwrap_or(key);

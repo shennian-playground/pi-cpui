@@ -17,6 +17,7 @@
 //! refuses it, unless the legacy `oldText`/`newText` fields
 //! stand in.
 
+use crate::lib::codemode_settings::SettingsValue;
 use crate::lib::text_cut::slice_text;
 
 pub const EDIT_PREVIEW_CONTEXT_LINES: usize = 4;
@@ -310,7 +311,7 @@ pub fn edit_preview_file(input: &EditPreviewInput) -> Option<SplitDiffFile> {
 mod tests {
     use super::*;
 
-    fn pair(old_text: &str, new_text: &str) -> EditPair {
+    pub(super) fn pair(old_text: &str, new_text: &str) -> EditPair {
         EditPair { old_text: old_text.into(), new_text: new_text.into() }
     }
 
@@ -485,6 +486,7 @@ mod tests {
 #[cfg(test)]
 mod edit_preview_depth_tests {
     use super::*;
+    use super::tests::*;
 
     fn json_string_edits(text: &str) -> EditPreviewInput {
         EditPreviewInput {

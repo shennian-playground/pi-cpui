@@ -260,11 +260,11 @@ mod tests {
     use super::*;
     use crate::lib::mcp_config_read::{McpConfigFileProblem, McpScope, McpVariableReference};
 
-    fn text(value: &str) -> crate::lib::mcp_config_values::ConfigValue {
+    pub(super) fn text(value: &str) -> crate::lib::mcp_config_values::ConfigValue {
         crate::lib::mcp_config_values::ConfigValue::String(value.to_string())
     }
 
-    fn server(entries: Vec<(&str, crate::lib::mcp_config_values::ConfigValue)>) -> McpServerInfo {
+    pub(super) fn server(entries: Vec<(&str, crate::lib::mcp_config_values::ConfigValue)>) -> McpServerInfo {
         // A listed entry with only what the display helpers read.
         let value = crate::lib::mcp_config_values::ConfigValue::object(entries);
         let mut info = McpServerInfo {
@@ -520,6 +520,7 @@ mod mcp_server_display_depth_tests {
     //! `is_hidden_character()`: `\p{Cc}`, `\p{Cf}`, `\p{Zl}`, `\p{Zp}`, the spaces but U+0020,
     //! the variation selectors, the Hangul and Braille fillers.
     use super::*;
+    use super::tests::*;
 
     #[test]
     fn every_class_of_the_source_regex_is_hidden() {

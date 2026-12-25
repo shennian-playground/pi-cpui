@@ -444,33 +444,40 @@ mod subagent_skills_depth_tests {
         let discovered = vec![skill("one")];
         let format = |_: &[DiscoveredSkill], reader: &str| format!("catalog:{reader}");
         let read = |_: &str| Ok(String::new());
-        let make = |tools: &'static [String]| SkillsSuffixContext {
-            discovered: &discovered,
-            active_tools: tools,
-            format_for_prompt: &format,
-            read_skill_text: &read,
-        };
+        fn make<'a>(
+            discovered: &'a [DiscoveredSkill],
+            tools: &'a [String],
+            format: &'a dyn Fn(&[DiscoveredSkill], &str) -> String,
+            read: &'a dyn Fn(&str) -> Result<String, String>,
+        ) -> SkillsSuffixContext<'a> {
+            SkillsSuffixContext {
+                discovered,
+                active_tools: tools,
+                format_for_prompt: format,
+                read_skill_text: read,
+            }
+        }
         let read_tool = vec!["read".to_string()];
         assert_eq!(
-            skills_suffix(&options(true, None), None, &make(&read_tool)),
+            skills_suffix(&options(true, None), None, &make(&discovered, &read_tool, &format, &read)),
             "catalog:read"
         );
         let bash_tool = vec!["bash".to_string()];
         assert_eq!(
-            skills_suffix(&options(true, None), None, &make(&bash_tool)),
+            skills_suffix(&options(true, None), None, &make(&discovered, &bash_tool, &format, &read)),
             "catalog:bash"
         );
         // `read` wins over `bash`.
         let both = vec!["bash".to_string(), "read".to_string()];
         assert_eq!(
-            skills_suffix(&options(true, None), None, &make(&both)),
+            skills_suffix(&options(true, None), None, &make(&discovered, &both, &format, &read)),
             "catalog:read"
         );
         let none: &'static [String] = &[];
-        assert_eq!(skills_suffix(&options(true, None), None, &make(none)), "");
+        assert_eq!(skills_suffix(&options(true, None), None, &make(&discovered, none, &format, &read)), "");
         // Loading off is always empty.
         assert_eq!(
-            skills_suffix(&options(false, Some(&["one"])), None, &make(&read_tool)),
+            skills_suffix(&options(false, Some(&["one"])), None, &make(&discovered, &read_tool, &format, &read)),
             ""
         );
     }

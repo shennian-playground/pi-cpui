@@ -1916,10 +1916,10 @@ mod transcript_notices_server_depth_tests {
             _ => TranscriptNotice::CacheWarm { cost: 0.0, note: None },
         };
         let all_off = NoticeSettings::default();
-        assert!(shown_notices(&[notice("cache_miss")], all_off).is_empty());
+        assert!(shown_notices(&[notice("cache_miss")], &all_off).is_empty());
         let mut on = NoticeSettings::default();
         on.cache_misses = true;
-        assert_eq!(shown_notices(&[notice("cache_miss"), notice("summary_cost")], on).len(), 1);
+        assert_eq!(shown_notices(&[notice("cache_miss"), notice("summary_cost")], &on).len(), 1);
         assert_eq!(notice_setting_of_kind("summary_cost"), "compactionCosts");
         assert_eq!(notice_setting_of_kind("nope"), "");
         on.set("compactionCosts", true);

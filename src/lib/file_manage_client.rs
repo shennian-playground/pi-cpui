@@ -264,7 +264,7 @@ mod file_manage_client_depth_tests {
         let payload = file_entry_drag_data("/repo/a.ts", "a.ts");
         let source = DragSource {
             types: vec![FILE_ENTRY_DRAG_MIME.into()],
-            data: vec![(FILE_ENTRY_DRAG_MIME.into(), payload)],
+            data: vec![(FILE_ENTRY_DRAG_MIME.into(), payload.clone())],
         };
         assert_eq!(
             read_file_entry_mention(&source).as_deref(),

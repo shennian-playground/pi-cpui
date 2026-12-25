@@ -2068,7 +2068,7 @@ mod mcp_config_read_depth_tests {
         let entries = parse_config_text(&mut info, "{}", |_| {
             Ok(ConfigValue::object(vec![(
                 "mcpServers".to_string(),
-                ConfigValue::object(servers),
+                ConfigValue::object(servers.clone()),
             )]))
         });
         assert!(entries.is_empty());

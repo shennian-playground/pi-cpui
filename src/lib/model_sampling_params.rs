@@ -603,7 +603,7 @@ mod model_sampling_params_depth_tests {
             ])),
             "[\n  1,\n  [\n    2\n  ]\n]"
         );
-        assert_eq!(json_stringify_pretty(&ConfigValue::object(vec![])), "{}");
+        assert_eq!(json_stringify_pretty(&ConfigValue::object(Vec::<(String, ConfigValue)>::new())), "{}");
         assert_eq!(json_stringify_pretty(&ConfigValue::Array(vec![])), "[]");
         assert_eq!(json_stringify_pretty(&ConfigValue::Null), "null");
         assert_eq!(json_stringify_pretty(&ConfigValue::Bool(true)), "true");

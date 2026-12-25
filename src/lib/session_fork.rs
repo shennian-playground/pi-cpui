@@ -514,8 +514,8 @@ mod session_fork_depth_tests {
         assert_eq!(parts.header, "header");
         assert_eq!(parts.first, "first");
         assert_eq!(parts.rest, vec!["", "third"]);
-        assert_eq!(split_side_session_file("").is_none());
-        assert_eq!(split_side_session_file("header").is_none());
+        assert!(split_side_session_file("").is_none());
+        assert!(split_side_session_file("header").is_none());
         // A trailing blank line is trimmed away, like `trimEnd()`.
         let parts = split_side_session_file("h\nf\n ").unwrap();
         assert!(parts.rest.is_empty());

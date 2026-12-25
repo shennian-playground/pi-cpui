@@ -213,7 +213,7 @@ pub fn attach_picked_files(
 mod tests {
     use super::*;
 
-    fn attached(preview: &str) -> AttachedImage {
+    pub(super) fn attached(preview: &str) -> AttachedImage {
         AttachedImage { data: "aGVsbG8=".into(), mime_type: "image/png".into(), preview_url: preview.into() }
     }
 
@@ -343,6 +343,7 @@ mod tests {
 #[cfg(test)]
 mod composer_images_depth_tests {
     use super::*;
+    use super::tests::*;
 
     #[test]
     fn the_upload_route_matches_the_source_character_classes() {

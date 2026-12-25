@@ -788,9 +788,9 @@ mod use_extension_ui_depth_tests {
                 true
             }
         };
-        assert!(notify_notice(Some("n1"), &mut show, "one", None).is_some());
-        assert!(notify_notice(Some("n1"), &mut show, "one", None).is_none());
-        assert!(notify_notice(None, &mut show, "x", None).is_some());
-        assert!(notify_notice(None, &mut show, "x", None).is_some());
+        assert!(notify_notice(Some("n1"), &show, "one", None).is_some());
+        assert!(notify_notice(Some("n1"), &show, "one", None).is_none());
+        assert!(notify_notice(None, &show, "x", None).is_some());
+        assert!(notify_notice(None, &show, "x", None).is_some());
     }
 }

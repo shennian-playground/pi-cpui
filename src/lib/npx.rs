@@ -102,26 +102,19 @@ pub fn run_command(
     let mut child = child_command.spawn().map_err(|error| error.to_string())?;
     let mut stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");
-    stdout
-        .set_nonblocking(true)
-        .map_err(|error| error.to_string())?;
-    stderr
-        .set_nonblocking(true)
-        .map_err(|error| error.to_string())?;
-
+    let out_thread = std::thread::spawn(move || { let mut b = Vec::new(); let _ = stdout.read_to_end(&mut b); b });
+    let err_thread = std::thread::spawn(move || { let mut b = Vec::new(); let _ = stderr.read_to_end(&mut b); b });
     let deadline = timeout_ms
         .map(|timeout_ms| std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms));
-    let mut stdout_bytes = Vec::new();
-    let mut stderr_bytes = Vec::new();
-    let mut buffer = [0u8; 64 * 1024];
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                drain(&mut stdout, &mut stdout_bytes, &mut buffer);
-                drain(&mut stderr, &mut stderr_bytes, &mut buffer);
+                let stdout_bytes = out_thread.join().unwrap_or_default();
+                let stderr_bytes = err_thread.join().unwrap_or_default();
                 if !status.success() {
                     return Err(format!(
-                        "{NPX_FAILED_PREFIX} {}\n{}",
+                        "{NPX_FAILED_PREFIX} {}
+{}",
                         status.code().unwrap_or(-1),
                         String::from_utf8_lossy(&stderr_bytes)
                     ));
@@ -134,14 +127,13 @@ pub fn run_command(
             Ok(None) => {
                 if let Some(deadline) = deadline {
                     if std::time::Instant::now() >= deadline {
-                        // `execFile`'s timeout kills the child.
                         let _ = child.kill();
                         let _ = child.wait();
+                        let _ = out_thread.join();
+                        let _ = err_thread.join();
                         return Err(format!("{NPX_TIMEOUT_MESSAGE} {}ms", timeout_ms.unwrap_or(0)));
                     }
                 }
-                drain(&mut stdout, &mut stdout_bytes, &mut buffer);
-                drain(&mut stderr, &mut stderr_bytes, &mut buffer);
                 std::thread::sleep(std::time::Duration::from_millis(NPX_POLL_MS));
             }
             Err(error) => return Err(error.to_string()),
@@ -149,17 +141,6 @@ pub fn run_command(
     }
 }
 
-/// Read whatever the child has written so far; a pipe at its end
-/// (or an error) stops this turn.
-fn drain(source: &mut std::fs::File, target: &mut Vec<u8>, buffer: &mut [u8]) {
-    use std::io::Read;
-    loop {
-        match source.read(buffer) {
-            Ok(0) | Err(_) => return,
-            Ok(read) => target.extend_from_slice(&buffer[..read]),
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {

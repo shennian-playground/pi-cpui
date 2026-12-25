@@ -206,13 +206,13 @@ pub fn base64url(data: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    const PRESENT: FileFingerprint = FileFingerprint::Present {
+    pub(super) const PRESENT: FileFingerprint = FileFingerprint::Present {
         size: 12,
         mtime_ms: 1_700_000_000_000.0,
         ctime_ms: 1_700_000_000_000.0,
     };
 
-    fn parts() -> SessionRevisionParts {
+    pub(super) fn parts() -> SessionRevisionParts {
         SessionRevisionParts {
             file_path: "/tmp/s.jsonl".into(),
             source_id: "runtime:x".into(),
@@ -307,6 +307,7 @@ mod tests {
 #[cfg(test)]
 mod session_revision_depth_tests {
     use super::*;
+    use super::tests::*;
 
     #[test]
     fn the_fingerprint_is_size_colon_mtime_colon_ctime() {

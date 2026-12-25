@@ -158,12 +158,12 @@ mod skills_service_depth_tests {
 
     #[test]
     fn reload_options_receive_cwd_and_agent_dir() {
-        let mut seen: Vec<(String, String)> = Vec::new();
+        let seen = std::cell::RefCell::new(Vec::<(String, String)>::new());
         let response = load_skills_with_install_info(
             "/repo",
             || "/agent".to_string(),
             |cwd, agent_dir| {
-                seen.push((cwd.to_string(), agent_dir.to_string()));
+                seen.borrow_mut().push((cwd.to_string(), agent_dir.to_string()));
                 None
             },
             |options, reload| {
@@ -176,7 +176,7 @@ mod skills_service_depth_tests {
             |skills, _, _| skills,
             |_, _| false,
         );
-        assert_eq!(seen, vec![("/repo".to_string(), "/agent".to_string())]);
+        assert_eq!(*seen.borrow(), vec![("/repo".to_string(), "/agent".to_string())]);
         assert!(!response.project_resources_loaded);
     }
 

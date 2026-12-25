@@ -83,7 +83,7 @@ pub fn read_session_drag(
 mod tests {
     use super::*;
 
-    fn target() -> SessionReferenceTarget {
+    fn drag_target() -> SessionReferenceTarget {
         SessionReferenceTarget {
             id: "550e8400-e29b-41d4-a716-446655440000".into(),
             title: "Fix \"the\" bug".into(),
@@ -95,7 +95,7 @@ mod tests {
     #[test]
     fn the_payload_is_the_four_fields_and_nothing_else() {
         assert_eq!(
-            session_drag_data(&target()),
+            session_drag_data(&drag_target()),
             "{\"id\":\"550e8400-e29b-41d4-a716-446655440000\",\"title\":\"Fix \\\"the\\\" bug\",\"cwd\":\"/home/me\",\"modified\":\"2026-01-02T03:04:05.000Z\"}"
         );
         let bare = SessionReferenceTarget {

@@ -863,17 +863,17 @@ mod mcp_status_depth_tests {
     #[test]
     fn one_record_per_content_is_held_beside_the_others() {
         let mut store = StatusStore::new();
-        let entry = entry("docs");
-        store.record(&entry, "a", McpServerStatus::test(McpTestState::Connected));
-        store.record(&entry, "b", McpServerStatus::test(McpTestState::Failed));
+        let docs_entry = entry("docs");
+        store.record(&docs_entry, "a", McpServerStatus::test(McpTestState::Connected));
+        store.record(&docs_entry, "b", McpServerStatus::test(McpTestState::Failed));
         assert_eq!(store.record_count(), 2);
         // Reading one drops the rest.
         assert_eq!(
-            store.read(&entry, "b").unwrap().state,
+            store.read(&docs_entry, "b").unwrap().state,
             McpSessionState::Failed
         );
         assert_eq!(store.record_count(), 0);
-        assert_eq!(store.read(&entry, "a"), None);
+        assert_eq!(store.read(&docs_entry, "a"), None);
     }
 
     #[test]
@@ -945,12 +945,12 @@ mod mcp_status_depth_tests {
     #[test]
     fn forget_entry_drops_every_content_of_it() {
         let mut store = StatusStore::new();
-        let entry = entry("docs");
-        store.record(&entry, "a", McpServerStatus::test(McpTestState::Connected));
-        store.record(&entry, "b", McpServerStatus::test(McpTestState::Connected));
+        let docs_entry = entry("docs");
+        store.record(&docs_entry, "a", McpServerStatus::test(McpTestState::Connected));
+        store.record(&docs_entry, "b", McpServerStatus::test(McpTestState::Connected));
         let other = entry("other");
         store.record(&other, "a", McpServerStatus::test(McpTestState::Connected));
-        store.forget_entry(&entry);
+        store.forget_entry(&docs_entry);
         assert_eq!(store.record_count(), 1);
         assert!(store.read(&other, "a").is_some());
     }

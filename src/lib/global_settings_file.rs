@@ -320,7 +320,7 @@ pub fn read_global_settings<T>(
     if !settings_file_exists(settings_path) {
         return read(&BTreeMap::new());
     }
-    let _lock = lock_settings_file(settings_path)?;
+    let _lock = lock_settings_file(settings_path).ok_or_else(|| format!("{settings_path}: could not lock settings file"))?;
     let text = std::fs::read_to_string(settings_path)
         .map_err(|error| format!("{settings_path}: {error}"))?;
     let settings = parse_settings_text(settings_path, &text)?;
@@ -357,7 +357,7 @@ pub fn update_global_settings<T>(
             if error.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(error) => return Err(error.to_string()),
     }
-    let _lock = lock_settings_file(settings_path)?;
+    let _lock = lock_settings_file(settings_path).ok_or_else(|| format!("{settings_path}: could not lock settings file"))?;
     let text = std::fs::read_to_string(settings_path)
         .map_err(|error| format!("{settings_path}: {error}"))?;
     let settings = parse_settings_text(settings_path, &text)?;

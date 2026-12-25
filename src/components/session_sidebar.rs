@@ -43,7 +43,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .map(|(name, rows)| {
                         (
                             name.clone(),
-                            rows.iter()
+                            {
+                                let mut sorted: Vec<_> = rows.iter().collect();
+                                sorted.sort_by_key(|r| !shell.pinned_ids.contains(&r.id));
+                                sorted
+                            }
+                            .into_iter()
                                 .filter(|r| !shell.archived_ids.contains(&r.id))
                                 .filter(|r| {
                                     shell.search_query.is_empty()
@@ -89,6 +94,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.text(title).text_size(13).truncate();
                             ui.spacer();
                             if selected && when.contains('|') {
+                                if ui.button("置顶").ghost().small().clicked() {
+                                    if let Some((_, path)) = when.split_once('|') {
+                                        let path = path.to_string();
+                                        shell.pin_session(&path);
+                                    }
+                                }
                                 if ui.button("归档").ghost().small().clicked() {
                                     if let Some((_, path)) = when.split_once('|') {
                                         let path = path.to_string();

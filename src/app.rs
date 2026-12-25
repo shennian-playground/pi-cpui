@@ -47,6 +47,7 @@ pub struct Shell {
     pub sound_on: bool,
     pub commands: Vec<String>,
     pub archived_ids: std::collections::HashSet<String>,
+    pub pinned_ids: std::collections::HashSet<String>,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -96,6 +97,7 @@ impl Default for Shell {
             sound_on: true,
             commands: Vec::new(),
             archived_ids: archived_ids_std(),
+            pinned_ids: pinned_ids_std(),
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
@@ -445,7 +447,15 @@ impl App for Shell {
 }
 
 /// Archived session ids from pi-web's state file.
+fn pinned_ids_std() -> std::collections::HashSet<String> {
+    session_state_ids_std("pinnedAt")
+}
+
 fn archived_ids_std() -> std::collections::HashSet<String> {
+    session_state_ids_std("archivedAt")
+}
+
+fn session_state_ids_std(key: &str) -> std::collections::HashSet<String> {
     let home = std::env::var("HOME").unwrap_or_default();
     let path = format!("{home}/.pi/agent/pi-web-session-state.json");
     let Ok(text) = std::fs::read_to_string(path) else {
@@ -460,7 +470,7 @@ fn archived_ids_std() -> std::collections::HashSet<String> {
                 .iter()
                 .filter(|(_, value)| match value {
                     crate::lib::codemode_settings::SettingsValue::Object(entry) => {
-                        entry.contains_key("archivedAt")
+                        entry.contains_key(key)
                     }
                     _ => false,
                 })
@@ -579,7 +589,9 @@ impl Shell {
 impl Shell {
     /// Archive a session into pi-web's state file (archivedAt entry),
     /// keyed by the session file path pi-web uses.
-    pub fn archive_session(&mut self, session_path: &str) {
+    pub fn pin_session(&mut self, session_path: &str) { self.mark_session(session_path, "pinnedAt"); }
+    pub fn archive_session(&mut self, session_path: &str) { self.mark_session(session_path, "archivedAt"); }
+    fn mark_session(&mut self, session_path: &str, mark_key: &str) {
         let home = std::env::var("HOME").unwrap_or_default();
         let path = format!("{home}/.pi/agent/pi-web-session-state.json");
         let text = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_string());
@@ -620,7 +632,7 @@ impl Shell {
             .next()
             .unwrap_or(session_path);
         out.push_str(&crate::lib::builtin_extensions::json_string(session_id));
-        out.push_str(&format!(":{{\"archivedAt\":{now}}}}}"));
+        out.push_str(&format!(":{{\"{mark_key}\":{now}}}}}"));
         out.push_str("}}");
         if std::fs::write(&path, out).is_ok() {
             self.archived_count += 1;

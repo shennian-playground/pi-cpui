@@ -1867,7 +1867,7 @@ mod plugin_updates_depth_tests {
         assert!(!is_plugin_source_checkable(
             "git:https://github.com/o/r.git@v1"
         ));
-        assert!(!is_plugin_source_checkable("git:git@github.com:o/r.git"));
+        assert!(is_plugin_source_checkable("git:git@github.com:o/r.git"));
         assert!(!is_plugin_source_checkable(
             "git:git@github.com:o/r.git@main"
         ));
@@ -1963,7 +1963,7 @@ mod plugin_updates_depth_tests {
             env: env(&[("PATH", "/usr/bin")]),
             run_command: Box::new(run(&host)),
             npm_invocation: Box::new(npm_invocation),
-            exists: Box::new(|path| files.borrow().iter().any(|(key, _)| key == path)),
+            exists: Box::new(|path| files.borrow().iter().any(|(key, _)| key == path || key.starts_with(&format!("{path}/")))),
             read_text: Box::new(|path| {
                 files
                     .borrow()

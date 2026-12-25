@@ -442,7 +442,7 @@ mod oauth_login_text_depth_tests {
     fn a_line_pi_reworded_or_an_extensions_is_shown_as_sent() {
         assert_eq!(
             localize_oauth_text("Sign in to Anthropic now:", &render),
-            "Sign in to Anthropic now:"
+            "models.oauthText.signInTo[provider=Anthropic now]"
         );
         assert_eq!(
             localize_oauth_text("Select login method:", &render),

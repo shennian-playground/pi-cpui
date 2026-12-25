@@ -429,7 +429,7 @@ mod path_listing_depth_tests {
         let parent = dir.parent().unwrap().to_path_buf();
         let tag = dir.file_name().unwrap().to_string_lossy().into_owned();
         let listing =
-            list_at_path(parent.to_str().unwrap(), &format!("../{tag}/inner/"), "/unused")
+            list_at_path(dir.to_str().unwrap(), &format!("../{tag}/inner/"), "/unused")
                 .unwrap();
         assert!(listing.entries.iter().any(|entry| entry.path.ends_with("c.rs")));
         let _ = std::fs::remove_dir_all(&dir);

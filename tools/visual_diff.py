@@ -22,6 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_WIDTHS = [360, 380, 381, 480, 481, 640, 641, 800, 959, 960, 961, 1280, 1600]
+# Position first: every landmark rect is the target; pixel diff is noise
+# from content differences and only auxiliary.
 LANDMARKS = {
     "sidebar": ".session-sidebar",
     "sidebar_header": ".sidebar-header",
@@ -30,6 +32,13 @@ LANDMARKS = {
     "files_head": ".sidebar-files-head",
     "composer_row": ".chat-composer-row",
     "new_session_brand": ".new-session-brand",
+    "topbar": ".chat-top-bar, header",
+    "session_row": ".session-tree-session",
+    "group_header": ".session-tree-group",
+    "composer": ".chat-composer",
+    "composer_footer": ".chat-composer-footer, .composer-footer",
+    "minimap": ".chat-minimap",
+    "user_bubble": ".user-message, .message-user",
 }
 
 def web_shot(url, w, h, out_png, click_text=''):

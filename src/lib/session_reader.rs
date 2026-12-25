@@ -2617,3 +2617,86 @@ mod session_reader_depth3_tests {
     }
 }
 
+
+/// `readBoundedLines`: at most `max_bytes` from the head, at most
+/// `max_lines` lines; a torn final line (no newline, not EOF) is dropped.
+pub fn read_bounded_lines_std(
+    path: &str,
+    max_bytes: usize,
+    max_lines: usize,
+) -> std::io::Result<Vec<String>> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    let mut reached_eof = false;
+    while bytes.len() < max_bytes {
+        let want = (max_bytes - bytes.len()).min(4096);
+        let mut buffer = vec![0u8; want];
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            reached_eof = true;
+            break;
+        }
+        buffer.truncate(read);
+        bytes.extend(buffer);
+        if bytes.iter().filter(|byte| **byte == b'\n').count() >= max_lines {
+            break;
+        }
+    }
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let mut lines: Vec<String> = text.split('\n').map(|line| line.to_string()).collect();
+    if !reached_eof && lines.last().is_some_and(|line| !line.is_empty()) {
+        lines.pop();
+    }
+    if lines.last().is_some_and(|line| line.is_empty()) {
+        lines.pop();
+    }
+    lines.truncate(max_lines);
+    Ok(lines)
+}
+
+/// `readBoundedTailLines`: the last `max_bytes`; a partial first line is
+/// dropped unless the window starts right after a newline.
+pub fn read_bounded_tail_lines_std(path: &str, max_bytes: u64) -> std::io::Result<Vec<String>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    let start = size.saturating_sub(max_bytes);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let mut lines: Vec<String> = text.split('\n').map(|line| line.to_string()).collect();
+    if start > 0 {
+        let mut previous = [0u8; 1];
+        file.seek(SeekFrom::Start(start - 1))?;
+        file.read_exact(&mut previous)?;
+        if previous[0] != b'\n' && !lines.is_empty() {
+            lines.remove(0);
+        }
+    }
+    if lines.last().is_some_and(|line| line.is_empty()) {
+        lines.pop();
+    }
+    Ok(lines)
+}
+
+#[cfg(test)]
+mod session_reader_host_tests {
+    use super::*;
+
+    #[test]
+    fn bounded_head_and_tail_reads() {
+        let path = std::env::temp_dir().join(format!("pi-cpui-bounded-{}.jsonl", std::process::id()));
+        std::fs::write(&path, "one\ntwo\nthree\nfour\n").unwrap();
+        let path = path.to_string_lossy().into_owned();
+        assert_eq!(read_bounded_lines_std(&path, 1024, 2).unwrap(), vec!["one", "two"]);
+        assert_eq!(read_bounded_lines_std(&path, 6, 10).unwrap(), vec!["one"]);
+        assert_eq!(read_bounded_tail_lines_std(&path, 1024).unwrap().len(), 4);
+        assert_eq!(read_bounded_tail_lines_std(&path, 5).unwrap(), vec!["four"]);
+        std::fs::remove_file(&path).unwrap();
+    }
+}

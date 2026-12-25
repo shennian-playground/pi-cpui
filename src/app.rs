@@ -174,6 +174,17 @@ impl Shell {
         self.queue.clear();
     }
 
+    /// Switch the agent to an existing session file and backfill history.
+    pub fn select_session(&mut self, path: &str) {
+        let Some(agent) = &self.agent else { return };
+        let fields = format!(
+            "\"sessionPath\":{}",
+            crate::lib::builtin_extensions::json_string(path)
+        );
+        let _ = agent.send_command("switch_session", &fields);
+        let _ = agent.send_command("get_messages", "");
+    }
+
     pub fn new_session(&mut self) {
         self.stop();
         if let Some(agent) = &self.agent {
@@ -187,6 +198,14 @@ impl Shell {
         if let Some(agent) = &self.agent {
             let mut changed = false;
             while let Some(record) = agent.try_next_record() {
+                if let crate::lib::pi_rpc_client::PiRpcRecord::Response { line, .. } = &record {
+                    if line.contains("\"command\":\"get_messages\"") {
+                        self.conversation.rows =
+                            crate::lib::pi_rpc_events::rows_from_get_messages(line);
+                        changed = true;
+                        continue;
+                    }
+                }
                 self.conversation.apply(&record);
                 changed = true;
             }

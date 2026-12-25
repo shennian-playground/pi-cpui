@@ -223,3 +223,73 @@ mod pi_rpc_events_tests {
         );
     }
 }
+
+/// Fold a `get_messages` response line into rows (history backfill after
+/// `switch_session`): user/assistant text and tool calls in order.
+pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else {
+        return Vec::new();
+    };
+    let messages = match field(&root, "data").and_then(|data| field(data, "messages")) {
+        Some(SettingsValue::Array(messages)) => messages,
+        _ => return Vec::new(),
+    };
+    let mut rows = Vec::new();
+    for message in messages {
+        match text_of(field(message, "role")).as_str() {
+            "user" => {
+                let text = message_text(message);
+                if !text.is_empty() {
+                    rows.push(ConversationRow::User { text });
+                }
+            }
+            "assistant" => {
+                let text = message_text(message);
+                if !text.is_empty() {
+                    rows.push(ConversationRow::Assistant { text, streaming: false });
+                }
+                if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
+                    for block in blocks {
+                        if text_of(field(block, "type")) == "toolCall" {
+                            let args = field(block, "arguments");
+                            rows.push(ConversationRow::Tool {
+                                tool_call_id: text_of(field(block, "id")),
+                                name: text_of(field(block, "name")),
+                                detail: tool_detail(args),
+                                output: String::new(),
+                                running: false,
+                                is_error: false,
+                            });
+                        }
+                    }
+                }
+            }
+            "toolResult" => {
+                let id = text_of(field(message, "toolCallId"));
+                if let Some(ConversationRow::Tool { output, is_error, .. }) = rows
+                    .iter_mut()
+                    .rev()
+                    .find(|row| matches!(row, ConversationRow::Tool { tool_call_id, .. } if *tool_call_id == id))
+                {
+                    *output = message_text(message);
+                    *is_error = matches!(field(message, "isError"), Some(SettingsValue::Bool(true)));
+                }
+            }
+            _ => {}
+        }
+    }
+    rows
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    #[test]
+    fn backfills_history_rows() {
+        let line = r#"{"id":"9","type":"response","command":"get_messages","success":true,"data":{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"text","text":"yo"},{"type":"toolCall","id":"c1","name":"bash","arguments":{"command":"ls"}}]},{"role":"toolResult","toolCallId":"c1","content":[{"type":"text","text":"file.txt"}],"isError":false}]}}"#;
+        let rows = rows_from_get_messages(line);
+        assert_eq!(rows.len(), 3);
+        assert!(matches!(&rows[2], ConversationRow::Tool { output, .. } if output == "file.txt"));
+    }
+}

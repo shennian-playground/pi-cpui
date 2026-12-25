@@ -44,7 +44,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         (
                             name.clone(),
                             rows.iter()
-                                .map(|r| (r.title.clone(), String::new(), false))
+                                .map(|r| (r.title.clone(), r.path.clone(), false))
                                 .collect(),
                         )
                     })
@@ -92,6 +92,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         });
                     if response.clicked() {
                         shell.selected = index;
+                        if !when.is_empty() {
+                            let path = when.clone();
+                            shell.select_session(&path);
+                        }
                     }
                     index += 1;
                 }

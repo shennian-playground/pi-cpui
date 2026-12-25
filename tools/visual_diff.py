@@ -32,7 +32,7 @@ LANDMARKS = {
     "new_session_brand": ".new-session-brand",
 }
 
-def web_shot(url, w, h, out_png):
+def web_shot(url, w, h, out_png, click_text=''):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path="/usr/bin/google-chrome",
@@ -44,6 +44,11 @@ def web_shot(url, w, h, out_png):
         page = ctx.new_page()
         page.goto(url, wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(1200)
+        if click_text:
+            page.get_by_text(click_text, exact=True).first.click()
+            page.wait_for_timeout(2500)
+            page.keyboard.press('End')
+            page.wait_for_timeout(800)
         rects = page.evaluate("""(sels) => {
           const out = {};
           for (const [name, sel] of Object.entries(sels)) {
@@ -100,6 +105,7 @@ def main():
     ap.add_argument("--session", default="")
     ap.add_argument("--out", default="/tmp/visual-diff")
     ap.add_argument("--web", default="http://127.0.0.1:30141")
+    ap.add_argument("--click", default='', help='session title to open on web side')
     ap.add_argument("--skip-web", action="store_true")
     ap.add_argument("--skip-cpui", action="store_true")
     args = ap.parse_args()
@@ -112,7 +118,7 @@ def main():
         d = out / str(w); d.mkdir(exist_ok=True)
         entry = {"width": w, "height": h}
         if not args.skip_web:
-            entry["landmarks"] = web_shot(args.web, w, h, d / "web.png")
+            entry["landmarks"] = web_shot(args.web, w, h, d / "web.png", args.click)
         if not args.skip_cpui:
             cpui_shot(w, h, d / "cpui.png", args.session)
         web_p, cpui_p = d / "web.png", d / "cpui.png"

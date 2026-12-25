@@ -1705,7 +1705,8 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     let queued = shell.queue.len();
     let expanded = shell.expanded_tools.clone();
     let empty_new = is_empty_new(false, messages.len(), streaming, streaming);
-    let rail = shows_minimap_rail(lay.mobile, empty_new) && !lay.compact;
+    let rail = false;
+    let _ = shows_minimap_rail(lay.mobile, empty_new);
     let mut toggled: Vec<usize> = Vec::new();
 
     ui.row().fill().children(|ui| {

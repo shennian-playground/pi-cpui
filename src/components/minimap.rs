@@ -27,7 +27,7 @@ pub fn minimap_visible(window_width: f32) -> bool {
 }
 
 pub fn minimap(ui: &mut Ui<'_>, turn_count: usize) -> Option<usize> {
-    if !minimap_visible(ui.window_size().0) {
+    if !minimap_visible(ui.window_size().0) || turn_count == 0 {
         return None;
     }
     // ChatMinimap.tsx: width 36, bg-panel, border-left, padding 12,

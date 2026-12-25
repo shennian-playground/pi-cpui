@@ -1252,7 +1252,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ];
                 for (label, icon, panel) in actions {
                     // AppShell:2266 sessionHasBranches gates the cell.
-                    if label == "分支" && shell.messages.is_empty() {
+                    if label == "分支" {
                         continue;
                     }
                     let clicked = top_cell_state(ui, label, icon, shell.messages.is_empty());
@@ -1332,7 +1332,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 }
                 if !parts.is_empty() {
-                    ui.text(parts.join("   "))
+                    ui.text(parts.join("  "))
                         .text_size(11)
                         .text_color(c(theme::MUTED()));
                 }

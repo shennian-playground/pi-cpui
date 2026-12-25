@@ -155,6 +155,48 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
         .collect()
 }
 
+
+fn base64_encode(data: &[u8]) -> String {
+    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        out.push(TABLE[(b[0] >> 2) as usize] as char);
+        out.push(TABLE[(((b[0] & 3) << 4) | (b[1] >> 4)) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[(((b[1] & 15) << 2) | (b[2] >> 6)) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(b[2] & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+/// `@path.png` mentions become real RPC image attachments.
+fn images_field(text: &str) -> String {
+    let mut images = Vec::new();
+    for token in text.split_whitespace() {
+        let Some(path) = token.strip_prefix('@') else { continue };
+        let mime = if path.ends_with(".png") { "image/png" }
+            else if path.ends_with(".jpg") || path.ends_with(".jpeg") { "image/jpeg" }
+            else if path.ends_with(".gif") { "image/gif" }
+            else if path.ends_with(".webp") { "image/webp" }
+            else { continue };
+        if let Ok(data) = std::fs::read(path) {
+            images.push(format!(
+                "{{\"type\":\"image\",\"data\":\"{}\",\"mimeType\":\"{mime}\"}}",
+                base64_encode(&data)
+            ));
+        }
+    }
+    if images.is_empty() { String::new() } else { format!(",\"images\":[{}]", images.join(",")) }
+}
+
+fn message_fields(text: &str) -> String {
+    format!(
+        "\"message\":{}{}",
+        crate::lib::builtin_extensions::json_string(text),
+        images_field(text)
+    )
+}
+
 impl Shell {
     pub fn has_agent(&self) -> bool {
         self.agent.is_some()
@@ -162,10 +204,7 @@ impl Shell {
 
     fn start_reply(&mut self, text: String) {
         if let Some(agent) = &self.agent {
-            let fields = format!(
-                "\"message\":{}",
-                crate::lib::builtin_extensions::json_string(&text)
-            );
+            let fields = message_fields(&text);
             let _ = agent.send_command("prompt", &fields);
             return;
         }
@@ -194,10 +233,7 @@ impl Shell {
         }
         self.input.clear();
         if let Some(agent) = &self.agent {
-            let fields = format!(
-                "\"message\":{}",
-                crate::lib::builtin_extensions::json_string(&text)
-            );
+            let fields = message_fields(&text);
             let _ = agent.send_command("steer", &fields);
             return;
         }
@@ -218,10 +254,7 @@ impl Shell {
             } else {
                 "prompt"
             };
-            let fields = format!(
-                "\"message\":{}",
-                crate::lib::builtin_extensions::json_string(&text)
-            );
+            let fields = message_fields(&text);
             let _ = agent.send_command(command, &fields);
             return;
         }

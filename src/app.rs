@@ -48,6 +48,7 @@ pub struct Shell {
     pub commands: Vec<String>,
     pub archived_ids: std::collections::HashSet<String>,
     pub pinned_ids: std::collections::HashSet<String>,
+    pub cwd: String,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -98,6 +99,7 @@ impl Default for Shell {
             commands: Vec::new(),
             archived_ids: archived_ids_std(),
             pinned_ids: pinned_ids_std(),
+            cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| ".".to_string()),
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
@@ -105,8 +107,12 @@ impl Default for Shell {
 }
 
 fn spawn_agent(binary: PiBinary) -> Option<PiRpcClient> {
+    spawn_agent_cwd(binary, std::env::var("PI_CPUI_CWD").ok())
+}
+
+fn spawn_agent_cwd(binary: PiBinary, cwd: Option<String>) -> Option<PiRpcClient> {
     let options = PiRpcOptions {
-        cwd: std::env::var("PI_CPUI_CWD").ok(),
+        cwd,
         model: std::env::var("PI_CPUI_MODEL").ok(),
         provider: std::env::var("PI_CPUI_PROVIDER").ok(),
         ..Default::default()

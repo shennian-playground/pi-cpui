@@ -3979,8 +3979,19 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool) {
 }
 
 /// The assistant's bubble: its header line, its markdown, its stats line.
-fn assistant_bubble(ui: &mut Ui<'_>, text: &str, _model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str) {
+fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str) {
     ui.column().w_fill().gap(4).children(|ui| {
+        // AssistantMessageHeader: 11px dim, min-height 1.5em+2, mb 4.
+        // Display name is provider/model (drop a routing prefix).
+        let display = match model_label.split('/').collect::<Vec<_>>().as_slice() {
+            [_, provider, model, ..] => format!("{provider}/{model}"),
+            _ => model_label.to_string(),
+        };
+        if !display.is_empty() {
+            ui.row().h(18).mb(4).items_center().children(|ui| {
+                ui.text(display).text_size(11).text_color(c(theme::DIM()));
+            });
+        }
         if !thinking.is_empty() {
             // ThinkingBlock: bordered box, radius 7, padding 6x10,
             // collapsed to its label by default.

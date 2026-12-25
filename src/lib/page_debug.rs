@@ -350,3 +350,69 @@ mod page_debug_extra_tests {
         assert_eq!(connections.protocol.as_deref(), Some("h2"));
     }
 }
+
+#[cfg(test)]
+mod page_debug_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_page_id_rule_matches_source() {
+        // `${Date.now().toString(36)}-${random.slice(2,10)}`.
+        let id = make_page_id(1_700_000_000_000, "0.abcdef1234");
+        let (stamp, random) = id.split_once('-').unwrap();
+        assert_eq!(stamp, to_base36(1_700_000_000_000));
+        assert_eq!(random, "abcdef12");
+        // An existing string wins; a new one is made
+        // and stored.
+        assert_eq!(page_id_from(Some("abc"), || "new".into()), "abc");
+        assert_eq!(page_id_from(None, || "new".into()), "new");
+        assert_eq!(peek_page_id(Some("abc")), Some("abc".to_string()));
+        assert_eq!(peek_page_id(None), None);
+    }
+
+    #[test]
+    fn the_source_states_match_the_event_source_constants() {
+        assert_eq!(EVENT_SOURCE_OPEN, 1);
+        assert_eq!(EVENT_SOURCE_CLOSED, 2);
+        assert_eq!(source_state_name(1), "open");
+        assert_eq!(source_state_name(2), "connecting");
+        assert_eq!(source_state_name(0), "connecting");
+        assert!(live_source(1));
+        assert!(!live_source(2));
+    }
+
+    #[test]
+    fn the_registry_prunes_closed_sources() {
+        let mut registry = PageDebugRegistry::new();
+        let first = registry.track("agent", None, 0, 1000);
+        let second = registry.track("terminal", Some("t"), 1, 1001);
+        assert_eq!((first, second), (1, 2));
+        registry.on_open(first, 1100);
+        registry.on_error(first, 1200);
+        let listed = registry.list();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].opens, 1);
+        assert_eq!(listed[0].last_open_at, Some(1100));
+        assert_eq!(listed[0].errors, 1);
+        assert_eq!(listed[0].last_error_at, Some(1200));
+        assert_eq!(listed[1].label.as_deref(), Some("t"));
+        // Closing the first prunes it from the
+        // registry and the list.
+        registry.tracked[0].ready_state = EVENT_SOURCE_CLOSED;
+        let third = registry.track("file-watch", None, 0, 1300);
+        assert_eq!(third, 3);
+        let listed = registry.list();
+        assert_eq!(listed.len(), 2);
+        assert!(listed.iter().all(|entry| entry.id != first));
+    }
+
+    #[test]
+    fn the_poll_outcome_names_match_source() {
+        assert_eq!(running_poll_outcome(false, true), "ok");
+        assert_eq!(running_poll_outcome(true, false), "aborted");
+        assert_eq!(running_poll_outcome(false, false), "error");
+        // An ok poll is ok even if the signal was
+        // aborted afterwards.
+        assert_eq!(running_poll_outcome(true, true), "ok");
+    }
+}

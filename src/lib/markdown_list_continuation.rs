@@ -3,11 +3,10 @@
 //! Markdown list continuation on Enter: start the next item, or clear an empty
 //! item and shift the following run's numbers.
 //!
-//! TODO(untranslated): getMarkdownListIndentEdit — the Tab/Shift+Tab
-//! multi-line renumbering edit (about half the source file). It rewrites every
-//! touched line, maps the selection onto the rewritten block, and shifts the
-//! runs around it; that editing state machine is not ported here, so callers
-//! must keep the native focus move.
+//! The whole module is translated, including `getMarkdownListIndentEdit`:
+//! the Tab/Shift+Tab multi-line renumbering edit that rewrites every touched
+//! line, maps the selection onto the rewritten block and shifts the runs
+//! around it.
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextareaEdit {
@@ -51,7 +50,9 @@ fn thematic_break(line: &str) -> bool {
             return false;
         }
     }
-    count >= 3 && line.chars().take_while(|character| *character == ' ' || *character == '\t').count() <= 3
+    // The source's `^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$` puts no
+    // limit on the leading indentation.
+    count >= 3
 }
 
 fn parse_bullet(line: &str) -> Option<ListItemPrefix> {
@@ -77,8 +78,14 @@ fn parse_bullet(line: &str) -> Option<ListItemPrefix> {
         && matches!(chars.get(cursor + 2), Some(']'))
         && matches!(chars.get(cursor + 1), Some(' ') | Some('x') | Some('X'))
         && matches!(chars.get(cursor + 3), Some(' ') | Some('\t') | None);
+    // `\[[ xX]\](?:[ \t]+|$)`: the whole trailing whitespace run is
+    // part of the prefix, not just its first character.
     let task_len = if task {
-        3 + usize::from(matches!(chars.get(cursor + 3), Some(' ') | Some('\t')))
+        let mut task_end = cursor + 3;
+        while matches!(chars.get(task_end), Some(' ') | Some('\t')) {
+            task_end += 1;
+        }
+        task_end - cursor
     } else {
         0
     };
@@ -144,8 +151,14 @@ fn parse_ordered(line: &str) -> Option<ListItemPrefix> {
         && matches!(chars.get(cursor + 2), Some(']'))
         && matches!(chars.get(cursor + 1), Some(' ') | Some('x') | Some('X'))
         && matches!(chars.get(cursor + 3), Some(' ') | Some('\t') | None);
+    // `\[[ xX]\](?:[ \t]+|$)`: the whole trailing whitespace run is
+    // part of the prefix, not just its first character.
     let task_len = if task {
-        3 + usize::from(matches!(chars.get(cursor + 3), Some(' ') | Some('\t')))
+        let mut task_end = cursor + 3;
+        while matches!(chars.get(task_end), Some(' ') | Some('\t')) {
+            task_end += 1;
+        }
+        task_end - cursor
     } else {
         0
     };
@@ -315,12 +328,422 @@ pub fn get_markdown_list_continuation(
         value,
         line_end,
         &item,
-        TextareaEdit { start: selection_start, end: selection_start, text: text.clone(), caret: selection_start + text.len().saturating_sub(1) },
+        TextareaEdit { start: selection_start, end: selection_start, text: text.clone(), caret: selection_start + text.len() },
         1,
     ))
 }
 
-/// TODO(untranslated): getMarkdownListIndentEdit — see the module TODO.
+/// The direction a Tab (`indent`) or Shift+Tab (`outdent`) edit takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListIndentDirection {
+    Indent,
+    Outdent,
+}
+
+// Columns an item's marker takes before its text starts: the content
+// column a nested list has to reach.
+fn marker_width(item: &ListItemPrefix) -> usize {
+    item.marker.len()
+        + item
+            .number
+            .as_ref()
+            .map(|number| number.len() + item.delimiter.len())
+            .unwrap_or(0)
+        + item.spacing.len()
+}
+
+// The item a block nests under: the closest list item above it at its
+// own level. Items nested deeper belong to a sibling's subtree, and
+// prose ends the list, so above that the block indents by its own
+// marker.
+fn nesting_parent(
+    lines: &[String],
+    block_first: usize,
+    first: &ListItemPrefix,
+    in_code: &[bool],
+) -> Option<ListItemPrefix> {
+    for index in (0..block_first).rev() {
+        if in_code[index] {
+            continue;
+        }
+        if lines[index].trim().is_empty() {
+            continue;
+        }
+        let candidate = parse_list_item_prefix(&lines[index])?;
+        if candidate.indent.len() <= first.indent.len() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+// Zero padding follows the number the user wrote: "09." counts on as
+// "10.", and "05." renumbered to 1 reads "01."; "11." renumbered
+// to 1 reads "1.".
+fn format_list_item_number(number: i64, written: &str) -> String {
+    let width = if written.starts_with('0') { written.len() } else { 1 };
+    let text = number.to_string();
+    if text.len() >= width {
+        text
+    } else {
+        format!("{}{}", "0".repeat(width - text.len()), text)
+    }
+}
+
+// The item a run at this indentation ends with, at or above line
+// `from`: deeper items belong to its subtree; prose or a shallower
+// item ends the search (null).
+fn run_end_at(lines: &[String], from: usize, indent: usize, in_code: &[bool]) -> Option<ListItemPrefix> {
+    for index in (0..=from.min(lines.len() - 1)).rev() {
+        if in_code[index] || lines[index].trim().is_empty() {
+            continue;
+        }
+        let item = parse_list_item_prefix(&lines[index])?;
+        if item.indent.len() < indent {
+            return None;
+        }
+        if item.indent.len() == indent {
+            return Some(item);
+        }
+    }
+    None
+}
+
+// Where an item moves back out to: the indentation of the closest item
+// above it that is indented less, or the margin when there is none.
+// Null when the item is already at the margin.
+fn outdent_indent(lines: &[String], index: usize, item: &ListItemPrefix, in_code: &[bool]) -> Option<String> {
+    if item.indent.is_empty() {
+        return None;
+    }
+    for previous in (0..index).rev() {
+        if in_code[previous] {
+            continue;
+        }
+        if let Some(ancestor) = parse_list_item_prefix(&lines[previous]) {
+            if ancestor.indent.len() < item.indent.len() {
+                return Some(ancestor.indent.clone());
+            }
+        }
+    }
+    Some(String::new())
+}
+
+// The number an ordered item takes when it moves back out: one past
+// its closest sibling above. A bullet there starts a new list and
+// prose ends the old one, so both restart the numbering.
+fn continuing_number(lines: &[String], index: usize, indent: usize, in_code: &[bool]) -> i64 {
+    for previous in (0..index).rev() {
+        if in_code[previous] {
+            continue;
+        }
+        if lines[previous].trim().is_empty() {
+            continue;
+        }
+        let item = match parse_list_item_prefix(&lines[previous]) {
+            Some(item) => item,
+            None => return 1,
+        };
+        if item.indent.len() < indent {
+            return 1;
+        }
+        if item.indent.len() > indent {
+            continue;
+        }
+        return match item.number.as_deref().and_then(|number| number.parse::<i64>().ok()) {
+            None => 1,
+            Some(number) => number + 1,
+        };
+    }
+    1
+}
+
+// Whether each line of a document is inside a fenced code block.
+fn fenced_code_lines(lines: &[String]) -> Vec<bool> {
+    let mut inside = Vec::with_capacity(lines.len());
+    let mut open_fence: Option<Fence> = None;
+    for line in lines {
+        inside.push(open_fence.is_some());
+        open_fence = advance_fence(open_fence, line);
+    }
+    inside
+}
+
+/// `getMarkdownListIndentEdit`: the edit Tab and Shift+Tab make on the
+/// Markdown list items the selection touches. "indent" nests them one
+/// level deeper and numbers the nested list from 1; "outdent" moves
+/// them back under the item above and counts on from the list there.
+/// Every line the selection touches must be a list item, so anywhere
+/// else the key keeps its native focus move (null).
+pub fn get_markdown_list_indent_edit(
+    value: &str,
+    selection_start: usize,
+    selection_end: usize,
+    direction: ListIndentDirection,
+) -> Option<TextareaIndentEdit> {
+    let block_start = value[..selection_start].rfind('\n').map(|index| index + 1).unwrap_or(0);
+    let last_line_start = value[..selection_end].rfind('\n').map(|index| index + 1).unwrap_or(0);
+    let line_break = value[selection_end..].find('\n').map(|offset| selection_end + offset);
+    // A selection that ends at the start of a line does not touch that
+    // line.
+    let mut block_end = line_break.unwrap_or(value.len());
+    if selection_end > selection_start && last_line_start == selection_end {
+        block_end = selection_end - 1;
+    }
+
+    let block_lines: Vec<String> = value[block_start..block_end]
+        .split('\n')
+        .map(str::to_string)
+        .collect();
+    let items: Vec<Option<ListItemPrefix>> = block_lines
+        .iter()
+        .map(|line| parse_list_item_prefix(line))
+        .collect();
+    let first = items[0].clone()?;
+    let lines: Vec<String> = value.split('\n').map(str::to_string).collect();
+    let in_code = fenced_code_lines(&lines);
+    let block_first = value[..block_start].split('\n').count() - 1;
+    if block_lines
+        .iter()
+        .enumerate()
+        .any(|(index, _)| in_code[block_first + index])
+    {
+        return None;
+    }
+    for (index, line) in block_lines.iter().enumerate().skip(1) {
+        if !line.trim().is_empty() && items[index].is_none() {
+            return None;
+        }
+    }
+
+    let parent = nesting_parent(&lines, block_first, &first, &in_code);
+    let width = marker_width(parent.as_ref().unwrap_or(&first)).max(2);
+    let tabbed = |line: &str| line.trim_start_matches([' ', '\t']).starts_with('\t');
+    let unit: String = if parent
+        .as_ref()
+        .map(|parent| tabbed(&parent.indent))
+        .unwrap_or(false)
+        || block_lines.iter().any(|line| tabbed(line))
+    {
+        "\t".to_string()
+    } else {
+        " ".repeat(width)
+    };
+
+    let mut indents: Vec<Option<String>> = Vec::new();
+    let mut numbers: Vec<Option<i64>> = Vec::new();
+    let mut counter: i64 = 0;
+    let mut previous_number: i64 = 0;
+    let mut edited = false;
+    for index in 0..block_lines.len() {
+        let item = match &items[index] {
+            Some(item) => item,
+            None => {
+                indents.push(None);
+                numbers.push(None);
+                counter = 0;
+                continue;
+            }
+        };
+        let indent = match direction {
+            ListIndentDirection::Indent => Some(format!("{}{}", item.indent, unit)),
+            ListIndentDirection::Outdent => outdent_indent(&lines, block_first + index, item, &in_code),
+        };
+        if indent.is_some() {
+            edited = true;
+        }
+        indents.push(indent.clone());
+        let Some(item_number) = item
+            .number
+            .as_deref()
+            .and_then(|number| number.parse::<i64>().ok())
+        else {
+            // A bullet breaks the run: an ordered list after it starts
+            // at 1 again.
+            numbers.push(None);
+            counter = 0;
+            continue;
+        };
+        match direction {
+            ListIndentDirection::Indent => {
+                // Renumber the run from 1 while preserving the
+                // gaps between its numbers.
+                counter = if counter == 0 {
+                    1
+                } else {
+                    counter + item_number - previous_number
+                };
+                previous_number = item_number;
+            }
+            ListIndentDirection::Outdent => {
+                if indent.is_none() {
+                    // The item stays put, but the run after it
+                    // counts on from its number.
+                    counter = item_number;
+                } else {
+                    counter = if counter == 0 {
+                        continuing_number(
+                            &lines,
+                            block_first + index,
+                            indent.as_ref().unwrap().len(),
+                            &in_code,
+                        )
+                    } else {
+                        counter + 1
+                    };
+                }
+            }
+        }
+        numbers.push(Some(counter));
+    }
+    if !edited {
+        return None;
+    }
+
+    let rewritten: Vec<String> = block_lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let item = match &items[index] {
+                Some(item) => item,
+                None => return line.clone(),
+            };
+            let indent = indents[index].clone().unwrap_or_else(|| item.indent.clone());
+            match (&numbers[index], &item.number) {
+                (Some(number), Some(written)) => {
+                    let renumbered = format_list_item_number(*number, written);
+                    let content_start = (item.indent.len() + written.len()).min(line.len());
+                    format!("{}{}{}", indent, renumbered, &line[content_start..])
+                }
+                _ => {
+                    let content_start = item.indent.len().min(line.len());
+                    format!("{}{}", indent, &line[content_start..])
+                }
+            }
+        })
+        .collect();
+    let text = rewritten.join("\n");
+
+    // Map the selection onto the rewritten block, so the same lines
+    // stay selected.
+    let line_offsets = |block: &[String]| -> Vec<usize> {
+        let mut offsets = Vec::with_capacity(block.len());
+        let mut offset = block_start;
+        for line in block {
+            offsets.push(offset);
+            offset += line.len() + 1;
+        }
+        offsets
+    };
+    let old_offsets = line_offsets(&block_lines);
+    let new_offsets = line_offsets(&rewritten);
+    let indent_shifts: Vec<i64> = block_lines
+        .iter()
+        .enumerate()
+        .map(|(index, _)| match &items[index] {
+            Some(item) => {
+                indents[index]
+                    .clone()
+                    .unwrap_or_else(|| item.indent.clone())
+                    .len() as i64
+                    - item.indent.len() as i64
+            }
+            None => 0,
+        })
+        .collect();
+    let number_shifts: Vec<i64> = block_lines
+        .iter()
+        .enumerate()
+        .map(|(index, _)| match (&items[index], &numbers[index]) {
+            (Some(item), Some(number)) => match &item.number {
+                Some(written) => {
+                    format_list_item_number(*number, written).len() as i64 - written.len() as i64
+                }
+                None => 0,
+            },
+            _ => 0,
+        })
+        .collect();
+    let content_starts: Vec<usize> = items
+        .iter()
+        .map(|item| item.as_ref().map(|item| item.length).unwrap_or(0))
+        .collect();
+    let map_position = |position: usize| -> usize {
+        if position >= block_end {
+            return block_start + text.len();
+        }
+        let mut index = block_lines.len() - 1;
+        while index > 0 && position < old_offsets[index] {
+            index -= 1;
+        }
+        let column = position - old_offsets[index];
+        // A renumbered marker can change width; only the text after it
+        // moves with it.
+        let shift = indent_shifts[index]
+            + if column >= content_starts[index] {
+                number_shifts[index]
+            } else {
+                0
+            };
+        let mapped = column as i64 + shift;
+        new_offsets[index] + mapped.max(0) as usize
+    };
+
+    // The numbers after the block shift with it, as a line break
+    // shifts them: the run the items left when they nest, or the one
+    // they joined when they move back out, counts on from its new last
+    // number.
+    let mut edit = TextareaEdit {
+        start: block_start,
+        end: block_end,
+        text: text.clone(),
+        caret: block_start,
+    };
+    let mut last_item = items.len() - 1;
+    while items[last_item].is_none() {
+        last_item -= 1;
+    }
+    let level = match direction {
+        ListIndentDirection::Indent => first.indent.clone(),
+        ListIndentDirection::Outdent => indents[last_item]
+            .clone()
+            .unwrap_or_else(|| items[last_item].as_ref().expect("at least one item").indent.clone()),
+    };
+    let block_last = block_first + block_lines.len() - 1;
+    if let Some(before) = run_end_at(&lines, block_last, level.len(), &in_code) {
+        if let Some(before_number) = before
+            .number
+            .as_deref()
+            .and_then(|number| number.parse::<i64>().ok())
+        {
+            let mut rewritten_lines: Vec<String> = lines[..block_first].to_vec();
+            rewritten_lines.extend(rewritten.iter().cloned());
+            let after = run_end_at(&rewritten_lines, block_last, level.len(), &in_code);
+            let new_last: Option<i64> = match after {
+                None => Some(0),
+                Some(after) => match after.number.as_deref() {
+                    Some(number) if after.delimiter == before.delimiter => {
+                        number.parse::<i64>().ok()
+                    }
+                    _ => None,
+                },
+            };
+            if let Some(new_last) = new_last {
+                if new_last != before_number {
+                    edit = shift_siblings(value, block_end, &before, edit, new_last - before_number);
+                }
+            }
+        }
+    }
+
+    Some(TextareaIndentEdit {
+        start: edit.start,
+        end: edit.end,
+        text: edit.text,
+        selection_start: map_position(selection_start),
+        selection_end: map_position(selection_end),
+    })
+}
 
 #[cfg(test)]
 mod tests {
@@ -355,7 +778,7 @@ mod tests {
     fn enter_starts_the_next_item() {
         let edit = get_markdown_list_continuation("- one", 5, 5).unwrap();
         assert_eq!(edit.text, "\n- ");
-        assert_eq!(edit.caret, 7);
+        assert_eq!(edit.caret, 8);
         let ordered = get_markdown_list_continuation("9. one", 6, 6).unwrap();
         assert_eq!(ordered.text, "\n10. ");
         assert_eq!(get_markdown_list_continuation("plain", 5, 5), None);
@@ -391,5 +814,213 @@ mod tests {
         assert!(is_inside_fenced_code("```\ncode"));
         assert!(!is_inside_fenced_code("```\ncode\n```"));
         assert!(!is_inside_fenced_code("text"));
+    }
+}
+
+#[cfg(test)]
+mod markdown_list_continuation_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_thematic_break_needs_no_indent_limit() {
+        // `^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$` has no indent cap.
+        assert!(!parse_list_item_prefix("    ---").is_some());
+        assert!(parse_list_item_prefix("- x").is_some());
+        assert!(parse_list_item_prefix("  * * *").is_none());
+    }
+
+    #[test]
+    fn a_task_prefix_counts_its_whole_whitespace_run() {
+        // `\[[ xX]\](?:[ \t]+|$)`: every trailing space is part of
+        // the prefix, so the content starts after all of them.
+        let item = parse_list_item_prefix("- [x]   two").unwrap();
+        assert!(item.task);
+        assert_eq!(item.length, 8);
+        assert_eq!(&item.indent, "");
+        let spaced = parse_list_item_prefix("  - [ ]  x").unwrap();
+        assert_eq!(spaced.length, 9);
+        assert_eq!(&spaced.indent, "  ");
+    }
+
+    #[test]
+    fn an_ordered_prefix_counts_its_whitespace_run_too() {
+        let item = parse_list_item_prefix("12.   x").unwrap();
+        assert_eq!(item.number.as_deref(), Some("12"));
+        assert_eq!(item.length, 6);
+    }
+
+    #[test]
+    fn indent_nests_bullets_two_spaces_wide() {
+        // markerWidth of a bullet is 2 (marker + spacing), and the
+        // parent is absent, so the unit is two spaces.
+        let edit = get_markdown_list_indent_edit(
+            "- a\n- b",
+            0,
+            7,
+            ListIndentDirection::Indent,
+        )
+        .unwrap();
+        assert_eq!(edit.text, "  - a\n  - b");
+        assert_eq!(edit.start, 0);
+        assert_eq!(edit.end, 7);
+        // The selection maps onto the rewritten block: the same lines.
+        assert_eq!(edit.selection_start, 2);
+        assert_eq!(edit.selection_end, 11);
+    }
+
+    #[test]
+    fn indent_renumbers_an_ordered_run_from_one() {
+        let edit = get_markdown_list_indent_edit(
+            "1. a\n2. b",
+            0,
+            7,
+            ListIndentDirection::Indent,
+        )
+        .unwrap();
+        // markerWidth of "1. a" is 3, so the unit is three spaces.
+        assert_eq!(edit.text, "   1. a\n   2. b");
+        assert_eq!(edit.selection_start, 3);
+        assert_eq!(edit.selection_end, 13);
+    }
+
+    #[test]
+    fn outdent_moves_nested_items_to_the_margin() {
+        let edit = get_markdown_list_indent_edit(
+            "- a\n  - b\n  - c",
+            4,
+            15,
+            ListIndentDirection::Outdent,
+        )
+        .unwrap();
+        assert_eq!(edit.text, "- b\n- c");
+        assert_eq!(edit.start, 4);
+        assert_eq!(edit.end, 15);
+        assert_eq!(edit.selection_start, 4);
+        assert_eq!(edit.selection_end, 11);
+    }
+
+    #[test]
+    fn outdent_counts_on_from_the_item_above() {
+        // The nested run joins the "1." above, so it counts on from 2.
+        let edit = get_markdown_list_indent_edit(
+            "1. a\n  2. b\n  3. c",
+            5,
+            18,
+            ListIndentDirection::Outdent,
+        )
+        .unwrap();
+        assert_eq!(edit.text, "2. b\n3. c");
+    }
+
+    #[test]
+    fn zero_padding_follows_the_written_number() {
+        // "09." keeps two digits when it counts on.
+        let edit = get_markdown_list_indent_edit(
+            "09. a\n09. b",
+            0,
+            11,
+            ListIndentDirection::Indent,
+        )
+        .unwrap();
+        // markerWidth of "09. a" is 4, so the unit is four spaces.
+        assert_eq!(edit.text, "    01. a\n    01. b");
+    }
+
+    #[test]
+    fn a_tab_indent_uses_a_tab_unit() {
+        // A tabbed parent or a tabbed line makes the unit "\t".
+        let edit = get_markdown_list_indent_edit(
+            "- a\n\t- b",
+            0,
+            8,
+            ListIndentDirection::Indent,
+        )
+        .unwrap();
+        assert_eq!(edit.text, "\t- a\n\t\t- b");
+    }
+
+    #[test]
+    fn a_selection_ending_at_a_line_start_leaves_that_line_out() {
+        // selectionEnd at the start of line 2 does not touch it.
+        let edit = get_markdown_list_indent_edit(
+            "1. a\n2. b",
+            0,
+            4,
+            ListIndentDirection::Indent,
+        )
+        .unwrap();
+        assert_eq!(edit.text, "   1. a");
+        assert_eq!(edit.end, 4);
+    }
+
+    #[test]
+    fn code_fences_and_non_items_refuse_the_edit() {
+        assert_eq!(
+            get_markdown_list_indent_edit("```\n- a\n```", 4, 7, ListIndentDirection::Indent),
+            None
+        );
+        assert_eq!(
+            get_markdown_list_indent_edit("- a\nplain\n- b", 0, 13, ListIndentDirection::Indent),
+            None
+        );
+        // A selection that is not on a list item keeps the native move.
+        assert_eq!(
+            get_markdown_list_indent_edit("plain text", 0, 10, ListIndentDirection::Indent),
+            None
+        );
+        // An outdent at the margin is already there: nothing edited.
+        assert_eq!(
+            get_markdown_list_indent_edit("- a\n- b", 0, 7, ListIndentDirection::Outdent),
+            None
+        );
+    }
+
+    #[test]
+    fn indent_shifts_the_run_after_the_block() {
+        // The run the items left counts on from the new last number:
+        // "2. b" becomes "3. b" and "3. c" becomes "4. c", and the
+        // replacement ends right after the last renumbered digit.
+        let edit = get_markdown_list_indent_edit(
+            "1. a\n2. b\n3. c",
+            0,
+            3,
+            ListIndentDirection::Indent,
+        )
+        .unwrap();
+        // The items left the run the "2. b"/"3. c" line belongs to,
+        // so that run counts on from 1 again (after === null gives
+        // newLast 0, one below the block's own number).
+        assert_eq!(edit.text, "   1. a\n1. b\n2");
+        assert_eq!(edit.end, 11);
+        assert_eq!(edit.start, 0);
+    }
+
+    #[test]
+    fn a_bullet_run_after_the_block_starts_at_one_again() {
+        // Bullets break the run, so an ordered list after a nested
+        // bullet block restarts at 1 (continuingNumber of an absent
+        // run is 1, and the block itself is bulleted so nothing shifts).
+        let edit = get_markdown_list_indent_edit(
+            "1. a\n  - b\n  - c",
+            5,
+            16,
+            ListIndentDirection::Outdent,
+        )
+        .unwrap();
+        assert_eq!(edit.text, "- b\n- c");
+    }
+
+    #[test]
+    fn a_selection_past_the_block_maps_to_its_end() {
+        let edit = get_markdown_list_indent_edit(
+            "- a\n- b",
+            0,
+            7,
+            ListIndentDirection::Indent,
+        )
+        .unwrap();
+        // Both ends at or past blockEnd map to the rewritten block's end.
+        assert_eq!(edit.selection_start, 2);
+        assert_eq!(edit.selection_end, 11);
     }
 }

@@ -76,3 +76,60 @@ mod tests {
         assert_eq!(local_date_stamp_from_unix_seconds(-1, 0), "19691231");
     }
 }
+
+#[cfg(test)]
+mod default_cwd_name_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_folder_names_match_source() {
+        assert_eq!(DEFAULT_CWD_PARENT, "pi-cwd");
+        assert_eq!(STARTER_DIR, "starter");
+    }
+
+    #[test]
+    fn the_stamp_is_zero_padded() {
+        assert_eq!(
+            local_date_stamp(LocalDate { year: 2024, month: 1, day: 1 }),
+            "20240101"
+        );
+        assert_eq!(
+            local_date_stamp(LocalDate { year: 2024, month: 12, day: 9 }),
+            "20241209"
+        );
+        // A single-digit year keeps its four places.
+        assert_eq!(
+            local_date_stamp(LocalDate { year: 7, month: 1, day: 2 }),
+            "00070102"
+        );
+    }
+
+    #[test]
+    fn the_unix_stamp_applies_the_offset_across_the_month() {
+        // 2024-01-01T00:30Z with a -1h offset is still
+        // 2023-12-31.
+        assert_eq!(
+            local_date_stamp_from_unix_seconds(1_704_069_000, -3_600),
+            "20231231"
+        );
+        // With a +14h offset it is 2024-01-01.
+        assert_eq!(
+            local_date_stamp_from_unix_seconds(1_704_069_000, 14 * 3_600),
+            "20240101"
+        );
+    }
+
+    #[test]
+    fn the_civil_date_round_trips_known_days() {
+        // 2000-02-29 is a leap day.
+        assert_eq!(
+            civil_date_from_days(11_016),
+            LocalDate { year: 2000, month: 2, day: 29 }
+        );
+        // 1900 was not a leap year.
+        assert_eq!(
+            civil_date_from_days(-25_567),
+            LocalDate { year: 1900, month: 1, day: 1 }
+        );
+    }
+}

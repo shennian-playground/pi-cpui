@@ -220,3 +220,114 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod file_manage_client_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_endpoints_carry_the_type_query() {
+        assert_eq!(
+            manage_endpoint("/a b/c.txt", "mkdir"),
+            "/api/files/a%20b/c.txt?type=mkdir"
+        );
+        assert_eq!(
+            manage_endpoint("/a b/c.txt", "move"),
+            "/api/files/a%20b/c.txt?type=move"
+        );
+        assert_eq!(
+            manage_endpoint("/a b/c.txt", "delete"),
+            "/api/files/a%20b/c.txt?type=delete"
+        );
+        assert_eq!(
+            write_endpoint("C:\\a\\b.ts"),
+            "/api/files/C:/a/b.ts?type=write"
+        );
+    }
+
+    #[test]
+    fn the_drag_payload_is_the_path_and_mention_json() {
+        // `{"path":…,"mention":…}` with the strings
+        // escaped as JSON writes them.
+        assert_eq!(
+            file_entry_drag_data("/a/b.ts", "b.ts"),
+            "{\"path\":\"/a/b.ts\",\"mention\":\"b.ts\"}"
+        );
+        assert_eq!(
+            file_entry_drag_data("a\"b", "x\ty"),
+            "{\"path\":\"a\\\"b\",\"mention\":\"x\\ty\"}"
+        );
+    }
+
+    #[test]
+    fn the_mention_is_read_back_from_the_payload() {
+        let payload = file_entry_drag_data("/repo/a.ts", "a.ts");
+        let source = DragSource {
+            types: vec![FILE_ENTRY_DRAG_MIME.into()],
+            data: vec![(FILE_ENTRY_DRAG_MIME.into(), payload)],
+        };
+        assert_eq!(
+            read_file_entry_mention(&source).as_deref(),
+            Some("a.ts")
+        );
+        // A drag that is not an explorer row is
+        // ignored.
+        let other = DragSource {
+            types: vec!["text/plain".into()],
+            data: vec![(FILE_ENTRY_DRAG_MIME.into(), payload)],
+        };
+        assert_eq!(read_file_entry_mention(&other), None);
+    }
+
+    #[test]
+    fn the_bodies_are_the_routes_json() {
+        assert_eq!(create_folder_body("new"), "{\"name\":\"new\"}");
+        assert_eq!(
+            move_entry_body("/dst", "name"),
+            "{\"destination\":\"/dst\",\"name\":\"name\"}"
+        );
+        assert_eq!(
+            save_text_file_body("text", "base"),
+            "{\"text\":\"text\",\"base\":\"base\"}"
+        );
+    }
+
+    #[test]
+    fn the_save_result_shapes_match_the_route() {
+        assert_eq!(
+            save_text_file_result(200, Some("sha".into()), None),
+            SaveTextFileResult::Ok { sha256: "sha".into() }
+        );
+        assert_eq!(
+            save_text_file_result(204, Some("sha".into()), None),
+            SaveTextFileResult::Ok { sha256: "sha".into() }
+        );
+        assert_eq!(
+            save_text_file_result(409, None, None),
+            SaveTextFileResult::Conflict
+        );
+        assert_eq!(
+            save_text_file_result(400, None, Some("bad".into())),
+            SaveTextFileResult::Error { error: "bad".into() }
+        );
+        assert_eq!(
+            save_text_file_result(400, None, None),
+            SaveTextFileResult::Error {
+                error: "Request failed (HTTP 400)".into()
+            }
+        );
+        // A 2xx without a sha256 is still an error.
+        assert_eq!(
+            save_text_file_result(200, None, None),
+            SaveTextFileResult::Error {
+                error: "Request failed (HTTP 200)".into()
+            }
+        );
+    }
+
+    #[test]
+    fn the_response_path_defaults_to_empty() {
+        assert_eq!(response_path(None), "");
+        assert_eq!(response_path(Some("/x".into())), "/x");
+    }
+}

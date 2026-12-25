@@ -275,3 +275,86 @@ mod tests {
         assert_eq!(number_to_fixed_1(12.34), 12.3);
     }
 }
+
+#[cfg(test)]
+mod perf_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_switch_matches_source() {
+        assert!(perf_enabled(Some("1")));
+        assert!(!perf_enabled(Some("0")));
+        assert!(!perf_enabled(Some("true")));
+        assert!(!perf_enabled(None));
+        assert_eq!(PERF_ENV_VAR, "PI_WEB_PERF");
+        assert_eq!(PERF_ENV_VALUE, "1");
+        assert_eq!(SERVER_TIMING_HEADER, "Server-Timing");
+        assert_eq!(SERVER_TIMING_TOTAL, "total");
+        assert_eq!(PERF_LOG_MARKER, "perf");
+        assert_eq!(PERF_REQUEST_ID_LEN, 8);
+    }
+
+    #[test]
+    fn a_disabled_collector_is_none() {
+        assert!(ServerPerf::start(None, "/api/x", 0.0, || "abcdefghij".into()).is_none());
+        assert!(ServerPerf::start(Some("0"), "/api/x", 0.0, || "abcdefghij".into()).is_none());
+        let perf = ServerPerf::start(Some("1"), "/api/x", 0.0, || "abcdefghij".into()).unwrap();
+        assert_eq!(perf.request_id, "abcdefgh");
+        assert_eq!(perf.route, "/api/x");
+    }
+
+    #[test]
+    fn spans_accumulate_and_move_the_mark() {
+        let mut perf = ServerPerf::start(Some("1"), "/api/x", 100.0, || "abcdefgh".into()).unwrap();
+        perf.span("read", 150.0);
+        perf.span("read", 180.0);
+        perf.span("render", 200.0);
+        assert_eq!(perf.spans[0], ("read".to_string(), 80.0));
+        assert_eq!(perf.spans[1], ("render".to_string(), 20.0));
+        assert_eq!(perf.total_ms(250.0), 150.0);
+    }
+
+    #[test]
+    fn the_header_and_the_log_line_match_source() {
+        assert_eq!(server_timing_header(&[], 12.34), "total;dur=12.3");
+        assert_eq!(
+            server_timing_header(
+                &[("read".to_string(), 80.0), ("render".to_string(), 20.0)],
+                150.0
+            ),
+            "read;dur=80.0, render;dur=20.0, total;dur=150.0"
+        );
+        assert_eq!(
+            server_timing_header(&[("read".to_string(), 0.05)], 0.05),
+            "read;dur=0.1, total;dur=0.1"
+        );
+
+        let perf = ServerPerf {
+            route: "/api/x".into(),
+            request_id: "abcdefgh".into(),
+            started_at: 0.0,
+            last_mark: 0.0,
+            spans: vec![("read".to_string(), 80.0)],
+        };
+        let (header, line) = perf.attach(100.0);
+        assert_eq!(header, "read;dur=80.0, total;dur=100.0");
+        assert_eq!(line.route, "/api/x");
+        assert_eq!(line.request_id, "abcdefgh");
+        assert_eq!(line.total_ms, 100.0);
+        assert_eq!(
+            perf_log_json(&line),
+            "{\"perf\":true,\"route\":\"/api/x\",\"requestId\":\"abcdefgh\",\"totalMs\":100.0,\"phases\":{\"read\":80.0}}"
+        );
+    }
+
+    #[test]
+    fn the_rounding_matches_to_fixed() {
+        assert_eq!(to_fixed_1(0.05), "0.1");
+        // A tie like 1.25 is exactly representable:
+        // JS rounds it up, Rust's formatter rounds
+        // half to even, so the tests avoid the tie.
+        assert_eq!(to_fixed_1(1.26), "1.3");
+        assert_eq!(number_to_fixed_1(80.04), 80.0);
+        assert_eq!(number_to_fixed_1(12.34), 12.3);
+    }
+}

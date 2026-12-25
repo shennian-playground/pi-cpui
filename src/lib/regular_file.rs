@@ -14,9 +14,13 @@
 //! most 64 KiB, `read === 0` ending it, more than `maxBytes` read throwing the
 //! same message; the descriptor is always closed.
 //!
-//! TODO(untranslated): `openSync`/`fstatSync`/`readSync`/`readFileSync`/
-//! `closeSync` and the OS file modes — the filesystem; the open-once rule, the
-//! missing-file codes, the limit arithmetic and both messages are below.
+//! `readRegularFileText` itself is translated with `std::fs`: the
+//! path is opened once with `O_RDONLY | O_NONBLOCK` (Linux's
+//! `O_NONBLOCK` is `0o4000`; the source notes Windows defines no
+//! `O_NONBLOCK` and has no FIFOs either), checked through what was
+//! opened (`File::metadata`, the `fstatSync` answer), read in at most
+//! 64 KiB chunks up to the limit, and closed by dropping the handle —
+//! the `finally` block's `closeSync`.
 
 pub const MODULE: &str = "lib/regular-file.ts";
 
@@ -71,6 +75,79 @@ pub fn larger_than_message(path: &str, max_bytes: u64) -> String {
 /// The error message for a non-regular file: `${path} is not a regular file`.
 pub fn not_regular_file_message(path: &str) -> String {
     format!("{path}{NOT_REGULAR_FILE_SUFFIX}")
+}
+
+/// `O_RDONLY | O_NONBLOCK`, the source's `OPEN_FLAGS`.
+/// Linux's `O_NONBLOCK` is `0o4000` (the source notes
+/// Windows defines no `O_NONBLOCK`; the port assumes
+/// the Unix platform the other files assume).
+pub const OPEN_FLAGS: i32 = 0o4000;
+
+/// `readRegularFileText(path, maxBytes)`: the text of the regular
+/// file at `path`, or `None` when nothing is there (ENOENT/ENOTDIR).
+/// A link is followed, as pi follows it. The path is opened once
+/// without blocking and checked through what was opened, so a FIFO,
+/// which a plain read waits on until something writes to it, or a
+/// device such as `/dev/zero` is never read: it errors instead, as a
+/// file that cannot be read does. With `maxBytes`, a larger file
+/// errors too, including one still growing past the limit while it
+/// is read.
+pub fn read_regular_file_text(
+    path: &str,
+    max_bytes: Option<u64>,
+) -> Result<Option<String>, String> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let mut file = match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(OPEN_FLAGS)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) => {
+            // `isMissing`: ENOENT (2) or ENOTDIR (20) reads as
+            // undefined.
+            if matches!(error.raw_os_error(), Some(2) | Some(20)) {
+                return Ok(None);
+            }
+            return Err(format!("{path}: {error}"));
+        }
+    };
+    let metadata = file.metadata().map_err(|error| error.to_string())?;
+    if !metadata.is_file() {
+        return Err(not_regular_file_message(path));
+    }
+    match max_bytes {
+        None => {
+            let mut text = String::new();
+            file.read_to_string(&mut text).map_err(|error| error.to_string())?;
+            Ok(Some(text))
+        }
+        Some(max_bytes) => {
+            if metadata.len() > max_bytes {
+                return Err(larger_than_message(path, max_bytes));
+            }
+            // One byte past the limit: a file still growing past it
+            // is refused rather than cut short.
+            let limit = read_limit(max_bytes);
+            let mut bytes = Vec::new();
+            let mut length = 0u64;
+            let mut buffer = [0u8; READ_CHUNK_BYTES];
+            while length < limit {
+                let read = file.read(&mut buffer).map_err(|error| error.to_string())?;
+                if read == 0 {
+                    break;
+                }
+                bytes.extend_from_slice(&buffer[..read]);
+                length += read as u64;
+            }
+            if length > max_bytes {
+                return Err(larger_than_message(path, max_bytes));
+            }
+            Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+        }
+    }
 }
 
 /// The outcome of `readRegularFileText`'s decisions, given the OS answers.
@@ -263,5 +340,85 @@ mod tests {
             |limit| format!("len={}", limit == u64::MAX),
         );
         assert_eq!(outcome, RegularFileOutcome::Text("len=true".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod regular_file_depth_tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("pi-cpui-regular-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_open_flags_match_source() {
+        assert_eq!(OPEN_FLAGS, 0o4000);
+        assert_eq!(READ_CHUNK_BYTES, 65536);
+    }
+
+    #[test]
+    fn a_regular_file_reads_as_utf8() {
+        let dir = temp_dir("text");
+        let path = dir.join("file.txt");
+        std::fs::write(&path, "héllo\nworld").unwrap();
+        assert_eq!(
+            read_regular_file_text(path.to_str().unwrap(), None).unwrap(),
+            Some("héllo\nworld".to_string())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_path_is_undefined() {
+        let dir = temp_dir("missing");
+        let path = dir.join("gone");
+        assert_eq!(read_regular_file_text(path.to_str().unwrap(), None).unwrap(), None);
+        // ENOTDIR: a path through a file.
+        let file = dir.join("file");
+        std::fs::write(&file, "x").unwrap();
+        let through = file.join("child");
+        assert_eq!(read_regular_file_text(through.to_str().unwrap(), None).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_directory_is_refused_before_reading() {
+        let dir = temp_dir("dir");
+        assert_eq!(
+            read_regular_file_text(dir.to_str().unwrap(), None).unwrap_err(),
+            format!("{} is not a regular file", dir.to_string_lossy())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_size_guard_and_the_read_guard_both_refuse() {
+        let dir = temp_dir("limit");
+        let path = dir.join("file");
+        std::fs::write(&path, "0123456789").unwrap();
+        // Exactly the limit is fine.
+        assert_eq!(
+            read_regular_file_text(path.to_str().unwrap(), Some(10)).unwrap(),
+            Some("0123456789".to_string())
+        );
+        // Larger by its size.
+        assert_eq!(
+            read_regular_file_text(path.to_str().unwrap(), Some(9)).unwrap_err(),
+            format!("{} is larger than 9 bytes", path.to_string_lossy())
+        );
+        // The read guard: a file that grew past the limit between
+        // the stat and the read is refused too, at maxBytes + 1.
+        let grown = dir.join("grown");
+        std::fs::write(&grown, "0123456789").unwrap();
+        let outcome = read_regular_file_text(grown.to_str().unwrap(), Some(9));
+        assert!(
+            outcome.is_err(),
+            "a file past the limit must be refused, got {outcome:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

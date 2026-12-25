@@ -281,3 +281,62 @@ mod tests {
         assert_eq!(opts.label, None);
     }
 }
+
+#[cfg(test)]
+mod pi_types_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_exposure_union_matches_source() {
+        assert_eq!(ToolExposure::from_wire(None), ToolExposure::Direct);
+        assert_eq!(ToolExposure::from_wire(Some("model-only")), ToolExposure::ModelOnly);
+        assert_eq!(ToolExposure::from_wire(Some("codemode")), ToolExposure::Codemode);
+        assert_eq!(ToolExposure::from_wire(Some("deferred")), ToolExposure::Deferred);
+        assert_eq!(ToolExposure::from_wire(Some("hidden")), ToolExposure::Hidden);
+        // Anything else reads as the default, like
+        // an absent field.
+        assert_eq!(ToolExposure::from_wire(Some("other")), ToolExposure::Direct);
+        assert_eq!(ToolExposure::Direct.as_str(), "direct");
+    }
+
+    #[test]
+    fn the_other_unions_match_source() {
+        assert_eq!(QueueAnswer::Handled.as_str(), "handled");
+        assert_eq!(QueueAnswer::Queued.as_str(), "queued");
+        assert_eq!(UI_CONTEXT_MODES, ["tui", "rpc", "json", "print"]);
+        assert_eq!(FORK_POSITIONS, ["before", "at"]);
+        assert_eq!(SWITCH_REASONS, ["new", "resume"]);
+        assert_eq!(SHUTDOWN_REASON_QUIT, "quit");
+    }
+
+    #[test]
+    fn the_defaults_leave_the_optionals_empty() {
+        let stats = SessionStatsInfo::default();
+        assert_eq!(stats.session_file, None);
+        assert_eq!(stats.session_name, None);
+        assert_eq!(stats.context_usage, None);
+        assert_eq!(stats.total_active_ms, None);
+        assert_eq!(stats.tokens.total, 0);
+
+        let result = BashResultLike::default();
+        assert_eq!(result.exit_code, None);
+        assert_eq!(result.cancelled, None);
+        assert_eq!(result.full_output_path, None);
+
+        let opts = NavigateTreeOptions::default();
+        assert_eq!(opts.summarize, None);
+        assert_eq!(opts.label, None);
+    }
+
+    #[test]
+    fn the_token_counters_are_the_source_five() {
+        let tokens = SessionTokens {
+            input: 1,
+            output: 2,
+            cache_read: 3,
+            cache_write: 4,
+            total: 10,
+        };
+        assert_eq!(tokens.total, tokens.input + tokens.output + tokens.cache_read + tokens.cache_write);
+    }
+}

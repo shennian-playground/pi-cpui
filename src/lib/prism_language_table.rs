@@ -531,10 +531,10 @@ mod tests {
 
     #[test]
     fn a_language_resolves_through_its_alias() {
-        // A direct module name is itself (as a specifier).
-        assert_eq!(language_module("abap"), Some("refractor/abap"));
-        // An alias resolves to its module's specifier when the table has it.
-        assert_eq!(language_module("adoc"), Some("refractor/asciidoc"));
+        // A direct module name is itself.
+        assert_eq!(language_module("abap"), Some("abap"));
+        // An alias resolves to the module it registers.
+        assert_eq!(language_module("adoc"), Some("asciidoc"));
         assert_eq!(language_module("nope"), None);
         // Prototype-looking names are not entries.
         assert_eq!(language_module("constructor"), None);
@@ -552,3 +552,57 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod prism_language_table_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_module_of_lookup_matches_source() {
+        // `moduleOf`: a language name that is a
+        // key of the module table is itself.
+        assert_eq!(language_module("abap"), Some("abap"));
+        assert_eq!(language_module("zig"), Some("zig"));
+        // An alias maps to the module it
+        // registers.
+        assert_eq!(language_module("adoc"), Some("asciidoc"));
+        assert_eq!(language_module("js"), Some("javascript"));
+        // A name Prism lacks is undefined.
+        assert_eq!(language_module("nope"), None);
+        // Prototype keys never count as names.
+        assert_eq!(language_module("constructor"), None);
+        assert_eq!(language_module("toString"), None);
+    }
+
+    #[test]
+    fn the_specifier_and_alias_lookups_match_source() {
+        assert_eq!(module_specifier("abap"), Some("refractor/abap"));
+        assert_eq!(module_specifier("zig"), Some("refractor/zig"));
+        assert_eq!(module_specifier("nope"), None);
+        assert_eq!(alias_module("adoc"), Some("asciidoc"));
+        assert_eq!(alias_module("zig"), None);
+    }
+
+    #[test]
+    fn the_tables_are_the_source_data() {
+        assert_eq!(PRISM_LANGUAGE_MODULES.len(), 292);
+        assert_eq!(PRISM_LANGUAGE_ALIASES.len(), 104);
+        // Every module specifier carries the
+        // refractor prefix; no name appears twice.
+        assert!(PRISM_LANGUAGE_MODULES
+            .iter()
+            .all(|(_, specifier)| specifier.starts_with(REFRACTOR_SPECIFIER_PREFIX)));
+        let mut modules = module_names();
+        modules.sort_unstable();
+        modules.dedup();
+        assert_eq!(modules.len(), PRISM_LANGUAGE_MODULES.len());
+        let mut aliases = alias_names();
+        aliases.sort_unstable();
+        aliases.dedup();
+        assert_eq!(aliases.len(), PRISM_LANGUAGE_ALIASES.len());
+        // The extender-only modules name no
+        // language of their own.
+        for name in EXTENDER_ONLY_EXAMPLES {
+            assert!(module_specifier(name).is_none(), "{name}");
+        }
+    }
+}

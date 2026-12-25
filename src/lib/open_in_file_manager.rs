@@ -23,10 +23,12 @@
 //! ignored stdio, and only a failed spawn rejects — `explorer.exe` can exit
 //! with code 1 even on success).
 //!
-//! TODO(untranslated): `child_process.spawn`, `detached`/`ignore` stdio,
-//! `unref` and `process.platform`/`env` — the OS; the platform map, the WSL
-//! path translation, the two command builders and the loopback classifier are
-//! below.
+//! `launchFileManager`'s spawn is translated with `std::process`:
+//! the child is started detached (its own process group, so it
+//! outlives this process) with its stdio ignored, and never
+//! waited on (`unref`); only a failed spawn rejects. The
+//! platform map, the WSL path translation, the two command
+//! builders and the loopback classifier are below too.
 
 pub const MODULE: &str = "lib/open-in-file-manager.ts";
 
@@ -183,6 +185,34 @@ pub fn is_loopback_host(host: Option<&str>, is_ipv4: impl Fn(&str) -> bool) -> b
 pub enum LaunchPlan {
     Spawn(FileManagerCommand),
     Unsupported(String),
+}
+
+/// `launchFileManager(command)`: spawn the file manager detached
+/// with its stdio ignored, and leave it running (`unref`). Only a
+/// failed spawn rejects — `explorer.exe` can exit with code 1 even
+/// on success, so the exit status is never read.
+pub fn launch_file_manager(command: &FileManagerCommand) -> Result<(), String> {
+    let mut process = std::process::Command::new(&command.command);
+    process.args(&command.args);
+    process
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    // `detached: true`: the child gets its own process group, so it
+    // survives this process.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        process.process_group(0);
+    }
+    match process.spawn() {
+        Ok(child) => {
+            // `unref()`: never waited on.
+            drop(child);
+            Ok(())
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 /// `launchFileManager`'s body before the spawn: a WSL distro builds the win32
@@ -359,5 +389,43 @@ mod tests {
             launch_file_manager_plan("/home/me", "freebsd", None, false),
             LaunchPlan::Unsupported("Unsupported platform: freebsd".into())
         );
+    }
+}
+
+#[cfg(test)]
+mod open_in_file_manager_depth_tests {
+    use super::*;
+
+    #[test]
+    fn a_launchable_command_returns_ok_without_waiting() {
+        // `true` exits at once; the spawn still answers Ok and
+        // the exit status is never read.
+        let command = FileManagerCommand {
+            command: "true".into(),
+            args: vec![],
+        };
+        assert_eq!(launch_file_manager(&command), Ok(()));
+    }
+
+    #[test]
+    fn a_missing_command_rejects_with_the_spawn_error() {
+        let command = FileManagerCommand {
+            command: "definitely-not-a-file-manager".into(),
+            args: vec!["/repo".into()],
+        };
+        let error = launch_file_manager(&command).unwrap_err();
+        assert!(!error.is_empty());
+    }
+
+    #[test]
+    fn the_plan_feeds_the_spawn() {
+        // A Linux plan without a WSL distro spawns xdg-open with
+        // the target as its own argument.
+        let plan = launch_file_manager_plan("/repo/a.txt", "linux", None, false);
+        let LaunchPlan::Spawn(command) = plan else {
+            panic!("expected a spawn plan");
+        };
+        assert_eq!(command.command, FILE_MANAGER_LINUX);
+        assert_eq!(command.args, vec!["/repo/a.txt".to_string()]);
     }
 }

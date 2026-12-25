@@ -5,12 +5,16 @@
 //! tracked `build/` stays browsable. Where Git has no view, a fixed name list
 //! stands in for a .gitignore. `.git` and `.DS_Store` are always hidden.
 //!
-//! TODO(untranslated): readOnlyGitEnvironment — the SDK's read-only git env is
-//! a host helper; the git calls run with the inherited environment here.
+//! The git children run with `readOnlyGitEnvironment(process.env)`
+//! (`read_only_git_child_environment` below): the host environment
+//! without this server's own variables, `LC_ALL=C` and
+//! `GIT_OPTIONAL_LOCKS=0`.
 
 use std::collections::HashSet;
 use std::io::Write;
 use std::process::{Command, Stdio};
+
+use crate::lib::git_environment::{GitEnvironment, read_only_git_environment};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileTreeHiddenReason {
@@ -45,6 +49,27 @@ pub const GIT_MAX_BUFFER: usize = 16 * 1024 * 1024;
 pub const MAX_PATHSPEC_CHARS: usize = 16_000;
 const GIT_SAFE_CONFIG: [&str; 2] = ["-c", "core.fsmonitor=false"];
 
+/// `readOnlyGitEnvironment(process.env)`: the host environment
+/// without this server's own variables, with the message locale
+/// pinned to `C` and the read lock opt-out set.
+pub fn read_only_git_child_environment(platform: &str) -> GitEnvironment {
+    read_only_git_environment(
+        &std::env::vars().collect(),
+        platform,
+    )
+}
+
+/// The platform name the source's `process.platform` gives.
+pub fn host_platform() -> &'static str {
+    if cfg!(windows) {
+        "win32"
+    } else if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    }
+}
+
 pub fn is_always_hidden_entry(name: &str) -> bool {
     ALWAYS_HIDDEN_NAMES.contains(&name)
 }
@@ -55,7 +80,8 @@ pub fn is_hidden_outside_git(name: &str) -> bool {
 }
 
 /// `runGit(directory, args, input, okExitCodes)`: None when git is missing,
-/// fails or returns an unexpected exit code.
+/// fails or returns an unexpected exit code. The child runs with the
+/// read-only git environment, never the server's own.
 pub fn run_git(
     directory: &str,
     args: &[&str],
@@ -68,6 +94,10 @@ pub fn run_git(
         command.arg(config);
     }
     command.args(args);
+    command.env_clear();
+    for (key, value) in read_only_git_child_environment(host_platform()) {
+        command.env(key, value);
+    }
     command.stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
     let mut child = command.spawn().ok()?;
     if let Some(stdin) = child.stdin.as_mut() {
@@ -274,6 +304,53 @@ mod tests {
         assert!(!visible("build"));
         assert!(visible("src"));
         assert!(!visible(".DS_Store"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod file_tree_visibility_depth_tests {
+    use super::*;
+
+    #[test]
+    fn the_read_only_environment_drops_the_server_variables() {
+        // `readOnlyGitEnvironment`: sanitized + LC_ALL=C +
+        // GIT_OPTIONAL_LOCKS=0.
+        let environment = read_only_git_child_environment("linux");
+        assert_eq!(environment.get("LC_ALL").map(String::as_str), Some("C"));
+        assert_eq!(environment.get("GIT_OPTIONAL_LOCKS").map(String::as_str), Some("0"));
+        assert!(!environment.contains_key("PORT"));
+        assert!(!environment.contains_key("NODE_ENV"));
+        assert!(!environment.contains_key("PI_WEB_PASSWORD"));
+        // The lookup path stays available to the child.
+        assert!(environment.contains_key("PATH"));
+    }
+
+    #[test]
+    fn the_host_platform_names_the_os() {
+        assert!(matches!(host_platform(), "win32" | "darwin" | "linux"));
+    }
+
+    #[test]
+    fn git_runs_with_the_read_only_environment() {
+        // A real git child: the sanitized environment reaches
+        // it, and the safe config keeps the fsmonitor hook off.
+        if !git_available() {
+            return;
+        }
+        let dir = temp_dir("env");
+        let status = Command::new("git").arg("-C").arg(&dir).arg("init").arg("-q").status().unwrap();
+        assert!(status.success());
+        let output = run_git(
+            dir.to_str().unwrap(),
+            &["rev-parse", "--show-toplevel"],
+            None,
+            &[0],
+        );
+        assert_eq!(
+            output.map(|text| text.trim().to_string()),
+            Some(dir.to_string_lossy().into_owned())
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

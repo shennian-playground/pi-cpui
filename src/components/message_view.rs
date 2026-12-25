@@ -4012,18 +4012,11 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
         if !thinking.is_empty() {
             // ThinkingBlock: bordered box, radius 7, padding 6x10,
             // collapsed to its label by default.
-            ui.column()
-                .w_fill()
-                .px(10)
-                .py(6)
-                .border(1, c(theme::BORDER()))
-                .rounded(7)
-                .children(|ui| {
-                    ui.row().gap(6).items_center().children(|ui| {
-                        ui.icon(IconName::ChevronRight).size(12).text_color(c(theme::DIM()));
-                        ui.text("思考").text_size(12).text_color(c(theme::MUTED()));
-                    });
-                });
+            // Folded process header row: chevron 12 + 12px muted, min-h 24.
+            ui.row().h(24).gap(8).items_center().children(|ui| {
+                ui.icon(IconName::ChevronRight).size(12).text_color(c(theme::MUTED()));
+                ui.text("思考").text_size(12).text_color(c(theme::MUTED()));
+            });
         }
         markdown::render(ui, &text_block_content(text));
         // Stats line (MessageView formatUsage): up/down/R counts at

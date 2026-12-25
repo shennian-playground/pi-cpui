@@ -1332,9 +1332,14 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 }
                 if !parts.is_empty() {
-                    ui.text(parts.join("    ")).truncate()
-                        .text_size(11)
-                        .text_color(c(theme::MUTED()));
+                    // AppShell:2438 stats button px12 gap10 nowrap.
+                    ui.row().px(12).gap(10).items_center().children(|ui| {
+                        for part in &parts {
+                            ui.text(part.clone()).truncate()
+                                .text_size(11)
+                                .text_color(c(theme::MUTED()));
+                        }
+                    });
                 }
             }
             // renderSessionStatsButton: null while no stats/context;

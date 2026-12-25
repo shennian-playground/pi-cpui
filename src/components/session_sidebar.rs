@@ -212,13 +212,16 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 shell.row_menu_path = None;
                                             }
                                         } else {
-                                            // Meta: min-width 26, right, 11px dim.
-                                            ui.column().w(30).items_end().children(|ui| {
-                                                ui.text(&row.when)
-                                                    .text_size(11)
-                                                    .truncate()
-                                                    .text_color(c(theme::DIM()));
-                                            });
+                                            // Selected row hides meta (web shows
+                                            // trash+more); others meta w30.
+                                            if !selected {
+                                                ui.column().w(30).items_end().children(|ui| {
+                                                    ui.text(&row.when)
+                                                        .text_size(11)
+                                                        .truncate()
+                                                        .text_color(c(theme::DIM()));
+                                                });
+                                            }
                                             if selected {
                                                 if ui
                                                     .button("")

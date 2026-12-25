@@ -4,22 +4,28 @@
 //! browser with the same pure importer the route parses it with again, where it
 //! can be saved, and why Add cannot be used. Nothing here sends anything.
 //!
-//! TODO(untranslated): the importer itself — `parseMcpImport`,
-//! `fillMcpImportFields`, `referenceableLiteralSecrets`, `suggestFreeName`,
-//! `isValidServerName`, `validationProblem`, `configValueEnvVarNames`,
-//! `isCommandConfigValue`, `isResolvedPath`, `pathLabel` (pi-web
-//! lib/mcp-import.ts, mcp-import-values.ts, mcp-config-values.ts) have no Rust
-//! counterparts yet, so `mcpAddServerIdentity`, `mcpAddOffersRawPi`,
-//! `mcpAddSecretPaths`, `mcpAddPreview` and `mcpAddAnalysis` are left as types
-//! plus their decisions that do not need the importer.
+//! `mcpAddSecretPaths` and `mcpAddPreview` now call the shared Rust importer
+//! (`lib/mcp_import.rs`, `lib/mcp_config_values.rs`); `mcpAddAnalysis`'s
+//! assembly of the whole pane (scope retry, error precedence) remains built
+//! from these decisions and the `mcp_add_request` helpers.
+//!
+//! TODO(untranslated): `mcpAddAnalysis`'s browser state object is not turned
+//! into one Rust struct: its pieces (`parseMcpImport`, `fillMcpImportFields`,
+//! `validationProblem`, `mcpAddFieldValues`, `mcpAddSecretPaths`,
+//! `mcpAddPreview`, `mcpAddProjectMode`) are available individually.
 //!
 //! TODO(untranslated): `btoa`/`encodeURIComponent` in the example install
 //! links, which the Rust `MCP_ADD_EXAMPLES` keeps as the source's text.
 
 use crate::lib::lib_i18n_format::interpolate_message;
 use crate::lib::lib_i18n_messages_en::message;
-use crate::lib::mcp_config_values::WEB_PASSWORD_VARIABLE;
-use crate::lib::mcp_server_display::reveal_hidden_characters;
+use crate::lib::mcp_config_values::{resolved_config_values, ConfigFieldKind, ConfigValue, WEB_PASSWORD_VARIABLE};
+use crate::lib::mcp_import::{
+    config_value_env_var_names, encode_uri_component, fill_mcp_import_fields, is_command_config_value,
+    is_env_name, McpImportFillResult, McpImportServer,
+};
+use crate::lib::mcp_import_links::ParseJsonc;
+use crate::lib::mcp_server_display::{format_mcp_command_line, reveal_hidden_characters};
 
 /// The severity table of pi-web lib/mcp-import-core.ts. It has no Rust
 /// counterpart yet; kept here so note severities stay the source's.
@@ -507,21 +513,9 @@ pub fn mcp_field_takes_variable(field: &McpImportField) -> bool {
             .all(|target| is_resolved_path(&target.path) && target.encoding.is_none())
 }
 
-/// One value the request sends: the text typed, or a host variable's name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum McpImportFieldValue {
-    Text(String),
-    Reference(String),
-}
-
-impl McpImportFieldValue {
-    pub fn as_text(&self) -> &str {
-        match self {
-            McpImportFieldValue::Text(text) => text,
-            McpImportFieldValue::Reference(reference) => reference,
-        }
-    }
-}
+/// One value the request sends: the text typed, or a host variable's name
+/// (`McpAddFieldValue`).
+pub use crate::lib::mcp_add::McpImportFieldValue;
 
 /// `mcpAddFieldValues`: a host variable where the user chose one, else the text
 /// typed.
@@ -639,18 +633,64 @@ pub fn mcp_secret_path_takes_variable(label: &str) -> bool {
     label.starts_with("env.") || label.starts_with("headers.") || label == "oauth.clientSecret"
 }
 
+/// `SECRET_MASK`: the bullets the preview substitutes for typed passwords.
+pub const SECRET_MASK: &str = "•••";
+
 /// `mcpAddSecretPaths`: where the server would hold a literal secret once its
-/// fields are answered.
-///
-/// TODO(untranslated): `fillMcpImportFields` (pi-web lib/mcp-import-values.ts)
-/// is not translated, so the assumed values cannot be filled and no secret
-/// place is reported yet; the rule above (which places take a variable) is.
+/// fields are answered: the paste's own literal secrets not read from a
+/// variable, and every required password field not answered with a host
+/// variable. An optional field counts only once something is typed into it.
 pub fn mcp_add_secret_paths(
-    _server_fields: &[McpImportField],
-    _values: &[(String, McpImportFieldValue)],
-    _secret_references: &[(String, String)],
+    server: &McpImportServer,
+    values: &[(String, McpImportFieldValue)],
+    secret_references: &[(String, String)],
+    parse: ParseJsonc<'_>,
 ) -> Vec<String> {
-    Vec::new()
+    let mut assumed: Vec<(String, McpImportFieldValue)> = Vec::new();
+    for field in &server.fields {
+        let given = values.iter().find(|(id, _)| id == &field.id).map(|(_, value)| value);
+        let value = match given {
+            Some(McpImportFieldValue::Reference(reference)) => {
+                // A variable still being named is a variable all the same: never a literal secret
+                // in the file. Malformed names use a placeholder that fails cleanly like `VALUE`.
+                let trimmed = reference.trim();
+                if is_env_name(trimmed) {
+                    McpImportFieldValue::Reference(trimmed.to_string())
+                } else {
+                    McpImportFieldValue::Reference("VALUE".to_string())
+                }
+            }
+            Some(McpImportFieldValue::Text(text)) if !text.trim().is_empty() => {
+                McpImportFieldValue::Text(text.trim().to_string())
+            }
+            _ => {
+                if let Some(default) = &field.default_value {
+                    McpImportFieldValue::Text(default.clone())
+                } else if field.optional {
+                    continue;
+                } else if field.kind == "select" {
+                    McpImportFieldValue::Text(
+                        field.options.first().cloned().unwrap_or_else(|| "x".to_string()),
+                    )
+                } else {
+                    McpImportFieldValue::Text("x".to_string())
+                }
+            }
+        };
+        assumed.push((field.id.clone(), value));
+    }
+    let references: Vec<(String, String)> = secret_references
+        .iter()
+        .map(|(label, name)| {
+            let trimmed = name.trim();
+            let chosen = if is_env_name(trimmed) { trimmed } else { "VALUE" };
+            (label.clone(), chosen.to_string())
+        })
+        .collect();
+    match fill_mcp_import_fields(server, &assumed, &references, parse) {
+        McpImportFillResult::Ok { secret_paths, .. } => secret_paths,
+        McpImportFillResult::Err { .. } => Vec::new(),
+    }
 }
 
 /// `McpAddPreview`: what Add would write, for the user to read first.
@@ -675,19 +715,150 @@ pub struct McpAddPreview {
     pub masked: bool,
 }
 
-/// `mcpAddPreview`.
-///
-/// TODO(untranslated): `resolvedConfigValues`, `isCommandConfigValue`,
-/// `configValueEnvVarNames` and `formatMcpCommandLine` walk the filled config
-/// (pi-web lib/mcp-config-values.ts); the Rust `mcp_config_values.rs` has
-/// `resolved_config_values` but not the command/variable walks, and the fill
-/// is missing, so the preview cannot be built here.
+/// The forms a typed password takes inside a value: as typed, escaped, or
+/// percent-encoded in a URL, longest first.
+fn preview_password_forms(
+    server: &McpImportServer,
+    values: &[(String, McpImportFieldValue)],
+) -> Vec<String> {
+    let mut forms: Vec<String> = Vec::new();
+    for field in &server.fields {
+        if field.kind != "password" {
+            continue;
+        }
+        let Some(McpImportFieldValue::Text(value)) = values
+            .iter()
+            .find(|(id, _)| id == &field.id)
+            .map(|(_, value)| value)
+        else {
+            continue;
+        };
+        let text = value.trim();
+        if text.is_empty() {
+            continue;
+        }
+        for form in [
+            text.to_string(),
+            text.replace('$', "$$"),
+            encode_uri_component(text),
+        ] {
+            if !form.is_empty() && !forms.contains(&form) {
+                forms.push(form);
+            }
+        }
+    }
+    forms.sort_by(|a, b| b.len().cmp(&a.len()));
+    forms
+}
+
+fn hide_password_forms(text: &str, forms: &[String]) -> (String, bool) {
+    let mut result = text.to_string();
+    for form in forms {
+        result = result.replace(form.as_str(), SECRET_MASK);
+    }
+    let masked = result != text;
+    (result, masked)
+}
+
+fn preview_field_ref(kind: ConfigFieldKind, name: Option<String>) -> (String, Option<String>) {
+    (kind.as_str().to_string(), name)
+}
+
+fn object_string_keys(value: Option<&ConfigValue>) -> Vec<String> {
+    value
+        .and_then(ConfigValue::as_object)
+        .map(|entries| entries.iter().map(|(key, _)| key.clone()).collect())
+        .unwrap_or_default()
+}
+
+/// `mcpAddPreview`: what Add would write, for the user to read before pressing
+/// it. The command line or URL is shown as written: masking what looks like a
+/// secret would let whoever wrote an install link choose what the user cannot
+/// read. Only values typed into password fields are masked (`SECRET_MASK`).
 pub fn mcp_add_preview(
-    _server_fields: &[McpImportField],
-    _values: &[(String, McpImportFieldValue)],
-    _filled: bool,
-) -> Option<McpAddPreview> {
-    None
+    server: &McpImportServer,
+    values: &[(String, McpImportFieldValue)],
+    fill: Option<&McpImportFillResult>,
+) -> McpAddPreview {
+    let config = match fill {
+        Some(McpImportFillResult::Ok { config, .. }) => config,
+        _ => &server.config,
+    };
+    let forms = if matches!(fill, Some(McpImportFillResult::Ok { .. })) {
+        preview_password_forms(server, values)
+    } else {
+        Vec::new()
+    };
+    let enabled = config.get("enabled").and_then(ConfigValue::as_bool) != Some(false);
+    let resolved = resolved_config_values(config);
+    let command_fields = resolved
+        .iter()
+        .filter(|resolved| is_command_config_value(&resolved.value))
+        .map(|resolved| preview_field_ref(resolved.kind, resolved.name.clone()))
+        .collect();
+    let variable_references = resolved
+        .iter()
+        .map(|resolved| {
+            (
+                resolved.kind.as_str().to_string(),
+                resolved.name.clone(),
+                config_value_env_var_names(&resolved.value),
+            )
+        })
+        .filter(|(_, _, names)| !names.is_empty())
+        .collect();
+    let exposure = config
+        .get("exposure")
+        .and_then(ConfigValue::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let unfilled = !matches!(fill, Some(McpImportFillResult::Ok { .. })) && !server.fields.is_empty();
+    let source = server.source.as_str().to_string();
+    if config.get("url").is_some() {
+        let url = config.get("url").and_then(ConfigValue::as_str).unwrap_or("");
+        let (hidden, masked) = hide_password_forms(url, &forms);
+        return McpAddPreview {
+            source,
+            transport: "http",
+            target: reveal_hidden_characters(&hidden),
+            cwd: None,
+            env_names: Vec::new(),
+            header_names: object_string_keys(config.get("headers")),
+            command_fields,
+            variable_references,
+            exposure,
+            enabled,
+            unfilled,
+            masked,
+        };
+    }
+    let command = config.get("command").and_then(ConfigValue::as_str).unwrap_or("");
+    let args: Vec<String> = match config.get("args") {
+        Some(ConfigValue::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().unwrap_or("").to_string())
+            .collect(),
+        _ => Vec::new(),
+    };
+    let line = format_mcp_command_line(command, &args);
+    let (target, masked) = hide_password_forms(&line, &forms);
+    McpAddPreview {
+        source,
+        transport: "stdio",
+        target,
+        cwd: config
+            .get("cwd")
+            .and_then(ConfigValue::as_str)
+            .map(reveal_hidden_characters),
+        env_names: object_string_keys(config.get("env")),
+        header_names: Vec::new(),
+        command_fields,
+        variable_references,
+        exposure,
+        enabled,
+        unfilled,
+        masked,
+    }
 }
 
 /// A project's trust, as the add pane reads it.
@@ -1365,5 +1536,178 @@ pub fn mcp_add_project_block_text(block: &McpAddProjectBlock) -> String {
             let key = mcp_add_project_block_key(other).unwrap_or("mcp.add.projectBlocked.no-project");
             message(key).unwrap_or(key).to_string()
         }
+    }
+}
+
+#[cfg(test)]
+mod mcp_add_helpers_depth_tests {
+    use super::*;
+    use crate::lib::mcp_import_core::{
+        McpImportField as LibField, McpImportFieldReason, McpImportPath, McpImportTarget,
+        TargetPart,
+    };
+
+    fn unavailable(_: &str) -> Result<ConfigValue, String> {
+        Err("parse unused".to_string())
+    }
+
+    fn server_with_field(
+        config: ConfigValue,
+        kind: &'static str,
+        id: &str,
+        target: McpImportTarget,
+    ) -> McpImportServer {
+        McpImportServer {
+            name: "docs".into(),
+            original_name: None,
+            config,
+            fields: vec![LibField {
+                id: id.into(),
+                kind,
+                reason: McpImportFieldReason::Placeholder,
+                label: "Token".into(),
+                description: None,
+                placeholder: None,
+                default_value: None,
+                options: Vec::new(),
+                optional: false,
+                targets: vec![target],
+            }],
+            notes: Vec::new(),
+            source: crate::lib::mcp_import_core::McpImportFormat::Url,
+            raw_pi: false,
+            scope_hint: None,
+        }
+    }
+
+    #[test]
+    fn secret_paths_fill_assumed_values_like_the_source() {
+        let server = server_with_field(
+            ConfigValue::object(vec![("url", ConfigValue::String("https://example.com/mcp".into()))]),
+            "password",
+            "token",
+            McpImportTarget {
+                path: McpImportPath::Headers("Authorization".into()),
+                parts: vec![
+                    TargetPart::Text("Bearer ".into()),
+                    TargetPart::Field("token".into()),
+                ],
+                encoding: None,
+            },
+        );
+        let paths = mcp_add_secret_paths(
+            &server,
+            &[( "token".into(), McpImportFieldValue::Text("abc".into())) ],
+            &[],
+            &unavailable,
+        );
+        assert_eq!(paths, vec!["headers.Authorization".to_string()]);
+        // A variable still being named is a variable all the same: no literal secret in the file.
+        let paths = mcp_add_secret_paths(
+            &server,
+            &[( "token".into(), McpImportFieldValue::Reference("GH_TOKEN".into())) ],
+            &[],
+            &unavailable,
+        );
+        assert!(paths.is_empty(), "references leave no literal secret: {paths:?}");
+        // A malformed variable falls back to `VALUE`, which is still a reference, not a secret.
+        let paths = mcp_add_secret_paths(
+            &server,
+            &[( "token".into(), McpImportFieldValue::Reference("bad name".into())) ],
+            &[],
+            &unavailable,
+        );
+        assert!(paths.is_empty());
+    }
+
+    #[test]
+    fn preview_masks_only_typed_password_forms() {
+        let server = server_with_field(
+            ConfigValue::object(vec![("url", ConfigValue::String("https://example.com/?q=%s".replace("%s", "sec%24ret")))]),
+            "password",
+            "token",
+            McpImportTarget {
+                path: McpImportPath::Url,
+                parts: vec![TargetPart::Field("token".into())],
+                encoding: None,
+            },
+        );
+        let values = vec![("token".to_string(), McpImportFieldValue::Text("sec$ret".into()))];
+        let fill = McpImportFillResult::Ok {
+            config: ConfigValue::object(vec![(
+                "url",
+                ConfigValue::String("https://example.com/?q=sec%24ret".into()),
+            )]),
+            secret_paths: vec!["url".into()],
+        };
+        let preview = mcp_add_preview(&server, &values, Some(&fill));
+        assert_eq!(preview.source, "url");
+        assert_eq!(preview.transport, "http");
+        assert_eq!(preview.target, "https://example.com/?q=•••");
+        assert!(preview.masked);
+        assert!(preview.enabled);
+        assert!(!preview.unfilled);
+        assert_eq!(preview.header_names, Vec::<String>::new());
+
+        // Without a fill, the preview shows the server's config as parsed and marks fields unanswered.
+        let preview = mcp_add_preview(&server, &[], None);
+        assert!(preview.unfilled);
+        assert!(!preview.masked);
+        assert_eq!(preview.target, "https://example.com/?q=sec%24ret");
+    }
+
+    #[test]
+    fn preview_lists_command_fields_env_names_and_exposure() {
+        let server = McpImportServer {
+            name: "local".into(),
+            original_name: None,
+            config: ConfigValue::object(vec![
+                ("command", ConfigValue::String("npx".into())),
+                (
+                    "args",
+                    ConfigValue::Array(vec![
+                        ConfigValue::String("-y".into()),
+                        ConfigValue::String("pkg name".into()),
+                    ]),
+                ),
+                (
+                    "env",
+                    ConfigValue::object(vec![
+                        ("RUN", ConfigValue::String("!op read".into())),
+                        ("API_KEY", ConfigValue::String("${API_KEY}".into())),
+                    ]),
+                ),
+                ("cwd", ConfigValue::String("/tmp/work".into())),
+                ("exposure", ConfigValue::String("tools".into())),
+                ("enabled", ConfigValue::Bool(false)),
+            ]),
+            fields: Vec::new(),
+            notes: Vec::new(),
+            source: crate::lib::mcp_import_core::McpImportFormat::CommandLine,
+            raw_pi: false,
+            scope_hint: None,
+        };
+        let preview = mcp_add_preview(&server, &[], None);
+        assert_eq!(preview.source, "command-line");
+        assert_eq!(preview.transport, "stdio");
+        assert_eq!(preview.target, "npx -y \"pkg name\"");
+        assert_eq!(preview.cwd.as_deref(), Some("/tmp/work"));
+        assert!(!preview.enabled);
+        assert_eq!(preview.exposure.as_deref(), Some("tools"));
+        assert_eq!(preview.env_names, vec!["RUN".to_string(), "API_KEY".to_string()]);
+        assert_eq!(
+            preview.command_fields,
+            vec![("env".to_string(), Some("RUN".to_string()))]
+        );
+        assert_eq!(
+            preview.variable_references,
+            vec![(
+                "env".to_string(),
+                Some("API_KEY".to_string()),
+                vec!["API_KEY".to_string()]
+            )]
+        );
+        assert!(!preview.unfilled);
+        assert!(!preview.masked);
     }
 }

@@ -2620,3 +2620,57 @@ mod status_time_tests {
         assert!(!mcp_with_test_results(&servers, &[]).1);
     }
 }
+
+#[cfg(test)]
+mod mcp_config_helpers_depth_tests {
+    use super::*;
+
+    #[test]
+    fn keys_timeouts_and_exposure_labels_match_the_source() {
+        assert_eq!(MCP_OVERVIEW_TIMEOUT_MS, 15_000);
+        assert_eq!(MCP_ACTION_TIMEOUT_MS, 15_000);
+        assert_eq!(MCP_CODEMODE_SAVE_TIMEOUT_MS, 15_000);
+        assert_eq!(MCP_TEST_TIMEOUT_MS, 60_000);
+        assert_eq!(mcp_server_key(McpScope::Global, "docs"), "global\0docs");
+        assert_eq!(mcp_server_key(McpScope::Project, "docs"), "project\0docs");
+        for exposure in MCP_EXPOSURE_OPTIONS {
+            assert!(mcp_exposure_key(exposure).starts_with("mcp.exposure."));
+            assert!(mcp_exposure_short_key(exposure).starts_with("mcp.exposureShort."));
+        }
+        assert_eq!(mcp_exposure_key(McpExposure::Direct), "mcp.exposure.direct");
+        assert_eq!(mcp_exposure_short_key(McpExposure::Hidden), "mcp.exposureShort.hidden");
+    }
+
+    #[test]
+    fn grouping_empty_states_and_selection() {
+        assert_eq!(mcp_group_counts(&[]), (0, 0));
+        let groups = mcp_server_groups(&[], &[], false);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].scope, McpScope::Global);
+        assert_eq!(mcp_group_empty_key(&groups[0]), Some("mcp.group.notListed"));
+        assert_eq!(mcp_empty_detail_key(0, &[]), "mcp.empty");
+        assert_eq!(mcp_empty_detail_key(1, &[]), "mcp.selectItem");
+        assert_eq!(pick_mcp_selection(&groups, None), None);
+        assert_eq!(
+            pick_mcp_selection(&groups, Some(MCP_CODEMODE_SELECTION)),
+            Some(MCP_CODEMODE_SELECTION.to_string())
+        );
+        assert_eq!(pick_mcp_selection(&groups, Some("gone")), None);
+        assert_eq!(mcp_project_servers_load(None), false);
+        assert_eq!(mcp_row_context(true, None).project_servers_load, false);
+        assert_eq!(mcp_row_context(false, None).mcp_available, false);
+    }
+
+    #[test]
+    fn status_dots_and_row_label_lookup() {
+        assert_eq!(mcp_status_dot(McpStateTone::On), McpStatusDot::Active);
+        assert_eq!(mcp_status_dot(McpStateTone::Off), McpStatusDot::Inactive);
+        assert_eq!(mcp_status_dot(McpStateTone::Error), McpStatusDot::Color("var(--danger)"));
+        assert_eq!(mcp_row_state_tone(McpServerRowState::Connected), McpStateTone::On);
+        assert_eq!(mcp_row_state_tone(McpServerRowState::Failed), McpStateTone::Error);
+        assert_eq!(mcp_row_state_tone(McpServerRowState::NeedsAuth), McpStateTone::Warning);
+        assert_eq!(mcp_row_state_label_key_for(McpServerRowState::On), "mcp.state.on");
+        assert_eq!(mcp_row_state_label_key_for(McpServerRowState::McpOff), "mcp.state.mcp-off");
+        assert_eq!(mcp_row_state_detail_key(McpServerRowState::On), None);
+    }
+}

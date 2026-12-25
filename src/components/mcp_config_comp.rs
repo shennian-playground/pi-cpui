@@ -3423,3 +3423,48 @@ mod test_button_tests {
         assert_eq!(sign_in_poll_interval_ms(), 1_000);
     }
 }
+
+#[cfg(test)]
+mod mcp_config_comp_depth_tests {
+    use super::*;
+
+    #[test]
+    fn pane_states_and_headings_follow_the_source() {
+        assert_eq!(mcp_config_uses_settings_navigation(), true);
+        assert_eq!(mcp_pane(&McpConfigLoad::Loading), McpPane::Loading);
+        assert!(McpConfigLoad::Loading.is_loading());
+        assert!(!McpConfigLoad::Loading.is_loaded());
+        assert_eq!(
+            mcp_pane(&McpConfigLoad::Loaded { project_error: None }),
+            McpPane::Loaded { project_error: None }
+        );
+        assert_eq!(mcp_pane_kind(false), McpPaneKind::List);
+        assert_eq!(mcp_pane_kind(true), McpPaneKind::Add);
+        assert_eq!(selection_after_change(&[], None, true), Some(CODEMODE_SELECTION.to_string()));
+        assert_eq!(selection_after_change(&[], None, false), None);
+        assert_eq!(
+            group_heading(McpScope::Global, &[]),
+            (message("skills.scope.global").unwrap_or("").to_string(), 0, 0)
+        );
+    }
+
+    #[test]
+    fn status_lines_and_state_words_carry_their_classes() {
+        assert!(mcp_status_output(None, None).is_empty());
+        let lines = mcp_status_output(Some("boom"), None);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].class, ERROR_LINE_CLASS);
+        assert_eq!(lines[0].chip.as_deref(), Some("boom"));
+        assert_eq!(lines[0].text, message(TEST_ERROR_KEY).unwrap_or(TEST_ERROR_KEY));
+
+        let lines = mcp_status_output(None, Some("warn line"));
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].class, DIM_LINE_CLASS);
+        assert_eq!(lines[1].class, TEST_OUTPUT_CLASS);
+        assert_eq!(lines[1].block.as_deref(), Some("warn line"));
+
+        let word = mcp_state_word("mcp.state.on", McpStateTone::On);
+        assert_eq!(word.class, "mcp-config-state is-on");
+        assert_eq!(word.text, message("mcp.state.on").unwrap_or("mcp.state.on"));
+    }
+}

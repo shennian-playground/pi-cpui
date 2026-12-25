@@ -121,11 +121,13 @@ fn is_suppressible_unmatched_glob(pattern: &str) -> bool {
 
 /// pi's `resolveModelScopeWithDiagnostics()`: the resolver behind the scope.
 ///
-/// TODO(untranslated): `resolveModelScopeWithDiagnostics()` (minimatch globs, fuzzy matching and the
-/// `:thinkingLevel` suffix) lives in `@earendil-works/pi-coding-agent`; the crate has no minimatch and
-/// no dependency on the SDK. `resolve_scope` stands in for it: it receives the cleaned patterns and
-/// every available model, and answers the matched models with their thinking levels plus the
-/// diagnostics.
+/// TODO(untranslated): `resolveModelScopeWithDiagnostics(cleaned, runtime)` (minimatch globs, fuzzy
+/// matching and the `:thinkingLevel` suffix) lives in `@earendil-works/pi-coding-agent`; the crate
+/// has no minimatch and no dependency on the SDK. `resolve_scope` is that resolver's seam, with the
+/// source's contract: it receives the trimmed, non-empty patterns in order and every available
+/// model (the source hands the resolver a runtime whose `getAvailable()` answers that snapshot),
+/// and answers the matched models in resolver order with their pinned thinking levels, plus the
+/// diagnostics pi writes (`code`, `pattern`, `message`).
 pub type ResolveScope<'a> =
     &'a dyn Fn(&[String], &[ScopeModel]) -> (Vec<ScopedModel>, Vec<ScopeDiagnostic>);
 
@@ -187,7 +189,10 @@ pub fn resolve_visible_models(
         })
         .collect();
     ModelScopeResult {
-        visible: scoped_models.iter().map(|scoped| scoped.model.clone()).collect(),
+        visible: scoped_models
+            .iter()
+            .map(|scoped| scoped.model.clone())
+            .collect(),
         scoped_models,
         thinking_level_pins,
         warnings,
@@ -307,7 +312,6 @@ mod tests {
         ScopeModel::new(provider, id)
     }
 
-
     /// A resolver that matches `provider/modelId` and `provider/*` exactly, pinning `:level`.
     fn resolve(
         patterns: &[String],
@@ -354,7 +358,11 @@ mod tests {
 
     #[test]
     fn no_patterns_offers_every_model() {
-        for patterns in [None, Some(&[][..]), Some(&[" ".to_string(), String::new()][..])] {
+        for patterns in [
+            None,
+            Some(&[][..]),
+            Some(&[" ".to_string(), String::new()][..]),
+        ] {
             let scope = resolve_visible_models(&available(), patterns, &resolve);
             assert_eq!(scope.visible.len(), 3);
             assert!(scope.scoped_models.is_empty());
@@ -370,7 +378,11 @@ mod tests {
             Some(&["anthropic/*".to_string(), "openrouter/a-model".to_string()]),
             &resolve,
         );
-        let ids: Vec<&str> = scope.visible.iter().map(|model| model.id.as_str()).collect();
+        let ids: Vec<&str> = scope
+            .visible
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect();
         assert_eq!(ids, vec!["claude", "a-model"]);
         assert_eq!(scope.scoped_models.len(), 2);
     }
@@ -378,7 +390,11 @@ mod tests {
     #[test]
     fn a_scope_that_matches_nothing_falls_back_to_every_model() {
         let scope = resolve_visible_models(&available(), Some(&["gone/*".to_string()]), &resolve);
-        assert_eq!(scope.visible.len(), 3, "a stale setting cannot empty the UI");
+        assert_eq!(
+            scope.visible.len(),
+            3,
+            "a stale setting cannot empty the UI"
+        );
         assert!(scope.scoped_models.is_empty());
         assert_eq!(scope.warnings, vec!["gone/* matches no model"]);
     }
@@ -418,7 +434,11 @@ mod tests {
 
     #[test]
     fn a_level_suffix_pins_a_thinking_level() {
-        let scope = resolve_visible_models(&available(), Some(&["openrouter/*:high".to_string()]), &resolve);
+        let scope = resolve_visible_models(
+            &available(),
+            Some(&["openrouter/*:high".to_string()]),
+            &resolve,
+        );
         assert_eq!(scope.scoped_models.len(), 2);
         assert_eq!(
             scope.thinking_level_pins,
@@ -447,7 +467,8 @@ mod tests {
             "a stable sort keeps each provider's registry order"
         );
         // A scope keeps its own order.
-        let scope = resolve_visible_models(&available(), Some(&["openrouter/*".to_string()]), &resolve);
+        let scope =
+            resolve_visible_models(&available(), Some(&["openrouter/*".to_string()]), &resolve);
         let ordered = order_selector_models(&scope);
         assert_eq!(ordered[0].id, "z-model");
         assert_eq!(ordered[1].id, "a-model");
@@ -455,7 +476,11 @@ mod tests {
 
     #[test]
     fn an_explicit_selection_wins_and_must_be_in_scope() {
-        let scope = resolve_visible_models(&available(), Some(&["openrouter/*:high".to_string()]), &resolve);
+        let scope = resolve_visible_models(
+            &available(),
+            Some(&["openrouter/*:high".to_string()]),
+            &resolve,
+        );
         let result = select_initial_model_scope(
             &scope,
             &InitialModelScopeOptions {
@@ -477,12 +502,16 @@ mod tests {
             },
         )
         .unwrap_err();
-        assert_eq!(error, "Model is not available in the enabled scope: openrouter/gone");
+        assert_eq!(
+            error,
+            "Model is not available in the enabled scope: openrouter/gone"
+        );
     }
 
     #[test]
     fn a_selection_outside_the_scope_is_allowed_when_every_model_is_known() {
-        let scope = resolve_visible_models(&available(), Some(&["openrouter/*".to_string()]), &resolve);
+        let scope =
+            resolve_visible_models(&available(), Some(&["openrouter/*".to_string()]), &resolve);
         let result = select_initial_model_scope(
             &scope,
             &InitialModelScopeOptions {
@@ -493,7 +522,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(result.model, Some(model("anthropic", "claude")));
-        assert_eq!(result.thinking_level, None, "no pin: it is not in the scope");
+        assert_eq!(
+            result.thinking_level, None,
+            "no pin: it is not in the scope"
+        );
         // Without the full list the same request is refused, with the scope named.
         let error = select_initial_model_scope(
             &scope,
@@ -503,12 +535,16 @@ mod tests {
             },
         )
         .unwrap_err();
-        assert_eq!(error, "Model is not available in the enabled scope: anthropic/claude");
+        assert_eq!(
+            error,
+            "Model is not available in the enabled scope: anthropic/claude"
+        );
     }
 
     #[test]
     fn the_saved_default_is_used_when_it_is_in_scope() {
-        let scope = resolve_visible_models(&available(), Some(&["anthropic/*".to_string()]), &resolve);
+        let scope =
+            resolve_visible_models(&available(), Some(&["anthropic/*".to_string()]), &resolve);
         let result = select_initial_model_scope(
             &scope,
             &InitialModelScopeOptions {
@@ -543,7 +579,11 @@ mod tests {
 
     #[test]
     fn an_explicit_thinking_level_beats_the_pin() {
-        let scope = resolve_visible_models(&available(), Some(&["anthropic/*:high".to_string()]), &resolve);
+        let scope = resolve_visible_models(
+            &available(),
+            Some(&["anthropic/*:high".to_string()]),
+            &resolve,
+        );
         let result = select_initial_model_scope(
             &scope,
             &InitialModelScopeOptions {
@@ -556,8 +596,276 @@ mod tests {
         assert_eq!(result.model, Some(model("anthropic", "claude")));
         // Nothing selected and nothing pinned: no level.
         let scope = resolve_visible_models(&[], None, &resolve);
-        let result = select_initial_model_scope(&scope, &InitialModelScopeOptions::default()).unwrap();
+        let result =
+            select_initial_model_scope(&scope, &InitialModelScopeOptions::default()).unwrap();
         assert_eq!(result.model, None);
         assert_eq!(result.thinking_level, None);
+    }
+}
+
+#[cfg(test)]
+mod model_scope_depth_tests {
+    //! `resolveVisibleModels()`'s warning filter, the thinking-level pins, the selector order and
+    //! `selectInitialModelScope()`'s startup rule, from the source's bodies.
+    use super::*;
+
+    fn model(provider: &str, id: &str) -> ScopeModel {
+        ScopeModel::new(provider, id)
+    }
+
+    fn available() -> Vec<ScopeModel> {
+        vec![
+            model("openrouter", "z-model"),
+            model("anthropic", "claude"),
+            model("openrouter", "a-model"),
+        ]
+    }
+
+    /// Matches `provider/*`, `provider/id` and `id`, pinning a `:level` suffix; every other pattern
+    /// is reported as `no-match` (the source's resolver writes `ambiguous` and others too).
+    fn resolve(
+        patterns: &[String],
+        available: &[ScopeModel],
+    ) -> (Vec<ScopedModel>, Vec<ScopeDiagnostic>) {
+        let mut matched = Vec::new();
+        let mut diagnostics = Vec::new();
+        for pattern in patterns {
+            let (head, level) = match pattern.rsplit_once(':') {
+                Some((head, level)) if is_thinking_level(level) => (head, Some(level)),
+                _ => (pattern.as_str(), None),
+            };
+            let (provider, id) = head.split_once('/').unwrap_or(("", head));
+            let mut found = 0;
+            for candidate in available {
+                if (provider.is_empty() || candidate.provider == provider)
+                    && (id == "*" || candidate.id == id)
+                {
+                    found += 1;
+                    matched.push(ScopedModel {
+                        model: candidate.clone(),
+                        thinking_level: level.map(|level| level.to_string()),
+                    });
+                }
+            }
+            if found == 0 {
+                diagnostics.push(ScopeDiagnostic {
+                    code: "no-match".to_string(),
+                    pattern: head.to_string(),
+                    message: format!("{head} matches no model"),
+                });
+            }
+        }
+        (matched, diagnostics)
+    }
+
+    #[test]
+    fn a_missed_glob_beside_a_match_is_not_a_warning() {
+        // The `no-match` warning for a leftover valid glob is dropped when another entry matched.
+        let scope = resolve_visible_models(
+            &available(),
+            Some(&["anthropic/*".to_string(), "gone/*".to_string()]),
+            &resolve,
+        );
+        assert_eq!(scope.visible.len(), 1);
+        assert!(scope.warnings.is_empty(), "{:?}", scope.warnings);
+        // A glob whose suffix is not a thinking level is not suppressible.
+        let scope = resolve_visible_models(
+            &available(),
+            Some(&["anthropic/*".to_string(), "gone/*:turbo".to_string()]),
+            &resolve,
+        );
+        assert_eq!(scope.warnings, vec!["gone/*:turbo matches no model"]);
+        // A total miss keeps every warning: the UI falls back to every model.
+        let scope = resolve_visible_models(
+            &available(),
+            Some(&["gone/*".to_string(), "gone/a".to_string()]),
+            &resolve,
+        );
+        assert_eq!(scope.visible.len(), 3);
+        assert_eq!(
+            scope.warnings,
+            vec!["gone/* matches no model", "gone/a matches no model"]
+        );
+        // An exact pattern that matched nothing is always kept.
+        let scope = resolve_visible_models(
+            &available(),
+            Some(&["anthropic/claude".to_string(), "anthropic/gone".to_string()]),
+            &resolve,
+        );
+        assert_eq!(scope.warnings, vec!["anthropic/gone matches no model"]);
+    }
+
+    #[test]
+    fn a_level_suffix_pins_every_model_the_glob_matched() {
+        let scope = resolve_visible_models(
+            &available(),
+            Some(&["openrouter/*:high".to_string()]),
+            &resolve,
+        );
+        assert_eq!(scope.scoped_models.len(), 2);
+        assert_eq!(
+            scope.thinking_level_pins,
+            vec![
+                ("openrouter/z-model".to_string(), "high".to_string()),
+                ("openrouter/a-model".to_string(), "high".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_selector_keeps_the_scope_order_and_sorts_the_full_list_by_provider() {
+        // A scope keeps its `enabledModels` order.
+        let scope = resolve_visible_models(
+            &available(),
+            Some(&["openrouter/*".to_string(), "anthropic/claude".to_string()]),
+            &resolve,
+        );
+        let ids: Vec<String> = order_selector_models(&scope)
+            .iter()
+            .map(|model| model.key())
+            .collect();
+        assert_eq!(
+            ids,
+            vec![
+                "openrouter/z-model".to_string(),
+                "openrouter/a-model".to_string(),
+                "anthropic/claude".to_string(),
+            ]
+        );
+        // The full list is sorted by provider only, and the sort is stable: one provider keeps its
+        // registry order.
+        let scope = ModelScopeResult {
+            visible: available(),
+            ..ModelScopeResult::default()
+        };
+        let keys: Vec<String> = order_selector_models(&scope)
+            .iter()
+            .map(|model| model.key())
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                "anthropic/claude".to_string(),
+                "openrouter/z-model".to_string(),
+                "openrouter/a-model".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_explicit_choice_wins_then_the_default_then_the_first() {
+        let scope = ModelScopeResult {
+            visible: vec![model("acme", "fast"), model("acme", "slow")],
+            scoped_models: vec![
+                ScopedModel {
+                    model: model("acme", "fast"),
+                    thinking_level: Some("low".to_string()),
+                },
+                ScopedModel {
+                    model: model("acme", "slow"),
+                    thinking_level: Some("high".to_string()),
+                },
+            ],
+            ..ModelScopeResult::default()
+        };
+        // The explicit request, with the scope's pin.
+        let selected = select_initial_model_scope(
+            &scope,
+            &InitialModelScopeOptions {
+                requested_model: Some(ModelRef::new("acme", "slow")),
+                ..InitialModelScopeOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(selected.model.unwrap().key(), "acme/slow");
+        assert_eq!(selected.thinking_level.as_deref(), Some("high"));
+        // An explicit thinking level wins over the pin.
+        let selected = select_initial_model_scope(
+            &scope,
+            &InitialModelScopeOptions {
+                requested_model: Some(ModelRef::new("acme", "slow")),
+                thinking_level: Some("max".to_string()),
+                ..InitialModelScopeOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(selected.thinking_level.as_deref(), Some("max"));
+        // The saved default, when it is in scope.
+        let selected = select_initial_model_scope(
+            &scope,
+            &InitialModelScopeOptions {
+                default_model: Some(ModelRef::new("acme", "slow")),
+                ..InitialModelScopeOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(selected.model.unwrap().key(), "acme/slow");
+        // Else the first scoped model.
+        let selected =
+            select_initial_model_scope(&scope, &InitialModelScopeOptions::default()).unwrap();
+        assert_eq!(selected.model.unwrap().key(), "acme/fast");
+        assert_eq!(selected.thinking_level.as_deref(), Some("low"));
+        assert_eq!(selected.scoped_models.len(), 2);
+    }
+
+    #[test]
+    fn an_unavailable_explicit_choice_is_an_error_unless_every_model_is_known() {
+        let scope = ModelScopeResult {
+            visible: vec![model("acme", "fast")],
+            ..ModelScopeResult::default()
+        };
+        let error = select_initial_model_scope(
+            &scope,
+            &InitialModelScopeOptions {
+                requested_model: Some(ModelRef::new("acme", "gone")),
+                ..InitialModelScopeOptions::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "Model is not available in the enabled scope: acme/gone"
+        );
+        // With every available model, an explicit choice may lie outside the scope (`--model`).
+        let selected = select_initial_model_scope(
+            &scope,
+            &InitialModelScopeOptions {
+                requested_model: Some(ModelRef::new("other", "big")),
+                available_models: Some(vec![model("other", "big")]),
+                ..InitialModelScopeOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(selected.model.unwrap().key(), "other/big");
+        // Still refused when it is nowhere.
+        let error = select_initial_model_scope(
+            &scope,
+            &InitialModelScopeOptions {
+                requested_model: Some(ModelRef::new("other", "gone")),
+                available_models: Some(vec![model("other", "big")]),
+                ..InitialModelScopeOptions::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error, "Model is not available: other/gone");
+    }
+
+    #[test]
+    fn a_default_outside_the_scope_is_used_only_when_nothing_is_scoped() {
+        let scope = ModelScopeResult {
+            visible: vec![model("acme", "fast"), model("other", "big")],
+            scoped_models: vec![],
+            ..ModelScopeResult::default()
+        };
+        let selected = select_initial_model_scope(
+            &scope,
+            &InitialModelScopeOptions {
+                default_model: Some(ModelRef::new("other", "big")),
+                ..InitialModelScopeOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(selected.model.unwrap().key(), "other/big");
+        assert_eq!(selected.thinking_level, None);
     }
 }

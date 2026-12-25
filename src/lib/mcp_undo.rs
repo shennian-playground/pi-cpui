@@ -6,11 +6,13 @@
 //! random token, and only the token reaches the browser. A server restart drops the store, which
 //! only ends the undo early.
 //!
-//! TODO(untranslated): `randomUUID()` — the token comes in (`hold_removed_entry()` takes it), so
-//! the crate needs no UUID generator.
-//! TODO(untranslated): `setTimeout()`/`clearTimeout()` — a held removal expires by the clock at
-//! `take()`, and `RemovalStore` drops a record once its token is taken, so no timer is needed;
-//! `heldRemovalCount()` is `count()`.
+//! TODO(untranslated): `randomUUID()` (`node:crypto`) — the token is the caller's, passed to
+//! `hold_removed_entry()`, so the crate needs no UUID generator; the source's `hold()` is the rest.
+//! TODO(untranslated): `setTimeout()`/`clearTimeout()` — the host's timers. Their work is the state
+//! machine: `expire(now)` is the timer's `forget(token, record)` at the deadline, `take()` drops a
+//! record it is asked for, and `put_back()` is `returnRemovedEntry()`. A host with a timer calls
+//! `expire(now)`; one without reads `count_at(now)`, which leaves an expired record to the next
+//! `take()`, `expire()` or `hold()`.
 
 use crate::lib::mcp_config_read::McpScope;
 use crate::lib::mcp_config_values::ConfigValue;
@@ -58,6 +60,21 @@ impl RemovalStore {
     /// How many removals are held.
     pub fn count(&self) -> usize {
         self.records.len()
+    }
+
+    /// How many removals are still held at `now`: `heldRemovalCount()` once the source's timers
+    /// have fired, which is `count()` for a host that calls `expire()`.
+    pub fn count_at(&self, now: u64) -> usize {
+        self.records
+            .iter()
+            .filter(|record| record.expires_at > now)
+            .count()
+    }
+
+    /// The timer the source sets in `hold()`: `setTimeout(() => forget(token, record),
+    /// max(0, expiresAt - now))` drops the record at its deadline.
+    pub fn expire(&mut self, now: u64) {
+        self.records.retain(|record| record.expires_at > now);
     }
 
     /// Puts a removal in the store, dropping the oldest while it is full.
@@ -220,5 +237,115 @@ mod tests {
         assert_eq!(store.count(), MCP_UNDO_MAX_RECORDS);
         assert_eq!(store.get("t0"), None, "the oldest went");
         assert_eq!(store.get("new").unwrap().removal.name, "new");
+    }
+}
+
+#[cfg(test)]
+mod mcp_undo_depth_tests {
+    //! The source's `hold()` / `takeRemovedEntry()` / `returnRemovedEntry()` / `heldRemovalCount()`
+    //! over the store: the token, the deadline, one undo per hold, and the oldest going first.
+    use super::*;
+
+    fn removed(name: &str, index: usize) -> McpRemovedEntry {
+        McpRemovedEntry {
+            scope: McpScope::Global,
+            name: name.to_string(),
+            path: "/agent/mcp.json".to_string(),
+            cwd: None,
+            entry: ConfigValue::object(vec![("command", ConfigValue::String("npx".to_string()))]),
+            index,
+        }
+    }
+
+    #[test]
+    fn the_timer_drops_a_record_at_its_deadline() {
+        let mut store = RemovalStore::new();
+        hold_removed_entry(
+            &mut store,
+            removed("docs", 0),
+            "t".to_string(),
+            1_000,
+            MCP_UNDO_TTL_MS,
+        );
+        // `expiresAt > now` keeps it; at the deadline the timer has fired.
+        assert_eq!(store.count_at(1_000), 1);
+        assert_eq!(store.count_at(60_999), 1);
+        assert_eq!(store.count_at(61_000), 0);
+        store.expire(60_999);
+        assert_eq!(store.count(), 1);
+        store.expire(61_000);
+        assert_eq!(store.count(), 0);
+        assert_eq!(store.take("t", 1_500), None, "the timer forgot it");
+    }
+
+    #[test]
+    fn a_hold_with_no_ttl_left_expires_at_once() {
+        // `setTimeout(..., Math.max(0, expiresAt - now))`: zero delay, and `take` sees
+        // `expiresAt > now` false.
+        let mut store = RemovalStore::new();
+        let (_, expires_at) =
+            hold_removed_entry(&mut store, removed("docs", 0), "t".to_string(), 1_000, 0);
+        assert_eq!(expires_at, 1_000);
+        assert_eq!(store.count_at(1_000), 0);
+        assert_eq!(store.take("t", 1_000), None);
+    }
+
+    #[test]
+    fn the_token_is_the_callers_and_is_returned_unchanged() {
+        let mut store = RemovalStore::new();
+        let (token, _) = hold_removed_entry(
+            &mut store,
+            removed("docs", 3),
+            "5f0c2b1e-8a44-4c2f-9d3a-1b2c3d4e5f60".to_string(),
+            0,
+            MCP_UNDO_TTL_MS,
+        );
+        assert_eq!(token, "5f0c2b1e-8a44-4c2f-9d3a-1b2c3d4e5f60");
+        let taken = store.take(&token, 1).unwrap();
+        assert_eq!(taken.token, token);
+        assert_eq!(taken.removal.index, 3);
+        assert_eq!(taken.expires_at, MCP_UNDO_TTL_MS);
+    }
+
+    #[test]
+    fn a_returned_removal_keeps_its_deadline() {
+        let mut store = RemovalStore::new();
+        hold_removed_entry(
+            &mut store,
+            removed("docs", 0),
+            "t".to_string(),
+            1_000,
+            MCP_UNDO_TTL_MS,
+        );
+        let taken = store.take("t", 2_000).unwrap();
+        store.put_back(taken.clone(), 3_000);
+        assert_eq!(store.get("t").unwrap().expires_at, 61_000, "not extended");
+        // Past the deadline it is not put back.
+        let mut store = RemovalStore::new();
+        store.hold(taken.clone());
+        store.expire(61_000);
+        store.put_back(taken, 61_000);
+        assert_eq!(store.count(), 0);
+    }
+
+    #[test]
+    fn a_full_store_drops_the_oldest_hold() {
+        let mut store = RemovalStore::new();
+        for index in 0..MCP_UNDO_MAX_RECORDS {
+            store.hold(McpHeldRemoval {
+                removal: removed(&format!("s{index}"), index),
+                token: format!("t{index}"),
+                expires_at: 1_000,
+            });
+        }
+        store.hold(McpHeldRemoval {
+            removal: removed("new", 0),
+            token: "new".to_string(),
+            expires_at: 1_000,
+        });
+        assert_eq!(store.count(), MCP_UNDO_MAX_RECORDS);
+        assert!(store.get("t0").is_none(), "the oldest went");
+        assert!(store.get("t1").is_some());
+        assert!(store.get("new").is_some());
     }
 }

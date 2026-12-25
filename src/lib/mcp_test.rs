@@ -37,9 +37,7 @@ use crate::lib::mcp_secrets::{
     arg_secret_parts, command_secret_parts, is_reference_only, mask_args, mask_command, mask_url,
     url_secret_parts, MaskedValue, SECRET_MASK,
 };
-use crate::lib::mcp_sign_out::{
-    mcp_oauth_url, mcp_sign_in_key, McpSignOutCounts, SignOutGuard,
-};
+use crate::lib::mcp_sign_out::{mcp_oauth_url, mcp_sign_in_key, McpSignOutCounts, SignOutGuard};
 use crate::lib::text_cut::{shorten_text, slice_text};
 
 pub const MODULE: &str = "lib/mcp-test.ts";
@@ -152,15 +150,26 @@ pub struct ToolAnnotations {
 
 /// The start of a message, masked and then shortened.
 pub fn head_of(text: &str, redact: &dyn Fn(&str) -> String, max: usize) -> String {
-    shorten_text(&redact(&slice_text(text, 0, Some(REDACT_WINDOW_CHARS as i64))), max as i64)
+    shorten_text(
+        &redact(&slice_text(text, 0, Some(REDACT_WINDOW_CHARS as i64))),
+        max as i64,
+    )
 }
 
 /// The end of a stderr tail, masked and then shortened.
 pub fn tail_of(text: &str, redact: &dyn Fn(&str) -> String, max: usize) -> String {
     let start = text.chars().count().saturating_sub(REDACT_WINDOW_CHARS);
-    let masked = redact(&slice_text(text, start as i64, Some(text.chars().count() as i64)));
+    let masked = redact(&slice_text(
+        text,
+        start as i64,
+        Some(text.chars().count() as i64),
+    ));
     let length = masked.chars().count();
-    slice_text(&masked, length.saturating_sub(max) as i64, Some(length as i64))
+    slice_text(
+        &masked,
+        length.saturating_sub(max) as i64,
+        Some(length as i64),
+    )
 }
 
 /// A status's `error`, as a test and a session's MCP host record it: masked, then its start.
@@ -365,7 +374,8 @@ fn replace_text(text: &str, replacement: &Replacement) -> String {
             let before = text[..index].chars().next_back();
             let after = text[index + replacement.raw.len()..].chars().next();
             let whole_word = !replacement.word
-                || (!before.is_some_and(is_word_character) && !after.is_some_and(is_word_character));
+                || (!before.is_some_and(is_word_character)
+                    && !after.is_some_and(is_word_character));
             if whole_word {
                 result.push_str(&replacement.shown);
                 index += replacement.raw.len();
@@ -392,7 +402,11 @@ pub fn tool_exposure(config: &ConfigValue, name: &str) -> String {
         .get("toolExposure")
         .and_then(|overrides| overrides.get(name))
         .and_then(|exposure| exposure.as_str());
-    let exposure = own.or_else(|| config.get("exposure").and_then(|exposure| exposure.as_str()));
+    let exposure = own.or_else(|| {
+        config
+            .get("exposure")
+            .and_then(|exposure| exposure.as_str())
+    });
     match exposure {
         Some(exposure) if EXPOSURES.contains(&exposure) => exposure.to_string(),
         _ => config
@@ -405,7 +419,11 @@ pub fn tool_exposure(config: &ConfigValue, name: &str) -> String {
 
 /// One listed tool, as the panel shows it: only strings are read, since every other field is
 /// whatever the server sent.
-pub fn describe_tool(tool: &TestTool, config: &ConfigValue, redact: &dyn Fn(&str) -> String) -> McpTestTool {
+pub fn describe_tool(
+    tool: &TestTool,
+    config: &ConfigValue,
+    redact: &dyn Fn(&str) -> String,
+) -> McpTestTool {
     let text = [
         tool.description.as_deref(),
         tool.title.as_deref(),
@@ -428,7 +446,10 @@ pub fn describe_tool(tool: &TestTool, config: &ConfigValue, redact: &dyn Fn(&str
 }
 
 /// What the server said about itself; pi-mcp checks that `name` and `version` are strings.
-pub fn describe_server_info(info: &McpTestServerInfo, redact: &dyn Fn(&str) -> String) -> McpTestServerInfo {
+pub fn describe_server_info(
+    info: &McpTestServerInfo,
+    redact: &dyn Fn(&str) -> String,
+) -> McpTestServerInfo {
     McpTestServerInfo {
         name: head_of(&info.name, redact, TEXT_MAX_CHARS),
         version: head_of(&info.version, redact, TEXT_MAX_CHARS),
@@ -588,9 +609,7 @@ impl CommandQueue {
         let ticket = self.next;
         self.next += 1;
         self.waiting.push(ticket);
-        self
-            .waiting
-            .sort_unstable();
+        self.waiting.sort_unstable();
         ticket
     }
 
@@ -662,15 +681,9 @@ mod tests {
 
     #[test]
     fn a_shell_command_value_is_what_blocks_the_event_loop() {
-        let config = object(vec![(
-            "env",
-            object(vec![("TOKEN", s("!op read token"))]),
-        )]);
+        let config = object(vec![("env", object(vec![("TOKEN", s("!op read token"))]))]);
         assert!(runs_shell_command(&config));
-        let config = object(vec![(
-            "env",
-            object(vec![("TOKEN", s("${TOKEN}"))]),
-        )]);
+        let config = object(vec![("env", object(vec![("TOKEN", s("${TOKEN}"))]))]);
         assert!(!runs_shell_command(&config));
         // Only the values pi resolves are read: an `!command` in `cwd` is not one.
         let config = object(vec![("cwd", s("!pwd"))]);
@@ -679,10 +692,7 @@ mod tests {
 
     #[test]
     fn a_resolved_secret_is_masked_in_a_message() {
-        let config = object(vec![(
-            "env",
-            object(vec![("API_KEY", s("${API_KEY}"))]),
-        )]);
+        let config = object(vec![("env", object(vec![("API_KEY", s("${API_KEY}"))]))]);
         let transports = vec![TransportOptions {
             env: vec![("API_KEY".to_string(), "supersecret123".to_string())],
             headers: Vec::new(),
@@ -708,10 +718,7 @@ mod tests {
     fn a_word_of_a_secret_is_masked_only_as_a_word() {
         let config = object(vec![("url", s("https://example.com/mcp"))]);
         let transports = vec![TransportOptions {
-            headers: vec![(
-                "Authorization".to_string(),
-                "Bearer abcdefgh".to_string(),
-            )],
+            headers: vec![("Authorization".to_string(), "Bearer abcdefgh".to_string())],
             ..TransportOptions::default()
         }];
         let redactor = TestRedactor::new(&config, &transports, &[], &no_json);
@@ -731,10 +738,7 @@ mod tests {
 
     #[test]
     fn a_failed_shell_command_is_masked_where_the_sdk_quotes_it() {
-        let config = object(vec![(
-            "env",
-            object(vec![("TOKEN", s("!op read token"))]),
-        )]);
+        let config = object(vec![("env", object(vec![("TOKEN", s("!op read token"))]))]);
         let redactor = TestRedactor::new(&config, &[], &[], &no_json);
         assert_eq!(
             redactor.redact("failed from shell command: op read token"),
@@ -818,7 +822,9 @@ mod tests {
             ..tool
         };
         assert_eq!(
-            describe_tool(&tool, &config, &identity).description.as_deref(),
+            describe_tool(&tool, &config, &identity)
+                .description
+                .as_deref(),
             Some("Search")
         );
         // A blank name is no description at all.
@@ -852,7 +858,8 @@ mod tests {
 
     #[test]
     fn the_stderr_tail_the_sdk_appended_comes_off_the_message() {
-        let (error, stderr) = split_stderr("boom\nchild failed\nmore", Some("child failed\nmore\n"));
+        let (error, stderr) =
+            split_stderr("boom\nchild failed\nmore", Some("child failed\nmore\n"));
         assert_eq!(error, "boom");
         assert_eq!(stderr.as_deref(), Some("child failed\nmore"));
         // Nothing from the transport: the message is all there is.
@@ -874,9 +881,15 @@ mod tests {
 
     #[test]
     fn a_requests_timeout_is_the_entrys_or_the_panels() {
-        assert_eq!(entry_timeout(&object(vec![]), MCP_TEST_REQUEST_TIMEOUT_MS), 15.0);
         assert_eq!(
-            entry_timeout(&object(vec![("timeout", ConfigValue::Number(5.0))]), MCP_TEST_REQUEST_TIMEOUT_MS),
+            entry_timeout(&object(vec![]), MCP_TEST_REQUEST_TIMEOUT_MS),
+            15.0
+        );
+        assert_eq!(
+            entry_timeout(
+                &object(vec![("timeout", ConfigValue::Number(5.0))]),
+                MCP_TEST_REQUEST_TIMEOUT_MS
+            ),
             5.0
         );
         assert_eq!(
@@ -885,7 +898,10 @@ mod tests {
             "the SDK's 60 s is still the entry's own limit"
         );
         assert_eq!(
-            entry_timeout(&object(vec![("timeout", s("nope"))]), MCP_TEST_REQUEST_TIMEOUT_MS),
+            entry_timeout(
+                &object(vec![("timeout", s("nope"))]),
+                MCP_TEST_REQUEST_TIMEOUT_MS
+            ),
             15.0,
             "a value that is not a number falls back to the SDK's default"
         );
@@ -967,5 +983,148 @@ mod tests {
         queue.release(second);
         assert_eq!(queue.waiting(), 0);
         assert!(!queue.is_turn(second), "a released place has no turn");
+    }
+}
+
+#[cfg(test)]
+mod mcp_test_depth_tests {
+    //! The decisions `testMcpServer()` and `connectForTest()` make without the SDK: the entry's
+    //! timeout, the state a connection reports, the run that never reached the server, the key
+    //! presses join under, who is still waiting, and the queue of shell-command tests.
+    use super::*;
+
+    fn target(config: ConfigValue) -> McpTestTarget {
+        McpTestTarget {
+            scope: "project",
+            name: "docs".to_string(),
+            source_path: "/repo/.pi/mcp.json".to_string(),
+            config_key: "key-1".to_string(),
+            config,
+            cwd: "/repo".to_string(),
+        }
+    }
+
+    #[test]
+    fn the_entry_timeout_is_the_shorter_of_its_own_and_the_request_limit() {
+        // `Math.min(config.timeout ?? 60, requestTimeoutMs / 1000)`.
+        let unset = ConfigValue::object(vec![]);
+        assert_eq!(entry_timeout(&unset, MCP_TEST_REQUEST_TIMEOUT_MS), 15.0);
+        let own = ConfigValue::object(vec![("timeout", ConfigValue::Number(5.0))]);
+        assert_eq!(entry_timeout(&own, MCP_TEST_REQUEST_TIMEOUT_MS), 5.0);
+        let long = ConfigValue::object(vec![("timeout", ConfigValue::Number(120.0))]);
+        assert_eq!(entry_timeout(&long, MCP_TEST_REQUEST_TIMEOUT_MS), 15.0);
+        // The SDK's own default is 60 seconds.
+        assert_eq!(entry_timeout(&unset, 60_000), 60.0);
+        assert_eq!(entry_timeout(&unset, 120_000), 60.0);
+    }
+
+    #[test]
+    fn a_connection_state_is_connected_needs_auth_or_failed() {
+        assert_eq!(connection_state("connected"), "connected");
+        assert_eq!(connection_state("needs-auth"), "needs-auth");
+        assert_eq!(connection_state("failed"), "failed");
+        assert_eq!(connection_state("closed"), "failed");
+        assert_eq!(connection_state(""), "failed");
+    }
+
+    #[test]
+    fn a_run_that_never_reached_the_server_is_failed_and_empty() {
+        let run = not_run(false, false, 0);
+        assert_eq!(run.state, "failed");
+        assert!(run.tools.is_empty());
+        assert_eq!(run.tool_count, 0);
+        assert_eq!(run.duration_ms, 0);
+        assert!(!run.timed_out);
+        assert!(!run.queue_timed_out);
+        let timed_out = not_run(true, false, 1_200);
+        assert!(timed_out.timed_out);
+        assert_eq!(timed_out.duration_ms, 1_200);
+        let queue = not_run(false, true, 0);
+        assert!(queue.queue_timed_out);
+        assert!(!queue.timed_out);
+    }
+
+    #[test]
+    fn presses_join_under_file_name_content_folder_and_sign_outs() {
+        let key = flight_key(&target(ConfigValue::object(vec![])), 0);
+        assert_eq!(
+            key,
+            [
+                "project",
+                "/repo/.pi/mcp.json",
+                "docs",
+                "key-1",
+                "/repo",
+                "0"
+            ]
+            .join("\0")
+        );
+        // A sign-out since the test started makes a new key: the press starts a test of its own.
+        assert_ne!(key, flight_key(&target(ConfigValue::object(vec![])), 1));
+    }
+
+    #[test]
+    fn a_sign_out_count_is_read_through_the_sign_in_key() {
+        let counts = McpSignOutCounts::new();
+        let config = ConfigValue::object(vec![
+            ("url", ConfigValue::String("https://x/mcp".to_string())),
+            (
+                "oauth",
+                ConfigValue::object(vec![("clientId", ConfigValue::String("id".to_string()))]),
+            ),
+        ]);
+        let target = target(config);
+        assert_eq!(sign_outs_of(&target, &counts), 0);
+        let key = mcp_sign_in_key("docs", "https://x/mcp").unwrap();
+        counts.note_sign_out(&key);
+        assert_eq!(sign_outs_of(&target, &counts), 1);
+        // An entry without an OAuth URL has no key: 0, not an error.
+        let plain = target(ConfigValue::object(vec![(
+            "command",
+            ConfigValue::String("npx".to_string()),
+        )]));
+        assert_eq!(sign_outs_of(&plain, &counts), 0);
+    }
+
+    #[test]
+    fn a_test_is_cancelled_when_its_last_waiting_caller_leaves() {
+        let mut callers = FlightCallers::default();
+        // A caller that joins with an aborted signal leaves at once; it was the only one.
+        assert!(callers.join(true));
+        assert!(callers.cancelled());
+        // A second join on a cancelled test is not a new cancellation.
+        assert!(!callers.join(true));
+        // One caller without a signal never gives up, so leaving cancels nothing.
+        let mut callers = FlightCallers::default();
+        callers.join_unbounded();
+        assert!(!callers.join(false));
+        assert!(!callers.leave());
+        assert!(!callers.cancelled());
+        // Two waiting callers: only the second leaving cancels.
+        let mut callers = FlightCallers::default();
+        callers.join(false);
+        callers.join(false);
+        assert!(!callers.leave());
+        assert_eq!(callers.waiting(), 1);
+        assert!(callers.leave());
+    }
+
+    #[test]
+    fn a_queue_place_waits_for_every_place_ahead() {
+        let mut queue = CommandQueue::default();
+        let first = queue.take();
+        let second = queue.take();
+        let third = queue.take();
+        assert_eq!(queue.waiting(), 3);
+        assert!(queue.is_turn(first));
+        assert!(!queue.is_turn(second));
+        queue.release(first);
+        assert!(queue.is_turn(second));
+        // A place that gave up while waiting releases without ever taking a turn.
+        queue.release(second);
+        assert!(queue.is_turn(third));
+        queue.release(third);
+        assert_eq!(queue.waiting(), 0);
+        assert!(!queue.is_turn(third));
     }
 }

@@ -17,10 +17,16 @@ pub const ENDPOINTS: [(&str, &str); 10] = [
     ("deepseek", "https://api.deepseek.com/user/balance"),
     ("openrouter", "https://openrouter.ai/api/v1/key"),
     ("moonshotai", "https://api.moonshot.ai/v1/users/me/balance"),
-    ("moonshotai-cn", "https://api.moonshot.cn/v1/users/me/balance"),
+    (
+        "moonshotai-cn",
+        "https://api.moonshot.cn/v1/users/me/balance",
+    ),
     ("minimax", "https://api.minimax.io"),
     ("minimax-cn", "https://api.minimaxi.com"),
-    ("vercel-ai-gateway", "https://ai-gateway.vercel.sh/v1/credits"),
+    (
+        "vercel-ai-gateway",
+        "https://ai-gateway.vercel.sh/v1/credits",
+    ),
     ("opencode-go", "https://opencode.ai/zen/go/v1/usage"),
     ("kimi-coding", "https://api.kimi.com/coding/v1/usages"),
 ];
@@ -166,7 +172,9 @@ impl ProviderUsageResult {
     pub fn message(&self) -> Option<&str> {
         match self {
             Self::Ready { .. } => None,
-            Self::AuthUnavailable { message, .. } | Self::QueryFailed { message, .. } => Some(message),
+            Self::AuthUnavailable { message, .. } | Self::QueryFailed { message, .. } => {
+                Some(message)
+            }
         }
     }
 }
@@ -276,7 +284,10 @@ pub trait ProviderUsageHost {
 }
 
 /// `queryProviderUsage()`: the provider's usage, or why it cannot be read.
-pub fn query_provider_usage(provider_id: &str, host: &dyn ProviderUsageHost) -> ProviderUsageResult {
+pub fn query_provider_usage(
+    provider_id: &str,
+    host: &dyn ProviderUsageHost,
+) -> ProviderUsageResult {
     let query_failed = || ProviderUsageResult::QueryFailed {
         provider_id: provider_id.to_string(),
         message: "The provider usage query failed.".to_string(),
@@ -369,7 +380,9 @@ pub fn fetch_json(
 ) -> Result<ConfigValue, String> {
     if let Some(base_url) = auth.base_url.as_deref() {
         if !is_official_provider_usage_origin(provider_id, Some(base_url)) {
-            return Err("A custom provider origin cannot be used for official usage queries.".to_string());
+            return Err(
+                "A custom provider origin cannot be used for official usage queries.".to_string(),
+            );
         }
     }
     let mut headers = UsageHeaders::new();
@@ -487,9 +500,8 @@ fn nonnegative(value: Option<&ConfigValue>) -> Option<f64> {
 
 /// `nonnegativeInteger()`: a whole number pi can hold without losing precision.
 fn nonnegative_integer(value: Option<&ConfigValue>) -> Option<f64> {
-    nonnegative(value).filter(|number| {
-        number.fract() == 0.0 && number.abs() <= 9_007_199_254_740_991.0
-    })
+    nonnegative(value)
+        .filter(|number| number.fract() == 0.0 && number.abs() <= 9_007_199_254_740_991.0)
 }
 
 /// `String(value)` of a JS number.
@@ -518,7 +530,9 @@ fn is_decimal(text: &str) -> bool {
         None => (digits, None),
     };
     let whole_ok = whole == "0"
-        || (!whole.is_empty() && !whole.starts_with('0') && whole.chars().all(|c| c.is_ascii_digit()));
+        || (!whole.is_empty()
+            && !whole.starts_with('0')
+            && whole.chars().all(|c| c.is_ascii_digit()));
     let fraction_ok = match fraction {
         None => true,
         Some(fraction) => !fraction.is_empty() && fraction.chars().all(|c| c.is_ascii_digit()),
@@ -550,9 +564,10 @@ pub fn epoch_seconds(value: Option<&ConfigValue>) -> Option<f64> {
 
 /// `Date.parse()` for the ISO-8601 forms the usage endpoints send.
 ///
-/// TODO(untranslated): `Date.parse()` also accepts a long tail of implementation-defined formats;
-/// only `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM[:SS[.sss]]` with `Z` or an offset, and a bare epoch are read
-/// here.
+/// TODO(untranslated): `Date.parse()` also accepts a long tail of implementation-defined formats
+/// (RFC 2822, `MM/DD/YYYY`, a time without a zone); only `YYYY-MM-DD`,
+/// `YYYY-MM-DDTHH:MM[:SS[.sss]]` with `Z` or an offset, and `YYYY-MM-DD HH:MM:SS` are read here. A
+/// bare epoch is no `Date.parse()` format: `epochSeconds()` reads a number by itself.
 pub fn date_parse_ms(text: &str) -> Option<f64> {
     let text = text.trim();
     let (date, rest) = match text.find(['T', ' ']) {
@@ -681,7 +696,13 @@ fn percent_bucket(id: &str, label: &str, used: f64) -> UsageBucket {
     }
 }
 
-fn metric(id: &str, label: &str, value: UsageMetricValue, unit: Option<UsageUnit>, currency: Option<String>) -> UsageMetric {
+fn metric(
+    id: &str,
+    label: &str,
+    value: UsageMetricValue,
+    unit: Option<UsageUnit>,
+    currency: Option<String>,
+) -> UsageMetric {
     UsageMetric {
         id: id.to_string(),
         label: label.to_string(),
@@ -692,14 +713,26 @@ fn metric(id: &str, label: &str, value: UsageMetricValue, unit: Option<UsageUnit
 }
 
 /// `addGroup()` of `normalizeCodex()`: a rate limit's two windows.
-fn add_codex_group(buckets: &mut Vec<UsageBucket>, group: &ConfigValue, group_label: &str, group_id: &str) {
-    for (position, key) in [("primary", "primary_window"), ("secondary", "secondary_window")] {
+fn add_codex_group(
+    buckets: &mut Vec<UsageBucket>,
+    group: &ConfigValue,
+    group_label: &str,
+    group_id: &str,
+) {
+    for (position, key) in [
+        ("primary", "primary_window"),
+        ("secondary", "secondary_window"),
+    ] {
         let window = record_value(Some(group)).and_then(|group| group.get(key));
         let Some(used) = number_value(field(window, "used_percent")) else {
             continue;
         };
         let seconds = number_value(field(window, "limit_window_seconds"));
-        let mut bucket = percent_bucket(&format!("{group_id}:{position}"), &window_label(seconds), used);
+        let mut bucket = percent_bucket(
+            &format!("{group_id}:{position}"),
+            &window_label(seconds),
+            used,
+        );
         if group_id != "codex" {
             bucket.group_label = Some(group_label.to_string());
         }
@@ -761,7 +794,14 @@ fn normalize_deepseek(payload: &ConfigValue, captured_at: f64) -> Result<UsageRe
     result.metrics.push(metric(
         "availability",
         "API calls",
-        UsageMetricValue::Text(if available { "Available" } else { "Unavailable" }.to_string()),
+        UsageMetricValue::Text(
+            if available {
+                "Available"
+            } else {
+                "Unavailable"
+            }
+            .to_string(),
+        ),
         None,
         None,
     ));
@@ -772,7 +812,9 @@ fn normalize_deepseek(payload: &ConfigValue, captured_at: f64) -> Result<UsageRe
     for row in &rows {
         let value = record_value(Some(row));
         let currency = match field(value, "currency") {
-            Some(ConfigValue::String(currency)) if currency == "CNY" || currency == "USD" => currency.clone(),
+            Some(ConfigValue::String(currency)) if currency == "CNY" || currency == "USD" => {
+                currency.clone()
+            }
             _ => continue,
         };
         for (id, label, field_name) in [
@@ -872,7 +914,11 @@ fn normalize_vercel(payload: &ConfigValue, captured_at: f64) -> Result<UsageRepo
     Ok(result)
 }
 
-fn normalize_moonshot(provider_id: &str, payload: &ConfigValue, captured_at: f64) -> Result<UsageReport, String> {
+fn normalize_moonshot(
+    provider_id: &str,
+    payload: &ConfigValue,
+    captured_at: f64,
+) -> Result<UsageReport, String> {
     let data = record_value(payload.get("data"));
     let code_ok = matches!(payload.get("code"), Some(ConfigValue::Number(code)) if *code == 0.0);
     let status_ok = matches!(payload.get("status"), Some(ConfigValue::Bool(true)));
@@ -902,7 +948,11 @@ fn normalize_moonshot(provider_id: &str, payload: &ConfigValue, captured_at: f64
     Ok(result)
 }
 
-fn normalize_minimax(provider_id: &str, payload: &ConfigValue, captured_at: f64) -> Result<UsageReport, String> {
+fn normalize_minimax(
+    provider_id: &str,
+    payload: &ConfigValue,
+    captured_at: f64,
+) -> Result<UsageReport, String> {
     let base = record_value(payload.get("base_resp"));
     if base.is_some() {
         let code = field(base, "status_code");
@@ -916,10 +966,30 @@ fn normalize_minimax(provider_id: &str, payload: &ConfigValue, captured_at: f64)
             let Some(row) = record_value(Some(row)) else {
                 continue;
             };
-            let group_label =
-                string_value(row.get("model_name")).unwrap_or_else(|| format!("Quota {}", index + 1));
-            add_minimax_window(&mut result.buckets, row, &group_label, "interval", "current_interval_remaining_percent", "current_interval_usage_count", "current_interval_total_count", "end_time", "start_time");
-            add_minimax_window(&mut result.buckets, row, &group_label, "weekly", "current_weekly_remaining_percent", "current_weekly_usage_count", "current_weekly_total_count", "weekly_end_time", "weekly_start_time");
+            let group_label = string_value(row.get("model_name"))
+                .unwrap_or_else(|| format!("Quota {}", index + 1));
+            add_minimax_window(
+                &mut result.buckets,
+                row,
+                &group_label,
+                "interval",
+                "current_interval_remaining_percent",
+                "current_interval_usage_count",
+                "current_interval_total_count",
+                "end_time",
+                "start_time",
+            );
+            add_minimax_window(
+                &mut result.buckets,
+                row,
+                &group_label,
+                "weekly",
+                "current_weekly_remaining_percent",
+                "current_weekly_usage_count",
+                "current_weekly_total_count",
+                "weekly_end_time",
+                "weekly_start_time",
+            );
         }
         if result.buckets.is_empty() {
             return Err("MiniMax returned no quota data.".to_string());
@@ -970,7 +1040,11 @@ fn add_minimax_window(
     let end = number_value(row.get(end_field));
     let start = number_value(row.get(start_field));
     let percent = nonnegative(row.get(percent_field));
-    let label = if suffix == "weekly" { "Weekly" } else { "Rolling" };
+    let label = if suffix == "weekly" {
+        "Weekly"
+    } else {
+        "Rolling"
+    };
     if status == Some(3.0) {
         buckets.push(UsageBucket {
             id: format!("{group_label}:{suffix}"),
@@ -1070,7 +1144,13 @@ fn normalize_kimi_coding(payload: &ConfigValue, captured_at: f64) -> Result<Usag
     // rate-limit windows, each with its own duration.
     let mut result = report("kimi-coding", captured_at);
     let mut buckets = Vec::new();
-    add_kimi_bucket(&mut buckets, "usage", "Overall", record_value(payload.get("usage")), None);
+    add_kimi_bucket(
+        &mut buckets,
+        "usage",
+        "Overall",
+        record_value(payload.get("usage")),
+        None,
+    );
     let limits = match payload.get("limits") {
         Some(ConfigValue::Array(limits)) => limits.clone(),
         _ => Vec::new(),
@@ -1079,13 +1159,12 @@ fn normalize_kimi_coding(payload: &ConfigValue, captured_at: f64) -> Result<Usag
         let value = record_value(Some(item));
         let window = value.and_then(|value| record_value(value.get("window")));
         let duration = nonnegative(field(window, "duration"));
-        let unit_seconds = string_value(field(window, "timeUnit"))
-            .and_then(|unit| {
-                KIMI_TIME_UNIT_SECONDS
-                    .iter()
-                    .find(|(name, _)| *name == unit)
-                    .map(|(_, seconds)| *seconds)
-            });
+        let unit_seconds = string_value(field(window, "timeUnit")).and_then(|unit| {
+            KIMI_TIME_UNIT_SECONDS
+                .iter()
+                .find(|(name, _)| *name == unit)
+                .map(|(_, seconds)| *seconds)
+        });
         let seconds = match (duration, unit_seconds) {
             (Some(duration), Some(unit)) if unit != 0.0 => Some(duration * unit),
             _ => None,
@@ -1102,7 +1181,9 @@ fn normalize_kimi_coding(payload: &ConfigValue, captured_at: f64) -> Result<Usag
     if result.buckets.is_empty() {
         return Err("Kimi returned no usage data.".to_string());
     }
-    if let Some(parallel) = nonnegative_integer(field(record_value(payload.get("parallel")), "limit")) {
+    if let Some(parallel) =
+        nonnegative_integer(field(record_value(payload.get("parallel")), "limit"))
+    {
         result.metrics.push(metric(
             "parallel",
             "Parallel requests",
@@ -1111,7 +1192,8 @@ fn normalize_kimi_coding(payload: &ConfigValue, captured_at: f64) -> Result<Usag
             None,
         ));
     }
-    let membership = record_value(payload.get("user")).and_then(|user| record_value(user.get("membership")));
+    let membership =
+        record_value(payload.get("user")).and_then(|user| record_value(user.get("membership")));
     if let Some(level) = string_value(field(membership, "level")) {
         // `level.replace(/^LEVEL_/u, "")`.
         let level = level.strip_prefix("LEVEL_").unwrap_or(&level).to_string();
@@ -1136,10 +1218,11 @@ fn add_kimi_bucket(
 ) {
     let limit = nonnegative_integer(field(detail, "limit"));
     let used = nonnegative_integer(field(detail, "used"));
-    let remaining = nonnegative_integer(field(detail, "remaining")).or_else(|| match (limit, used) {
-        (Some(limit), Some(used)) => Some(0.0_f64.max(limit - used)),
-        _ => None,
-    });
+    let remaining =
+        nonnegative_integer(field(detail, "remaining")).or_else(|| match (limit, used) {
+            (Some(limit), Some(used)) => Some(0.0_f64.max(limit - used)),
+            _ => None,
+        });
     let (Some(limit), Some(remaining)) = (limit, remaining) else {
         return;
     };
@@ -1255,12 +1338,18 @@ mod tests {
     }
 
     fn skip_space(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-        while chars.peek().is_some_and(|character| character.is_whitespace()) {
+        while chars
+            .peek()
+            .is_some_and(|character| character.is_whitespace())
+        {
             chars.next();
         }
     }
 
-    fn expect(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, word: &str) -> Result<(), String> {
+    fn expect(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+        word: &str,
+    ) -> Result<(), String> {
         for expected in word.chars() {
             if chars.next() != Some(expected) {
                 return Err("Unexpected token in JSON".to_string());
@@ -1269,7 +1358,9 @@ mod tests {
         Ok(())
     }
 
-    fn parse_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Result<String, String> {
+    fn parse_string(
+        chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    ) -> Result<String, String> {
         if chars.next() != Some('"') {
             return Err("Unexpected token in JSON".to_string());
         }
@@ -1318,17 +1409,26 @@ mod tests {
             "openai-codex",
             Some("https://chatgpt.com/backend-api/wham/usage")
         ));
-        assert!(is_official_provider_usage_origin("deepseek", Some("https://api.deepseek.com/v1")));
+        assert!(is_official_provider_usage_origin(
+            "deepseek",
+            Some("https://api.deepseek.com/v1")
+        ));
         // A subdomain, another scheme or another host is not.
         for base_url in [
             "https://eu.api.deepseek.com/v1",
             "http://api.deepseek.com",
             "https://gateway.invalid",
         ] {
-            assert!(!is_official_provider_usage_origin("deepseek", Some(base_url)), "{base_url}");
+            assert!(
+                !is_official_provider_usage_origin("deepseek", Some(base_url)),
+                "{base_url}"
+            );
         }
         assert!(!is_official_provider_usage_origin("deepseek", None));
-        assert!(!is_official_provider_usage_origin("acme", Some("https://acme.invalid")));
+        assert!(!is_official_provider_usage_origin(
+            "acme",
+            Some("https://acme.invalid")
+        ));
         assert_eq!(
             origin_of("https://user:pass@api.deepseek.com:443/v1").as_deref(),
             Some("https://api.deepseek.com:443"),
@@ -1340,7 +1440,11 @@ mod tests {
     fn a_bearer_token_is_read_out_of_the_authorization_header() {
         assert_eq!(bearer_token(Some("Bearer abc")), Some("abc"));
         assert_eq!(bearer_token(Some("bearer   abc")), Some("abc"));
-        assert_eq!(bearer_token(Some("Bearer  abc ")), Some("abc "), "(.+) keeps a trailing space");
+        assert_eq!(
+            bearer_token(Some("Bearer  abc ")),
+            Some("abc "),
+            "(.+) keeps a trailing space"
+        );
         for value in ["Basic abc", "Bearer", "Bearer ", "Bearer a\nb"] {
             assert_eq!(bearer_token(Some(value)), None, "{value}");
         }
@@ -1371,16 +1475,26 @@ mod tests {
         for text in ["01.5", "1.", ".5", "1e5", "abc", ""] {
             assert_eq!(decimal(Some(&s(text))), None, "{text}");
         }
-        assert_eq!(decimal(Some(&s(&"1".repeat(65)))), None, "over 64 characters");
+        assert_eq!(
+            decimal(Some(&s(&"1".repeat(65)))),
+            None,
+            "over 64 characters"
+        );
 
-        assert_eq!(epoch_seconds(Some(&n(1_700_000_000.0))), Some(1_700_000_000.0));
+        assert_eq!(
+            epoch_seconds(Some(&n(1_700_000_000.0))),
+            Some(1_700_000_000.0)
+        );
         assert_eq!(
             epoch_seconds(Some(&n(1_700_000_000_500.0))),
             Some(1_700_000_000.0),
             "milliseconds"
         );
         assert_eq!(epoch_seconds(Some(&s("1970-01-01T00:01:00Z"))), Some(60.0));
-        assert_eq!(epoch_seconds(Some(&s("1970-01-01T01:00:00+01:00"))), Some(0.0));
+        assert_eq!(
+            epoch_seconds(Some(&s("1970-01-01T01:00:00+01:00"))),
+            Some(0.0)
+        );
         assert_eq!(epoch_seconds(Some(&s("2023-11-14"))), Some(1_699_920_000.0));
         assert_eq!(epoch_seconds(Some(&s("not a date"))), None);
         assert_eq!(epoch_seconds(Some(&s("  "))), None);
@@ -1439,7 +1553,10 @@ mod tests {
                     ),
                 ])]),
             ),
-            ("credits", object(vec![("unlimited", ConfigValue::Bool(true))])),
+            (
+                "credits",
+                object(vec![("unlimited", ConfigValue::Bool(true))]),
+            ),
         ]);
         let report = normalize_provider_usage_payload("openai-codex", &payload, 1_000.0).unwrap();
         assert_eq!(report.provider_name, "OpenAI Codex");
@@ -1493,7 +1610,8 @@ mod tests {
         );
 
         // Nothing at all is an error.
-        let error = normalize_provider_usage_payload("openai-codex", &object(vec![]), 0.0).unwrap_err();
+        let error =
+            normalize_provider_usage_payload("openai-codex", &object(vec![]), 0.0).unwrap_err();
         assert_eq!(error, "Codex returned no usage data.");
     }
 
@@ -1517,7 +1635,11 @@ mod tests {
         ]);
         let report = normalize_provider_usage_payload("deepseek", &payload, 0.0).unwrap();
         assert_eq!(report.provider_name, "DeepSeek");
-        let ids: Vec<&str> = report.metrics.iter().map(|metric| metric.id.as_str()).collect();
+        let ids: Vec<&str> = report
+            .metrics
+            .iter()
+            .map(|metric| metric.id.as_str())
+            .collect();
         assert_eq!(
             ids,
             vec![
@@ -1533,13 +1655,19 @@ mod tests {
             report.metrics[0].value,
             UsageMetricValue::Text("Available".to_string())
         );
-        assert_eq!(report.metrics[1].value, UsageMetricValue::Text("12.50".to_string()));
+        assert_eq!(
+            report.metrics[1].value,
+            UsageMetricValue::Text("12.50".to_string())
+        );
         assert_eq!(report.metrics[1].currency.as_deref(), Some("USD"));
         assert_eq!(report.metrics[1].unit, Some(UsageUnit::Currency));
         // An unavailable account still reports, and no rows at all is an error.
         let payload = object(vec![
             ("is_available", ConfigValue::Bool(false)),
-            ("balance_infos", array(vec![object(vec![("currency", s("USD"))])])),
+            (
+                "balance_infos",
+                array(vec![object(vec![("currency", s("USD"))])]),
+            ),
         ]);
         let report = normalize_provider_usage_payload("deepseek", &payload, 0.0).unwrap();
         assert_eq!(
@@ -1577,12 +1705,16 @@ mod tests {
         assert_eq!(report.metrics[3].id, "total");
         assert_eq!(report.metrics[3].value, UsageMetricValue::Number(300.0));
         // No key data at all.
-        let error = normalize_provider_usage_payload("openrouter", &object(vec![]), 0.0).unwrap_err();
+        let error =
+            normalize_provider_usage_payload("openrouter", &object(vec![]), 0.0).unwrap_err();
         assert_eq!(error, "OpenRouter returned no key data.");
         // Key data with nothing to show.
-        let error =
-            normalize_provider_usage_payload("openrouter", &object(vec![("data", object(vec![]))]), 0.0)
-                .unwrap_err();
+        let error = normalize_provider_usage_payload(
+            "openrouter",
+            &object(vec![("data", object(vec![]))]),
+            0.0,
+        )
+        .unwrap_err();
         assert_eq!(error, "OpenRouter returned no usage data.");
     }
 
@@ -1591,12 +1723,23 @@ mod tests {
         let payload = object(vec![("balance", s("42.00")), ("total_used", n(100.5))]);
         let report = normalize_provider_usage_payload("vercel-ai-gateway", &payload, 0.0).unwrap();
         assert_eq!(report.provider_name, "Vercel AI Gateway");
-        let ids: Vec<&str> = report.metrics.iter().map(|metric| metric.id.as_str()).collect();
+        let ids: Vec<&str> = report
+            .metrics
+            .iter()
+            .map(|metric| metric.id.as_str())
+            .collect();
         assert_eq!(ids, vec!["balance", "spent"]);
-        assert_eq!(report.metrics[0].value, UsageMetricValue::Text("42.00".to_string()));
-        assert_eq!(report.metrics[1].value, UsageMetricValue::Text("100.5".to_string()));
         assert_eq!(
-            normalize_provider_usage_payload("vercel-ai-gateway", &object(vec![]), 0.0).unwrap_err(),
+            report.metrics[0].value,
+            UsageMetricValue::Text("42.00".to_string())
+        );
+        assert_eq!(
+            report.metrics[1].value,
+            UsageMetricValue::Text("100.5".to_string())
+        );
+        assert_eq!(
+            normalize_provider_usage_payload("vercel-ai-gateway", &object(vec![]), 0.0)
+                .unwrap_err(),
             "Vercel returned no credit data."
         );
     }
@@ -1617,11 +1760,21 @@ mod tests {
         ]);
         let report = normalize_provider_usage_payload("moonshotai-cn", &payload, 0.0).unwrap();
         assert_eq!(report.provider_name, "Moonshot AI CN");
-        let ids: Vec<&str> = report.metrics.iter().map(|metric| metric.id.as_str()).collect();
+        let ids: Vec<&str> = report
+            .metrics
+            .iter()
+            .map(|metric| metric.id.as_str())
+            .collect();
         assert_eq!(ids, vec!["available", "voucher", "cash"]);
-        assert_eq!(report.metrics[0].value, UsageMetricValue::Text("12.5".to_string()));
+        assert_eq!(
+            report.metrics[0].value,
+            UsageMetricValue::Text("12.5".to_string())
+        );
         assert_eq!(report.metrics[0].currency.as_deref(), Some("CNY"));
-        assert_eq!(report.metrics[2].value, UsageMetricValue::Text("0".to_string()));
+        assert_eq!(
+            report.metrics[2].value,
+            UsageMetricValue::Text("0".to_string())
+        );
         // An unsuccessful response.
         for payload in [
             object(vec![("code", n(1.0)), ("data", object(vec![]))]),
@@ -1693,9 +1846,16 @@ mod tests {
             normalize_provider_usage_payload("minimax-cn", &payload, 0.0).unwrap_err(),
             "MiniMax returned an unsuccessful response."
         );
-        let payload = object(vec![("available_amount", s("10.00")), ("cash_balance", n(5.0))]);
+        let payload = object(vec![
+            ("available_amount", s("10.00")),
+            ("cash_balance", n(5.0)),
+        ]);
         let report = normalize_provider_usage_payload("minimax-cn", &payload, 0.0).unwrap();
-        let ids: Vec<&str> = report.metrics.iter().map(|metric| metric.id.as_str()).collect();
+        let ids: Vec<&str> = report
+            .metrics
+            .iter()
+            .map(|metric| metric.id.as_str())
+            .collect();
         assert_eq!(ids, vec!["available", "cash"]);
         assert_eq!(report.metrics[0].currency.as_deref(), Some("CNY"));
         assert_eq!(
@@ -1727,7 +1887,11 @@ mod tests {
             ]),
         )]);
         let report = normalize_provider_usage_payload("opencode-go", &payload, 0.0).unwrap();
-        let ids: Vec<&str> = report.buckets.iter().map(|bucket| bucket.id.as_str()).collect();
+        let ids: Vec<&str> = report
+            .buckets
+            .iter()
+            .map(|bucket| bucket.id.as_str())
+            .collect();
         assert_eq!(ids, vec!["rolling", "weekly", "monthly"]);
         assert_eq!(report.buckets[0].label, "Rolling");
         assert_eq!(report.buckets[0].used, Some(30.0));
@@ -1777,22 +1941,26 @@ mod tests {
                             "window",
                             object(vec![("duration", n(7.0)), ("timeUnit", s("TIME_UNIT_DAY"))]),
                         ),
-                        (
-                            "detail",
-                            object(vec![("limit", n(10.0)), ("used", n(4.0))]),
-                        ),
+                        ("detail", object(vec![("limit", n(10.0)), ("used", n(4.0))])),
                     ]),
                 ]),
             ),
             ("parallel", object(vec![("limit", s("4"))])),
             (
                 "user",
-                object(vec![("membership", object(vec![("level", s("LEVEL_PRO"))]))]),
+                object(vec![(
+                    "membership",
+                    object(vec![("level", s("LEVEL_PRO"))]),
+                )]),
             ),
         ]);
         let report = normalize_provider_usage_payload("kimi-coding", &payload, 0.0).unwrap();
         assert_eq!(report.provider_name, "Kimi For Coding");
-        let ids: Vec<&str> = report.buckets.iter().map(|bucket| bucket.id.as_str()).collect();
+        let ids: Vec<&str> = report
+            .buckets
+            .iter()
+            .map(|bucket| bucket.id.as_str())
+            .collect();
         assert_eq!(ids, vec!["usage", "limit-0", "limit-1"]);
         let overall = &report.buckets[0];
         assert_eq!(overall.label, "Overall");
@@ -1803,11 +1971,19 @@ mod tests {
         assert_eq!(overall.window_minutes, None);
         assert_eq!(report.buckets[1].label, "5h");
         assert_eq!(report.buckets[1].window_minutes, Some(300.0));
-        assert_eq!(report.buckets[1].used, Some(20.0), "used is limit minus remaining");
+        assert_eq!(
+            report.buckets[1].used,
+            Some(20.0),
+            "used is limit minus remaining"
+        );
         assert_eq!(report.buckets[2].label, "Weekly");
         assert_eq!(report.buckets[2].used, Some(4.0));
         assert_eq!(report.buckets[2].remaining, Some(6.0));
-        let metric_ids: Vec<&str> = report.metrics.iter().map(|metric| metric.id.as_str()).collect();
+        let metric_ids: Vec<&str> = report
+            .metrics
+            .iter()
+            .map(|metric| metric.id.as_str())
+            .collect();
         assert_eq!(metric_ids, vec!["parallel", "membership"]);
         assert_eq!(report.metrics[0].value, UsageMetricValue::Number(4.0));
         assert_eq!(
@@ -1902,7 +2078,10 @@ mod tests {
     #[test]
     fn the_request_carries_the_credentials_it_was_given() {
         let host = FakeHost::official("deepseek");
-        let auth = auth_with(Some("sk-1"), vec![("X-Team", Some("acme")), ("X-Gone", None)]);
+        let auth = auth_with(
+            Some("sk-1"),
+            vec![("X-Team", Some("acme")), ("X-Gone", None)],
+        );
         let payload = fetch_json("deepseek", &auth, &host).unwrap();
         assert_eq!(payload, object(vec![]));
         let fetched = host.fetched.borrow();
@@ -1937,7 +2116,10 @@ mod tests {
         let host = FakeHost::official("minimax-cn");
         let auth = UsageAuth {
             api_key: Some("sk-api-2".to_string()),
-            headers: vec![("authorization".to_string(), Some("Bearer sk-plain".to_string()))],
+            headers: vec![(
+                "authorization".to_string(),
+                Some("Bearer sk-plain".to_string()),
+            )],
             base_url: None,
         };
         fetch_json("minimax-cn", &auth, &host).unwrap();
@@ -1948,7 +2130,10 @@ mod tests {
         // Any other provider's endpoint is its own.
         let host = FakeHost::official("openrouter");
         fetch_json("openrouter", &auth_with(None, vec![]), &host).unwrap();
-        assert_eq!(host.fetched.borrow()[0].0, "https://openrouter.ai/api/v1/key");
+        assert_eq!(
+            host.fetched.borrow()[0].0,
+            "https://openrouter.ai/api/v1/key"
+        );
     }
 
     #[test]
@@ -2030,7 +2215,10 @@ mod tests {
             }),
             UsageHttpResponse::default(),
         );
-        assert_eq!(query_provider_usage("deepseek", &host).status(), "query-failed");
+        assert_eq!(
+            query_provider_usage("deepseek", &host).status(),
+            "query-failed"
+        );
         // The first model's base URL stands in for a catalog provider.
         let mut host = FakeHost::new(
             Some(UsageProvider {
@@ -2049,7 +2237,10 @@ mod tests {
         assert_eq!(result.status(), "ready");
         assert_eq!(result.message(), None);
         match result {
-            ProviderUsageResult::Ready { provider_id, report } => {
+            ProviderUsageResult::Ready {
+                provider_id,
+                report,
+            } => {
                 assert_eq!(provider_id, "deepseek");
                 assert_eq!(report.captured_at, host.now);
                 assert_eq!(report.metrics.len(), 2);
@@ -2064,7 +2255,10 @@ mod tests {
         host.auth = Err("auth.json is damaged".to_string());
         let result = query_provider_usage("deepseek", &host);
         assert_eq!(result.status(), "auth-unavailable");
-        assert_eq!(result.message(), Some("Provider authentication is unavailable."));
+        assert_eq!(
+            result.message(),
+            Some("Provider authentication is unavailable.")
+        );
         // Nothing resolved: the user has not connected the provider.
         let mut host = FakeHost::official("deepseek");
         host.auth = Ok(None);
@@ -2079,7 +2273,10 @@ mod tests {
         let mut host = FakeHost::official("deepseek");
         host.auth = Ok(Some(auth_with(Some("sk-1"), vec![])));
         host.response = Err("network down".to_string());
-        assert_eq!(query_provider_usage("deepseek", &host).status(), "query-failed");
+        assert_eq!(
+            query_provider_usage("deepseek", &host).status(),
+            "query-failed"
+        );
         // The answer could not be read into a report.
         let mut host = FakeHost::official("deepseek");
         host.auth = Ok(Some(auth_with(Some("sk-1"), vec![])));
@@ -2096,5 +2293,113 @@ mod tests {
             normalize_provider_usage_payload("acme", &object(vec![]), 0.0).unwrap_err(),
             "Unknown usage provider: acme"
         );
+    }
+}
+
+#[cfg(test)]
+mod provider_usage_depth_tests {
+    //! `windowLabel()`, `clamp()`, `Date.parse()`'s forms and the official-origin rule, from
+    //! `provider-usage.ts`.
+    use super::*;
+
+    #[test]
+    fn a_window_is_labelled_by_its_size() {
+        // `!seconds || seconds <= 0` is `Limit`.
+        assert_eq!(window_label(None), "Limit");
+        assert_eq!(window_label(Some(0.0)), "Limit");
+        assert_eq!(window_label(Some(-60.0)), "Limit");
+        // Minutes below an hour.
+        assert_eq!(window_label(Some(600.0)), "10m");
+        assert_eq!(window_label(Some(90.0)), "2m", "Math.ceil(1.5)");
+        // Hours from a week's worth down.
+        assert_eq!(window_label(Some(3_600.0)), "1h");
+        assert_eq!(window_label(Some(5_400.0)), "2h", "Math.round(1.5)");
+        assert_eq!(window_label(Some(604_800.0)), "Weekly");
+        assert_eq!(window_label(Some(10_079.0 * 60.0)), "Weekly");
+        assert_eq!(window_label(Some(10_078.0 * 60.0)), "168h");
+    }
+
+    #[test]
+    fn a_percentage_is_between_zero_and_a_hundred() {
+        assert_eq!(clamp(-5.0), 0.0);
+        assert_eq!(clamp(0.0), 0.0);
+        assert_eq!(clamp(42.5), 42.5);
+        assert_eq!(clamp(100.0), 100.0);
+        assert_eq!(clamp(140.0), 100.0);
+    }
+
+    #[test]
+    fn a_date_is_read_in_the_forms_the_endpoints_send() {
+        // 2024-01-01T00:00:00Z is 1_704_067_200_000 ms.
+        assert_eq!(
+            date_parse_ms("2024-01-01T00:00:00Z"),
+            Some(1_704_067_200_000.0)
+        );
+        assert_eq!(
+            date_parse_ms("2024-01-01T00:00:00.000Z"),
+            Some(1_704_067_200_000.0)
+        );
+        // A bare date is midnight UTC.
+        assert_eq!(date_parse_ms("2024-01-01"), Some(1_704_067_200_000.0));
+        // An offset moves the instant.
+        assert_eq!(
+            date_parse_ms("2024-01-01T01:00:00+01:00"),
+            Some(1_704_067_200_000.0)
+        );
+        assert_eq!(
+            date_parse_ms("2023-12-31T19:00:00-05:00"),
+            Some(1_704_067_200_000.0)
+        );
+        // No seconds.
+        assert_eq!(
+            date_parse_ms("2024-01-01T00:01Z"),
+            Some(1_704_067_260_000.0)
+        );
+        // What is not a date is not read.
+        assert_eq!(date_parse_ms(""), None);
+        assert_eq!(date_parse_ms("yesterday"), None);
+        assert_eq!(date_parse_ms("2024-13-01T00:00:00Z"), None);
+        assert_eq!(date_parse_ms("2024-01-32"), None);
+        assert_eq!(date_parse_ms("2024-01-01T00:00:00Z trailing"), None);
+    }
+
+    #[test]
+    fn only_the_providers_own_origin_may_answer_its_usage() {
+        // `new URL(baseUrl).origin === new URL(ENDPOINTS[id]).origin`.
+        assert!(is_official_provider_usage_origin(
+            "openrouter",
+            Some("https://openrouter.ai/api/v1")
+        ));
+        assert!(is_official_provider_usage_origin(
+            "deepseek",
+            Some("https://api.deepseek.com")
+        ));
+        // Another origin, a missing one, or a provider without an endpoint.
+        assert!(!is_official_provider_usage_origin(
+            "openrouter",
+            Some("https://gateway.invalid/api/v1")
+        ));
+        assert!(!is_official_provider_usage_origin("openrouter", None));
+        assert!(!is_official_provider_usage_origin(
+            "acme",
+            Some("https://acme.invalid")
+        ));
+        // The scheme is part of the origin.
+        assert!(!is_official_provider_usage_origin(
+            "openrouter",
+            Some("http://openrouter.ai")
+        ));
+    }
+
+    #[test]
+    fn a_provider_without_a_name_is_shown_as_its_id() {
+        assert_eq!(provider_name_of("openrouter"), "OpenRouter");
+        assert_eq!(provider_name_of("acme"), "acme");
+        assert_eq!(
+            endpoint_of("openrouter"),
+            Some("https://openrouter.ai/api/v1/key")
+        );
+        assert_eq!(endpoint_of("acme"), None);
+        assert_eq!(ENDPOINTS.len(), 10);
     }
 }

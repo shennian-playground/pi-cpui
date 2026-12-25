@@ -40,20 +40,25 @@ pub fn minimap(ui: &mut Ui<'_>, turn_count: usize) -> Option<usize> {
         .py(12)
         .items_center()
         .children(|ui| {
-            for turn in 0..turn_count.max(1) {
+            // Nodes spread over the rail: gap capped at MAX_NODE_GAP 50,
+            // bottom padding 48 (lock 36 + 12). Node fill/border are
+            // rgba(128,128,128,0.16/0.58) over bg-panel.
+            let height = ui.window_size().1 as i32;
+            let gap = ((height - 36 - 48) / turn_count.max(1) as i32).clamp(2, 50);
+            for turn in 0..turn_count {
                 let (_, resp) = ui
                     .column()
                     .w(8)
                     .h(8)
                     .rounded(2)
-                    .bg(c(theme::SELECTED()))
-                    .border(1, c(theme::DIM()))
+                    .bg(c(0x2e2e2e))
+                    .border(1, c(0x6a6a6a))
                     .children_with_response(|_| {});
                 if resp.clicked() {
                     clicked = Some(turn);
                 }
-                if turn + 1 < turn_count.max(1) {
-                    ui.column().w(1).h(42).bg(c(theme::BORDER())).children(|_| {});
+                if turn + 1 < turn_count {
+                    ui.column().w(1).h((gap - 8).max(1)).bg(c(theme::BORDER())).children(|_| {});
                 }
             }
             ui.spacer();

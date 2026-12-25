@@ -109,7 +109,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             });
             ui.row().h(28).gap(6).items_center().children(|ui| {
                 ui.icon(IconName::Archive).size(14).text_color(c(theme::DIM));
-                ui.text("已归档 · 19").text_size(13).text_color(c(theme::DIM));
+                ui.text(&format!("已归档 · {}", shell.archived_count)).text_size(13).text_color(c(theme::DIM));
             });
             ui.spacer();
             ui.separator();

@@ -11,18 +11,19 @@ pub enum Role {
 pub struct Message {
     pub role: Role,
     pub text: String,
+    pub output_tokens: u64,
 }
 
 impl Message {
     pub fn user(text: &str) -> Self {
-        Self { role: Role::User, text: text.into() }
+        Self { role: Role::User, text: text.into(), output_tokens: 0 }
     }
     pub fn assistant(text: &str) -> Self {
-        Self { role: Role::Assistant, text: text.into() }
+        Self { role: Role::Assistant, text: text.into(), output_tokens: 0 }
     }
     /// Tool card: "name|detail|duration".
     pub fn tool(text: &str) -> Self {
-        Self { role: Role::Tool, text: text.into() }
+        Self { role: Role::Tool, text: text.into(), output_tokens: 0 }
     }
 }
 

@@ -14,7 +14,7 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
     User { text: String },
-    Assistant { text: String, streaming: bool },
+    Assistant { text: String, streaming: bool, output_tokens: u64 },
     Tool {
         tool_call_id: String,
         name: String,
@@ -87,13 +87,10 @@ impl ConversationState {
                 self.settled = false;
             }
             "compaction_start" => {
-                self.rows.push(ConversationRow::Assistant {
-                    text: "（压缩上下文中…）".to_string(),
-                    streaming: true,
-                });
+                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), streaming: true, output_tokens: 0 });
             }
             "compaction_end" => {
-                if let Some(ConversationRow::Assistant { text, streaming }) = self.rows.last_mut() {
+                if let Some(ConversationRow::Assistant { text, streaming, .. }) = self.rows.last_mut() {
                     if *streaming && text.starts_with("（压缩") {
                         *text = "（上下文已压缩）".to_string();
                         *streaming = false;
@@ -120,11 +117,13 @@ impl ConversationState {
                         if let Some(ConversationRow::Assistant {
                             text: current,
                             streaming,
+                            output_tokens,
                         }) = self.rows.last_mut()
                         {
                             if *streaming {
                                 *current = text;
                                 *streaming = false;
+                                *output_tokens = usage_output(message);
                                 return;
                             }
                         }
@@ -132,6 +131,7 @@ impl ConversationState {
                             self.rows.push(ConversationRow::Assistant {
                                 text,
                                 streaming: false,
+                                output_tokens: usage_output(message),
                             });
                         }
                     }
@@ -150,12 +150,14 @@ impl ConversationState {
                     Some(ConversationRow::Assistant {
                         text: current,
                         streaming,
+                        ..
                     }) if *streaming => {
                         *current = text;
                     }
                     _ => self.rows.push(ConversationRow::Assistant {
                         text,
                         streaming: true,
+                        output_tokens: 0,
                     }),
                 }
             }
@@ -233,7 +235,7 @@ mod pi_rpc_events_tests {
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
-            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false }
+            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false, output_tokens: 0 }
         );
     }
 }
@@ -391,4 +393,11 @@ pub fn thinking_from_state(line: &str) -> Option<String> {
     let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
     let level = text_of(field(&root, "data").and_then(|data| field(data, "thinkingLevel")));
     if level.is_empty() { None } else { Some(level) }
+}
+
+fn usage_output(message: &SettingsValue) -> u64 {
+    match field(message, "usage").and_then(|usage| field(usage, "output")) {
+        Some(SettingsValue::Number(n)) => *n as u64,
+        _ => 0,
+    }
 }

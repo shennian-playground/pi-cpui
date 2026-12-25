@@ -1260,8 +1260,8 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     context_window: window as i64,
                 },
                 None => ContextUsage {
-                    percent: Some(7.0),
-                    context_window: 1_000_000,
+                    percent: None,
+                    context_window: 0,
                 },
             };
             let context_text = if is_mobile {
@@ -1275,7 +1275,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             if !is_mobile {
                 let (input, output, cache) = match shell.stats {
                     Some((_, _, input, output, cache)) => (input, output, cache),
-                    None => (45_800_000, 304_000, 735_500_000),
+                    None => (0, 0, 0),
                 };
                 ui.text(format!(
                     "↑ {}   ↓ {}   ⟳ {}",

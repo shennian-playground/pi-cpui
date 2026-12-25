@@ -40,16 +40,18 @@ pub struct Shell {
     pub models: Vec<(String, String)>,
     pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
     pub model_menu_open: bool,
+    pub archived_count: usize,
     last_scan: Instant,
     conversation: ConversationState,
 }
 
 impl Default for Shell {
     fn default() -> Self {
+        // Real agent by default; PI_CPUI_AGENT=off keeps the seed demo.
         let (agent, messages) = match std::env::var("PI_CPUI_AGENT").as_deref() {
-            Ok("pi") => (spawn_agent(PiBinary::Pi), Vec::new()),
+            Ok("off") => (None, seed_messages()),
             Ok("pi-rust") => (spawn_agent(PiBinary::PiRust), Vec::new()),
-            _ => (None, seed_messages()),
+            _ => (spawn_agent(PiBinary::Pi), Vec::new()),
         };
         let groups = if agent.is_some() {
             let home = std::env::var("HOME").unwrap_or_default();
@@ -81,6 +83,7 @@ impl Default for Shell {
             models: Vec::new(),
             extension_ui: Vec::new(),
             model_menu_open: false,
+            archived_count: archived_count_std(),
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
@@ -103,7 +106,7 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
     rows.iter()
         .map(|row| match row {
             ConversationRow::User { text } => Message::user(text),
-            ConversationRow::Assistant { text, .. } => Message::assistant(text),
+            ConversationRow::Assistant { text, output_tokens, .. } => Message::assistant(&format!("{text}\u{1}{output_tokens}")),
             ConversationRow::Tool {
                 name,
                 detail,
@@ -127,9 +130,9 @@ impl Shell {
             let _ = agent.send_command("prompt", &fields);
             return;
         }
-        self.messages.push(Message { role: Role::User, text: text.clone() });
+        self.messages.push(Message::user(&text));
         self.messages.push(Message::tool("bash|mock 工具调用：cargo test --release|0.4s"));
-        self.messages.push(Message { role: Role::Assistant, text: String::new() });
+        self.messages.push(Message::assistant(""));
         let full = format!(
             "收到：**{text}**\n\n流式 Markdown 回复中，验证边流边渲染不闪不跳：**粗体**、`inline code`、中文长文本自动换行，文本可选中复制。\n\n- 会话列表\n- 工具卡片\n- 引导 / 后续消息 / 停止\n\n```rust\nfn main() {{ println!(\"pi-cpui core\"); }}\n```\n\n纯前端阶段：不接真 agent，先把 UI 对着 pi-web 截图做对。"
         );
@@ -399,5 +402,32 @@ impl App for Shell {
         if streaming {
             ui.request_repaint();
         }
+    }
+}
+
+/// Archived sessions from pi-web's state file (`archivedAt` entries).
+fn archived_count_std() -> usize {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return 0;
+    };
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else {
+        return 0;
+    };
+    match &root {
+        crate::lib::codemode_settings::SettingsValue::Object(map) => match map.get("sessions") {
+            Some(crate::lib::codemode_settings::SettingsValue::Object(sessions)) => sessions
+                .values()
+                .filter(|value| match value {
+                    crate::lib::codemode_settings::SettingsValue::Object(entry) => {
+                        entry.contains_key("archivedAt")
+                    }
+                    _ => false,
+                })
+                .count(),
+            _ => 0,
+        },
+        _ => 0,
     }
 }

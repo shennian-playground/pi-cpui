@@ -3943,14 +3943,14 @@ impl Json {
 
 /// One message row: the user's bubble, the assistant's header and blocks, a
 /// tool card. Returns whether the tool card was clicked to expand.
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str) -> bool {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, output_tokens: u64) -> bool {
     match role {
         Role::User => {
             user_bubble(ui, text, false);
             false
         }
         Role::Assistant => {
-            assistant_bubble(ui, text, model_label);
+            assistant_bubble(ui, text, model_label, output_tokens);
             false
         }
         Role::Tool => tool_card(ui, text, expanded),
@@ -3979,7 +3979,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool) {
 }
 
 /// The assistant's bubble: its header line, its markdown, its stats line.
-fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str) {
+fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, output_tokens: u64) {
     ui.column().w_fill().gap(4).children(|ui| {
         ui.row().gap(6).items_center().children(|ui| {
             ui.icon(IconName::Cpu).size(12).text_color(c(theme::DIM));
@@ -3989,7 +3989,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str) {
         });
         markdown::render(ui, &text_block_content(text));
         ui.row().w_fill().children(|ui| {
-            ui.text(format!("\u{2193}{}", format_compact_count(248.0)))
+            ui.text(format!("\u{2193}{}", format_compact_count(output_tokens as f64)))
                 .text_size(11)
                 .text_color(c(theme::DIM));
             ui.spacer();

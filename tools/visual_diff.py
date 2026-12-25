@@ -47,7 +47,10 @@ def web_shot(url, w, h, out_png, click_text=''):
         if click_text:
             # Never send keys: the page may share a live session.
             for part in click_text.split('>'):
-                page.get_by_text(part.strip(), exact=False).first.click()
+                try:
+                    page.get_by_text(part.strip(), exact=False).first.click(timeout=3000)
+                except Exception:
+                    break
                 page.wait_for_timeout(1500)
         rects = page.evaluate("""(sels) => {
           const out = {};

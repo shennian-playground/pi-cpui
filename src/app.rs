@@ -419,7 +419,13 @@ impl App for Shell {
             ui.row().fill().children(|ui| {
                 view::sidebar(self, ui);
                 view::chat(self, ui);
-                view::minimap(ui);
+                view::minimap(
+                    ui,
+                    self.messages
+                        .iter()
+                        .filter(|message| message.role == Role::User)
+                        .count(),
+                );
             });
         });
 

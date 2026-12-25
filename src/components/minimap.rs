@@ -26,7 +26,7 @@ pub fn minimap_visible(window_width: f32) -> bool {
     window_width >= MINIMAP_MIN_WINDOW_WIDTH
 }
 
-pub fn minimap(ui: &mut Ui<'_>) {
+pub fn minimap(ui: &mut Ui<'_>, turn_count: usize) {
     if !minimap_visible(ui.window_size().0) {
         return;
     }
@@ -37,7 +37,7 @@ pub fn minimap(ui: &mut Ui<'_>) {
         .gap(MINIMAP_GAP)
         .items_center()
         .children(|ui| {
-            for _ in 0..MINIMAP_DOT_COUNT {
+            for _ in 0..turn_count.max(1) {
                 ui.column()
                     .w(MINIMAP_DOT_SIZE)
                     .h(MINIMAP_DOT_SIZE)

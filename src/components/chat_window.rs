@@ -1710,6 +1710,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
 
     ui.row().fill().children(|ui| {
         ui.column().fill().children(|ui| {
+            top_panel_strip(shell, ui);
             ui.scroll().fill().py(16).children(|ui| {
                 ui.row().w_fill().children(|ui| {
                     ui.spacer();
@@ -2918,4 +2919,75 @@ mod tests {
             "12.5|200000|25000"
         );
     }
+}
+
+/// The open top panel's strip (Agents/Branches/System/Tools/Debug),
+/// fed by real shell state — no placeholder data.
+fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
+    use crate::components::app_shell::active_top_panel;
+    use crate::lib::top_panel_dismiss::TopPanel;
+    let Some(panel) = active_top_panel() else {
+        return;
+    };
+    let lines: Vec<String> = match panel {
+        TopPanel::Agents => {
+            if shell.models.is_empty() {
+                vec!["（模型列表加载中…）".to_string()]
+            } else {
+                shell
+                    .models
+                    .iter()
+                    .map(|(provider, id)| {
+                        let label = format!("{provider}/{id}");
+                        if label == shell.model_label {
+                            format!("● {label}")
+                        } else {
+                            format!("○ {label}")
+                        }
+                    })
+                    .collect()
+            }
+        }
+        TopPanel::Branches => {
+            let cwd = std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| ".".to_string());
+            match crate::lib::git_status::run_git_std(&cwd, &["branch", "--list"]) {
+                Ok(text) if !text.trim().is_empty() => {
+                    text.lines().map(str::to_string).collect()
+                }
+                Ok(_) => vec!["（无分支）".to_string()],
+                Err(error) => vec![error],
+            }
+        }
+        TopPanel::System => vec![
+            format!("模型 {}", shell.model_label),
+            format!("thinking {}", shell.thinking_level),
+            match shell.stats {
+                Some((percent, window, input, output, cache)) => format!(
+                    "上下文 {percent:.0}% / {window} · ↑{input} ↓{output} ⟳{cache}"
+                ),
+                None => "统计加载中…".to_string(),
+            },
+        ],
+        TopPanel::Tools => vec![
+            "read / bash / edit / write（pi 内置工具）".to_string(),
+            format!("可用模型 {} 个", shell.models.len()),
+        ],
+        TopPanel::Session => vec![format!("会话组 {} 个", shell.groups.len())],
+        TopPanel::Debug => vec![
+            format!("fps {:.0}", shell.fps),
+            format!("消息 {} 条", shell.messages.len()),
+            format!("排队 {} 条", shell.queue.len()),
+        ],
+    };
+    ui.column()
+        .w_fill()
+        .px(16)
+        .py(8)
+        .gap(2)
+        .bg(c(theme::PANEL))
+        .children(|ui| {
+            for line in &lines {
+                ui.text(line).text_size(12).text_color(c(theme::MUTED));
+            }
+        });
 }

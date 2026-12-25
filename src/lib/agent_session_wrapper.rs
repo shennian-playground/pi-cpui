@@ -621,3 +621,81 @@ mod agent_session_wrapper_depth_tests {
         assert_eq!(bash_output_tail("", &tail), tail);
     }
 }
+
+/// The wrapper's lifecycle state, apart from the SDK session it drives:
+/// alive until destroyed, running while a turn runs, awaiting input when
+/// an extension UI request waits, chat-only when no tools are selected.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AgentSessionWrapperState {
+    pub started: bool,
+    pub destroyed: bool,
+    pub running: bool,
+    pub awaiting_input: bool,
+    pub chat_only: bool,
+    pub extension_shutdown_requested: bool,
+    pub startup_issues: Vec<String>,
+}
+
+impl AgentSessionWrapperState {
+    pub fn start(&mut self) {
+        self.started = true;
+    }
+
+    /// `isAlive`: started and not destroyed.
+    pub fn is_alive(&self) -> bool {
+        self.started && !self.destroyed
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.is_alive() && self.running
+    }
+
+    pub fn is_awaiting_input(&self) -> bool {
+        self.is_alive() && self.awaiting_input
+    }
+
+    pub fn is_chat_only(&self) -> bool {
+        self.chat_only
+    }
+
+    pub fn is_extension_shutdown_requested(&self) -> bool {
+        self.extension_shutdown_requested
+    }
+
+    /// `addStartupIssue`: kept for later streams, capped.
+    pub fn add_startup_issue(&mut self, issue: &str) {
+        if self.startup_issues.len() < STARTUP_NOTICE_LIMIT {
+            self.startup_issues.push(issue.to_string());
+        }
+    }
+
+    /// `destroy`: idempotent; a destroyed wrapper is not alive or running.
+    pub fn destroy(&mut self) {
+        self.destroyed = true;
+        self.running = false;
+        self.awaiting_input = false;
+    }
+}
+
+#[cfg(test)]
+mod agent_session_wrapper_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn lifecycle_flags() {
+        let mut state = AgentSessionWrapperState::default();
+        assert!(!state.is_alive());
+        state.start();
+        state.running = true;
+        assert!(state.is_running());
+        for _ in 0..30 {
+            state.add_startup_issue("x");
+        }
+        assert_eq!(state.startup_issues.len(), STARTUP_NOTICE_LIMIT);
+        state.destroy();
+        state.destroy();
+        assert!(!state.is_alive());
+        assert!(!state.is_running());
+    }
+}
+

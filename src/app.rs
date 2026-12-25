@@ -116,7 +116,7 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
     rows.iter()
         .map(|row| match row {
             ConversationRow::User { text } => Message::user(text),
-            ConversationRow::Assistant { text, output_tokens, timestamp_ms, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, timestamp_ms: *timestamp_ms, tool_output: String::new() },
+            ConversationRow::Assistant { text, output_tokens, timestamp_ms, thinking, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: thinking.clone() },
             ConversationRow::Tool {
                 name,
                 detail,
@@ -137,6 +137,7 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 output_tokens: 0,
                 timestamp_ms: 0,
                 tool_output: output.clone(),
+                thinking: String::new(),
             },
         })
         .collect()

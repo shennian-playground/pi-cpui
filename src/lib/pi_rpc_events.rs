@@ -14,7 +14,7 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
     User { text: String },
-    Assistant { text: String, streaming: bool, output_tokens: u64, timestamp_ms: u64 },
+    Assistant { text: String, streaming: bool, output_tokens: u64, timestamp_ms: u64, thinking: String },
     Tool {
         tool_call_id: String,
         name: String,
@@ -62,6 +62,19 @@ fn message_text(message: &SettingsValue) -> String {
     }
 }
 
+/// Thinking blocks of a message, joined.
+fn thinking_text(message: &SettingsValue) -> String {
+    match field(message, "content") {
+        Some(SettingsValue::Array(blocks)) => blocks
+            .iter()
+            .filter(|block| text_of(field(block, "type")) == "thinking")
+            .map(|block| text_of(field(block, "thinking")))
+            .collect::<Vec<_>>()
+            .join(""),
+        _ => String::new(),
+    }
+}
+
 /// A tool card's one-line detail: the command/path argument when present.
 fn tool_detail(args: Option<&SettingsValue>) -> String {
     for key in ["command", "path", "file_path", "pattern", "query"] {
@@ -89,7 +102,7 @@ impl ConversationState {
                 self.settled = false;
             }
             "compaction_start" => {
-                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), streaming: true, output_tokens: 0, timestamp_ms: 0 });
+                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), streaming: true, output_tokens: 0, timestamp_ms: 0, thinking: String::new() });
             }
             "compaction_end" => {
                 if let Some(ConversationRow::Assistant { text, streaming, .. }) = self.rows.last_mut() {
@@ -121,6 +134,7 @@ impl ConversationState {
                             streaming,
                             output_tokens,
                             timestamp_ms,
+                            thinking,
                         }) = self.rows.last_mut()
                         {
                             if *streaming {
@@ -128,6 +142,7 @@ impl ConversationState {
                                 *streaming = false;
                                 *output_tokens = usage_output(message);
                                 *timestamp_ms = timestamp_ms_of(message);
+                                *thinking = thinking_text(message);
                                 return;
                             }
                         }
@@ -135,7 +150,7 @@ impl ConversationState {
                             self.rows.push(ConversationRow::Assistant {
                                 text,
                                 streaming: false,
-                                output_tokens: usage_output(message), timestamp_ms: timestamp_ms(message),
+                                output_tokens: usage_output(message), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message),
                             });
                         }
                     }
@@ -163,6 +178,7 @@ impl ConversationState {
                         streaming: true,
                         output_tokens: 0,
                         timestamp_ms: 0,
+                        thinking: thinking_text(message),
                     }),
                 }
             }
@@ -274,7 +290,7 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
             "assistant" => {
                 let text = message_text(message);
                 if !text.is_empty() {
-                    rows.push(ConversationRow::Assistant { text, streaming: false, output_tokens: usage_output(message), timestamp_ms: timestamp_ms(message) });
+                    rows.push(ConversationRow::Assistant { text, streaming: false, output_tokens: usage_output(message), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
                 }
                 if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
                     for block in blocks {

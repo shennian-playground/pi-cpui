@@ -114,3 +114,54 @@ mod tests {
         assert_eq!(classify_git_status(&entry(" ", "M")), (GitFileStatusKind::Modified, GitStatusCode::M));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Host layer: real git execution.
+
+/// Run git in `cwd`, returning stdout. Errors carry stderr, never hidden.
+pub fn run_git_std(cwd: &str, args: &[&str]) -> Result<String, String> {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .map_err(|error| format!("git spawn: {error}"))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(format!(
+            "git {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
+/// `git status --porcelain=v1 -b` lines.
+pub fn git_status_porcelain_std(cwd: &str) -> Result<Vec<String>, String> {
+    Ok(run_git_std(cwd, &["status", "--porcelain=v1", "-b"])?
+        .lines()
+        .map(str::to_string)
+        .collect())
+}
+
+/// Unified diff for one path (working tree), empty when clean.
+pub fn git_diff_std(cwd: &str, path: &str) -> Result<String, String> {
+    run_git_std(cwd, &["diff", "--", path])
+}
+
+#[cfg(test)]
+mod git_host_tests {
+    use super::*;
+
+    #[test]
+    fn runs_git_in_a_real_repo() {
+        let dir = std::env::temp_dir().join(format!("pi-cpui-git-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cwd = dir.to_string_lossy().into_owned();
+        run_git_std(&cwd, &["init", "-q"]).unwrap();
+        std::fs::write(dir.join("a.txt"), "hi\n").unwrap();
+        let status = git_status_porcelain_std(&cwd).unwrap();
+        assert!(status.iter().any(|line| line.contains("a.txt")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

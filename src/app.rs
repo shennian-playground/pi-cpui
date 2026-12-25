@@ -95,7 +95,7 @@ impl Default for Shell {
             extension_ui: Vec::new(),
             model_menu_open: false,
             archived_count: archived_count_std(),
-            sidebar_panel: None,
+            sidebar_panel: Some("文件"),
             search_open: false,
             search_query: String::new(),
             sound_on: true,
@@ -642,12 +642,25 @@ impl Shell {
     pub fn sidebar_panel_lines(&self) -> Vec<String> {
         match self.sidebar_panel {
             Some("文件") => {
-                let cwd = std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| ".".to_string());
-                match crate::lib::git_status::git_status_porcelain_std(&cwd) {
-                    Ok(lines) if lines.len() > 1 => lines.into_iter().skip(1).take(12).collect(),
-                    Ok(_) => vec!["（工作区干净）".to_string()],
-                    Err(error) => vec![error],
+                // Resident file tree of the session cwd (pi-web sidebar).
+                let cwd = if self.cwd == "." {
+                    std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| "/tmp".to_string())
+                } else {
+                    self.cwd.clone()
+                };
+                let mut lines = vec![cwd.clone()];
+                if let Ok(entries) = std::fs::read_dir(&cwd) {
+                    let mut names: Vec<String> = entries
+                        .flatten()
+                        .map(|e| {
+                            let name = e.file_name().to_string_lossy().into_owned();
+                            if e.path().is_dir() { format!("› {name}") } else { name }
+                        })
+                        .collect();
+                    names.sort();
+                    lines.extend(names.into_iter().take(14));
                 }
+                lines
             }
             Some("模型") => {
                 if self.models.is_empty() {

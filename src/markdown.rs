@@ -59,6 +59,8 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
         }
         let (prefix, body) = if let Some(rest) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
             ("•  ", rest)
+        } else if numbered_item(line).is_some() {
+            ("", line)
         } else if let Some(rest) = line.strip_prefix("> ") {
             ("▌ ", rest)
         } else {
@@ -137,4 +139,13 @@ fn parse_inline(line: &str) -> Vec<(u8, String)> {
         runs.push((0, String::new()));
     }
     runs
+}
+
+fn numbered_item(line: &str) -> Option<&str> {
+    let trimmed = line.trim_start();
+    let digits = trimmed.chars().take_while(|ch| ch.is_ascii_digit()).count();
+    if digits == 0 {
+        return None;
+    }
+    trimmed[digits..].strip_prefix(". ")
 }

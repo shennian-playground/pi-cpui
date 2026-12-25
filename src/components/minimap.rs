@@ -36,7 +36,7 @@ pub fn minimap(ui: &mut Ui<'_>, turn_count: usize) -> Option<usize> {
     ui.column()
         .w(theme::MINIMAP_W)
         .h_fill()
-        .bg(c(theme::PANEL))
+        .bg(c(theme::PANEL()))
         .py(12)
         .items_center()
         .children(|ui| {
@@ -46,20 +46,20 @@ pub fn minimap(ui: &mut Ui<'_>, turn_count: usize) -> Option<usize> {
                     .w(8)
                     .h(8)
                     .rounded(2)
-                    .bg(c(theme::SELECTED))
-                    .border(1, c(theme::DIM))
+                    .bg(c(theme::SELECTED()))
+                    .border(1, c(theme::DIM()))
                     .children_with_response(|_| {});
                 if resp.clicked() {
                     clicked = Some(turn);
                 }
                 if turn + 1 < turn_count.max(1) {
-                    ui.column().w(1).h(42).bg(c(theme::BORDER)).children(|_| {});
+                    ui.column().w(1).h(42).bg(c(theme::BORDER())).children(|_| {});
                 }
             }
             ui.spacer();
             ui.icon(IconName::Lock)
                 .size(MINIMAP_LOCK_SIZE)
-                .text_color(c(theme::DIM));
+                .text_color(c(theme::DIM()));
         });
     clicked
 }

@@ -3966,12 +3966,12 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool) {
             .w_fill()
             .px(12)
             .py(8)
-            .border(1, c(theme::USER_BG))
+            .border(1, c(theme::USER_BG()))
             .rounded(MESSAGE_BUBBLE_RADIUS as i32)
             .bg(c(if is_editing {
-                theme::HOVER
+                theme::HOVER()
             } else {
-                theme::USER_BG
+                theme::USER_BG()
             }))
             .max_w(680)
             .children(|ui| markdown::render(ui, &normalized));
@@ -3982,21 +3982,21 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool) {
 fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, output_tokens: u64, timestamp_ms: u64, thinking: &str) {
     ui.column().w_fill().gap(4).children(|ui| {
         ui.row().gap(6).items_center().children(|ui| {
-            ui.icon(IconName::Cpu).size(12).text_color(c(theme::DIM));
+            ui.icon(IconName::Cpu).size(12).text_color(c(theme::DIM()));
             ui.text(if model_label.is_empty() { "agentline/muse-spark-1.3" } else { model_label })
                 .text_size(11)
-                .text_color(c(theme::DIM));
+                .text_color(c(theme::DIM()));
         });
         if !thinking.is_empty() {
-            ui.text(thinking).text_size(12).text_color(c(theme::DIM));
+            ui.text(thinking).text_size(12).text_color(c(theme::DIM()));
         }
         markdown::render(ui, &text_block_content(text));
         ui.row().w_fill().children(|ui| {
             ui.text(format!("\u{2193}{}", format_compact_count(output_tokens as f64)))
                 .text_size(11)
-                .text_color(c(theme::DIM));
+                .text_color(c(theme::DIM()));
             ui.spacer();
-            ui.text(&format_hhmm(timestamp_ms)).text_size(11).text_color(c(theme::DIM));
+            ui.text(&format_hhmm(timestamp_ms)).text_size(11).text_color(c(theme::DIM()));
         });
     });
 }
@@ -4022,13 +4022,13 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
         .border(
             1,
             c(if state == ToolState::Error {
-                theme::DANGER
+                theme::DANGER()
             } else {
-                theme::TOOL_BORDER
+                theme::TOOL_BORDER()
             }),
         )
         .rounded(7)
-        .bg(c(theme::TOOL_BG))
+        .bg(c(theme::TOOL_BG()))
         .children_with_response(|ui| {
             ui.row().w_fill().gap(10).items_center().children(|ui| {
                 ui.text(name)
@@ -4036,18 +4036,18 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
                     .text_size(11)
                     .font_bold()
                     .text_color(c(match state {
-                        ToolState::Error => theme::DANGER,
-                        ToolState::Pending => theme::MUTED,
-                        ToolState::Done => theme::SUCCESS,
+                        ToolState::Error => theme::DANGER(),
+                        ToolState::Pending => theme::MUTED(),
+                        ToolState::Done => theme::SUCCESS(),
                     }));
                 ui.text(detail.clone())
                     .mono()
                     .truncate()
                     .text_size(11)
-                    .text_color(c(theme::DIM));
+                    .text_color(c(theme::DIM()));
                 ui.spacer();
                 if !duration.is_empty() {
-                    ui.text(duration).text_size(11).text_color(c(theme::DIM));
+                    ui.text(duration).text_size(11).text_color(c(theme::DIM()));
                 }
                 ui.icon(if expanded {
                     IconName::ChevronDown
@@ -4055,21 +4055,21 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
                     IconName::ChevronRight
                 })
                 .size(14)
-                .text_color(c(theme::DIM));
+                .text_color(c(theme::DIM()));
             });
             if expanded {
                 ui.text(detail.clone())
                     .mono()
                     .text_size(11)
-                    .text_color(c(theme::MUTED));
+                    .text_color(c(theme::MUTED()));
                 if !tool_output.is_empty() {
                     for line in tool_output.lines() {
                         let color = if line.starts_with("+ ") {
-                            theme::SUCCESS
+                            theme::SUCCESS()
                         } else if line.starts_with("- ") {
-                            theme::DANGER
+                            theme::DANGER()
                         } else {
-                            theme::DIM
+                            theme::DIM()
                         };
                         ui.text(line).mono().text_size(11).text_color(c(color));
                     }
@@ -4089,7 +4089,7 @@ pub fn render_split_rows(ui: &mut Ui<'_>, file: &SplitDiffFile, layout: PatchDif
                     SplitDiffRow::Gap { count } => {
                         ui.text(gap_marker_text(*count, &|key, _| key.to_string()))
                             .text_size(11)
-                            .text_color(c(theme::DIM));
+                            .text_color(c(theme::DIM()));
                     }
                     SplitDiffRow::Line { left, right } => {
                         ui.row().w_fill().gap(8).children(|ui| {
@@ -4106,7 +4106,7 @@ pub fn render_split_rows(ui: &mut Ui<'_>, file: &SplitDiffFile, layout: PatchDif
                     UnifiedDiffRow::Gap { count } => {
                         ui.text(gap_marker_text(count, &|key, _| key.to_string()))
                             .text_size(11)
-                            .text_color(c(theme::DIM));
+                            .text_color(c(theme::DIM()));
                     }
                     UnifiedDiffRow::Line(line) => {
                         let line_no = if line.kind == SplitDiffCellType::Removed {
@@ -4137,14 +4137,14 @@ fn split_cell(ui: &mut Ui<'_>, cell: &SplitDiffCell) {
         })
         .mono()
         .text_size(11)
-        .text_color(c(theme::DIM));
+        .text_color(c(theme::DIM()));
         ui.text(split_cell_marker(cell.cell_type))
             .mono()
             .text_size(11)
             .text_color(c(match cell.cell_type {
-                SplitDiffCellType::Added => theme::SUCCESS,
-                SplitDiffCellType::Removed => theme::DANGER,
-                _ => theme::DIM,
+                SplitDiffCellType::Added => theme::SUCCESS(),
+                SplitDiffCellType::Removed => theme::DANGER(),
+                _ => theme::DIM(),
             }));
         ui.text(if cell.text.is_empty() {
             "\u{a0}".to_string()
@@ -4154,9 +4154,9 @@ fn split_cell(ui: &mut Ui<'_>, cell: &SplitDiffCell) {
         .mono()
         .text_size(11)
         .text_color(c(if cell.cell_type == SplitDiffCellType::Empty {
-            theme::DIM
+            theme::DIM()
         } else {
-            theme::TEXT
+            theme::TEXT()
         }));
     });
 }
@@ -4170,7 +4170,7 @@ pub fn render_patch_text(ui: &mut Ui<'_>, text: &str) {
                 ui.text(format!("{}", index + 1))
                     .mono()
                     .text_size(11)
-                    .text_color(c(theme::DIM));
+                    .text_color(c(theme::DIM()));
                 ui.text(if line.is_empty() {
                     "\u{a0}".to_string()
                 } else {
@@ -4179,10 +4179,10 @@ pub fn render_patch_text(ui: &mut Ui<'_>, text: &str) {
                 .mono()
                 .text_size(11)
                 .text_color(c(match kind {
-                    PatchTextLineKind::Added => theme::SUCCESS,
-                    PatchTextLineKind::Removed => theme::DANGER,
-                    PatchTextLineKind::Hunk => theme::ACCENT,
-                    PatchTextLineKind::Context => theme::TEXT,
+                    PatchTextLineKind::Added => theme::SUCCESS(),
+                    PatchTextLineKind::Removed => theme::DANGER(),
+                    PatchTextLineKind::Hunk => theme::ACCENT(),
+                    PatchTextLineKind::Context => theme::TEXT(),
                 }));
             });
         }

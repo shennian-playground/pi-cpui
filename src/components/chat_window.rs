@@ -1715,10 +1715,10 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // pi-web empty state: logo + name centered above composer.
                 ui.column().fill().items_center().justify_center().gap(8).children(|ui| {
                     ui.row().gap(12).items_center().children(|ui| {
-                        ui.text("\u{3c0}").text_size(40).font_bold().text_color(c(theme::ACCENT));
-                        ui.text("Pi Web").text_size(28).font_bold().text_color(c(theme::TEXT));
+                        ui.text("\u{3c0}").text_size(40).font_bold().text_color(c(theme::ACCENT()));
+                        ui.text("Pi Web").text_size(28).font_bold().text_color(c(theme::TEXT()));
                     });
-                    ui.text(if shell.cwd == "." { "" } else { &shell.cwd }).text_size(12).text_color(c(theme::DIM));
+                    ui.text(if shell.cwd == "." { "" } else { &shell.cwd }).text_size(12).text_color(c(theme::DIM()));
                 });
             }
             // Virtual list: only visible rows are declared, however long
@@ -1748,13 +1748,13 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.row().gap(8).items_center().children(|ui| {
                     ui.spinner();
                     ui.text(if waiting { "正在等待模型…" } else { "正在运行…" })
-                        .text_color(c(theme::DIM));
+                        .text_color(c(theme::DIM()));
                 });
             }
             if queued > 0 {
                 ui.text(format_args!("排队后续消息 {queued} 条"))
                     .text_size(12)
-                    .text_color(c(theme::DIM));
+                    .text_color(c(theme::DIM()));
             }
             composer(shell, ui);
         });
@@ -2997,10 +2997,10 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
         .px(16)
         .py(8)
         .gap(2)
-        .bg(c(theme::PANEL))
+        .bg(c(theme::PANEL()))
         .children(|ui| {
             for line in &lines {
-                ui.text(line).text_size(12).text_color(c(theme::MUTED));
+                ui.text(line).text_size(12).text_color(c(theme::MUTED()));
             }
         });
 }

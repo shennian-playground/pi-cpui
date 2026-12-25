@@ -503,7 +503,7 @@ impl App for Shell {
         self.advance_stream();
         let streaming = self.streaming();
 
-        ui.column().fill().bg(theme::c(theme::BG)).children(|ui| {
+        ui.column().fill().bg(theme::c(theme::BG())).children(|ui| {
             view::topbar(self, ui);
             ui.separator();
             ui.row().fill().children(|ui| {

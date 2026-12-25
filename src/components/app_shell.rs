@@ -173,10 +173,10 @@ pub fn auto_name_title(
 /// dim, or the resting muted text.
 pub fn auto_name_text_color(status: &AutoNameStatus, disabled: bool) -> u32 {
     match status {
-        AutoNameStatus::Error(_) => theme::DANGER,
-        AutoNameStatus::Success => theme::ACCENT,
-        _ if disabled => theme::DIM,
-        _ => theme::MUTED,
+        AutoNameStatus::Error(_) => theme::DANGER(),
+        AutoNameStatus::Success => theme::ACCENT(),
+        _ if disabled => theme::DIM(),
+        _ => theme::MUTED(),
     }
 }
 
@@ -436,9 +436,9 @@ pub struct SessionStatsView {
 /// 70 % it is worth watching.
 pub fn context_percent_color(percent: Option<f64>) -> u32 {
     match percent {
-        Some(value) if value > 90.0 => theme::DANGER,
-        Some(value) if value > 70.0 => theme::AMBER,
-        _ => theme::MUTED,
+        Some(value) if value > 90.0 => theme::DANGER(),
+        Some(value) if value > 70.0 => theme::AMBER(),
+        _ => theme::MUTED(),
     }
 }
 
@@ -1102,7 +1102,7 @@ pub fn minimap_toggle_unavailable(show_chat: bool, has_turns: bool) -> bool {
 // ── Top bar (CPUI view) ──
 
 fn vsep(ui: &mut Ui<'_>) {
-    ui.column().w(1).h(20).bg(c(theme::BORDER)).children(|_| {});
+    ui.column().w(1).h(20).bg(c(theme::BORDER())).children(|_| {});
 }
 
 /// The selected session's title as the bar names it, walking the seeded list
@@ -1179,7 +1179,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .px(12)
         .gap(4)
         .items_center()
-        .bg(c(theme::PANEL))
+        .bg(c(theme::PANEL()))
         .children(|ui| {
             ui.text("Pi Web").text_size(15).font_bold();
             vsep(ui);
@@ -1257,7 +1257,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.text(title)
                     .text_size(12)
                     .truncate()
-                    .text_color(c(theme::TEXT));
+                    .text_color(c(theme::TEXT()));
                 ui.spacer();
             }
             if shows_debug_button(true)
@@ -1298,7 +1298,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     format_compact_count(cache as f64)
                 ))
                 .text_size(12)
-                .text_color(c(theme::DIM));
+                .text_color(c(theme::DIM()));
             }
             vsep(ui);
             if ui.button("").icon(IconName::PanelRight).ghost().small().clicked() {
@@ -1449,19 +1449,19 @@ mod tests {
     fn the_auto_name_button_colors_and_dims_by_state() {
         assert_eq!(
             auto_name_text_color(&AutoNameStatus::Error("x".into()), false),
-            theme::DANGER
+            theme::DANGER()
         );
         assert_eq!(
             auto_name_text_color(&AutoNameStatus::Success, false),
-            theme::ACCENT
+            theme::ACCENT()
         );
         assert_eq!(
             auto_name_text_color(&AutoNameStatus::Idle, true),
-            theme::DIM
+            theme::DIM()
         );
         assert_eq!(
             auto_name_text_color(&AutoNameStatus::Idle, false),
-            theme::MUTED
+            theme::MUTED()
         );
         assert_eq!(auto_name_opacity(true, false), 0.45);
         // A naming request stays fully visible even while disabled.
@@ -1682,11 +1682,11 @@ mod tests {
 
     #[test]
     fn the_context_color_warns_past_seventy_and_ninety() {
-        assert_eq!(context_percent_color(None), theme::MUTED);
-        assert_eq!(context_percent_color(Some(70.0)), theme::MUTED);
-        assert_eq!(context_percent_color(Some(70.1)), theme::AMBER);
-        assert_eq!(context_percent_color(Some(90.0)), theme::AMBER);
-        assert_eq!(context_percent_color(Some(90.1)), theme::DANGER);
+        assert_eq!(context_percent_color(None), theme::MUTED());
+        assert_eq!(context_percent_color(Some(70.0)), theme::MUTED());
+        assert_eq!(context_percent_color(Some(70.1)), theme::AMBER());
+        assert_eq!(context_percent_color(Some(90.0)), theme::AMBER());
+        assert_eq!(context_percent_color(Some(90.1)), theme::DANGER());
     }
 
     #[test]

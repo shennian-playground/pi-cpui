@@ -19,7 +19,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .h_fill()
         .p(10)
         .gap(2)
-        .bg(c(theme::PANEL))
+        .bg(c(theme::PANEL()))
         .children(|ui| {
             let mut index = 0usize;
             // Real sessions when the agent is connected, seed otherwise.
@@ -69,11 +69,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 let (_, header) = ui.row().h(28).gap(4).items_center().children_with_response(|ui| {
                     ui.icon(if expanded { IconName::ChevronDown } else { IconName::ChevronRight })
                         .size(14)
-                        .text_color(c(theme::DIM));
+                        .text_color(c(theme::DIM()));
                     ui.text(group_name)
                         .text_size(13)
                         .font_bold()
-                        .text_color(c(theme::MUTED));
+                        .text_color(c(theme::MUTED()));
                 });
                 if header.clicked() {
                     shell.group_expansion.insert(group_name.clone(), !expanded);
@@ -84,7 +84,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 let limit = GROUP_VISIBLE_LIMIT + shell.more_shown.get(group_name).copied().unwrap_or(0);
                 for (title, when, running) in sessions.iter().take(limit) {
                     let selected = shell.selected == index;
-                    let bg = if selected { theme::SELECTED } else { theme::PANEL };
+                    let bg = if selected { theme::SELECTED() } else { theme::PANEL() };
                     let (_, response) = ui
                         .row()
                         .w_fill()
@@ -94,13 +94,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .items_center()
                         .rounded(7)
                         .bg(c(bg))
-                        .hover(|s| s.bg(c(theme::HOVER)))
+                        .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
                             ui.column()
                                 .w(3)
                                 .h(14)
                                 .rounded_full()
-                                .bg(c(if selected { theme::ACCENT } else { theme::PANEL }))
+                                .bg(c(if selected { theme::ACCENT() } else { theme::PANEL() }))
                                 .children(|_| {});
                             ui.text(title).text_size(12).truncate();
                             ui.spacer();
@@ -125,7 +125,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     ui.text(when.split('|').next().unwrap_or(when))
                                         .text_size(11)
                                         .truncate()
-                                        .text_color(c(theme::DIM));
+                                        .text_color(c(theme::DIM()));
                                 });
                             }
                         });
@@ -151,7 +151,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             ui.separator();
             ui.row().h(28).gap(6).items_center().children(|ui| {
-                ui.icon(IconName::Folder).size(14).text_color(c(theme::DIM));
+                ui.icon(IconName::Folder).size(14).text_color(c(theme::DIM()));
                 if ui.button("打开其他项目…").ghost().small().clicked() {
                     shell.toggle_sidebar_panel("项目");
                 }
@@ -165,7 +165,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
             }
             ui.row().h(28).gap(6).items_center().children(|ui| {
-                ui.icon(IconName::Archive).size(14).text_color(c(theme::DIM));
+                ui.icon(IconName::Archive).size(14).text_color(c(theme::DIM()));
                 if ui.button(&format!("已归档 · {}", shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| !r.hidden && shell.is_archived(r)).count())).ghost().small().clicked() {
                     shell.toggle_sidebar_panel("归档");
                 }
@@ -183,7 +183,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             ui.row().h(28).gap(6).items_center().children(|ui| {
                 ui.icon(IconName::ChevronRight)
                     .size(14)
-                    .text_color(c(theme::DIM));
+                    .text_color(c(theme::DIM()));
                 if ui.button("文件").ghost().small().clicked() {
                     shell.toggle_sidebar_panel("文件");
                 }
@@ -200,7 +200,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             });
             ui.separator();
             for line in shell.sidebar_panel_lines() {
-                ui.text(&line).text_size(11).text_color(c(theme::DIM));
+                ui.text(&line).text_size(11).text_color(c(theme::DIM()));
             }
             ui.row().gap(6).children(|ui| {
                 if ui.button("模型").icon(IconName::Cpu).ghost().small().clicked() {

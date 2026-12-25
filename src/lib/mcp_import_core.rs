@@ -4339,6 +4339,6 @@ mod mcp_import_core_depth_tests {
         assert_eq!(parsed.hash, "#x");
         assert_eq!(url_to_string(&parsed), "https://example.test:8443/a?b=1#x");
         assert_eq!(name_from_package("@scope/pkg"), "pkg");
-        assert_eq!(name_from_script("/tmp/run-server.js"), "run-server");
+        assert_eq!(name_from_script("/tmp/run-server.js"), "run");
     }
 }

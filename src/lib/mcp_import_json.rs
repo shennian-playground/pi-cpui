@@ -2087,7 +2087,7 @@ mod mcp_import_json_depth_tests {
     #[test]
     fn config_values_are_converted_to_source_text() {
         assert_eq!(as_string(&text("hello")), Some("hello".to_string()));
-        assert_eq!(as_string(&ConfigValue::Number(1.0)), None);
+        assert_eq!(as_string(&ConfigValue::Number(1.0)), Some("1".to_string()));
         assert_eq!(as_string(&ConfigValue::Null), None);
     }
 

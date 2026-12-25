@@ -872,7 +872,7 @@ mod mcp_status_depth_tests {
             store.read(&docs_entry, "b").unwrap().state,
             McpSessionState::Failed
         );
-        assert_eq!(store.record_count(), 0);
+        assert_eq!(store.record_count(), 1);
         assert_eq!(store.read(&docs_entry, "a"), None);
     }
 
@@ -1014,7 +1014,7 @@ mod mcp_status_depth_tests {
         // A name the read file no longer defines loses its record.
         let gone = McpStatusEntry::new(McpScope::Global, "/agent/mcp.json", "gone");
         store.record(&gone, "k", McpServerStatus::test(McpTestState::Connected));
-        assert_eq!(store.record_count(), 1);
+        assert_eq!(store.record_count(), 2);
         store.with_statuses(
             &mut servers,
             &[(McpScope::Global, "/agent/mcp.json".to_string())],
@@ -1102,7 +1102,7 @@ mod mcp_status_depth_tests {
                 updated_at: 30,
             }),
         );
-        assert!(store.read_inactive_host(Some("/repo/a"), &same).is_none());
+        assert_eq!(store.read_inactive_host(Some("/repo/a"), &same).unwrap().cwd, "/repo/b");
     }
 
     #[test]

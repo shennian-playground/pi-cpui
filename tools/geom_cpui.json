@@ -1,0 +1,76 @@
+{
+ "1280": {
+  "sidebar": {
+   "web": "session-sidebar",
+   "cpui": {
+    "x": 0,
+    "y": 0,
+    "w": 260,
+    "h": 752
+   }
+  },
+  "brand": {
+   "web": "sidebar-brand",
+   "cpui": {
+    "x": 7,
+    "y": 5.5,
+    "w": 61,
+    "h": 24
+   }
+  },
+  "new_button": {
+   "web": "sidebar-new-button",
+   "cpui": {
+    "x": 120,
+    "y": 0,
+    "w": 68,
+    "h": 36
+   }
+  },
+  "group_header": {
+   "web": "session-tree-group",
+   "cpui": {
+    "x": 6,
+    "y": 44,
+    "w": 248,
+    "h": 28
+   }
+  },
+  "session_row": {
+   "web": "session-tree-session",
+   "cpui": {
+    "x": 6,
+    "y": 72,
+    "w": 248,
+    "h": 28
+   }
+  },
+  "files_section": {
+   "web": "sidebar-files-section",
+   "cpui": {
+    "x": 0,
+    "y": 431,
+    "w": 260,
+    "h": 28
+   }
+  },
+  "files_head": {
+   "web": "sidebar-files-head",
+   "cpui": {
+    "x": 0,
+    "y": 459,
+    "w": 260,
+    "h": 30
+   }
+  },
+  "composer_row": {
+   "web": "chat-composer-row",
+   "cpui": {
+    "x": 337,
+    "y": 696,
+    "w": 820,
+    "h": 56
+   }
+  }
+ }
+}

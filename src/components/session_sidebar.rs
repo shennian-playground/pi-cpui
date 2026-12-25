@@ -124,11 +124,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .unwrap_or(group.current || group.pinned);
                     // Group header: inset 6, toggle pl 5, chevron 12,
                     // gap 3, name 12px/600 muted (current: text).
+                    // sidebar.css:42 inset-left 6, inset-right
+                    // max(0,6-scrollbar10)=0; rows end at 250 (w244).
                     let (_, header) = ui
                         .row()
                         .h(28)
                         .ml(6)
-                        .mr(6)
+                        .mr(10)
                         .pl(5)
                         .pr(4)
                         .gap(3)
@@ -170,7 +172,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .h(28)
                             .w_fill()
                             .ml(6)
-                            .mr(6)
+                            .mr(10)
                             .children_with_response(|ui| {
                                 ui.row()
                                     .h(28)

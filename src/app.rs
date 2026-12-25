@@ -1,10 +1,13 @@
-//! Shell state and simulated streaming. Frontend only: no real agent,
-//! replies are simulated so the UI can be judged against the target.
+//! Shell state. With `PI_CPUI_AGENT=pi|pi-rust` the shell drives a real
+//! pi subprocess over RPC and renders its event stream; without it, the
+//! seed conversation and simulated streaming stay for UI comparison.
 
 use std::time::Instant;
 
 use cpui::{App, Ui};
 
+use crate::lib::pi_rpc_client::{PiBinary, PiRpcClient, PiRpcOptions};
+use crate::lib::pi_rpc_events::{ConversationRow, ConversationState};
 use crate::model::{seed_messages, Message, Role};
 use crate::theme;
 use crate::view;
@@ -27,14 +30,22 @@ pub struct Shell {
     pub sidebar_open_mobile: bool,
     pub expanded_tools: std::collections::HashSet<usize>,
     last: Instant,
+    /// The real agent, when `PI_CPUI_AGENT` names one.
+    agent: Option<PiRpcClient>,
+    conversation: ConversationState,
 }
 
 impl Default for Shell {
     fn default() -> Self {
+        let (agent, messages) = match std::env::var("PI_CPUI_AGENT").as_deref() {
+            Ok("pi") => (spawn_agent(PiBinary::Pi), Vec::new()),
+            Ok("pi-rust") => (spawn_agent(PiBinary::PiRust), Vec::new()),
+            _ => (None, seed_messages()),
+        };
         Self {
             selected: 2, // muse1, as in the target screenshot
             input: String::new(),
-            messages: seed_messages(),
+            messages,
             stream: None,
             queue: Vec::new(),
             fps: 60.0,
@@ -42,12 +53,52 @@ impl Default for Shell {
             sidebar_open_mobile: false,
             expanded_tools: std::collections::HashSet::new(),
             last: Instant::now(),
+            agent,
+            conversation: ConversationState::default(),
         }
     }
 }
 
+fn spawn_agent(binary: PiBinary) -> Option<PiRpcClient> {
+    let options = PiRpcOptions {
+        cwd: std::env::var("PI_CPUI_CWD").ok(),
+        model: std::env::var("PI_CPUI_MODEL").ok(),
+        provider: std::env::var("PI_CPUI_PROVIDER").ok(),
+        ..Default::default()
+    };
+    PiRpcClient::spawn(&binary, &options).ok()
+}
+
+/// Conversation rows as the view's messages (tool cards keep the
+/// `name|detail|duration` shape the view already draws).
+fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
+    rows.iter()
+        .map(|row| match row {
+            ConversationRow::User { text } => Message::user(text),
+            ConversationRow::Assistant { text, .. } => Message::assistant(text),
+            ConversationRow::Tool {
+                name,
+                detail,
+                running,
+                ..
+            } => Message::tool(&format!(
+                "{name}|{detail}|{}",
+                if *running { "运行中" } else { "" }
+            )),
+        })
+        .collect()
+}
+
 impl Shell {
     fn start_reply(&mut self, text: String) {
+        if let Some(agent) = &self.agent {
+            let fields = format!(
+                "\"message\":{}",
+                crate::lib::builtin_extensions::json_string(&text)
+            );
+            let _ = agent.send_command("prompt", &fields);
+            return;
+        }
         self.messages.push(Message { role: Role::User, text: text.clone() });
         self.messages.push(Message::tool("bash|mock 工具调用：cargo test --release|0.4s"));
         self.messages.push(Message { role: Role::Assistant, text: String::new() });
@@ -64,6 +115,14 @@ impl Shell {
             return;
         }
         self.input.clear();
+        if let Some(agent) = &self.agent {
+            let fields = format!(
+                "\"message\":{}",
+                crate::lib::builtin_extensions::json_string(&text)
+            );
+            let _ = agent.send_command("steer", &fields);
+            return;
+        }
         self.stream = None;
         self.start_reply(text);
     }
@@ -75,6 +134,19 @@ impl Shell {
             return;
         }
         self.input.clear();
+        if let Some(agent) = &self.agent {
+            let command = if self.conversation.agent_running {
+                "follow_up"
+            } else {
+                "prompt"
+            };
+            let fields = format!(
+                "\"message\":{}",
+                crate::lib::builtin_extensions::json_string(&text)
+            );
+            let _ = agent.send_command(command, &fields);
+            return;
+        }
         if self.stream.is_some() {
             self.queue.push(text);
         } else {
@@ -83,16 +155,34 @@ impl Shell {
     }
 
     pub fn stop(&mut self) {
+        if let Some(agent) = &self.agent {
+            let _ = agent.send_command("abort", "");
+        }
         self.stream = None;
         self.queue.clear();
     }
 
     pub fn new_session(&mut self) {
         self.stop();
+        if let Some(agent) = &self.agent {
+            let _ = agent.send_command("new_session", "");
+            self.conversation = ConversationState::default();
+        }
         self.messages.clear();
     }
 
     fn advance_stream(&mut self) {
+        if let Some(agent) = &self.agent {
+            let mut changed = false;
+            while let Some(record) = agent.try_next_record() {
+                self.conversation.apply(&record);
+                changed = true;
+            }
+            if changed {
+                self.messages = rows_to_messages(&self.conversation.rows);
+            }
+            return;
+        }
         let Some(stream) = &self.stream else { return };
         let elapsed = stream.start.elapsed().as_secs_f32();
         // 0.8s waiting-for-model phase, then ~90 chars/sec.
@@ -112,9 +202,19 @@ impl Shell {
     }
 
     pub fn waiting(&self) -> bool {
+        if self.agent.is_some() {
+            return self.conversation.agent_running;
+        }
         self.stream
             .as_ref()
             .is_some_and(|s| s.start.elapsed().as_secs_f32() < 0.8)
+    }
+
+    fn streaming(&self) -> bool {
+        if self.agent.is_some() {
+            return self.conversation.agent_running;
+        }
+        self.stream.is_some()
     }
 }
 
@@ -127,7 +227,7 @@ impl App for Shell {
             self.fps = self.fps * 0.9 + 0.1 / dt;
         }
         self.advance_stream();
-        let streaming = self.stream.is_some();
+        let streaming = self.streaming();
 
         ui.column().fill().bg(theme::c(theme::BG)).children(|ui| {
             view::topbar(self, ui);

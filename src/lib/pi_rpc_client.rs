@@ -213,6 +213,11 @@ impl PiRpcClient {
         Ok(id)
     }
 
+    /// The next stdout record if one is already queued.
+    pub fn try_next_record(&self) -> Option<PiRpcRecord> {
+        self.records.try_recv().ok()
+    }
+
     /// The next stdout record, blocking.
     pub fn next_record(&self) -> Option<PiRpcRecord> {
         self.records.recv().ok()

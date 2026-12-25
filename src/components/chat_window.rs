@@ -1759,7 +1759,23 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.spacer();
                         ui.column().w(lay.content_w).children(|ui| {
                             let header_label = if msg.role == crate::model::Role::Tool && index > 0 && messages[index - 1].role == crate::model::Role::Tool { "" } else { &model_label };
-                            if message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking) {
+                            // ProcessDetailsGroup parts for the turn's first
+                            // assistant row: counts + duration from timestamps.
+                            let process_label = if msg.role == crate::model::Role::Assistant && !msg.thinking.is_empty() {
+                                let turn_start = (0..index).rev().find(|i| messages[*i].role == crate::model::Role::User).map(|i| i + 1).unwrap_or(0);
+                                let turn_end = (index..messages.len()).find(|i| messages[*i].role == crate::model::Role::User).unwrap_or(messages.len());
+                                let turn = &messages[turn_start..turn_end];
+                                let msg_count = turn.iter().filter(|m| m.role != crate::model::Role::User).count();
+                                let tool_count = turn.iter().filter(|m| m.role == crate::model::Role::Tool).count();
+                                let mut parts = vec![format!("{msg_count} 条消息")];
+                                if tool_count > 0 { parts.push(format!("{tool_count} 次工具调用")); }
+                                let user_ts = if turn_start > 0 { messages[turn_start - 1].timestamp_ms } else { 0 };
+                                if user_ts > 0 && msg.timestamp_ms >= user_ts {
+                                    parts.push(format!("耗时 {}s", (msg.timestamp_ms - user_ts) / 1000));
+                                }
+                                parts.join(" · ")
+                            } else { String::new() };
+                            if message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking, &process_label) {
                                 toggled_cell.borrow_mut().push(index);
                             }
                         });

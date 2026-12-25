@@ -3943,14 +3943,14 @@ impl Json {
 
 /// One message row: the user's bubble, the assistant's header and blocks, a
 /// tool card. Returns whether the tool card was clicked to expand.
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str) -> bool {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str) -> bool {
     match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms);
             false
         }
         Role::Assistant => {
-            assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking);
+            assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking, process_label);
             false
         }
         Role::Tool => {
@@ -4005,7 +4005,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64)
 }
 
 /// The assistant's bubble: its header line, its markdown, its stats line.
-fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str) {
+fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str, process_label: &str) {
     ui.column().w_fill().gap(4).children(|ui| {
         // AssistantMessageHeader: 11px dim, min-height 1.5em+2, mb 4.
         // Display name is provider/model (drop a routing prefix).
@@ -4013,13 +4013,13 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             [_, provider, model, ..] => format!("{provider}/{model}"),
             _ => model_label.to_string(),
         };
-        if !thinking.is_empty() {
+        if !process_label.is_empty() {
             // ProcessDetailsGroup header (ChatWindow:262): chevron 12,
             // gap 8, min-h 24, padding 2px 0, 12px muted, marginBottom 14;
             // parts "N 条消息" (+ tool calls / duration when known).
             ui.row().h(24).mb(14).gap(8).items_center().children(|ui| {
                 ui.icon(IconName::ChevronRight).size(12).text_color(c(theme::MUTED()));
-                ui.text("1 条消息").text_size(12).text_color(c(theme::MUTED()));
+                ui.text(process_label).text_size(12).text_color(c(theme::MUTED()));
             });
         }
         if !display.is_empty() {

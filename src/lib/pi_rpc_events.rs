@@ -1,0 +1,225 @@
+//! Map pi RPC session events into the conversation view state.
+//!
+//! The event stream (`--mode rpc` stdout) is the same one pi-web renders:
+//! `agent_start`/`turn_start`, `message_start`/`message_update`/
+//! `message_end` carrying the message, `tool_execution_start`/`update`/
+//! `end`, `turn_end`, `agent_end`, `agent_settled`. This reducer folds
+//! them into rows the UI draws: user bubbles, assistant text (streamed),
+//! tool cards with running/done state and output.
+
+use crate::lib::codemode_settings::SettingsValue;
+use crate::lib::global_settings_file::parse_json_value;
+use crate::lib::pi_rpc_client::PiRpcRecord;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConversationRow {
+    User { text: String },
+    Assistant { text: String, streaming: bool },
+    Tool {
+        tool_call_id: String,
+        name: String,
+        detail: String,
+        output: String,
+        running: bool,
+        is_error: bool,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ConversationState {
+    pub rows: Vec<ConversationRow>,
+    pub agent_running: bool,
+    pub settled: bool,
+}
+
+fn field<'a>(value: &'a SettingsValue, key: &str) -> Option<&'a SettingsValue> {
+    match value {
+        SettingsValue::Object(map) => map.get(key),
+        _ => None,
+    }
+}
+
+fn text_of(value: Option<&SettingsValue>) -> String {
+    match value {
+        Some(SettingsValue::String(text)) => text.clone(),
+        _ => String::new(),
+    }
+}
+
+/// The visible text of a message's content blocks.
+fn message_text(message: &SettingsValue) -> String {
+    match field(message, "content") {
+        Some(SettingsValue::String(text)) => text.clone(),
+        Some(SettingsValue::Array(blocks)) => blocks
+            .iter()
+            .filter(|block| text_of(field(block, "type")) == "text")
+            .map(|block| text_of(field(block, "text")))
+            .collect::<Vec<_>>()
+            .join(""),
+        _ => String::new(),
+    }
+}
+
+/// A tool card's one-line detail: the command/path argument when present.
+fn tool_detail(args: Option<&SettingsValue>) -> String {
+    for key in ["command", "path", "file_path", "pattern", "query"] {
+        let value = text_of(args.and_then(|args| field(args, key)));
+        if !value.is_empty() {
+            return value;
+        }
+    }
+    String::new()
+}
+
+impl ConversationState {
+    /// Fold one RPC record into the state. Responses and extension UI
+    /// requests are not conversation rows.
+    pub fn apply(&mut self, record: &PiRpcRecord) {
+        let PiRpcRecord::Event { event_type, line } = record else {
+            return;
+        };
+        let Ok(event) = parse_json_value(line) else {
+            return;
+        };
+        match event_type.as_str() {
+            "agent_start" => {
+                self.agent_running = true;
+                self.settled = false;
+            }
+            "agent_settled" => {
+                self.agent_running = false;
+                self.settled = true;
+            }
+            "message_end" => {
+                let Some(message) = field(&event, "message") else {
+                    return;
+                };
+                match text_of(field(message, "role")).as_str() {
+                    "user" => {
+                        let text = message_text(message);
+                        if !text.is_empty() {
+                            self.rows.push(ConversationRow::User { text });
+                        }
+                    }
+                    "assistant" => {
+                        let text = message_text(message);
+                        if let Some(ConversationRow::Assistant {
+                            text: current,
+                            streaming,
+                        }) = self.rows.last_mut()
+                        {
+                            if *streaming {
+                                *current = text;
+                                *streaming = false;
+                                return;
+                            }
+                        }
+                        if !text.is_empty() {
+                            self.rows.push(ConversationRow::Assistant {
+                                text,
+                                streaming: false,
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            "message_update" => {
+                let Some(message) = field(&event, "message") else {
+                    return;
+                };
+                if text_of(field(message, "role")) != "assistant" {
+                    return;
+                }
+                let text = message_text(message);
+                match self.rows.last_mut() {
+                    Some(ConversationRow::Assistant {
+                        text: current,
+                        streaming,
+                    }) if *streaming => {
+                        *current = text;
+                    }
+                    _ => self.rows.push(ConversationRow::Assistant {
+                        text,
+                        streaming: true,
+                    }),
+                }
+            }
+            "tool_execution_start" => {
+                self.rows.push(ConversationRow::Tool {
+                    tool_call_id: text_of(field(&event, "toolCallId")),
+                    name: text_of(field(&event, "toolName")),
+                    detail: tool_detail(field(&event, "args")),
+                    output: String::new(),
+                    running: true,
+                    is_error: false,
+                });
+            }
+            "tool_execution_update" | "tool_execution_end" => {
+                let id = text_of(field(&event, "toolCallId"));
+                let result = if event_type == "tool_execution_end" {
+                    field(&event, "result")
+                } else {
+                    field(&event, "partialResult")
+                };
+                let output = result.map(message_text).unwrap_or_default();
+                let is_error = matches!(
+                    result.and_then(|result| field(result, "isError")),
+                    Some(SettingsValue::Bool(true))
+                ) || matches!(field(&event, "isError"), Some(SettingsValue::Bool(true)));
+                for row in self.rows.iter_mut().rev() {
+                    if let ConversationRow::Tool {
+                        tool_call_id,
+                        output: current,
+                        running,
+                        is_error: row_error,
+                        ..
+                    } = row
+                    {
+                        if *tool_call_id == id {
+                            if !output.is_empty() {
+                                *current = output;
+                            }
+                            if event_type == "tool_execution_end" {
+                                *running = false;
+                                *row_error = is_error;
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod pi_rpc_events_tests {
+    use super::*;
+    use crate::lib::pi_rpc_client::classify_record;
+
+    fn apply(state: &mut ConversationState, line: &str) {
+        state.apply(&classify_record(line).unwrap());
+    }
+
+    #[test]
+    fn mock_round_folds_into_rows() {
+        let mut state = ConversationState::default();
+        apply(&mut state, "{\"type\":\"agent_start\"}");
+        apply(&mut state, "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"run the tool\"}]}}");
+        apply(&mut state, "{\"type\":\"tool_execution_start\",\"toolCallId\":\"call-1\",\"toolName\":\"bash\",\"args\":{\"command\":\"echo mock-tool-ran\"}}");
+        apply(&mut state, "{\"type\":\"tool_execution_end\",\"toolCallId\":\"call-1\",\"toolName\":\"bash\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"mock-tool-ran\\n\"}]}}");
+        apply(&mut state, "{\"type\":\"message_update\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"mock \"}]}}");
+        apply(&mut state, "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"mock reply done\"}]}}");
+        apply(&mut state, "{\"type\":\"agent_settled\",\"aborted\":false}");
+        assert!(state.settled && !state.agent_running);
+        assert_eq!(state.rows.len(), 3);
+        assert_eq!(state.rows[0], ConversationRow::User { text: "run the tool".into() });
+        assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
+        assert_eq!(
+            state.rows[2],
+            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false }
+        );
+    }
+}

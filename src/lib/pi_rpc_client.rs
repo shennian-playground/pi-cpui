@@ -356,8 +356,10 @@ mod pi_rpc_client_tests {
         client.send_command("prompt", "\"message\":\"run the tool\"").unwrap();
         let mut saw_tool = false;
         let mut saw_text = false;
+        let mut conversation = crate::lib::pi_rpc_events::ConversationState::default();
         loop {
             let record = client.next_record().expect("record");
+            conversation.apply(&record);
             if let PiRpcRecord::Event { event_type, line } = &record {
                 if event_type == "tool_execution_end" && line.contains("mock-tool-ran") {
                     saw_tool = true;
@@ -371,6 +373,8 @@ mod pi_rpc_client_tests {
             }
         }
         assert!(saw_tool && saw_text);
+        assert!(conversation.settled);
+        assert_eq!(conversation.rows.len(), 3);
         client.shutdown();
         let _ = mock.kill();
         let _ = std::fs::remove_dir_all(&agent_dir);

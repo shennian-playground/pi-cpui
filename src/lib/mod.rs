@@ -92,6 +92,7 @@ pub mod agent_session_wrapper;
 pub mod extension_ui_host;
 pub mod markdown_lib;
 pub mod pi_rpc_client;
+pub mod pi_rpc_events;
 pub mod rpc_manager;
 pub mod subagent_runtime;
 pub mod mcp_import_core;

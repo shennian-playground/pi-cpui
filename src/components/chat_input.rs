@@ -89,7 +89,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 }
                 ui.textarea(&mut shell.input)
-                    .placeholder("立即引导 / 排队后续消息…")
+                    .placeholder(if shell.stream.is_some() { "立即引导 / 排队后续消息..." } else { "消息…输入 / 使用命令，输入 @ 查找文件" })
                     .multiline(2)
                     .unframed();
                 // pi-web: Enter sends (steer), the textarea turns it
@@ -127,7 +127,12 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     {
                         shell.cycle_thinking();
                     }
-                    if ui
+                    if shell.stream.is_none() {
+                        if ui.button(if labels { "发送" } else { "" }).icon(IconName::Send).outline().clicked() {
+                            shell.enqueue();
+                        }
+                    }
+                    if shell.stream.is_some() && ui
                         .button(if labels { "引导" } else { "" })
                         .icon(IconName::Send)
                         .outline()
@@ -136,7 +141,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     {
                         shell.steer();
                     }
-                    if ui
+                    if shell.stream.is_some() && ui
                         .button(if labels { "后续消息" } else { "" })
                         .icon(IconName::ArrowUp)
                         .outline()
@@ -145,7 +150,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     {
                         shell.enqueue();
                     }
-                    if ui
+                    if shell.stream.is_some() && ui
                         .button(if labels { "停止" } else { "" })
                         .icon(IconName::Ban)
                         .danger()

@@ -32,6 +32,7 @@ pub struct Shell {
     last: Instant,
     /// The real agent, when `PI_CPUI_AGENT` names one.
     agent: Option<PiRpcClient>,
+    pub groups: Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>,
     conversation: ConversationState,
 }
 
@@ -41,6 +42,16 @@ impl Default for Shell {
             Ok("pi") => (spawn_agent(PiBinary::Pi), Vec::new()),
             Ok("pi-rust") => (spawn_agent(PiBinary::PiRust), Vec::new()),
             _ => (None, seed_messages()),
+        };
+        let groups = if agent.is_some() {
+            let home = std::env::var("HOME").unwrap_or_default();
+            let dir = std::env::var("PI_CPUI_SESSIONS_DIR")
+                .unwrap_or_else(|_| format!("{home}/.pi/agent/sessions"));
+            crate::lib::session_list_scanner::group_session_rows(
+                crate::lib::session_list_scanner::scan_session_list_std(&dir),
+            )
+        } else {
+            Vec::new()
         };
         Self {
             selected: 2, // muse1, as in the target screenshot
@@ -54,6 +65,7 @@ impl Default for Shell {
             expanded_tools: std::collections::HashSet::new(),
             last: Instant::now(),
             agent,
+            groups,
             conversation: ConversationState::default(),
         }
     }

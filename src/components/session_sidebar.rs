@@ -22,17 +22,45 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .bg(c(theme::PANEL))
         .children(|ui| {
             let mut index = 0usize;
-            for group in GROUPS {
+            // Real sessions when the agent is connected, seed otherwise.
+            let owned: Vec<(String, Vec<(String, String, bool)>)> = if shell.groups.is_empty() {
+                GROUPS
+                    .iter()
+                    .map(|g| {
+                        (
+                            g.name.to_string(),
+                            g.sessions
+                                .iter()
+                                .map(|s| (s.title.to_string(), s.when.to_string(), s.running))
+                                .collect(),
+                        )
+                    })
+                    .collect()
+            } else {
+                shell
+                    .groups
+                    .iter()
+                    .map(|(name, rows)| {
+                        (
+                            name.clone(),
+                            rows.iter()
+                                .map(|r| (r.title.clone(), String::new(), false))
+                                .collect(),
+                        )
+                    })
+                    .collect()
+            };
+            for (group_name, sessions) in &owned {
                 ui.row().h(28).gap(4).items_center().children(|ui| {
                     ui.icon(IconName::ChevronDown)
                         .size(14)
                         .text_color(c(theme::DIM));
-                    ui.text(group.name)
+                    ui.text(group_name)
                         .text_size(13)
                         .font_bold()
                         .text_color(c(theme::MUTED));
                 });
-                for session in group.sessions.iter().take(GROUP_VISIBLE_LIMIT) {
+                for (title, when, running) in sessions.iter().take(GROUP_VISIBLE_LIMIT) {
                     let selected = shell.selected == index;
                     let bg = if selected { theme::SELECTED } else { theme::PANEL };
                     let (_, response) = ui
@@ -52,12 +80,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .rounded_full()
                                 .bg(c(if selected { theme::ACCENT } else { theme::PANEL }))
                                 .children(|_| {});
-                            ui.text(session.title).text_size(13).truncate();
+                            ui.text(title).text_size(13).truncate();
                             ui.spacer();
-                            if session.running {
+                            if *running {
                                 ui.spinner();
-                            } else if !session.when.is_empty() {
-                                ui.text(session.when)
+                            } else if !when.is_empty() {
+                                ui.text(when)
                                     .text_size(11)
                                     .text_color(c(theme::DIM));
                             }

@@ -1683,3 +1683,143 @@ mod session_list_scanner_host_tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// One session row for the sidebar, scanned from disk.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SessionListRow {
+    pub path: String,
+    pub id: String,
+    pub cwd: String,
+    pub title: String,
+    pub modified_ms: f64,
+}
+
+fn list_json_field<'a>(
+    value: &'a crate::lib::codemode_settings::SettingsValue,
+    key: &str,
+) -> Option<&'a crate::lib::codemode_settings::SettingsValue> {
+    match value {
+        crate::lib::codemode_settings::SettingsValue::Object(map) => map.get(key),
+        _ => None,
+    }
+}
+
+fn list_json_text(value: Option<&crate::lib::codemode_settings::SettingsValue>) -> String {
+    match value {
+        Some(crate::lib::codemode_settings::SettingsValue::String(text)) => text.clone(),
+        _ => String::new(),
+    }
+}
+
+/// Scan the sessions directory into sidebar rows: header (id/cwd) plus the
+/// first user message as title, newest first. Only bounded head reads —
+/// a session file is never loaded whole for the list.
+pub fn scan_session_list_std(sessions_dir: &str) -> Vec<SessionListRow> {
+    let mut rows = Vec::new();
+    for path in enumerate_session_files_std(sessions_dir) {
+        let Ok(lines) = crate::lib::session_reader::read_bounded_lines_std(&path, 256 * 1024, 40)
+        else {
+            continue;
+        };
+        let mut id = String::new();
+        let mut cwd = String::new();
+        let mut title = String::new();
+        for line in &lines {
+            let Ok(entry) = crate::lib::global_settings_file::parse_json_value(line) else {
+                continue;
+            };
+            match list_json_text(list_json_field(&entry, "type")).as_str() {
+                "session" => {
+                    id = list_json_text(list_json_field(&entry, "id"));
+                    cwd = list_json_text(list_json_field(&entry, "cwd"));
+                }
+                "message" if title.is_empty() => {
+                    if let Some(message) = list_json_field(&entry, "message") {
+                        if list_json_text(list_json_field(message, "role")) == "user" {
+                            title = match list_json_field(message, "content") {
+                                Some(crate::lib::codemode_settings::SettingsValue::String(
+                                    text,
+                                )) => text.clone(),
+                                Some(crate::lib::codemode_settings::SettingsValue::Array(
+                                    blocks,
+                                )) => blocks
+                                    .iter()
+                                    .filter(|block| {
+                                        list_json_text(list_json_field(block, "type")) == "text"
+                                    })
+                                    .map(|block| list_json_text(list_json_field(block, "text")))
+                                    .collect::<Vec<_>>()
+                                    .join(""),
+                                _ => String::new(),
+                            };
+                        }
+                    }
+                }
+                _ => {}
+            }
+            if !id.is_empty() && !title.is_empty() {
+                break;
+            }
+        }
+        if id.is_empty() {
+            continue;
+        }
+        let modified_ms = file_fingerprint_std(&path).map(|f| f.mtime_ms).unwrap_or(0.0);
+        rows.push(SessionListRow {
+            path,
+            id,
+            cwd,
+            title: if title.is_empty() {
+                "(无标题)".to_string()
+            } else {
+                title.chars().take(80).collect()
+            },
+            modified_ms,
+        });
+    }
+    rows.sort_by(|a, b| b.modified_ms.partial_cmp(&a.modified_ms).unwrap_or(std::cmp::Ordering::Equal));
+    rows
+}
+
+/// Group rows by cwd, groups ordered by their newest session.
+pub fn group_session_rows(rows: Vec<SessionListRow>) -> Vec<(String, Vec<SessionListRow>)> {
+    let mut groups: Vec<(String, Vec<SessionListRow>)> = Vec::new();
+    for row in rows {
+        let name = row
+            .cwd
+            .rsplit(['/', '\\'])
+            .next()
+            .filter(|part| !part.is_empty())
+            .unwrap_or(&row.cwd)
+            .to_string();
+        match groups.iter_mut().find(|(group, _)| *group == name) {
+            Some((_, sessions)) => sessions.push(row),
+            None => groups.push((name, vec![row])),
+        }
+    }
+    groups
+}
+
+#[cfg(test)]
+mod session_list_scan_tests {
+    use super::*;
+
+    #[test]
+    fn scans_headers_and_titles() {
+        let dir = std::env::temp_dir().join(format!("pi-cpui-list-{}", std::process::id()));
+        let project = dir.join("--tmp--");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(
+            project.join("a.jsonl"),
+            "{\"type\":\"session\",\"id\":\"s1\",\"cwd\":\"/tmp\"}\n{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello world\"}]}}\n",
+        )
+        .unwrap();
+        let rows = scan_session_list_std(&dir.to_string_lossy());
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "s1");
+        assert_eq!(rows[0].title, "hello world");
+        let groups = group_session_rows(rows);
+        assert_eq!(groups[0].0, "tmp");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

@@ -1712,13 +1712,23 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
         ui.column().fill().children(|ui| {
             top_panel_strip(shell, ui);
             if messages.is_empty() {
-                // pi-web empty state: logo + name centered above composer.
-                ui.column().fill().items_center().justify_center().gap(8).children(|ui| {
-                    ui.row().gap(12).items_center().children(|ui| {
-                        ui.text("\u{3c0}").text_size(40).font_bold().text_color(c(theme::ACCENT()));
-                        ui.text("Pi Web").text_size(28).font_bold().text_color(c(theme::TEXT()));
+                // pi-web .new-session-hero: padding 0 52 0 16, inner
+                // max-width 820 on the composer's left edge, brand row
+                // gap 12 margin-bottom 20 (logo 40, name mono 22/700).
+                ui.column().fill().justify_end().children(|ui| {
+                    ui.row().w_fill().pl(16).pr(52).children(|ui| {
+                        ui.spacer();
+                        ui.column().w(lay.content_w).pb(20).children(|ui| {
+                            ui.row().gap(12).items_center().children(|ui| {
+                                ui.text("\u{3c0}").text_size(40).font_bold().text_color(c(theme::ACCENT()));
+                                ui.column().gap(2).children(|ui| {
+                                    ui.text("Pi Web").text_size(22).font_bold().mono().text_color(c(theme::TEXT()));
+                                    ui.text(if shell.cwd == "." { "" } else { &shell.cwd }).text_size(12).mono().text_color(c(theme::DIM()));
+                                });
+                            });
+                        });
+                        ui.spacer();
                     });
-                    ui.text(if shell.cwd == "." { "" } else { &shell.cwd }).text_size(12).text_color(c(theme::DIM()));
                 });
             }
             // Virtual list: only visible rows are declared, however long

@@ -370,7 +370,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.separator();
                 // Section toggle: chevron + 文件， then the six keys
                 // (terminal/upload/new folder/refresh/eye/search).
-                ui.row().h(32).pl(11).pr(6).gap(3).items_center().children(|ui| {
+                ui.row().h(28).pl(6).pr(10).gap(2).items_center().children(|ui| {
                     let (_, toggle) = ui
                         .row()
                         .w(64)
@@ -379,7 +379,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             ui.icon(IconName::ChevronDown).size(12).text_color(c(theme::DIM()));
                             ui.text("文件")
-                                .text_size(12)
+                                .text_size(11)
                                 .font_semibold()
                                 .text_color(c(theme::MUTED()));
                         });
@@ -395,7 +395,20 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         IconName::Eye,
                         IconName::Search,
                     ] {
-                        if ui.button("").icon(icon).ghost().small().w(32).clicked() {
+                        // sidebar-files-keys: each key max 24 wide,
+                        // height var(--row-button)=24, radius 6, icon 13.
+                        let (_, key) = ui
+                            .row()
+                            .w(24)
+                            .h(24)
+                            .items_center()
+                            .justify_center()
+                            .rounded(6)
+                            .hover(|s| s.bg(c(theme::SELECTED())))
+                            .children_with_response(|ui| {
+                                ui.icon(icon).size(13).text_color(c(theme::DIM()));
+                            });
+                        if key.clicked() {
                             shell.toggle_sidebar_panel("文件");
                         }
                     }

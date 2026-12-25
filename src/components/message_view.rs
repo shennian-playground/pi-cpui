@@ -3973,7 +3973,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool) {
             } else {
                 theme::USER_BG()
             }))
-            .max_w(680)
+            .max_w(697) // 85% of 820
             .children(|ui| markdown::render(ui, &normalized));
     });
 }

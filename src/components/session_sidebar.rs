@@ -14,208 +14,492 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     if lay.sidebar_w == 0 {
         return;
     }
+    // pi-web stacked sidebar: sessions fill what the files section
+    // (45% of the body, min 220) and the bottom row (48) leave;
+    // each section scrolls on its own (SessionSidebar.tsx).
+    let body_h = (ui.window_size().1 - theme::TOP_BAR_H as f32 - 1.0).max(0.0);
+    let files_h = (body_h * FILES_SECTION_DEFAULT_SHARE as f32)
+        .round()
+        .max(FILES_SECTION_MIN_HEIGHT as f32)
+        .min((body_h - SESSIONS_SECTION_MIN_HEIGHT as f32 - 48.0).max(0.0));
+    let sessions_h = (body_h - files_h - 48.0).max(0.0);
+
+    // Visible groups in pi-web order: groups with no live session are
+    // out (unless current), ordered by the state file's projectOrder,
+    // unordered groups first (lib/session-tree.ts orderBand).
+    struct Row {
+        title: String,
+        when: String,
+        path: String,
+        pinned: bool,
+    }
+    struct Group {
+        name: String,
+        cwd: String,
+        current: bool,
+        rows: Vec<Row>,
+    }
+    let mut groups: Vec<Group> = Vec::new();
+    if shell.groups.is_empty() && !shell.has_agent() {
+        for g in GROUPS {
+            groups.push(Group {
+                name: g.name.to_string(),
+                cwd: String::new(),
+                current: true,
+                rows: g
+                    .sessions
+                    .iter()
+                    .map(|s| Row {
+                        title: s.title.to_string(),
+                        when: s.when.to_string(),
+                        path: String::new(),
+                        pinned: false,
+                    })
+                    .collect(),
+            });
+        }
+    } else {
+        for (name, rows) in &shell.groups {
+            let cwd = rows.first().map(|r| r.cwd.clone()).unwrap_or_default();
+            let current = shell.cwd == cwd;
+            let mut visible: Vec<Row> = rows
+                .iter()
+                .filter(|r| !r.hidden && !shell.is_archived(r))
+                .filter(|r| {
+                    shell.search_query.is_empty() || r.title.contains(&shell.search_query)
+                })
+                .map(|r| Row {
+                    title: r.title.clone(),
+                    when: relative_when(r.modified_ms),
+                    path: r.path.clone(),
+                    pinned: shell.pinned_ids.contains(&r.id),
+                })
+                .collect();
+            // Pinned first within the group, activity order otherwise
+            // (rows arrive newest-first from the scanner).
+            visible.sort_by_key(|r| !r.pinned);
+            if visible.is_empty() && !current {
+                continue;
+            }
+            groups.push(Group { name: name.clone(), cwd, current, rows: visible });
+        }
+        let rank = |cwd: &str| shell.project_order.iter().position(|k| k == cwd);
+        groups.sort_by(|a, b| match (rank(&a.cwd), rank(&b.cwd)) {
+            (None, None) => std::cmp::Ordering::Equal,
+            (None, Some(_)) => std::cmp::Ordering::Less,
+            (Some(_), None) => std::cmp::Ordering::Greater,
+            (Some(x), Some(y)) => x.cmp(&y),
+        });
+    }
+    let archived_count = shell
+        .groups
+        .iter()
+        .flat_map(|(_, rows)| rows.iter())
+        .filter(|r| !r.hidden && shell.is_archived(r))
+        .count();
+
     ui.column()
         .w(lay.sidebar_w)
         .h_fill()
-        .p(10)
-        .gap(2)
         .bg(c(theme::PANEL()))
         .children(|ui| {
-            let mut index = 0usize;
-            // Real sessions when the agent is connected, seed otherwise.
-            let owned: Vec<(String, Vec<(String, String, bool)>)> = if shell.groups.is_empty() && !shell.has_agent() {
-                GROUPS
-                    .iter()
-                    .map(|g| {
-                        (
-                            g.name.to_string(),
-                            g.sessions
-                                .iter()
-                                .map(|s| (s.title.to_string(), s.when.to_string(), s.running))
-                                .collect(),
-                        )
-                    })
-                    .collect()
-            } else {
-                shell
-                    .groups
-                    .iter()
-                    .map(|(name, rows)| {
-                        (
-                            name.clone(),
-                            {
-                                let mut sorted: Vec<_> = rows.iter().collect();
-                                sorted.sort_by_key(|r| !shell.pinned_ids.contains(&r.id));
-                                sorted
-                            }
-                            .into_iter()
-                                .filter(|r| !r.hidden && !shell.is_archived(r))
-                                .filter(|r| {
-                                    shell.search_query.is_empty()
-                                        || r.title.contains(&shell.search_query)
-                                })
-                                .map(|r| (r.title.clone(), format!("{}|{}", relative_when(r.modified_ms), r.path), false))
-                                .collect(),
-                        )
-                    })
-                    .collect()
-            };
-            ui.scroll().fill().h_fill().children(|ui| {
-            for (group_name, sessions) in &owned {
-                // isGroupExpanded (session-tree.ts:218): explicit choice,
-                // else current project only.
-                let current = shell.cwd.rsplit('/').next().unwrap_or(&shell.cwd) == group_name;
-                let expanded = shell.group_expansion.get(group_name).copied().unwrap_or(current);
-                let (_, header) = ui.row().h(28).gap(4).items_center().children_with_response(|ui| {
-                    ui.icon(if expanded { IconName::ChevronDown } else { IconName::ChevronRight })
-                        .size(14)
-                        .text_color(c(theme::DIM()));
-                    ui.text(group_name)
-                        .text_size(13)
-                        .font_bold()
-                        .text_color(c(theme::MUTED()));
-                });
-                if header.clicked() {
-                    shell.group_expansion.insert(group_name.clone(), !expanded);
-                }
-                if !expanded {
-                    continue;
-                }
-                let limit = GROUP_VISIBLE_LIMIT + shell.more_shown.get(group_name).copied().unwrap_or(0);
-                for (title, when, running) in sessions.iter().take(limit) {
-                    let selected = shell.selected == index;
-                    let bg = if selected { theme::SELECTED() } else { theme::PANEL() };
-                    let (_, response) = ui
+            // Sessions (app/sidebar.css .session-tree-scroll: inset 6,
+            // padding-bottom 6; rows 28, spacer 8, more 24).
+            ui.scroll().h(sessions_h).children(|ui| {
+                ui.column().h(8).children(|_| {});
+                for (gi, group) in groups.iter().enumerate() {
+                    if gi > 0 {
+                        ui.column().h(8).children(|_| {});
+                    }
+                    let expanded = shell
+                        .group_expansion
+                        .get(&group.name)
+                        .copied()
+                        .unwrap_or(group.current);
+                    // Group header: inset 6, toggle pl 5, chevron 12,
+                    // gap 3, name 12px/600 muted (current: text).
+                    let (_, header) = ui
                         .row()
-                        .w_fill()
-                        .h(row_height(if lay.mobile { SidebarLayout::Mobile } else { SidebarLayout::Desktop }, SidebarRowKind::Session))
-                        .pl(26).pr(4)
-                        .gap(6)
+                        .h(28)
+                        .ml(6)
+                        .mr(6)
+                        .pl(5)
+                        .pr(4)
+                        .gap(3)
                         .items_center()
                         .rounded(7)
-                        .bg(c(bg))
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.column()
-                                .w(3)
-                                .h(14)
-                                .rounded_full()
-                                .bg(c(if selected { theme::ACCENT() } else { theme::PANEL() }))
-                                .children(|_| {});
-                            ui.text(title).text_size(12).truncate();
-                            ui.spacer();
-                            if selected && when.contains('|') {
-                                if ui.button("置顶").ghost().small().clicked() {
-                                    if let Some((_, path)) = when.split_once('|') {
-                                        let path = path.to_string();
-                                        shell.pin_session(&path);
-                                    }
-                                }
-                                if ui.button("归档").ghost().small().clicked() {
-                                    if let Some((_, path)) = when.split_once('|') {
-                                        let path = path.to_string();
-                                        shell.archive_session(&path);
-                                    }
-                                }
-                            }
-                            if *running {
-                                ui.spinner();
-                            } else if !when.is_empty() {
-                                ui.column().w(26).children(|ui| {
-                                    ui.text(when.split('|').next().unwrap_or(when))
-                                        .text_size(11)
-                                        .truncate()
-                                        .text_color(c(theme::DIM()));
-                                });
-                            }
+                            ui.icon(if expanded {
+                                IconName::ChevronDown
+                            } else {
+                                IconName::ChevronRight
+                            })
+                            .size(12)
+                            .text_color(c(theme::DIM()));
+                            ui.text(&group.name)
+                                .text_size(12)
+                                .font_semibold()
+                                .truncate()
+                                .text_color(c(if group.current {
+                                    theme::TEXT()
+                                } else {
+                                    theme::MUTED()
+                                }));
                         });
-                    if response.clicked() {
-                        shell.selected = index;
-                        if let Some((_, path)) = when.split_once('|') {
-                            let path = path.to_string();
+                    if header.clicked() {
+                        shell.group_expansion.insert(group.name.clone(), !expanded);
+                    }
+                    if !expanded {
+                        continue;
+                    }
+                    let limit =
+                        GROUP_VISIBLE_LIMIT + shell.more_shown.get(&group.name).copied().unwrap_or(0);
+                    for row in group.rows.iter().take(limit) {
+                        let selected = !row.path.is_empty() && shell.selected_path == row.path;
+                        // Session row: inset 6, padding 0 4 0 20, radius 7;
+                        // selected bg + accent bar 3x14 at the left edge.
+                        let (_, response) = ui
+                            .stack()
+                            .h(28)
+                            .w_fill()
+                            .ml(6)
+                            .mr(6)
+                            .children_with_response(|ui| {
+                                ui.row()
+                                    .h(28)
+                                    .w_fill()
+                                    .pl(20)
+                                    .pr(4)
+                                    .gap(6)
+                                    .items_center()
+                                    .rounded(7)
+                                    .bg(c(if selected {
+                                        theme::SELECTED()
+                                    } else {
+                                        theme::PANEL()
+                                    }))
+                                    .hover(|s| s.bg(c(theme::HOVER())))
+                                    .children(|ui| {
+                                        {
+                                            let title = ui
+                                                .text(&row.title)
+                                                .text_size(12)
+                                                .truncate()
+                                                .text_color(c(theme::TEXT()));
+                                            if selected {
+                                                title.font_medium();
+                                            }
+                                        }
+                                        ui.spacer();
+                                        if shell.row_menu_path.as_deref() == Some(&row.path)
+                                            && !row.path.is_empty()
+                                        {
+                                            if ui.button("置顶").ghost().small().clicked() {
+                                                let path = row.path.clone();
+                                                shell.pin_session(&path);
+                                                shell.row_menu_path = None;
+                                            }
+                                            if ui.button("归档").ghost().small().clicked() {
+                                                let path = row.path.clone();
+                                                shell.archive_session(&path);
+                                                shell.row_menu_path = None;
+                                            }
+                                        } else {
+                                            // Meta: min-width 26, right, 11px dim.
+                                            ui.column().w(30).items_end().children(|ui| {
+                                                ui.text(&row.when)
+                                                    .text_size(11)
+                                                    .truncate()
+                                                    .text_color(c(theme::DIM()));
+                                            });
+                                            if selected {
+                                                if ui
+                                                    .button("")
+                                                    .icon(IconName::More)
+                                                    .ghost()
+                                                    .small()
+                                                    .w(24)
+                                                    .clicked()
+                                                {
+                                                    shell.row_menu_path = Some(row.path.clone());
+                                                }
+                                            }
+                                        }
+                                    });
+                                if selected {
+                                    ui.column()
+                                        .absolute()
+                                        .left(0)
+                                        .top(7)
+                                        .w(3)
+                                        .h(14)
+                                        .rounded_r(2)
+                                        .bg(c(theme::ACCENT()))
+                                        .children(|_| {});
+                                }
+                            });
+                        if response.clicked() && !row.path.is_empty() {
+                            let path = row.path.clone();
                             shell.select_session(&path);
                         }
                     }
-                    index += 1;
-                }
-                if sessions.len() > limit {
-                    if ui.button(&format!("显示更多（还有 {}）", sessions.len() - limit)).ghost().small().clicked() {
-                        *shell.more_shown.entry(group_name.clone()).or_default() += 20;
+                    if group.rows.len() > limit {
+                        let (_, more) = ui
+                            .row()
+                            .h(24)
+                            .ml(6)
+                            .mr(6)
+                            .pl(20)
+                            .items_center()
+                            .rounded(7)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                ui.text(&format!("显示更多（还有 {}）", group.rows.len() - limit))
+                                    .text_size(12)
+                                    .text_color(c(theme::DIM()));
+                            });
+                        if more.clicked() {
+                            *shell.more_shown.entry(group.name.clone()).or_default() += 20;
+                        }
                     }
                 }
-                ui.text(" ").text_sm();
-            }
-            });
-            if ui.button("收起").ghost().small().clicked() {
-                shell.sidebar_open = false;
-            }
-            ui.separator();
-            ui.row().h(28).gap(6).items_center().children(|ui| {
-                ui.icon(IconName::Folder).size(14).text_color(c(theme::DIM()));
-                if ui.button("打开其他项目…").ghost().small().clicked() {
+                // Footer rows inside the scroll (footer-open/archived):
+                // icon 12 in the chevron column, label 12px dim.
+                ui.column().h(8).children(|_| {});
+                let (_, open) = ui
+                    .row()
+                    .h(28)
+                    .ml(6)
+                    .mr(6)
+                    .pl(5)
+                    .pr(4)
+                    .gap(3)
+                    .items_center()
+                    .rounded(7)
+                    .hover(|s| s.bg(c(theme::HOVER())))
+                    .children_with_response(|ui| {
+                        ui.icon(IconName::FolderPlus).size(12).text_color(c(theme::DIM()));
+                        ui.text("打开其他项目…").text_size(12).text_color(c(theme::DIM()));
+                    });
+                if open.clicked() {
                     shell.toggle_sidebar_panel("项目");
                 }
-            });
-            if shell.sidebar_panel == Some("项目") {
-                let cwds: Vec<String> = shell.groups.iter().filter_map(|(_, rows)| rows.first().map(|r| r.cwd.clone())).collect();
-                for cwd in cwds {
-                    if ui.button(&cwd).ghost().small().clicked() {
-                        shell.open_project(&cwd);
+                if shell.sidebar_panel == Some("项目") {
+                    let cwds: Vec<String> = shell
+                        .groups
+                        .iter()
+                        .filter_map(|(_, rows)| rows.first().map(|r| r.cwd.clone()))
+                        .collect();
+                    for cwd in cwds {
+                        let (_, item) = ui
+                            .row()
+                            .h(24)
+                            .ml(6)
+                            .mr(6)
+                            .pl(20)
+                            .items_center()
+                            .rounded(7)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                ui.text(&cwd).text_size(11).truncate().text_color(c(theme::MUTED()));
+                            });
+                        if item.clicked() {
+                            shell.open_project(&cwd);
+                        }
                     }
                 }
-            }
-            ui.row().h(28).gap(6).items_center().children(|ui| {
-                ui.icon(IconName::Archive).size(14).text_color(c(theme::DIM()));
-                if ui.button(&format!("已归档 · {}", shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| !r.hidden && shell.is_archived(r)).count())).ghost().small().clicked() {
-                    shell.toggle_sidebar_panel("归档");
-                }
-            });
-            if shell.sidebar_panel == Some("归档") {
-                let rows: Vec<_> = shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| !r.hidden && shell.is_archived(r)).map(|r| (r.title.clone(), r.path.clone())).collect();
-                for (title, path) in rows {
-                    if ui.button(&title).ghost().small().clicked() {
-                        shell.unarchive_session(&path);
+                if archived_count > 0 {
+                    let (_, archived) = ui
+                        .row()
+                        .h(28)
+                        .ml(6)
+                        .mr(6)
+                        .pl(5)
+                        .pr(4)
+                        .gap(3)
+                        .items_center()
+                        .rounded(7)
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.icon(IconName::Archive).size(12).text_color(c(theme::DIM()));
+                            ui.text(&format!("已归档 · {archived_count}"))
+                                .text_size(12)
+                                .text_color(c(theme::DIM()));
+                            ui.spacer();
+                            ui.icon(IconName::ChevronRight).size(10).text_color(c(theme::DIM()));
+                        });
+                    if archived.clicked() {
+                        shell.toggle_sidebar_panel("归档");
+                    }
+                    if shell.sidebar_panel == Some("归档") {
+                        let rows: Vec<_> = shell
+                            .groups
+                            .iter()
+                            .flat_map(|(_, rows)| rows.iter())
+                            .filter(|r| !r.hidden && shell.is_archived(r))
+                            .map(|r| (r.title.clone(), r.path.clone()))
+                            .collect();
+                        for (title, path) in rows {
+                            let (_, item) = ui
+                                .row()
+                                .h(24)
+                                .ml(6)
+                                .mr(6)
+                                .pl(20)
+                                .items_center()
+                                .rounded(7)
+                                .hover(|s| s.bg(c(theme::HOVER())))
+                                .children_with_response(|ui| {
+                                    ui.text(&title)
+                                        .text_size(12)
+                                        .truncate()
+                                        .text_color(c(theme::MUTED()));
+                                });
+                            if item.clicked() {
+                                shell.unarchive_session(&path);
+                            }
+                        }
                     }
                 }
-            }
-            ui.spacer();
-            ui.separator();
-            ui.row().h(28).gap(6).items_center().children(|ui| {
-                ui.icon(IconName::ChevronRight)
-                    .size(14)
-                    .text_color(c(theme::DIM()));
-                if ui.button("文件").ghost().small().clicked() {
-                    shell.toggle_sidebar_panel("文件");
-                }
-                ui.spacer();
-                if ui.button("").icon(IconName::Terminal).ghost().small().clicked() {
-                    shell.toggle_sidebar_panel("文件");
-                }
-                if ui.button("").icon(IconName::Eye).ghost().small().clicked() {
-                    shell.toggle_sidebar_panel("设置");
-                }
-                if ui.button("").icon(IconName::Search).ghost().small().clicked() {
-                    shell.search_open = !shell.search_open;
+                ui.column().h(6).children(|_| {});
+            });
+
+            // Files section: toggle row + path box + tree, own scroll.
+            ui.column().h(files_h).children(|ui| {
+                ui.separator();
+                // Section toggle: chevron + 文件， then the six keys
+                // (terminal/upload/new folder/refresh/eye/search).
+                ui.row().h(32).pl(11).pr(6).gap(3).items_center().children(|ui| {
+                    let (_, toggle) = ui
+                        .row()
+                        .w(64)
+                        .gap(3)
+                        .items_center()
+                        .children_with_response(|ui| {
+                            ui.icon(IconName::ChevronDown).size(12).text_color(c(theme::DIM()));
+                            ui.text("文件")
+                                .text_size(12)
+                                .font_semibold()
+                                .text_color(c(theme::MUTED()));
+                        });
+                    if toggle.clicked() {
+                        shell.toggle_sidebar_panel("文件");
+                    }
+                    ui.spacer();
+                    for icon in [
+                        IconName::Terminal,
+                        IconName::Upload,
+                        IconName::FolderPlus,
+                        IconName::Refresh,
+                        IconName::Eye,
+                        IconName::Search,
+                    ] {
+                        if ui.button("").icon(icon).ghost().small().w(32).clicked() {
+                            shell.toggle_sidebar_panel("文件");
+                        }
+                    }
+                });
+                if shell.sidebar_panel == Some("文件") || shell.sidebar_panel.is_none() {
+                    // Path box (project-picker-button): h29, px10, border,
+                    // radius 7, bg hover, 11px mono muted; head pl 15.
+                    ui.row().w_fill().pl(15).pr(10).pb(2).children(|ui| {
+                        ui.row()
+                            .h(29)
+                            .w_fill()
+                            .px(10)
+                            .items_center()
+                            .rounded(7)
+                            .bg(c(theme::HOVER()))
+                            .border(1, c(theme::BORDER()))
+                            .children(|ui| {
+                                ui.text(&shell.files_cwd())
+                                    .text_size(11)
+                                    .mono()
+                                    .truncate()
+                                    .text_color(c(theme::MUTED()));
+                            });
+                    });
+                    let entries = shell.file_entries();
+                    ui.scroll().h_fill().children(|ui| {
+                        ui.column().h(2).children(|_| {});
+                        for (name, is_dir) in &entries {
+                            // File row: h24, pl 8, gap 4, chevron 10,
+                            // icon 14, name 12px.
+                            ui.row()
+                                .h(24)
+                                .ml(6)
+                                .mr(6)
+                                .pl(8)
+                                .pr(8)
+                                .gap(4)
+                                .items_center()
+                                .rounded(4)
+                                .hover(|s| s.bg(c(theme::HOVER())))
+                                .children(|ui| {
+                                    if *is_dir {
+                                        ui.icon(IconName::ChevronRight)
+                                            .size(10)
+                                            .text_color(c(theme::DIM()));
+                                        ui.icon(IconName::Folder)
+                                            .size(14)
+                                            .text_color(c(theme::MUTED()));
+                                    } else {
+                                        ui.column().w(10).children(|_| {});
+                                        ui.icon(IconName::File)
+                                            .size(14)
+                                            .text_color(c(theme::DIM()));
+                                    }
+                                    ui.text(name)
+                                        .text_size(12)
+                                        .truncate()
+                                        .text_color(c(theme::TEXT()));
+                                });
+                        }
+                    });
+                } else {
+                    ui.scroll().h_fill().children(|ui| {
+                        for line in shell.sidebar_panel_lines() {
+                            ui.row().pl(15).pr(10).children(|ui| {
+                                ui.text(&line)
+                                    .text_size(11)
+                                    .truncate()
+                                    .text_color(c(theme::DIM()));
+                            });
+                        }
+                    });
                 }
             });
+
+            // Bottom row (AppShell): padding 8, three flex-1 keys h32
+            // radius 9, icon 14 + label 12 muted.
             ui.separator();
-            for line in shell.sidebar_panel_lines() {
-                ui.text(&line).text_size(11).text_color(c(theme::DIM()));
-            }
-            ui.row().gap(6).children(|ui| {
-                if ui.button("模型").icon(IconName::Cpu).ghost().small().clicked() {
-                    shell.toggle_sidebar_panel("模型");
-                }
-                if ui.button("技能").icon(IconName::Layers).ghost().small().clicked() {
-                    shell.toggle_sidebar_panel("技能");
-                }
-                if ui.button("设置").icon(IconName::Settings).ghost().small().clicked() {
-                    shell.toggle_sidebar_panel("设置");
+            ui.row().h(47).w_fill().p(8).gap(4).col_weights(&[1.0, 1.0, 1.0]).children(|ui| {
+                for (label, icon, panel) in [
+                    ("模型", IconName::Cpu, "模型"),
+                    ("技能", IconName::Layers, "技能"),
+                    ("设置", IconName::Settings, "设置"),
+                ] {
+                    let (_, key) = ui
+                        .row()
+                        .h(32)
+                        .w_fill()
+                        .gap(6)
+                        .items_center()
+                        .justify_center()
+                        .rounded(9)
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.icon(icon).size(14).text_color(c(theme::MUTED()));
+                            ui.text(label).text_size(12).text_color(c(theme::MUTED()));
+                        });
+                    if key.clicked() {
+                        shell.toggle_sidebar_panel(panel);
+                    }
                 }
             });
         });
 }
-
 
 // ---------------------------------------------------------------------------
 // Translated from pi-web components/SessionSidebar.tsx: the sidebar's numbers,
@@ -227,8 +511,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
 // folder-picker and the menus' opening, `loadUnreadMarks`/`saveUnreadMarks`'
 // `localStorage` (below as pure parse/serialize), `focusIfLost`,
 // `crypto.randomUUID` and `startOfLocalDay`'s `Date`.
-// TODO(untranslated): the `sidebar` function above draws a placeholder column;
-// it is not the source's sidebar.
 
 /// "Archive sessions older than 7 days".
 pub const ARCHIVE_OLDER_THAN_MS: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -3197,14 +3479,25 @@ pub fn relative_when(modified_ms: f64) -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as f64)
         .unwrap_or(0.0);
-    let mins = ((now_ms - modified_ms) / 60_000.0).max(0.0);
-    if mins < 1.0 {
+    // pi-web formatShortRelativeTime (lib/i18n/format.ts), zh-CN units.
+    let elapsed = (now_ms - modified_ms).max(0.0);
+    let minutes = (elapsed / 60_000.0) as u64;
+    if minutes < 1 {
         "刚刚".to_string()
-    } else if mins < 60.0 {
-        format!("{}分钟前", mins as u64)
-    } else if mins < 60.0 * 24.0 {
-        format!("{}小时前", (mins / 60.0) as u64)
+    } else if minutes < 60 {
+        format!("{minutes}分")
+    } else if minutes < 60 * 24 {
+        format!("{}小时", minutes / 60)
     } else {
-        format!("{}天前", (mins / 1440.0) as u64)
+        let days = minutes / 1440;
+        if days < 7 {
+            format!("{days}天")
+        } else if days < 30 {
+            format!("{}周", days / 7)
+        } else if days < 365 {
+            format!("{}个月", (days / 30).max(1))
+        } else {
+            format!("{}年", days / 365)
+        }
     }
 }

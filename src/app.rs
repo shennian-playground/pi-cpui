@@ -41,6 +41,9 @@ pub struct Shell {
     pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
     pub model_menu_open: bool,
     pub archived_count: usize,
+    pub selected_path: String,
+    pub project_order: Vec<String>,
+    pub row_menu_path: Option<String>,
     pub sidebar_panel: Option<&'static str>,
     pub search_open: bool,
     pub search_query: String,
@@ -95,6 +98,9 @@ impl Default for Shell {
             extension_ui: Vec::new(),
             model_menu_open: false,
             archived_count: archived_count_std(),
+            selected_path: String::new(),
+            project_order: project_order_std(),
+            row_menu_path: None,
             sidebar_panel: Some("文件"),
             search_open: false,
             search_query: String::new(),
@@ -291,6 +297,7 @@ impl Shell {
 
     /// Switch the agent to an existing session file and backfill history.
     pub fn select_session(&mut self, path: &str) {
+        self.selected_path = path.to_string();
         // Current project follows the selected session (session-tree current).
         for (_, rows) in &self.groups {
             if let Some(row) = rows.iter().find(|r| r.path == path) {
@@ -528,6 +535,29 @@ impl App for Shell {
     }
 }
 
+/// `projectOrder` from pi-web's state file: the sidebar's group order.
+fn project_order_std() -> Vec<String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else {
+        return Vec::new();
+    };
+    match &root {
+        crate::lib::codemode_settings::SettingsValue::Object(map) => match map.get("projectOrder") {
+            Some(crate::lib::codemode_settings::SettingsValue::Array(items)) => items
+                .iter()
+                .filter_map(|item| match item {
+                    crate::lib::codemode_settings::SettingsValue::String(s) => Some(s.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
 /// Archived session ids from pi-web's state file.
 fn pinned_ids_std() -> std::collections::HashSet<String> {
     session_state_ids_std("pinnedAt")
@@ -643,6 +673,43 @@ impl Shell {
                 let _ = agent.send_command("get_commands", "");
             }
         }
+    }
+
+    /// The files section's directory: the selected session's cwd.
+    pub fn files_cwd(&self) -> String {
+        if self.cwd == "." {
+            std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| "/tmp".to_string())
+        } else {
+            self.cwd.clone()
+        }
+    }
+
+    /// File-tree entries of the cwd, pi-web's list order: dirs first,
+    /// then files, both alphabetical (localeCompare ~ case-insensitive);
+    /// the name-list hidden entries (node_modules, target, .git, ...)
+    /// are left out (lib/file-tree-visibility.ts).
+    pub fn file_entries(&self) -> Vec<(String, bool)> {
+        const HIDDEN: [&str; 13] = [
+            "node_modules", ".git", ".next", "dist", "build", "__pycache__",
+            ".turbo", ".cache", "coverage", ".pytest_cache", ".mypy_cache",
+            "target", "vendor",
+        ];
+        let cwd = self.files_cwd();
+        let Ok(entries) = std::fs::read_dir(&cwd) else { return Vec::new() };
+        let mut out: Vec<(String, bool)> = entries
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if HIDDEN.contains(&name.as_str()) || name == ".DS_Store" || name.ends_with(".pyc") {
+                    return None;
+                }
+                Some((name, e.path().is_dir()))
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+        });
+        out
     }
 
     /// Lines for the sidebar bottom panel, from real state/files.

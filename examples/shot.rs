@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = Shell::default();
 
     let mut target = Offscreen::new(width, height, scale)?;
-    let mut ctx = Context::new(Theme::light());
+    let mut ctx = Context::new(Theme::dark());
     // Two frames: layout settles, spinner/stream state advances.
     ctx.frame(&mut target, &mut app);
     if let Ok(session) = std::env::var("PI_CPUI_SHOT_SESSION") {

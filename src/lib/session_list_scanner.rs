@@ -1772,22 +1772,71 @@ pub fn scan_session_list_std(sessions_dir: &str) -> Vec<SessionListRow> {
         if id.is_empty() {
             continue;
         }
-        let modified_ms = file_fingerprint_std(&path).map(|f| f.mtime_ms).unwrap_or(0.0);
+        let fp = file_fingerprint_std(&path);
+        let modified_ms = fp.map(|f| f.mtime_ms).unwrap_or(0.0);
+        // pi-web sessionRowTitle: the session's name (latest session_info
+        // entry) wins over the first-message title, which is cut to
+        // ROW_TITLE_MAX (50) code points.
+        let title = session_name_std(&path, fp).unwrap_or_else(|| {
+            if title.is_empty() {
+                "(无标题)".to_string()
+            } else {
+                title.chars().take(50).collect()
+            }
+        });
         rows.push(SessionListRow {
             path,
             id,
             cwd,
-            title: if title.is_empty() {
-                "(无标题)".to_string()
-            } else {
-                title.chars().take(80).collect()
-            },
+            title,
             modified_ms,
             hidden,
         });
     }
     rows.sort_by(|a, b| b.modified_ms.partial_cmp(&a.modified_ms).unwrap_or(std::cmp::Ordering::Equal));
     rows
+}
+
+/// Latest `session_info` name in a session file, cached by fingerprint:
+/// the entry can sit megabytes deep (a rename), so the whole file is
+/// searched for the marker, but only when size/mtime changed.
+fn session_name_std(path: &str, fp: Option<Fingerprint>) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, (u64, f64, Option<String>)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(fp) = fp {
+        if let Ok(map) = cache.lock() {
+            if let Some((size, mtime, name)) = map.get(path) {
+                if *size == fp.size && *mtime == fp.mtime_ms {
+                    return name.clone();
+                }
+            }
+        }
+    }
+    let data = std::fs::read(path).ok()?;
+    // Only a line-start entry counts; the marker inside message text
+    // (quoted code) must not rename the session.
+    let marker: &[u8] = b"{\"type\":\"session_info\"";
+    let mut name = None;
+    for line in data.split(|b| *b == b'\n') {
+        if line.starts_with(marker) {
+            if let Ok(line) = std::str::from_utf8(line) {
+                if let Ok(entry) = crate::lib::global_settings_file::parse_json_value(line) {
+                    let n = list_json_text(list_json_field(&entry, "name"));
+                    if !n.is_empty() {
+                        name = Some(n);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(fp) = fp {
+        if let Ok(mut map) = cache.lock() {
+            map.insert(path.to_string(), (fp.size, fp.mtime_ms, name.clone()));
+        }
+    }
+    name
 }
 
 /// Group rows by cwd, groups ordered by their newest session.

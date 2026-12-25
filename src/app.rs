@@ -672,7 +672,30 @@ impl Shell {
 impl Shell {
     /// Archive a session into pi-web's state file (archivedAt entry),
     /// keyed by the session file path pi-web uses.
-    pub fn pin_session(&mut self, session_path: &str) { self.mark_session(session_path, "pinnedAt"); }
+    pub fn pin_session(&mut self, session_path: &str) {
+        let session_id = session_path.rsplit('/').next().unwrap_or(session_path)
+            .trim_end_matches(".jsonl").rsplit('_').next().unwrap_or(session_path).to_string();
+        if self.pinned_ids.remove(&session_id) {
+            self.unmark_session(&session_id, "pinnedAt");
+        } else {
+            self.mark_session(session_path, "pinnedAt");
+            self.pinned_ids.insert(session_id);
+        }
+    }
+
+    fn unmark_session(&mut self, session_id: &str, mark_key: &str) {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+        let Ok(text) = std::fs::read_to_string(&path) else { return };
+        let Ok(crate::lib::codemode_settings::SettingsValue::Object(mut root)) =
+            crate::lib::global_settings_file::parse_json_value(&text) else { return };
+        if let Some(crate::lib::codemode_settings::SettingsValue::Object(sessions)) = root.get_mut("sessions") {
+            if let Some(crate::lib::codemode_settings::SettingsValue::Object(entry)) = sessions.get_mut(session_id) {
+                entry.remove(mark_key);
+            }
+        }
+        let _ = std::fs::write(&path, settings_value_json(&crate::lib::codemode_settings::SettingsValue::Object(root)));
+    }
     pub fn archive_session(&mut self, session_path: &str) { self.mark_session(session_path, "archivedAt"); }
     pub fn unarchive_session(&mut self, session_path: &str) {
         let home = std::env::var("HOME").unwrap_or_default();

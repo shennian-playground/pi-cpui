@@ -1154,7 +1154,7 @@ fn toggle_sidebar(shell: &mut Shell, is_mobile: bool) {
 /// bar only decides which button is pressed and where its panel would open
 /// (`top_panel_position`).
 pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
-    let fps = shell.fps;
+    let _fps = shell.fps;
     let lay = layout(ui, shell);
     let is_mobile = lay.mobile;
     let bar_h = if is_mobile { 44 } else { theme::TOP_BAR_H };
@@ -1300,9 +1300,6 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .text_size(12)
                 .text_color(c(theme::DIM));
             }
-            ui.text(format!("{fps:.0} fps"))
-                .text_size(12)
-                .text_color(c(theme::DIM));
             vsep(ui);
             if ui.button("").icon(IconName::PanelRight).ghost().small().clicked() {
                 toggle_sidebar(shell, is_mobile);

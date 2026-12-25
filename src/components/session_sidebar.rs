@@ -54,6 +54,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     })
                     .collect()
             };
+            ui.scroll().fill().children(|ui| {
             for (group_name, sessions) in &owned {
                 ui.row().h(28).gap(4).items_center().children(|ui| {
                     ui.icon(IconName::ChevronDown)
@@ -97,9 +98,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             if *running {
                                 ui.spinner();
                             } else if !when.is_empty() {
-                                ui.text(when.split('|').next().unwrap_or(when))
-                                    .text_size(11)
-                                    .text_color(c(theme::DIM));
+                                ui.column().w(52).children(|ui| {
+                                    ui.text(when.split('|').next().unwrap_or(when))
+                                        .text_size(11)
+                                        .truncate()
+                                        .text_color(c(theme::DIM));
+                                });
                             }
                         });
                     if response.clicked() {
@@ -113,6 +117,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
                 ui.text(" ").text_sm();
             }
+            });
             if ui.button("收起").ghost().small().clicked() {
                 shell.sidebar_open = false;
             }

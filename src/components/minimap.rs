@@ -14,7 +14,7 @@ use crate::theme::{self, c};
 /// The column is hidden below this window width (the source's `xl` cutoff of 960px).
 pub const MINIMAP_MIN_WINDOW_WIDTH: f32 = 960.0;
 /// The column's vertical padding and gap between markers.
-pub const MINIMAP_PADDING_Y: f32 = 16.0;
+pub const MINIMAP_PADDING_Y: f32 = 12.0;
 pub const MINIMAP_GAP: f32 = 18.0;
 /// The visual placeholder's fixed geometry: 14 dots of 6px and a 14px lock.
 pub const MINIMAP_DOT_COUNT: usize = 14;
@@ -69,7 +69,7 @@ mod minimap_depth_tests {
         assert_eq!(MINIMAP_DOT_COUNT, 14);
         assert_eq!(MINIMAP_DOT_SIZE, 6.0);
         assert_eq!(MINIMAP_LOCK_SIZE, 14.0);
-        assert_eq!(MINIMAP_PADDING_Y, 16.0);
+        assert_eq!(MINIMAP_PADDING_Y, 12.0);
         assert_eq!(MINIMAP_GAP, 18.0);
     }
 }

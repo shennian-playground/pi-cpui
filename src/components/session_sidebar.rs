@@ -117,17 +117,28 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.icon(IconName::ChevronRight)
                     .size(14)
                     .text_color(c(theme::DIM));
-                ui.text("文件").text_size(13).text_color(c(theme::MUTED));
+                if ui.button("文件").ghost().small().clicked() {
+                    shell.toggle_sidebar_panel("文件");
+                }
                 ui.spacer();
                 for icon in [IconName::Terminal, IconName::Eye, IconName::Search] {
                     ui.button("").icon(icon).ghost().small();
                 }
             });
             ui.separator();
+            for line in shell.sidebar_panel_lines() {
+                ui.text(&line).text_size(11).text_color(c(theme::DIM));
+            }
             ui.row().gap(6).children(|ui| {
-                ui.button("模型").icon(IconName::Cpu).ghost().small();
-                ui.button("技能").icon(IconName::Layers).ghost().small();
-                ui.button("设置").icon(IconName::Settings).ghost().small();
+                if ui.button("模型").icon(IconName::Cpu).ghost().small().clicked() {
+                    shell.toggle_sidebar_panel("模型");
+                }
+                if ui.button("技能").icon(IconName::Layers).ghost().small().clicked() {
+                    shell.toggle_sidebar_panel("技能");
+                }
+                if ui.button("设置").icon(IconName::Settings).ghost().small().clicked() {
+                    shell.toggle_sidebar_panel("设置");
+                }
             });
         });
 }

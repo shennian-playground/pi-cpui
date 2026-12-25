@@ -41,6 +41,7 @@ pub struct Shell {
     pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
     pub model_menu_open: bool,
     pub archived_count: usize,
+    pub sidebar_panel: Option<&'static str>,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -84,6 +85,7 @@ impl Default for Shell {
             extension_ui: Vec::new(),
             model_menu_open: false,
             archived_count: archived_count_std(),
+            sidebar_panel: None,
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
@@ -459,6 +461,55 @@ impl Shell {
                 )
             );
             let _ = agent.send_command("prompt", &fields);
+        }
+    }
+}
+
+impl Shell {
+    pub fn toggle_sidebar_panel(&mut self, name: &'static str) {
+        self.sidebar_panel = if self.sidebar_panel == Some(name) {
+            None
+        } else {
+            Some(name)
+        };
+        if name == "技能" {
+            if let Some(agent) = &self.agent {
+                let _ = agent.send_command("get_commands", "");
+            }
+        }
+    }
+
+    /// Lines for the sidebar bottom panel, from real state/files.
+    pub fn sidebar_panel_lines(&self) -> Vec<String> {
+        match self.sidebar_panel {
+            Some("文件") => {
+                let cwd = std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| ".".to_string());
+                match crate::lib::git_status::git_status_porcelain_std(&cwd) {
+                    Ok(lines) if lines.len() > 1 => lines.into_iter().skip(1).take(12).collect(),
+                    Ok(_) => vec!["（工作区干净）".to_string()],
+                    Err(error) => vec![error],
+                }
+            }
+            Some("模型") => {
+                if self.models.is_empty() {
+                    vec!["（模型列表加载中…）".to_string()]
+                } else {
+                    self.models
+                        .iter()
+                        .map(|(provider, id)| format!("{provider}/{id}"))
+                        .collect()
+                }
+            }
+            Some("技能") => vec!["get_commands 已请求（命令列表见对话区）".to_string()],
+            Some("设置") => {
+                let home = std::env::var("HOME").unwrap_or_default();
+                let path = format!("{home}/.pi/agent/settings.json");
+                match std::fs::read_to_string(&path) {
+                    Ok(text) => text.lines().take(12).map(str::to_string).collect(),
+                    Err(error) => vec![format!("settings.json: {error}")],
+                }
+            }
+            _ => Vec::new(),
         }
     }
 }

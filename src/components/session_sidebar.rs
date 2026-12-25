@@ -150,8 +150,18 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             ui.row().h(28).gap(6).items_center().children(|ui| {
                 ui.icon(IconName::Archive).size(14).text_color(c(theme::DIM));
-                ui.text(&format!("已归档 · {}", shell.archived_count)).text_size(13).text_color(c(theme::DIM));
+                if ui.button(&format!("已归档 · {}", shell.archived_count)).ghost().small().clicked() {
+                    shell.toggle_sidebar_panel("归档");
+                }
             });
+            if shell.sidebar_panel == Some("归档") {
+                let rows: Vec<_> = shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| shell.archived_ids.contains(&r.id)).map(|r| (r.title.clone(), r.path.clone())).collect();
+                for (title, path) in rows {
+                    if ui.button(&title).ghost().small().clicked() {
+                        shell.unarchive_session(&path);
+                    }
+                }
+            }
             ui.spacer();
             ui.separator();
             ui.row().h(28).gap(6).items_center().children(|ui| {

@@ -16,11 +16,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = args.get(4).map(String::as_str).unwrap_or("/tmp/pi-cpui-shot.ppm");
 
     let mut app = Shell::default();
+
     let mut target = Offscreen::new(width, height, scale)?;
     let mut ctx = Context::new(Theme::dark());
     // Two frames: layout settles, spinner/stream state advances.
     ctx.frame(&mut target, &mut app);
-    ctx.frame(&mut target, &mut app);
+    if let Ok(session) = std::env::var("PI_CPUI_SHOT_SESSION") {
+        app.select_session(&session);
+    }
+    for _ in 0..30 {
+        ctx.frame(&mut target, &mut app);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
 
     let snapshot = target.snapshot();
     let mut file = std::fs::File::create(out)?;

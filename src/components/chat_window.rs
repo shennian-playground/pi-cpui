@@ -1718,7 +1718,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.text("\u{3c0}").text_size(40).font_bold().text_color(c(theme::ACCENT));
                         ui.text("Pi Web").text_size(28).font_bold().text_color(c(theme::TEXT));
                     });
-                    ui.text(&shell.cwd).text_size(12).text_color(c(theme::DIM));
+                    ui.text(if shell.cwd == "." { "" } else { &shell.cwd }).text_size(12).text_color(c(theme::DIM));
                 });
             }
             // Virtual list: only visible rows are declared, however long

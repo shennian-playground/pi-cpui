@@ -43,7 +43,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             .pl(if lay.mobile { 12 } else { 14 }).pr(if lay.mobile { 6 } else { 10 })
             .py(if lay.mobile { 6 } else { 10 })
             .gap(8)
-            .border(1, c(theme::AMBER))
+            .border(1, c(if shell.stream.is_some() { theme::AMBER } else { theme::BORDER }))
             .rounded(14)
             .bg(c(theme::PANEL))
             .children(|ui| {

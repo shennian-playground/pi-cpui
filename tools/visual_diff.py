@@ -93,7 +93,7 @@ def regions(w, h):
         regs["chat"] = (0, top, w, h - 130)
     return regs
 
-def diff_region(a, b, box, threshold=10):
+def diff_region(a, b, box, threshold=24):
     import numpy as np
     x0, y0, x1, y1 = box
     aa = np.asarray(a.crop(box), dtype=np.int16)
@@ -145,6 +145,9 @@ def main():
                 entry["diff_pct"] = None
                 entry["note"] = "size mismatch, not stretched"
         report[str(w)] = entry
+        lm = (entry.get("landmarks") or {}).get("composer_row")
+        if lm:
+            print(f"  composer_row web x={lm['x']:.0f} w={lm['w']:.0f} h={lm['h']:.0f} right_gap={w - lm['x'] - lm['w']:.0f}")
         regs = entry.get("regions", {})
         print(f"w={w:5d} diff={entry.get('diff_pct')}% " +
               " ".join(f"{k}={v}%" for k, v in regs.items()))

@@ -196,7 +196,8 @@ pub struct StatusStore {
     /// Entry key, each in write order: what was written again goes last.
     records: Vec<EntryRecords>,
     inactive: Vec<(String, McpHostInactiveInfo)>,
-    listeners: Vec<Box<dyn Fn(&McpStatusEntry, &str)>>,
+    listeners: Vec<(u64, Box<dyn Fn(&McpStatusEntry, &str)>)>,
+    next_listener_id: u64,
     next_id: u64,
 }
 
@@ -259,9 +260,12 @@ impl StatusStore {
         }
         if status.origin == "test" && status.state == McpSessionState::Connected {
             let entry = entry.clone();
-            for listener in &self.listeners {
-                // One session's host failing never keeps the record from the others.
-                listener(&entry, config_key);
+            for (_, listener) in &self.listeners {
+                // One session's host failing never keeps the record from the others:
+                // source wraps each call in try/catch.
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    listener(&entry, config_key)
+                }));
             }
         }
         id
@@ -306,7 +310,11 @@ impl StatusStore {
             !(read.contains(&file_key) && !listed.contains(&entry.key))
         });
         for server in servers.iter_mut() {
-            server.status = self.read(&McpStatusEntry::of(server), &server.config_key);
+            // Source: `status ? { ...server, status } : server` — no record
+            // leaves the server as it was, status included.
+            if let Some(status) = self.read(&McpStatusEntry::of(server), &server.config_key) {
+                server.status = Some(status);
+            }
         }
     }
 
@@ -377,16 +385,17 @@ impl StatusStore {
     /// Calls `listener` whenever a test's `connected` is recorded (a Settings › MCP Test, a
     /// sign-in's connection), with the entry and content it was recorded for. A listener is held
     /// until `unsubscribe` is called.
-    pub fn on_test_connected(&mut self, listener: Box<dyn Fn(&McpStatusEntry, &str)>) -> usize {
-        self.listeners.push(listener);
-        self.listeners.len() - 1
+    pub fn on_test_connected(&mut self, listener: Box<dyn Fn(&McpStatusEntry, &str)>) -> u64 {
+        self.next_listener_id += 1;
+        let id = self.next_listener_id;
+        self.listeners.push((id, listener));
+        id
     }
 
-    /// Removes the listener at `index`, if it is still there.
-    pub fn unsubscribe_test_connected(&mut self, index: usize) {
-        if index < self.listeners.len() {
-            let _ = self.listeners.remove(index);
-        }
+    /// Removes the listener `id` (the unsubscribe `on_test_connected` returned);
+    /// ids stay valid as others come and go, like the source's Set delete.
+    pub fn unsubscribe_test_connected(&mut self, id: u64) {
+        self.listeners.retain(|(held, _)| *held != id);
     }
 
     /// Listeners held now.
@@ -640,7 +649,7 @@ mod tests {
         let mut store = StatusStore::new();
         let seen: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
         let captured = seen.clone();
-        store.on_test_connected(Box::new(move |entry: &McpStatusEntry, config_key: &str| {
+        let listener = store.on_test_connected(Box::new(move |entry: &McpStatusEntry, config_key: &str| {
             captured
                 .borrow_mut()
                 .push(format!("{}@{}", entry.name, config_key));
@@ -658,7 +667,7 @@ mod tests {
             McpServerStatus::test(McpTestState::Connected),
         );
         assert_eq!(seen.borrow().as_slice(), ["docs@k".to_string()]);
-        store.unsubscribe_test_connected(0);
+        store.unsubscribe_test_connected(listener);
         assert_eq!(store.test_connected_listener_count(), 0);
     }
 
@@ -1135,5 +1144,44 @@ mod mcp_status_depth_tests {
         assert_eq!(store.test_connected_listener_count(), 0);
         store.record(&entry, "k2", McpServerStatus::test(McpTestState::Connected));
         assert_eq!(heard.borrow().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod mcp_status_depth2_tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    fn entry(name: &str) -> McpStatusEntry {
+        McpStatusEntry::new(McpScope::Global, "/agent/mcp.json", name)
+    }
+
+    #[test]
+    fn a_panicking_listener_never_keeps_the_record_from_the_others() {
+        let mut store = StatusStore::new();
+        store.on_test_connected(Box::new(|_, _| panic!("host failed")));
+        let seen: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+        let captured = seen.clone();
+        store.on_test_connected(Box::new(move |entry: &McpStatusEntry, _| {
+            captured.borrow_mut().push(entry.name.clone());
+        }));
+        store.record(&entry("docs"), "k", McpServerStatus::test(McpTestState::Connected));
+        assert_eq!(seen.borrow().as_slice(), ["docs".to_string()]);
+        assert_eq!(store.record_count(), 1);
+    }
+
+    #[test]
+    fn unsubscribe_ids_survive_other_listeners_leaving() {
+        let mut store = StatusStore::new();
+        let first = store.on_test_connected(Box::new(|_, _| {}));
+        let second = store.on_test_connected(Box::new(|_, _| {}));
+        store.unsubscribe_test_connected(first);
+        assert_eq!(store.test_connected_listener_count(), 1);
+        store.unsubscribe_test_connected(second);
+        assert_eq!(store.test_connected_listener_count(), 0);
+        // Unsubscribing twice is a no-op, like Set.delete.
+        store.unsubscribe_test_connected(second);
+        assert_eq!(store.test_connected_listener_count(), 0);
     }
 }

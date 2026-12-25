@@ -187,7 +187,10 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 {
                     shell.cycle_thinking();
                 }
+                // ChatInput:2971 wrench 11 + configured; :3055 shrink 11 + 压缩.
+                ui.icon(IconName::Wrench).size(11).text_color(c(theme::DIM()));
                 ui.text("configured").text_size(12).text_color(c(theme::MUTED()));
+                ui.icon(IconName::Minimize).size(11).text_color(c(theme::DIM()));
                 if ui.button("压缩").ghost().small().clicked() {
                     shell.compact();
                 }

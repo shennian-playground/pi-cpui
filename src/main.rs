@@ -7,6 +7,6 @@ use pi_cpui::app::Shell;
 fn main() -> Result<(), cpui::Error> {
     let options = Options::new("pi-cpui")
         .size(1600, 1000)
-        .appearance(Appearance::Dark);
+        .appearance(Appearance::Light);
     cpui::run(options, Shell::default())
 }

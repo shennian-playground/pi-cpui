@@ -8,8 +8,6 @@
 //! details (`{ server, tool }`). Without a result a call keeps its registered name, which is
 //! also the name codemode scripts call it by.
 
-use crate::lib::codemode_settings::SettingsValue;
-use crate::lib::global_settings_file::parse_json_value;
 use crate::lib::mcp_config_values::ConfigValue;
 use crate::lib::model_sampling_params::json_stringify_pretty;
 
@@ -68,7 +66,7 @@ pub fn pretty_mcp_result_text(text: &str) -> String {
         Some('[') | Some('{') => {}
         _ => return text.to_string(),
     }
-    let Ok(parsed) = parse_json_value(trimmed).map(|value| config_value_of(&value)) else {
+    let Some(parsed) = parse_json_ordered(trimmed) else {
         return text.to_string();
     };
     if !has_exact_numbers(&parsed) {
@@ -77,24 +75,133 @@ pub fn pretty_mcp_result_text(text: &str) -> String {
     json_stringify_pretty(&parsed)
 }
 
-/// A parsed `SettingsValue` as the `ConfigValue` shape the display helpers hold.
-fn config_value_of(value: &SettingsValue) -> ConfigValue {
-    match value {
-        SettingsValue::Undefined => ConfigValue::Undefined,
-        SettingsValue::Null => ConfigValue::Null,
-        SettingsValue::Bool(flag) => ConfigValue::Bool(*flag),
-        SettingsValue::Number(number) => ConfigValue::Number(*number),
-        SettingsValue::String(text) => ConfigValue::String(text.clone()),
-        SettingsValue::Array(items) => {
-            ConfigValue::Array(items.iter().map(config_value_of).collect())
-        }
-        SettingsValue::Object(entries) => ConfigValue::Object(
-            entries
-                .iter()
-                .map(|(key, value)| (key.clone(), config_value_of(value)))
-                .collect(),
-        ),
+/// `JSON.parse()` keeping member order, as `JSON.stringify` writes it back: the crate's
+/// settings parser holds objects in a `BTreeMap`, which would sort the keys.
+fn parse_json_ordered(text: &str) -> Option<ConfigValue> {
+    struct Parser<'a> {
+        chars: std::iter::Peekable<std::str::Chars<'a>>,
     }
+    impl Parser<'_> {
+        fn ws(&mut self) {
+            while matches!(self.chars.peek(), Some(' ' | '\t' | '\n' | '\r')) {
+                self.chars.next();
+            }
+        }
+        fn value(&mut self) -> Option<ConfigValue> {
+            self.ws();
+            match self.chars.peek()? {
+                '{' => {
+                    self.chars.next();
+                    let mut entries = Vec::new();
+                    self.ws();
+                    if self.chars.peek() == Some(&'}') {
+                        self.chars.next();
+                        return Some(ConfigValue::Object(entries));
+                    }
+                    loop {
+                        self.ws();
+                        let key = self.string()?;
+                        self.ws();
+                        if self.chars.next() != Some(':') {
+                            return None;
+                        }
+                        let value = self.value()?;
+                        entries.push((key, value));
+                        self.ws();
+                        match self.chars.next()? {
+                            ',' => continue,
+                            '}' => return Some(ConfigValue::Object(entries)),
+                            _ => return None,
+                        }
+                    }
+                }
+                '[' => {
+                    self.chars.next();
+                    let mut items = Vec::new();
+                    self.ws();
+                    if self.chars.peek() == Some(&']') {
+                        self.chars.next();
+                        return Some(ConfigValue::Array(items));
+                    }
+                    loop {
+                        items.push(self.value()?);
+                        self.ws();
+                        match self.chars.next()? {
+                            ',' => continue,
+                            ']' => return Some(ConfigValue::Array(items)),
+                            _ => return None,
+                        }
+                    }
+                }
+                '"' => self.string().map(ConfigValue::String),
+                't' => self.literal("true").map(|()| ConfigValue::Bool(true)),
+                'f' => self.literal("false").map(|()| ConfigValue::Bool(false)),
+                'n' => self.literal("null").map(|()| ConfigValue::Null),
+                _ => self.number(),
+            }
+        }
+        fn literal(&mut self, word: &str) -> Option<()> {
+            for expected in word.chars() {
+                if self.chars.next() != Some(expected) {
+                    return None;
+                }
+            }
+            Some(())
+        }
+        fn number(&mut self) -> Option<ConfigValue> {
+            let mut text = String::new();
+            while matches!(self.chars.peek(), Some(c) if c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E')) {
+                text.push(self.chars.next()?);
+            }
+            text.parse::<f64>().ok().map(ConfigValue::Number)
+        }
+        fn string(&mut self) -> Option<String> {
+            if self.chars.next() != Some('"') {
+                return None;
+            }
+            let mut out = String::new();
+            loop {
+                match self.chars.next()? {
+                    '"' => return Some(out),
+                    '\\' => match self.chars.next()? {
+                        '"' => out.push('"'),
+                        '\\' => out.push('\\'),
+                        '/' => out.push('/'),
+                        'b' => out.push('\u{8}'),
+                        'f' => out.push('\u{c}'),
+                        'n' => out.push('\n'),
+                        'r' => out.push('\r'),
+                        't' => out.push('\t'),
+                        'u' => {
+                            let hex: String = self.chars.by_ref().take(4).collect();
+                            let unit = u32::from_str_radix(&hex, 16).ok()?;
+                            if (0xD800..0xDC00).contains(&unit) {
+                                if self.chars.next() != Some('\\') || self.chars.next() != Some('u') {
+                                    return None;
+                                }
+                                let hex: String = self.chars.by_ref().take(4).collect();
+                                let low = u32::from_str_radix(&hex, 16).ok()?;
+                                let code = 0x10000 + ((unit - 0xD800) << 10) + low.checked_sub(0xDC00)?;
+                                out.push(char::from_u32(code)?);
+                            } else {
+                                out.push(char::from_u32(unit)?);
+                            }
+                        }
+                        _ => return None,
+                    },
+                    c if (c as u32) < 0x20 => return None,
+                    c => out.push(c),
+                }
+            }
+        }
+    }
+    let mut parser = Parser { chars: text.chars().peekable() };
+    let value = parser.value()?;
+    parser.ws();
+    if parser.chars.next().is_some() {
+        return None;
+    }
+    Some(value)
 }
 
 /// `Number.isFinite()` and, for an integer, `Number.isSafeInteger()` over every number of a
@@ -199,11 +306,8 @@ mod mcp_tool_display_depth_tests {
             pretty_mcp_result_text("{\"n\":9007199254740991}"),
             "{\n  \"n\": 9007199254740991\n}"
         );
-        // A float past 2^53 is no integer, and keeps its value: it is indented.
-        assert_eq!(
-            pretty_mcp_result_text("{\"n\":1e308}"),
-            "{\n  \"n\": 1e+308\n}"
-        );
+        // 1e308 is integer-valued and past 2^53, so it is not a safe integer either.
+        assert_eq!(pretty_mcp_result_text("{\"n\":1e308}"), "{\"n\":1e308}");
     }
 
     #[test]
@@ -220,13 +324,13 @@ mod mcp_tool_display_depth_tests {
     fn the_size_limit_counts_utf16_code_units() {
         // `String.length` is UTF-16 code units: an astral character counts twice.
         let limit = PRETTY_JSON_MAX_CHARS;
-        let exact = format!("[{}]", "\u{1F600}".repeat((limit - 2) / 2));
+        let exact = format!("[\"{}\"]", "\u{1F600}".repeat((limit - 4) / 2));
         assert_eq!(exact.encode_utf16().count(), limit);
         assert!(
             pretty_mcp_result_text(&exact).contains("\n  \""),
             "parsed and indented at the limit"
         );
-        let over = format!("[{}]", "\u{1F600}".repeat((limit - 2) / 2 + 1));
+        let over = format!("[\"{}\"]", "\u{1F600}".repeat((limit - 4) / 2 + 1));
         assert!(over.encode_utf16().count() > limit);
         assert_eq!(pretty_mcp_result_text(&over), over, "shown as sent");
     }

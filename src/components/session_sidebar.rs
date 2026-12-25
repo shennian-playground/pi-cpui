@@ -44,7 +44,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         (
                             name.clone(),
                             rows.iter()
-                                .map(|r| (r.title.clone(), r.path.clone(), false))
+                                .map(|r| (r.title.clone(), format!("{}|{}", relative_when(r.modified_ms), r.path), false))
                                 .collect(),
                         )
                     })
@@ -85,15 +85,15 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             if *running {
                                 ui.spinner();
                             } else if !when.is_empty() {
-                                ui.text(when)
+                                ui.text(when.split('|').next().unwrap_or(when))
                                     .text_size(11)
                                     .text_color(c(theme::DIM));
                             }
                         });
                     if response.clicked() {
                         shell.selected = index;
-                        if !when.is_empty() {
-                            let path = when.clone();
+                        if let Some((_, path)) = when.split_once('|') {
+                            let path = path.to_string();
                             shell.select_session(&path);
                         }
                     }
@@ -3104,5 +3104,23 @@ mod session_sidebar_depth_tests {
         assert!(show_more_row_matches(MoreRowKind::GroupMore, "p", "p"));
         assert!(!show_more_row_matches(MoreRowKind::GroupMore, "p", "q"));
         assert!(show_more_row_matches(MoreRowKind::PinnedMore, "p", PINNED_MORE_ROW_KEY));
+    }
+}
+
+/// Relative time for a session row, pi-web style buckets.
+pub fn relative_when(modified_ms: f64) -> String {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as f64)
+        .unwrap_or(0.0);
+    let mins = ((now_ms - modified_ms) / 60_000.0).max(0.0);
+    if mins < 1.0 {
+        "刚刚".to_string()
+    } else if mins < 60.0 {
+        format!("{}分钟前", mins as u64)
+    } else if mins < 60.0 * 24.0 {
+        format!("{}小时前", (mins / 60.0) as u64)
+    } else {
+        format!("{}天前", (mins / 1440.0) as u64)
     }
 }

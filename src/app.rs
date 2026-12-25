@@ -33,6 +33,8 @@ pub struct Shell {
     /// The real agent, when `PI_CPUI_AGENT` names one.
     agent: Option<PiRpcClient>,
     pub groups: Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>,
+    pending_switch: bool,
+    last_scan: Instant,
     conversation: ConversationState,
 }
 
@@ -66,6 +68,8 @@ impl Default for Shell {
             last: Instant::now(),
             agent,
             groups,
+            pending_switch: false,
+            last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
     }
@@ -182,7 +186,7 @@ impl Shell {
             crate::lib::builtin_extensions::json_string(path)
         );
         let _ = agent.send_command("switch_session", &fields);
-        let _ = agent.send_command("get_messages", "");
+        self.pending_switch = true;
     }
 
     pub fn new_session(&mut self) {
@@ -195,10 +199,24 @@ impl Shell {
     }
 
     fn advance_stream(&mut self) {
+        if self.agent.is_some() && self.last_scan.elapsed().as_secs() >= 5 {
+            self.last_scan = Instant::now();
+            let home = std::env::var("HOME").unwrap_or_default();
+            let dir = std::env::var("PI_CPUI_SESSIONS_DIR")
+                .unwrap_or_else(|_| format!("{home}/.pi/agent/sessions"));
+            self.groups = crate::lib::session_list_scanner::group_session_rows(
+                crate::lib::session_list_scanner::scan_session_list_std(&dir),
+            );
+        }
         if let Some(agent) = &self.agent {
             let mut changed = false;
             while let Some(record) = agent.try_next_record() {
                 if let crate::lib::pi_rpc_client::PiRpcRecord::Response { line, .. } = &record {
+                    if self.pending_switch && line.contains("\"command\":\"switch_session\"") {
+                        self.pending_switch = false;
+                        let _ = agent.send_command("get_messages", "");
+                        continue;
+                    }
                     if line.contains("\"command\":\"get_messages\"") {
                         self.conversation.rows =
                             crate::lib::pi_rpc_events::rows_from_get_messages(line);

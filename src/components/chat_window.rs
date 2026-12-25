@@ -1711,6 +1711,16 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     ui.row().fill().children(|ui| {
         ui.column().fill().children(|ui| {
             top_panel_strip(shell, ui);
+            if messages.is_empty() {
+                // pi-web empty state: logo + name centered above composer.
+                ui.column().fill().items_center().justify_center().gap(8).children(|ui| {
+                    ui.row().gap(12).items_center().children(|ui| {
+                        ui.text("\u{3c0}").text_size(40).font_bold().text_color(c(theme::ACCENT));
+                        ui.text("Pi Web").text_size(28).font_bold().text_color(c(theme::TEXT));
+                    });
+                    ui.text(&shell.cwd).text_size(12).text_color(c(theme::DIM));
+                });
+            }
             // Virtual list: only visible rows are declared, however long
             // the session gets. Stick to the end while streaming.
             let toggled_cell = std::cell::RefCell::new(Vec::new());

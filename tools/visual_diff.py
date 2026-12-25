@@ -45,10 +45,10 @@ def web_shot(url, w, h, out_png, click_text=''):
         page.goto(url, wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(1200)
         if click_text:
-            page.get_by_text(click_text, exact=True).first.click()
-            page.wait_for_timeout(2500)
-            page.keyboard.press('End')
-            page.wait_for_timeout(800)
+            # Never send keys: the page may share a live session.
+            for part in click_text.split('>'):
+                page.get_by_text(part.strip(), exact=False).first.click()
+                page.wait_for_timeout(1500)
         rects = page.evaluate("""(sels) => {
           const out = {};
           for (const [name, sel] of Object.entries(sels)) {

@@ -54,7 +54,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     })
                     .collect()
             };
-            ui.scroll().fill().children(|ui| {
+            ui.scroll().fill().h_fill().children(|ui| {
             for (group_name, sessions) in &owned {
                 ui.row().h(28).gap(4).items_center().children(|ui| {
                     ui.icon(IconName::ChevronDown)

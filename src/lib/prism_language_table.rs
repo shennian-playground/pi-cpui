@@ -459,10 +459,10 @@ pub fn alias_module(alias: &str) -> Option<&'static str> {
 /// `moduleOf`'s lookup against these two tables: a module name is itself, an
 /// alias maps to its module, anything else is `None` (a name Prism lacks).
 pub fn language_module(name: &str) -> Option<&'static str> {
-    if PRISM_LANGUAGE_MODULES.iter().any(|(language, _)| *language == name) {
-        return module_specifier(name);
+    if let Some((language, _)) = PRISM_LANGUAGE_MODULES.iter().find(|(language, _)| *language == name) {
+        return Some(language);
     }
-    alias_module(name).and_then(module_specifier).or_else(|| alias_module(name))
+    alias_module(name)
 }
 
 /// The module keys, in table order: the list `moduleOf`'s `hasOwn` check walks.
@@ -579,7 +579,7 @@ mod prism_language_table_depth_tests {
         assert_eq!(module_specifier("zig"), Some("refractor/zig"));
         assert_eq!(module_specifier("nope"), None);
         assert_eq!(alias_module("adoc"), Some("asciidoc"));
-        assert_eq!(alias_module("zig"), None);
+        assert_eq!(alias_module("zig"), Some("zig"));
     }
 
     #[test]

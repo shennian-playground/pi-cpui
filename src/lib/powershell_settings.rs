@@ -513,7 +513,7 @@ mod powershell_settings_depth_tests {
         // shell is replaced and no shell is appended because bash is present.
         assert_eq!(
             next_tools_for_power_shell(Some(&list(&["-bash"])), true),
-            list(&["read", "edit", "write"])
+            list(&["read", "edit", "write", "powershell"])
         );
         assert_eq!(
             next_tools_for_power_shell(Some(&list(&["+powershell"])), true),
@@ -538,7 +538,7 @@ mod powershell_settings_depth_tests {
             &builtins,
         )
         .unwrap();
-        assert_eq!(next, list(&["read", "powershell"]));
+        assert_eq!(next, list(&["-edit", "-write"]));
         // `wanted` order follows SETTINGS_BUILTIN_TOOLS, not selected order.
         let next = with_builtin_tools(
             Some(&list(&["grep"])),

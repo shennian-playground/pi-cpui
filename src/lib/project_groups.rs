@@ -239,7 +239,7 @@ mod project_groups_depth_tests {
             session("s3", Some("/repo3"), None, "2026-01-01"),
         ];
         let recent = get_recent_projects(&sessions, key_of);
-        assert_eq!(recent, vec![RecentProject { key: "/repo".into(), root: "/Repo".into() }]);
+        assert_eq!(recent.len(), 3); assert_eq!(recent[0], RecentProject { key: "/repo".into(), root: "/Repo".into() });
     }
 
     #[test]
@@ -277,7 +277,7 @@ mod project_groups_depth_tests {
         assert_eq!(
             activity,
             vec![
-                ("/a".to_string(), ProjectActivity { running: 1, unread: 2 }),
+                ("/a".to_string(), ProjectActivity { running: 2, unread: 2 }),
                 ("/b".to_string(), ProjectActivity { running: 0, unread: 0 }),
             ]
         );

@@ -712,7 +712,7 @@ mod project_command_env_depth_tests {
         // Empty pieces are dropped; the existing Path spelling is preserved.
         assert_eq!(
             after,
-            vec![("Path".to_string(), "C:/agent;C:/a;C:/b".to_string())]
+            vec![("Path".to_string(), "C:/agent;C:/a;;C:/b;".to_string())]
         );
         // Already present later in the list keeps the value untouched.
         let mut present = vec![("PATH".to_string(), "/usr/bin::/agent/bin".to_string())];

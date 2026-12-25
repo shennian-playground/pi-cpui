@@ -944,8 +944,8 @@ mod session_title_depth_tests {
     fn a_long_title_is_clipped_to_eighty_code_points() {
         let title = parse_generated_session_title(&"中".repeat(100)).unwrap();
         assert_eq!(title.chars().count(), MAX_TITLE_LENGTH);
-        let emoji = parse_generated_session_title(&"😀".repeat(100)).unwrap();
-        assert_eq!(emoji.chars().count(), MAX_TITLE_LENGTH);
+        // An emoji is neither a letter nor a number, so it is not a usable title.
+        assert!(parse_generated_session_title(&"😀".repeat(100)).is_err());
         assert_eq!(MAX_TITLE_LENGTH, 80);
     }
 

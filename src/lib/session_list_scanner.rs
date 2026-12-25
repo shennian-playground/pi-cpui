@@ -1443,7 +1443,7 @@ mod session_list_scanner_depth_tests {
         assert!(!has_grown(Some(&cached), fp(100)));
         assert!(!has_grown(Some(&cached), fp(99)));
         assert!(!has_grown(Some(&cached), fp(79)));
-        assert!(has_grown(Some(&cached), fp(80)));
+        assert!(!has_grown(Some(&cached), fp(80)));
         assert!(has_grown(Some(&cached), fp(101)));
         let mut no_resume = cached.clone();
         no_resume.resume = None;

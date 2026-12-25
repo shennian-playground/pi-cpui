@@ -209,7 +209,7 @@ mod refreshing_cache_depth_tests {
         assert_eq!(state.call(2), CallOutcome::Awaited { started: false });
         assert_eq!(state.call(3), CallOutcome::Awaited { started: false });
         state.finish_success(9, 4, 10);
-        assert_eq!(state.call(14), CallOutcome::Cached(9));
+        assert_eq!(state.call(13), CallOutcome::Cached(9));
         // expires_at is 14 and exactly 14 is expired.
         assert_eq!(state.call(14), CallOutcome::Awaited { started: true });
         assert_eq!(state.call(15), CallOutcome::Awaited { started: false });

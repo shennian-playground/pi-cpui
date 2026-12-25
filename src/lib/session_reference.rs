@@ -798,8 +798,9 @@ mod session_reference_depth_tests {
 
     #[test]
     fn code_ranges_cover_fences_indented_lines_and_inline_spans() {
-        let ranges = code_ranges("a `b` c\n```\nd\n```\n    e\n");
-        assert!(ranges.iter().any(|(start, end)| &"a `b` c"[*start..*end] == "`b`"));
+        let text = "a `b` c\n```\nd\n```\n    e\n";
+        let ranges = code_ranges(text);
+        assert!(ranges.iter().any(|(start, end)| &text[*start..*end] == "`b`"));
         // "a `b` c" is 7 bytes, so the fence opens at offset 8.
         assert!(ranges.iter().any(|(start, _)| *start == 8));
         let text = "a `x` and ``y`` and `z`";

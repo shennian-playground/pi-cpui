@@ -4063,10 +4063,16 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
                     .text_size(11)
                     .text_color(c(theme::MUTED));
                 if !tool_output.is_empty() {
-                    ui.text(tool_output)
-                        .mono()
-                        .text_size(11)
-                        .text_color(c(theme::DIM));
+                    for line in tool_output.lines() {
+                        let color = if line.starts_with("+ ") {
+                            theme::SUCCESS
+                        } else if line.starts_with("- ") {
+                            theme::DANGER
+                        } else {
+                            theme::DIM
+                        };
+                        ui.text(line).mono().text_size(11).text_color(c(color));
+                    }
                 }
             }
         });

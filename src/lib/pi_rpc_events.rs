@@ -187,7 +187,7 @@ impl ConversationState {
                     tool_call_id: text_of(field(&event, "toolCallId")),
                     name: text_of(field(&event, "toolName")),
                     detail: tool_detail(field(&event, "args")),
-                    output: String::new(),
+                    output: edit_diff(field(&event, "args")),
                     running: true,
                     is_error: false,
                     duration_ms: 0,
@@ -485,4 +485,25 @@ pub fn commands_from_response(line: &str) -> Vec<String> {
         .map(|command| text_of(field(command, "name"))).filter(|name| !name.is_empty())
         .map(|name| format!("/{name}"))
         .collect()
+}
+
+/// Edit/write args as a +/- diff preview for the tool card.
+fn edit_diff(args: Option<&SettingsValue>) -> String {
+    let old = text_of(args.and_then(|args| field(args, "oldText")));
+    let new = text_of(args.and_then(|args| field(args, "newText")));
+    if old.is_empty() && new.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    for line in old.lines() {
+        out.push_str("- ");
+        out.push_str(line);
+        out.push('\n');
+    }
+    for line in new.lines() {
+        out.push_str("+ ");
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
 }

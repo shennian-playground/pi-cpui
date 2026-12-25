@@ -634,3 +634,123 @@ mod session_ui_state_depth_tests {
         assert_eq!(empty_state_at_revision(4).revision, 4);
     }
 }
+
+impl SessionUiStateCache {
+    /// `loadState` over the cache: a stat error that is not missing
+    /// propagates (`Err`), missing reads empty and drops the cached read, a
+    /// stamp hit answers from cache, unparsable text reads empty (and is
+    /// cached as such), and a parsed state notes its revision.
+    /// `stat` is the file's stamp or the error code; `read_text` is
+    /// `readRegularFileText` (None when it vanished or is not regular);
+    /// `parse` is the host's JSON parse.
+    pub fn load_state(
+        &mut self,
+        path: &str,
+        stat: Result<FileStamp, &str>,
+        read_text: &dyn Fn() -> Option<String>,
+        parse: &dyn Fn(&str) -> Option<JsonValue>,
+    ) -> Result<SessionUiState, String> {
+        let stamp = match stat {
+            Ok(stamp) => stamp,
+            Err(code) if code == "ENOENT" || code == "ENOTDIR" => {
+                self.drop_read(path);
+                return Ok(empty_session_ui_state());
+            }
+            Err(code) => return Err(code.to_string()),
+        };
+        if let Some(cached) = self.cached_read(path) {
+            if stamp_matches(&cached.stamp, &stamp) {
+                return Ok(cached.state.clone());
+            }
+        }
+        let Some(text) = read_text() else {
+            self.drop_read(path);
+            return Ok(empty_session_ui_state());
+        };
+        let state = match parse_state_text(parse(&text).as_ref()) {
+            Some(parsed) => {
+                self.note_revision(path, parsed.state.revision);
+                parsed.state
+            }
+            None => empty_session_ui_state(),
+        };
+        self.set_read(
+            path,
+            CachedRead {
+                stamp,
+                state: state.clone(),
+            },
+        );
+        Ok(state)
+    }
+
+    /// `readSessionUiState`: never throws; missing/corrupt reads empty.
+    pub fn read_session_ui_state(
+        &mut self,
+        path: &str,
+        stat: Result<FileStamp, &str>,
+        read_text: &dyn Fn() -> Option<String>,
+        parse: &dyn Fn(&str) -> Option<JsonValue>,
+    ) -> SessionUiState {
+        self.load_state(path, stat, read_text, parse)
+            .unwrap_or_else(|_| empty_session_ui_state())
+    }
+
+    /// `getSessionUiStateRevision`: null on an unexpected error.
+    pub fn get_session_ui_state_revision(
+        &mut self,
+        path: &str,
+        stat: Result<FileStamp, &str>,
+        read_text: &dyn Fn() -> Option<String>,
+        parse: &dyn Fn(&str) -> Option<JsonValue>,
+    ) -> Option<u64> {
+        self.load_state(path, stat, read_text, parse)
+            .ok()
+            .map(|state| state.revision)
+    }
+
+    /// `resetSessionUiStateCacheForTests`.
+    pub fn reset_session_ui_state_cache_for_tests(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod session_ui_state_depth2_tests {
+    use super::*;
+
+    fn stamp() -> FileStamp {
+        FileStamp {
+            mtime_ms: 1.0,
+            size: 10,
+            ino: 7,
+        }
+    }
+
+    #[test]
+    fn load_state_cache_and_error_rules() {
+        let mut cache = SessionUiStateCache::new();
+        // Missing reads empty; other stat errors propagate / read empty /
+        // revision null.
+        let state = cache.read_session_ui_state("/s.json", Err("ENOENT"), &|| None, &|_| None);
+        assert_eq!(state.revision, 0);
+        assert_eq!(
+            cache.get_session_ui_state_revision("/s.json", Err("EACCES"), &|| None, &|_| None),
+            None
+        );
+        // Unparsable reads empty and caches by stamp.
+        let state = cache.read_session_ui_state("/s.json", Ok(stamp()), &|| Some("x".into()), &|_| None);
+        assert_eq!(state.revision, 0);
+        assert!(cache.cached_read("/s.json").is_some());
+        // A stamp hit does not re-read.
+        let state = cache.read_session_ui_state(
+            "/s.json",
+            Ok(stamp()),
+            &|| panic!("must not read"),
+            &|_| None,
+        );
+        assert_eq!(state.revision, 0);
+        cache.reset_session_ui_state_cache_for_tests();
+        assert!(cache.cached_read("/s.json").is_none());
+    }
+}

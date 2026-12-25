@@ -870,3 +870,217 @@ mod codemode_settings_depth_tests {
         );
     }
 }
+
+/// Parse a project settings text as pi reads it: unparsable reads as empty.
+fn project_settings_of(text: Option<&str>) -> Option<SettingsObject> {
+    let text = text?;
+    match crate::lib::global_settings_file::parse_json_value(text) {
+        Ok(SettingsValue::Object(object)) => Some(object),
+        _ => Some(SettingsObject::new()),
+    }
+}
+
+fn default_tools_entries_of(settings: &SettingsObject) -> Option<Vec<String>> {
+    match settings.get("defaultTools") {
+        Some(SettingsValue::Array(items)) => Some(
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(|text| text.to_string()))
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// Whether a session starts with `codemode` active under a global
+/// `defaultTools` and the project's: a project list with a plain tool name
+/// replaces the global list; one of only modifiers is appended to it.
+fn starts_with_codemode(global: Option<&[String]>, project: &SettingsObject) -> bool {
+    let project_entries = default_tools_entries_of(project);
+    let merged: Vec<String> = match &project_entries {
+        Some(entries) if entries.iter().any(|entry| !is_tool_modifier(entry)) => entries.clone(),
+        Some(entries) => {
+            let mut merged = global.map(|entries| entries.to_vec()).unwrap_or_default();
+            merged.extend(entries.iter().cloned());
+            merged
+        }
+        None => global.map(|entries| entries.to_vec()).unwrap_or_default(),
+    };
+    codemode_preference_of(Some(&merged)) == CodemodePreference::Always
+}
+
+/// `projectCodemodePreference`: the preference the project's text gives its
+/// sessions when the global choice no longer matters there.
+pub fn project_codemode_preference(project_text: Option<&str>) -> Option<CodemodePreference> {
+    let project = project_settings_of(project_text)?;
+    let automatic = starts_with_codemode(None, &project);
+    let always = starts_with_codemode(Some(&["+codemode".to_string()]), &project);
+    if automatic != always {
+        return None;
+    }
+    Some(if automatic {
+        CodemodePreference::Always
+    } else {
+        CodemodePreference::Automatic
+    })
+}
+
+/// `ProjectCodemodeOverride`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectCodemodeOverride {
+    pub settings_path: String,
+    pub preference: CodemodePreference,
+}
+
+/// `readProjectCodemodeOverride`.
+pub fn read_project_codemode_override(cwd: &str) -> Option<ProjectCodemodeOverride> {
+    let settings_path = project_settings_path(cwd);
+    let text = read_project_settings_text(&settings_path);
+    project_codemode_preference(text.as_deref()).map(|preference| ProjectCodemodeOverride {
+        settings_path,
+        preference,
+    })
+}
+
+/// The merged `codemode[key]`: a project `codemode` replaces the global
+/// one (a non-object leaves no value); absent, the global value stands.
+fn merged_codemode_value(
+    key: &str,
+    global_value: &SettingsValue,
+    project: &SettingsObject,
+) -> SettingsValue {
+    match project.get(CODEMODE_MODULE) {
+        Some(SettingsValue::Object(object)) => {
+            object.get(key).cloned().unwrap_or(SettingsValue::Undefined)
+        }
+        Some(_) => SettingsValue::Undefined,
+        None => global_value.clone(),
+    }
+}
+
+/// `projectCodemodeValue`: the raw value when both global values merge to
+/// the same, so the project decides.
+fn project_codemode_value(
+    key: &str,
+    global_values: [&SettingsValue; 2],
+    project_text: Option<&str>,
+) -> Option<SettingsValue> {
+    let project = project_settings_of(project_text)?;
+    let first = merged_codemode_value(key, global_values[0], &project);
+    let second = merged_codemode_value(key, global_values[1], &project);
+    if json_stringify(&first) != json_stringify(&second) {
+        return None;
+    }
+    Some(first)
+}
+
+/// `projectCodemodeMode`.
+pub fn project_codemode_mode(project_text: Option<&str>) -> Option<CodemodeModeSetting> {
+    let on = SettingsValue::String("on".to_string());
+    let only = SettingsValue::String("only".to_string());
+    project_codemode_value("mode", [&on, &only], project_text)
+        .map(|raw| codemode_mode_setting(&raw))
+}
+
+/// `ProjectCodemodeMode`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectCodemodeMode {
+    pub settings_path: String,
+    pub mode: CodemodeModeSetting,
+}
+
+/// `readProjectCodemodeMode`.
+pub fn read_project_codemode_mode(cwd: &str) -> Option<ProjectCodemodeMode> {
+    let settings_path = project_settings_path(cwd);
+    let text = read_project_settings_text(&settings_path);
+    project_codemode_mode(text.as_deref()).map(|mode| ProjectCodemodeMode {
+        settings_path,
+        mode,
+    })
+}
+
+/// `projectCodemodeInlineBudget`: decided against two global budgets that
+/// differ for the extension (the default and one more).
+pub fn project_codemode_inline_budget(
+    project_text: Option<&str>,
+) -> Option<CodemodeInlineBudgetSetting> {
+    let zero = SettingsValue::Number(1.0);
+    let one = SettingsValue::Number(2.0);
+    project_codemode_value("inlineBudget", [&zero, &one], project_text)
+        .map(|raw| inline_budget_setting(&raw))
+}
+
+/// `ProjectCodemodeInlineBudget`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectCodemodeInlineBudget {
+    pub settings_path: String,
+    pub budget: CodemodeInlineBudgetSetting,
+}
+
+/// `readProjectCodemodeInlineBudget`.
+pub fn read_project_codemode_inline_budget(cwd: &str) -> Option<ProjectCodemodeInlineBudget> {
+    let settings_path = project_settings_path(cwd);
+    let text = read_project_settings_text(&settings_path);
+    project_codemode_inline_budget(text.as_deref()).map(|budget| ProjectCodemodeInlineBudget {
+        settings_path,
+        budget,
+    })
+}
+
+#[cfg(test)]
+mod codemode_settings_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn project_preference_decides_only_when_global_stops_mattering() {
+        assert_eq!(project_codemode_preference(None), None);
+        // No project defaultTools: the global choice still decides.
+        assert_eq!(project_codemode_preference(Some("{}")), None);
+        // A plain list replaces the global one.
+        assert_eq!(
+            project_codemode_preference(Some(r#"{"defaultTools":["read"]}"#)),
+            Some(CodemodePreference::Automatic)
+        );
+        assert_eq!(
+            project_codemode_preference(Some(r#"{"defaultTools":["read","codemode"]}"#)),
+            Some(CodemodePreference::Always)
+        );
+        // Modifiers append and have the last word.
+        assert_eq!(
+            project_codemode_preference(Some(r#"{"defaultTools":["-codemode"]}"#)),
+            Some(CodemodePreference::Automatic)
+        );
+        assert_eq!(
+            project_codemode_preference(Some(r#"{"defaultTools":["+codemode"]}"#)),
+            Some(CodemodePreference::Always)
+        );
+        // Unparsable reads as empty: global still decides.
+        assert_eq!(project_codemode_preference(Some("{nope")), None);
+    }
+
+    #[test]
+    fn project_codemode_object_replaces_the_global_one() {
+        assert_eq!(project_codemode_mode(Some("{}")), None);
+        assert_eq!(
+            project_codemode_mode(Some(r#"{"codemode":{"mode":"only"}}"#)).unwrap().value,
+            CodemodeMode::Only
+        );
+        // A project codemode without the key, or not an object, leaves no
+        // value: mode reads on, budget reads default, whatever global says.
+        assert_eq!(
+            project_codemode_mode(Some(r#"{"codemode":{}}"#)).unwrap().value,
+            CodemodeMode::On
+        );
+        assert_eq!(
+            project_codemode_mode(Some(r#"{"codemode":"x"}"#)).unwrap().value,
+            CodemodeMode::On
+        );
+        assert_eq!(
+            project_codemode_inline_budget(Some(r#"{"codemode":{"inlineBudget":500}}"#))
+                .unwrap()
+                .value,
+            Some(500)
+        );
+        assert_eq!(project_codemode_inline_budget(Some("{}")), None);
+    }
+}

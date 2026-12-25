@@ -1554,3 +1554,56 @@ mod session_list_scanner_depth_tests {
         assert_eq!(stale_paths(&index, &[]), index);
     }
 }
+
+/// `scanSessionFileInfo`: one file's row, without the scan's bookkeeping.
+pub fn scan_session_file_info(scanned: Option<ScannedEntry>) -> Option<ScannedSessionInfo> {
+    scanned.map(|entry| entry.info)
+}
+
+/// The scan index's in-memory state: the index, whether it loaded, a
+/// pending save, and the membership the last scan listed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SessionScanIndexState {
+    pub index: Vec<(String, IndexEntry)>,
+    pub loaded: bool,
+    pub save_pending: bool,
+    pub membership: Option<Vec<String>>,
+    pub membership_check: MembershipCheckState,
+}
+
+impl SessionScanIndexState {
+    /// `flushSessionScanIndexForTests`: persist now; the pending save is
+    /// spent. Returns whether there was anything to persist.
+    pub fn flush_session_scan_index_for_tests(&mut self) -> bool {
+        let pending = self.save_pending;
+        self.save_pending = false;
+        pending
+    }
+
+    /// `resetSessionScanIndexForTests`: drop all in-memory index state and
+    /// any pending index save.
+    pub fn reset_session_scan_index_for_tests(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod session_list_scanner_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn index_state_flush_and_reset() {
+        let mut state = SessionScanIndexState {
+            loaded: true,
+            save_pending: true,
+            membership: Some(vec!["/s/a.jsonl".to_string()]),
+            ..Default::default()
+        };
+        assert!(state.flush_session_scan_index_for_tests());
+        assert!(!state.flush_session_scan_index_for_tests());
+        state.reset_session_scan_index_for_tests();
+        assert!(!state.loaded);
+        assert_eq!(state.membership, None);
+        assert_eq!(scan_session_file_info(None), None);
+    }
+}

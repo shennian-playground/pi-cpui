@@ -34,6 +34,8 @@ pub struct Shell {
     agent: Option<PiRpcClient>,
     pub groups: Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>,
     pending_switch: bool,
+    pub model_label: String,
+    pub stats: Option<(f64, u64, u64, u64, u64)>, // percent, window, input, output, cache_read
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -69,6 +71,8 @@ impl Default for Shell {
             agent,
             groups,
             pending_switch: false,
+            model_label: String::new(),
+            stats: None,
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
@@ -209,12 +213,27 @@ impl Shell {
             );
         }
         if let Some(agent) = &self.agent {
+            if self.model_label.is_empty() {
+                let _ = agent.send_command("get_state", "");
+                let _ = agent.send_command("get_session_stats", "");
+                self.model_label = "…".to_string();
+            }
             let mut changed = false;
             while let Some(record) = agent.try_next_record() {
                 if let crate::lib::pi_rpc_client::PiRpcRecord::Response { line, .. } = &record {
                     if self.pending_switch && line.contains("\"command\":\"switch_session\"") {
                         self.pending_switch = false;
                         let _ = agent.send_command("get_messages", "");
+                        continue;
+                    }
+                    if line.contains("\"command\":\"get_state\"") {
+                        if let Some(label) = crate::lib::pi_rpc_events::model_label_from_state(line) {
+                            self.model_label = label;
+                        }
+                        continue;
+                    }
+                    if line.contains("\"command\":\"get_session_stats\"") {
+                        self.stats = crate::lib::pi_rpc_events::stats_from_response(line);
                         continue;
                     }
                     if line.contains("\"command\":\"get_messages\"") {
@@ -224,7 +243,11 @@ impl Shell {
                         continue;
                     }
                 }
+                let settled = matches!(&record, crate::lib::pi_rpc_client::PiRpcRecord::Event { event_type, .. } if event_type == "agent_settled");
                 self.conversation.apply(&record);
+                if settled {
+                    let _ = agent.send_command("get_session_stats", "");
+                }
                 changed = true;
             }
             if changed {

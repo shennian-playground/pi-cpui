@@ -293,3 +293,37 @@ mod history_tests {
         assert!(matches!(&rows[2], ConversationRow::Tool { output, .. } if output == "file.txt"));
     }
 }
+
+/// `provider/model` from a `get_state` response.
+pub fn model_label_from_state(line: &str) -> Option<String> {
+    let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
+    let model = field(&root, "data").and_then(|data| field(data, "model"))?;
+    let provider = text_of(field(model, "provider"));
+    let id = text_of(field(model, "id"));
+    if id.is_empty() {
+        None
+    } else if provider.is_empty() {
+        Some(id)
+    } else {
+        Some(format!("{provider}/{id}"))
+    }
+}
+
+/// (percent, context_window, input, output, cache_read) from stats.
+pub fn stats_from_response(line: &str) -> Option<(f64, u64, u64, u64, u64)> {
+    let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
+    let data = field(&root, "data")?;
+    let usage = field(data, "contextUsage");
+    let tokens = field(data, "tokens");
+    let num = |value: Option<&SettingsValue>| match value {
+        Some(SettingsValue::Number(n)) => *n,
+        _ => 0.0,
+    };
+    Some((
+        num(usage.and_then(|u| field(u, "percent"))),
+        num(usage.and_then(|u| field(u, "contextWindow"))) as u64,
+        num(tokens.and_then(|t| field(t, "input"))) as u64,
+        num(tokens.and_then(|t| field(t, "output"))) as u64,
+        num(tokens.and_then(|t| field(t, "cacheRead"))) as u64,
+    ))
+}

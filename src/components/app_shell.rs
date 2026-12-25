@@ -1254,9 +1254,15 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 set_active_top_panel(toggle.panel);
             }
             // The session stats: the context percent, then the compact counts.
-            let usage = ContextUsage {
-                percent: Some(7.0),
-                context_window: 1_000_000,
+            let usage = match shell.stats {
+                Some((percent, window, _, _, _)) => ContextUsage {
+                    percent: Some(percent),
+                    context_window: window as i64,
+                },
+                None => ContextUsage {
+                    percent: Some(7.0),
+                    context_window: 1_000_000,
+                },
             };
             let context_text = if is_mobile {
                 mobile_context_text(&usage).unwrap_or_default()
@@ -1267,11 +1273,15 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .text_size(11)
                 .text_color(c(context_percent_color(usage.percent)));
             if !is_mobile {
+                let (input, output, cache) = match shell.stats {
+                    Some((_, _, input, output, cache)) => (input, output, cache),
+                    None => (45_800_000, 304_000, 735_500_000),
+                };
                 ui.text(format!(
                     "↑ {}   ↓ {}   ⟳ {}",
-                    format_compact_count(45_800_000.0),
-                    format_compact_count(304_000.0),
-                    format_compact_count(735_500_000.0)
+                    format_compact_count(input as f64),
+                    format_compact_count(output as f64),
+                    format_compact_count(cache as f64)
                 ))
                 .text_size(12)
                 .text_color(c(theme::DIM));

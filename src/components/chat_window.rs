@@ -1718,7 +1718,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .gap(PROCESS_DETAILS_MARGIN_BOTTOM as i32)
                         .children(|ui| {
                             for (index, msg) in messages.iter().enumerate() {
-                                if message(ui, msg.role, &msg.text, expanded.contains(&index)) {
+                                if message(ui, msg.role, &msg.text, expanded.contains(&index), &shell.model_label) {
                                     toggled.push(index);
                                 }
                             }

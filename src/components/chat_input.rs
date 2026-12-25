@@ -63,7 +63,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.button("").icon(IconName::Image).ghost().small();
                     if !lay.mobile {
                         ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM));
-                        ui.text("agentline/muse-spark-1.3")
+                        ui.text(if shell.model_label.is_empty() { "agentline/muse-spark-1.3" } else { &shell.model_label })
                             .text_size(12)
                             .text_color(c(theme::MUTED));
                     }

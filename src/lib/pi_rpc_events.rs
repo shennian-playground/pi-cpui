@@ -354,14 +354,14 @@ mod history_tests {
 pub fn model_label_from_state(line: &str) -> Option<String> {
     let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
     let model = field(&root, "data").and_then(|data| field(data, "model"))?;
-    let provider = text_of(field(model, "provider"));
     let id = text_of(field(model, "id"));
+    let name = text_of(field(model, "name"));
     if id.is_empty() {
         None
-    } else if provider.is_empty() {
-        Some(id)
+    } else if !name.is_empty() {
+        Some(name)
     } else {
-        Some(format!("{provider}/{id}"))
+        Some(id)
     }
 }
 

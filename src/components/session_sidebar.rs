@@ -435,6 +435,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                     let entries = shell.file_entries();
                     ui.scroll().h_fill().children(|ui| {
+                        if entries.is_empty() {
+                            // FileExplorer: padding 8px 12px, 11px dim.
+                            ui.row().px(12).py(8).children(|ui| {
+                                ui.text("未找到文件").text_size(11).text_color(c(theme::DIM()));
+                            });
+                        }
                         ui.column().h(2).children(|_| {});
                         for (name, is_dir) in &entries {
                             // File row: h24, pl 8, gap 4, chevron 10,

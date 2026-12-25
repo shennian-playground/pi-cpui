@@ -100,8 +100,12 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
                 let _ = stacked;
                 ui.row().w_fill().gap(8).items_center().children(|ui| {
-                    ui.button("").icon(IconName::Paperclip).ghost().small();
-                    ui.button("").icon(IconName::Image).ghost().small();
+                    if ui.button("").icon(IconName::Paperclip).ghost().small().clicked() {
+                        shell.input.push_str("@");
+                    }
+                    if ui.button("").icon(IconName::Image).ghost().small().clicked() {
+                        shell.input.push_str("@图片路径 ");
+                    }
                     if !lay.mobile {
                         ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM));
                         if ui
@@ -150,7 +154,15 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     {
                         shell.stop();
                     }
-                    ui.button("").icon(IconName::Volume).ghost().small();
+                    if ui
+                        .button(if shell.sound_on { "" } else { "静音" })
+                        .icon(IconName::Volume)
+                        .ghost()
+                        .small()
+                        .clicked()
+                    {
+                        shell.sound_on = !shell.sound_on;
+                    }
                 });
             });
         ui.spacer();

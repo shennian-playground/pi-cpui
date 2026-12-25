@@ -1192,8 +1192,17 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             {
                 shell.new_session();
             }
-            ui.button("").icon(IconName::Search).ghost().small();
-            ui.button("").icon(IconName::History).ghost().small();
+            if ui.button("").icon(IconName::Search).ghost().small().clicked() {
+                shell.search_open = !shell.search_open;
+            }
+            if shell.search_open {
+                ui.textarea(&mut shell.search_query)
+                    .placeholder("搜索会话…")
+                    .unframed();
+            }
+            if ui.button("").icon(IconName::History).ghost().small().clicked() {
+                shell.reload_history();
+            }
             // The panel toggle: a phone's drawer, the desktop's column.
             if ui
                 .button("")

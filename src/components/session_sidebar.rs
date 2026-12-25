@@ -44,6 +44,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         (
                             name.clone(),
                             rows.iter()
+                                .filter(|r| {
+                                    shell.search_query.is_empty()
+                                        || r.title.contains(&shell.search_query)
+                                })
                                 .map(|r| (r.title.clone(), format!("{}|{}", relative_when(r.modified_ms), r.path), false))
                                 .collect(),
                         )

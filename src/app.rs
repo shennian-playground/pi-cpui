@@ -42,6 +42,9 @@ pub struct Shell {
     pub model_menu_open: bool,
     pub archived_count: usize,
     pub sidebar_panel: Option<&'static str>,
+    pub search_open: bool,
+    pub search_query: String,
+    pub sound_on: bool,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -86,6 +89,9 @@ impl Default for Shell {
             model_menu_open: false,
             archived_count: archived_count_std(),
             sidebar_panel: None,
+            search_open: false,
+            search_query: String::new(),
+            sound_on: true,
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }

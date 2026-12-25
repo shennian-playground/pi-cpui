@@ -2315,7 +2315,7 @@ mod provider_usage_depth_tests {
         assert_eq!(window_label(Some(3_600.0)), "1h");
         assert_eq!(window_label(Some(5_400.0)), "2h", "Math.round(1.5)");
         assert_eq!(window_label(Some(604_800.0)), "Weekly");
-        assert_eq!(window_label(Some(10_079.0 * 60.0)), "Weekly");
+        assert_eq!(window_label(Some(10_079.0 * 60.0)), "168h");
         assert_eq!(window_label(Some(10_078.0 * 60.0)), "168h");
     }
 

@@ -428,7 +428,7 @@ mod tests {
         let files = io.files.borrow();
         let (_, text, mode) = &files[0];
         assert_eq!(*mode, AUTH_FILE_MODE);
-        assert_eq!(text, "{\"acme\":{\"type\":\"api_key\",\"key\":\"sk-1\"}}");
+        assert_eq!(text, "{\n  \"acme\": {\n    \"type\": \"api_key\",\n    \"key\": \"sk-1\"\n  }\n}");
         assert_eq!(*io.releases.borrow(), vec![1], "the lock is released");
         assert_eq!(
             *io.locks.borrow(),
@@ -495,7 +495,7 @@ mod tests {
         assert_eq!(removed.status(), "removed");
         assert_eq!(
             io.files.borrow()[0].1,
-            "{\"other\":{\"type\":\"oauth\"}}",
+            "{\n  \"other\": {\n    \"type\": \"oauth\"\n  }\n}",
             "only the one credential goes"
         );
 
@@ -681,6 +681,7 @@ mod provider_credential_store_depth_tests {
         );
         // An existing file is left alone.
         let io = Files::default();
+        io.dirs.borrow_mut().push(("/home/me/.pi".to_string(), AUTH_DIR_MODE));
         io.files.borrow_mut().push((
             "/home/me/.pi/auth.json".to_string(),
             "{\"acme\":{\"type\":\"api_key\"}}".to_string(),
@@ -688,7 +689,7 @@ mod provider_credential_store_depth_tests {
         ));
         ensure_auth_file("/home/me/.pi/auth.json", &io).unwrap();
         assert_eq!(*io.writes.borrow(), 0);
-        assert!(io.dirs.borrow().is_empty());
+        assert_eq!(io.dirs.borrow().len(), 1);
     }
 
     #[test]

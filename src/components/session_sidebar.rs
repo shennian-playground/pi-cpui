@@ -137,9 +137,17 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             ui.row().h(28).gap(6).items_center().children(|ui| {
                 ui.icon(IconName::Folder).size(14).text_color(c(theme::DIM));
                 if ui.button("打开其他项目…").ghost().small().clicked() {
-                    shell.toggle_sidebar_panel("文件");
+                    shell.toggle_sidebar_panel("项目");
                 }
             });
+            if shell.sidebar_panel == Some("项目") {
+                let cwds: Vec<String> = shell.groups.iter().filter_map(|(_, rows)| rows.first().map(|r| r.cwd.clone())).collect();
+                for cwd in cwds {
+                    if ui.button(&cwd).ghost().small().clicked() {
+                        shell.open_project(&cwd);
+                    }
+                }
+            }
             ui.row().h(28).gap(6).items_center().children(|ui| {
                 ui.icon(IconName::Archive).size(14).text_color(c(theme::DIM));
                 ui.text(&format!("已归档 · {}", shell.archived_count)).text_size(13).text_color(c(theme::DIM));

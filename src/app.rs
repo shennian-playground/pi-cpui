@@ -45,6 +45,7 @@ pub struct Shell {
     pub search_open: bool,
     pub search_query: String,
     pub sound_on: bool,
+    pub commands: Vec<String>,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -92,6 +93,7 @@ impl Default for Shell {
             search_open: false,
             search_query: String::new(),
             sound_on: true,
+            commands: Vec::new(),
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
@@ -325,6 +327,10 @@ impl Shell {
                         }
                         continue;
                     }
+                    if line.contains("\"command\":\"get_commands\"") {
+                        self.commands =
+                            crate::lib::pi_rpc_events::commands_from_response(line);
+                    }
                     if line.contains("\"command\":\"get_available_models\"") {
                         self.models = crate::lib::pi_rpc_events::models_from_response(line);
                         continue;
@@ -519,7 +525,13 @@ impl Shell {
                         .collect()
                 }
             }
-            Some("技能") => vec!["get_commands 已请求（命令列表见对话区）".to_string()],
+            Some("技能") => {
+                if self.commands.is_empty() {
+                    vec!["（命令列表加载中…）".to_string()]
+                } else {
+                    self.commands.iter().take(20).cloned().collect()
+                }
+            }
             Some("设置") => {
                 let home = std::env::var("HOME").unwrap_or_default();
                 let path = format!("{home}/.pi/agent/settings.json");

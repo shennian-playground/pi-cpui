@@ -450,3 +450,23 @@ pub fn format_duration_ms(duration_ms: u64) -> String {
         format!("{}m {}s", seconds as u64 / 60, seconds as u64 % 60)
     }
 }
+
+/// Command names from a get_commands response: data.commands[].name.
+pub fn commands_from_response(line: &str) -> Vec<String> {
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else {
+        return Vec::new();
+    };
+    let Some(data) = field(&root, "data") else {
+        return Vec::new();
+    };
+    let Some(crate::lib::codemode_settings::SettingsValue::Array(commands)) =
+        field(data, "commands")
+    else {
+        return Vec::new();
+    };
+    commands
+        .iter()
+        .filter_map(|command| text_of(field(command, "name")))
+        .map(|name| format!("/{name}"))
+        .collect()
+}

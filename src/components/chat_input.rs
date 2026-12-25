@@ -40,7 +40,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let send_label = true;
     let _ = send_label;
     let _ = stacked;
-    ui.row().w_fill().px(16).py(4).children(|ui| {
+    ui.row().w_fill().pl(16).pr(52).py(4).children(|ui| {
         ui.spacer();
         ui.column().w(lay.content_w).gap(4).children(|ui| {
             if shell.model_menu_open && !shell.models.is_empty() {

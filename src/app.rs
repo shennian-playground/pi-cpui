@@ -49,6 +49,7 @@ pub struct Shell {
     pub archived_ids: std::collections::HashSet<String>,
     pub pinned_ids: std::collections::HashSet<String>,
     pub cwd: String,
+    pub jump_row: Option<usize>,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -100,6 +101,7 @@ impl Default for Shell {
             archived_ids: archived_ids_std(),
             pinned_ids: pinned_ids_std(),
             cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| ".".to_string()),
+            jump_row: None,
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
@@ -444,13 +446,16 @@ impl App for Shell {
             ui.row().fill().children(|ui| {
                 view::sidebar(self, ui);
                 view::chat(self, ui);
-                view::minimap(
-                    ui,
-                    self.messages
-                        .iter()
-                        .filter(|message| message.role == Role::User)
-                        .count(),
-                );
+                let turns: Vec<usize> = self
+                    .messages
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, message)| message.role == Role::User)
+                    .map(|(index, _)| index)
+                    .collect();
+                if let Some(turn) = view::minimap(ui, turns.len()) {
+                    self.jump_row = turns.get(turn).copied();
+                }
             });
         });
 

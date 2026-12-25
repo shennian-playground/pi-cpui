@@ -1715,7 +1715,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             // the session gets. Stick to the end while streaming.
             let toggled_cell = std::cell::RefCell::new(Vec::new());
             let model_label = shell.model_label.clone();
-            ui.list(messages.len())
+            let list = ui.list(messages.len())
                 .estimated_row_height(72)
                 .fill()
                 .show(|ui, index| {
@@ -1730,6 +1730,9 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.spacer();
                     });
                 });
+            if let Some(row) = shell.jump_row.take() {
+                ui.scroll_to_row(&list, row);
+            }
             toggled.extend(toggled_cell.into_inner());
             if waiting || streaming {
                 ui.row().gap(8).items_center().children(|ui| {

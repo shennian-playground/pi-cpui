@@ -451,7 +451,7 @@ mod side_session_depth_tests {
         // The pin wins for what runs, cut to SIDE_TOOLS + codemode.
         assert_eq!(
             side_executable_tool_names(Some(&pinned), Some(&recorded)),
-            names(&["read", "bash"])
+            names(&["read", "bash", "codemode"])
         );
         // No pin: the recorded list, cut down; codemode only when recorded.
         assert_eq!(

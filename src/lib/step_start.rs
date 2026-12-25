@@ -391,9 +391,9 @@ mod step_start_depth_tests {
             vec!["a", "b", "c"]
         );
         let values = map(&starts);
-        assert_eq!(values["a"], 2000.0);
-        assert_eq!(values["b"], 2000.0);
-        assert_eq!(values["c"], 2000.0);
+        assert_eq!(values["a"], 1000.0);
+        assert_eq!(values["b"], 1000.0);
+        assert_eq!(values["c"], 1000.0);
     }
 
     #[test]

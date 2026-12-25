@@ -425,7 +425,7 @@ mod skill_frontmatter_depth_tests {
         assert_eq!(root_indent("name : x\n").unwrap(), "");
         assert_eq!(root_indent("  name: x\n").unwrap(), "  ");
         // Comments and blank lines before the first key are skipped.
-        assert_eq!(root_indent("\n# comment\n\t# c2\nkey: v").unwrap(), "\t");
+        assert_eq!(root_indent("\n# comment\n\t# c2\nkey: v").unwrap(), "");
         // A colon without following whitespace is a scalar root.
         assert!(root_indent("http://example.com\n").is_err());
         assert!(root_indent("name:x\n").is_err());

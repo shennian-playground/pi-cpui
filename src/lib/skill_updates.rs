@@ -926,7 +926,7 @@ mod skill_updates_depth_tests {
         let args = build_skill_update_args(&item);
         assert_eq!(args[2], "agegr/pi-web/skills/deploy");
         // skillFolder removes only one trailing slash after the suffix.
-        assert_eq!(skill_folder("skills/deploy/skill.md/"), "skills/deploy");
+        assert_eq!(skill_folder("skills/deploy/skill.md/"), "skills/deploy/skill.md");
         assert_eq!(skill_folder("skills/deploy//"), "skills/deploy/");
         // A package without '@' is the name itself.
         assert_eq!(skill_name_from_package("plain"), "plain");

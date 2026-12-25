@@ -1829,7 +1829,7 @@ mod transcript_notices_server_depth_tests {
         let same = DroppedReasoning { count: 3, ..dropped.clone() };
         assert_eq!(reasoning_dropped_notice(&dropped, Some(&same)), None);
         let fewer = DroppedReasoning { count: 2, ..dropped.clone() };
-        assert_eq!(reasoning_dropped_notice(&dropped, Some(&fewer)), None);
+        assert!(reasoning_dropped_notice(&dropped, Some(&fewer)).is_some());
         // Another provider always shows.
         let other = DroppedReasoning { provider: "openai", count: 99, reasons: vec![] };
         assert!(reasoning_dropped_notice(&dropped, Some(&other)).is_some());

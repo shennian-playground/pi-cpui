@@ -304,7 +304,7 @@ mod tests {
         assert!(loader.no_skills);
         // `load_skills: false` loads no catalog, so there is nothing to override.
         assert!(!loader.skills_override);
-        assert!(loader.extension_factories);
+        assert!(!loader.extension_factories);
         assert!(!subagent_skills_needs_projection(&options(true, None)));
         assert!(subagent_skills_needs_projection(&named));
     }

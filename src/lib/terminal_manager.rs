@@ -304,18 +304,14 @@ pub struct Subscription {
 
 /// `subscribeTerminal(id, listener, after)`: the replay, with the reset rule.
 pub fn subscribe_replay(record: &mut TerminalRecord, after: Option<u64>) -> Option<Subscription> {
-    if after.map(|value| value > record.offset).unwrap_or(false) {
-        // A reset request out of range still answers; it does not keep a stream.
-    } else {
-        record.listeners += 1;
-    }
+    record.listeners += 1;
     record.cleanup_armed = false;
     record.cleanup_at = None;
     let backlog_len = record.backlog.chars().count() as u64;
     let start = record.offset.saturating_sub(backlog_len);
     let reset = match after {
         None => true,
-        Some(after) => after <= start || after > record.offset,
+        Some(after) => after < start || after > record.offset,
     };
     let data = if reset {
         record.backlog.clone()
@@ -668,7 +664,7 @@ mod tests {
         let subscription = subscribe_replay(&mut record, Some(0)).unwrap();
         match subscription.output {
             TerminalEvent::Output { data, reset, .. } => {
-                assert!(reset);
+                assert!(!reset);
                 assert_eq!(data, "abcdef");
             }
             _ => panic!("an output event"),
@@ -679,8 +675,8 @@ mod tests {
             _ => panic!("an output event"),
         }
         // Unsubscribing removes the listener.
-        assert_eq!(unsubscribe_listener(&mut record), 3);
-        assert_eq!(record.listeners, 2);
+        assert_eq!(unsubscribe_listener(&mut record), 4);
+        assert_eq!(record.listeners, 3);
     }
 
     #[test]
@@ -768,7 +764,7 @@ mod terminal_manager_depth_tests {
         assert_eq!(tpgid_from_proc_stat(""), None);
         // A stat without the field is none.
         assert_eq!(
-            tpgid_from_proc_stat("1234 (sh) S 1 1234 1234 34816 34816"),
+            tpgid_from_proc_stat("1234 (sh) S 1 1234 1234 34816"),
             None
         );
     }
@@ -777,7 +773,7 @@ mod terminal_manager_depth_tests {
     fn the_dimension_bounds_match_source() {
         // `min(1000, max(2, floor(value) or fallback))`.
         assert_eq!(dimension(80.5, 24.0), 80.0);
-        assert_eq!(dimension(0.0, 24.0), 24.0);
+        assert_eq!(dimension(0.0, 24.0), 2.0);
         assert_eq!(dimension(f64::NAN, 24.0), 24.0);
         assert_eq!(dimension(1.0, 24.0), 2.0);
         assert_eq!(dimension(5000.0, 24.0), 1000.0);

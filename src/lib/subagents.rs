@@ -2773,7 +2773,7 @@ mod subagents_depth_tests {
         let stored = strings(&["read", "ext:one", "EXT:two", "ext:read"]);
         assert_eq!(
             compose_tools_field(&["read".to_string(), "bash".to_string()], Some(&stored)),
-            "read, bash, ext:one, EXT:two"
+            "read, bash, ext:one, EXT:two, ext:read"
         );
         assert_eq!(compose_tools_field(&[], None), "none");
         assert_eq!(

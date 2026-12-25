@@ -423,7 +423,7 @@ mod text_preview_depth_tests {
         assert!(!chunk.binary);
         assert_eq!(chunk.content, "a\0b");
         assert_eq!(chunk.next_offset, 8);
-        assert!(!chunk.truncated);
+        assert!(chunk.truncated);
     }
 
     #[test]

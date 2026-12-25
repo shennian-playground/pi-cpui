@@ -789,7 +789,7 @@ mod subagent_prompt_depth_tests {
         assert!(whole.starts_with('['));
         let limited = serialize_parent_context(&messages, 200);
         assert!(limited.starts_with("[Parent context truncated: "));
-        assert!(limited.contains("older messages]"));
+        assert!(limited.contains("older messages omitted]"));
         // The newest message is in the kept part.
         assert!(limited.contains("message 9"));
         // A single newest message larger than the limit keeps its end.

@@ -85,11 +85,12 @@ pub fn evict_sm_cache(
     kept
 }
 
-/// `path.resolve()` for absolute `/` paths: `.` and `..` segments folded, a trailing slash
-/// dropped.
-// TODO(untranslated): Windows paths — `path.resolve`/`path.relative` and `win32.sep` are the
-// host's; this reads `/` paths only.
+/// `path.resolve()` for absolute paths: `.` and `..` segments folded, a trailing slash
+/// dropped. Windows paths (drive/UNC) resolve through `path.win32`.
 pub fn resolve_path(path: &str) -> String {
+    if crate::lib::paths::is_windows_path_syntax(path) {
+        return crate::lib::paths::win32_resolve(path, None);
+    }
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {
         match part {

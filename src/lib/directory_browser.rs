@@ -330,3 +330,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// `listWindowsDrives`: the drive candidates that stat as directories.
+pub fn list_windows_drives(is_directory: impl Fn(&str) -> bool) -> Vec<BrowsableDirectory> {
+    get_windows_drive_candidates()
+        .into_iter()
+        .filter(|drive| is_directory(&drive.path))
+        .collect()
+}
+

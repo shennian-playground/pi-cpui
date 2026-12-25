@@ -426,3 +426,262 @@ mod paths_depth_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// `path.win32.sep`.
+pub const WIN32_SEP: char = '\\';
+
+/// Whether a path uses Windows syntax: a drive letter (`C:`) or a UNC
+/// prefix (`\\server\share`), with either separator.
+pub fn is_windows_path_syntax(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+        || path.starts_with("\\\\")
+}
+
+/// `path.win32.isAbsolute`: rooted (`\x`, `/x`), drive-absolute (`C:\x`),
+/// or UNC. A drive-relative `C:x` is not absolute.
+pub fn win32_is_absolute(path: &str) -> bool {
+    if path.starts_with('\\') || path.starts_with('/') {
+        return true;
+    }
+    let bytes = path.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+}
+
+/// Split a Windows path into its root (`C:\`, `\\server\share\`, `\`, `C:`)
+/// and the rest.
+fn win32_split_root(path: &str) -> (String, &str) {
+    let bytes = path.as_bytes();
+    if path.starts_with("\\\\") {
+        // UNC: \\server\share\rest
+        let after = &path[2..];
+        let mut parts = after.splitn(3, ['\\', '/']);
+        let server = parts.next().unwrap_or("");
+        let share = parts.next().unwrap_or("");
+        let rest = parts.next().unwrap_or("");
+        if server.is_empty() {
+            return ("\\\\".to_string(), after);
+        }
+        return (format!("\\\\{server}\\{share}\\"), rest);
+    }
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        if bytes.len() >= 3 && (bytes[2] == b'\\' || bytes[2] == b'/') {
+            return (format!("{}:\\", &path[..1]), &path[3..]);
+        }
+        return (format!("{}:", &path[..1]), &path[2..]);
+    }
+    if path.starts_with('\\') || path.starts_with('/') {
+        return ("\\".to_string(), &path[1..]);
+    }
+    (String::new(), path)
+}
+
+/// `path.win32.normalize`: fold `.`/`..`, unify separators to `\`, keep the
+/// root. `..` above a rooted path is dropped; above a relative path kept.
+pub fn win32_normalize(path: &str) -> String {
+    if path.is_empty() {
+        return ".".to_string();
+    }
+    let (root, rest) = win32_split_root(path);
+    let rooted = root.ends_with('\\');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in rest.split(['\\', '/']) {
+        match part {
+            "" | "." => continue,
+            ".." => {
+                if parts.last().is_some_and(|last| *last != "..") {
+                    parts.pop();
+                } else if !rooted {
+                    parts.push("..");
+                }
+            }
+            other => parts.push(other),
+        }
+    }
+    let joined = parts.join("\\");
+    if root.is_empty() {
+        if joined.is_empty() {
+            ".".to_string()
+        } else {
+            joined
+        }
+    } else if joined.is_empty() {
+        root
+    } else if root.ends_with('\\') || root.ends_with(':') {
+        format!("{root}{joined}")
+    } else {
+        format!("{root}\\{joined}")
+    }
+}
+
+/// `path.win32.resolve` for absolute inputs (drive/UNC/rooted): normalize.
+/// A drive-relative or relative path resolves against `cwd` when given.
+pub fn win32_resolve(path: &str, cwd: Option<&str>) -> String {
+    if win32_is_absolute(path) {
+        // Rooted without a drive takes the cwd's drive.
+        if (path.starts_with('\\') || path.starts_with('/')) && !path.starts_with("\\\\") {
+            if let Some(cwd) = cwd {
+                let (cwd_root, _) = win32_split_root(cwd);
+                if cwd_root.len() == 3 && cwd_root.ends_with(":\\") {
+                    return win32_normalize(&format!("{}{}", &cwd_root[..2], path));
+                }
+            }
+        }
+        return win32_normalize(path);
+    }
+    match cwd {
+        Some(cwd) => win32_normalize(&format!("{}\\{}", cwd.trim_end_matches(['\\', '/']), path)),
+        None => win32_normalize(path),
+    }
+}
+
+/// `path.win32.relative`: from one absolute path to another on the same
+/// drive/share; a different drive answers the target itself.
+pub fn win32_relative(from: &str, to: &str) -> String {
+    let from = win32_normalize(from);
+    let to = win32_normalize(to);
+    let (from_root, from_rest) = win32_split_root(&from);
+    let (to_root, to_rest) = win32_split_root(&to);
+    if !from_root.eq_ignore_ascii_case(&to_root) {
+        return to;
+    }
+    let from_parts: Vec<&str> = from_rest.split('\\').filter(|part| !part.is_empty()).collect();
+    let to_parts: Vec<&str> = to_rest.split('\\').filter(|part| !part.is_empty()).collect();
+    let mut common = 0;
+    while common < from_parts.len()
+        && common < to_parts.len()
+        && from_parts[common].eq_ignore_ascii_case(to_parts[common])
+    {
+        common += 1;
+    }
+    let mut result: Vec<&str> = vec![".."; from_parts.len() - common];
+    result.extend(&to_parts[common..]);
+    result.join("\\")
+}
+
+/// `path.win32.join`: join with `\` and normalize; empty parts skipped.
+pub fn win32_join(parts: &[&str]) -> String {
+    let joined = parts
+        .iter()
+        .filter(|part| !part.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\\");
+    if joined.is_empty() {
+        ".".to_string()
+    } else {
+        win32_normalize(&joined)
+    }
+}
+
+/// `path.win32.parse`'s pieces.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Win32ParsedPath {
+    pub root: String,
+    pub dir: String,
+    pub base: String,
+    pub ext: String,
+    pub name: String,
+}
+
+pub fn win32_parse(path: &str) -> Win32ParsedPath {
+    let (root, rest) = win32_split_root(path);
+    let rest = rest.trim_end_matches(['\\', '/']);
+    let (dir_rest, base) = match rest.rfind(['\\', '/']) {
+        Some(at) => (&rest[..at], &rest[at + 1..]),
+        None => ("", rest),
+    };
+    let dir = if dir_rest.is_empty() {
+        root.trim_end_matches('\\').to_string()
+    } else if root.is_empty() {
+        dir_rest.replace('/', "\\")
+    } else {
+        format!("{}{}", root, dir_rest.replace('/', "\\"))
+    };
+    let (name, ext) = match base.rfind('.') {
+        Some(at) if at > 0 => (&base[..at], &base[at..]),
+        _ => (base, ""),
+    };
+    Win32ParsedPath {
+        root,
+        dir,
+        base: base.to_string(),
+        ext: ext.to_string(),
+        name: name.to_string(),
+    }
+}
+
+/// `path.posix.normalize`, for completeness beside win32.
+pub fn posix_normalize(path: &str) -> String {
+    if path.is_empty() {
+        return ".".to_string();
+    }
+    let rooted = path.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => continue,
+            ".." => {
+                if parts.last().is_some_and(|last| *last != "..") {
+                    parts.pop();
+                } else if !rooted {
+                    parts.push("..");
+                }
+            }
+            other => parts.push(other),
+        }
+    }
+    let joined = parts.join("/");
+    if rooted {
+        format!("/{joined}")
+    } else if joined.is_empty() {
+        ".".to_string()
+    } else {
+        joined
+    }
+}
+
+#[cfg(test)]
+mod paths_win32_depth_tests {
+    use super::*;
+
+    #[test]
+    fn win32_absolute_and_syntax() {
+        assert!(is_windows_path_syntax(r"C:\x"));
+        assert!(is_windows_path_syntax(r"\\srv\share"));
+        assert!(!is_windows_path_syntax("/x"));
+        assert!(win32_is_absolute(r"C:\x"));
+        assert!(win32_is_absolute(r"\x"));
+        assert!(!win32_is_absolute("C:x"));
+        assert!(!win32_is_absolute("x"));
+    }
+
+    #[test]
+    fn win32_normalize_resolve_relative() {
+        assert_eq!(win32_normalize(r"C:\a\b\..\c"), r"C:\a\c");
+        assert_eq!(win32_normalize(r"C:/a//b/./c"), r"C:\a\b\c");
+        assert_eq!(win32_normalize(r"\\srv\share\a\..\b"), r"\\srv\share\b");
+        assert_eq!(win32_normalize(r"a\..\..\b"), r"..\b");
+        assert_eq!(win32_normalize(""), ".");
+        assert_eq!(win32_resolve(r"\x\y", Some(r"D:\work")), r"D:\x\y");
+        assert_eq!(win32_resolve(r"sub\f", Some(r"C:\work")), r"C:\work\sub\f");
+        assert_eq!(win32_relative(r"C:\a\b", r"C:\a\c\d"), r"..\c\d");
+        assert_eq!(win32_relative(r"C:\a", r"D:\a"), r"D:\a");
+        assert_eq!(win32_join(&[r"C:\a", "b", "..", "c"]), r"C:\a\c");
+    }
+
+    #[test]
+    fn win32_parse_pieces() {
+        let parsed = win32_parse(r"C:\a\b\file.txt");
+        assert_eq!(parsed.root, r"C:\");
+        assert_eq!(parsed.dir, r"C:\a\b");
+        assert_eq!(parsed.base, "file.txt");
+        assert_eq!(parsed.ext, ".txt");
+        assert_eq!(parsed.name, "file");
+        assert_eq!(posix_normalize("/a/b/../c"), "/a/c");
+        assert_eq!(posix_normalize("a/../../b"), "../b");
+    }
+}

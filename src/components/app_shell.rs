@@ -1304,7 +1304,9 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .text_size(12)
                 .text_color(c(theme::DIM));
             vsep(ui);
-            ui.button("").icon(IconName::PanelRight).ghost().small();
+            if ui.button("").icon(IconName::PanelRight).ghost().small().clicked() {
+                toggle_sidebar(shell, is_mobile);
+            }
             let _ = icon_size;
         });
 }

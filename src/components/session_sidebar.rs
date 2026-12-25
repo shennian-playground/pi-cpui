@@ -105,11 +105,15 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
                 ui.text(" ").text_sm();
             }
-            ui.text("收起").text_size(12).text_color(c(theme::DIM));
+            if ui.button("收起").ghost().small().clicked() {
+                shell.sidebar_open = false;
+            }
             ui.separator();
             ui.row().h(28).gap(6).items_center().children(|ui| {
                 ui.icon(IconName::Folder).size(14).text_color(c(theme::DIM));
-                ui.text("打开其他项目…").text_size(13).text_color(c(theme::DIM));
+                if ui.button("打开其他项目…").ghost().small().clicked() {
+                    shell.toggle_sidebar_panel("文件");
+                }
             });
             ui.row().h(28).gap(6).items_center().children(|ui| {
                 ui.icon(IconName::Archive).size(14).text_color(c(theme::DIM));
@@ -125,8 +129,14 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     shell.toggle_sidebar_panel("文件");
                 }
                 ui.spacer();
-                for icon in [IconName::Terminal, IconName::Eye, IconName::Search] {
-                    ui.button("").icon(icon).ghost().small();
+                if ui.button("").icon(IconName::Terminal).ghost().small().clicked() {
+                    shell.toggle_sidebar_panel("文件");
+                }
+                if ui.button("").icon(IconName::Eye).ghost().small().clicked() {
+                    shell.toggle_sidebar_panel("设置");
+                }
+                if ui.button("").icon(IconName::Search).ghost().small().clicked() {
+                    shell.search_open = !shell.search_open;
                 }
             });
             ui.separator();

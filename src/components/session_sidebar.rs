@@ -44,6 +44,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         (
                             name.clone(),
                             rows.iter()
+                                .filter(|r| !shell.archived_ids.contains(&r.id))
                                 .filter(|r| {
                                     shell.search_query.is_empty()
                                         || r.title.contains(&shell.search_query)

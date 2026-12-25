@@ -46,6 +46,7 @@ pub struct Shell {
     pub search_query: String,
     pub sound_on: bool,
     pub commands: Vec<String>,
+    pub archived_ids: std::collections::HashSet<String>,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -94,6 +95,7 @@ impl Default for Shell {
             search_query: String::new(),
             sound_on: true,
             commands: Vec::new(),
+            archived_ids: archived_ids_std(),
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }
@@ -439,6 +441,34 @@ impl App for Shell {
         if streaming {
             ui.request_repaint();
         }
+    }
+}
+
+/// Archived session ids from pi-web's state file.
+fn archived_ids_std() -> std::collections::HashSet<String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Default::default();
+    };
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else {
+        return Default::default();
+    };
+    match &root {
+        crate::lib::codemode_settings::SettingsValue::Object(map) => match map.get("sessions") {
+            Some(crate::lib::codemode_settings::SettingsValue::Object(sessions)) => sessions
+                .iter()
+                .filter(|(_, value)| match value {
+                    crate::lib::codemode_settings::SettingsValue::Object(entry) => {
+                        entry.contains_key("archivedAt")
+                    }
+                    _ => false,
+                })
+                .map(|(id, _)| id.clone())
+                .collect(),
+            _ => Default::default(),
+        },
+        _ => Default::default(),
     }
 }
 

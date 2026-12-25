@@ -182,7 +182,7 @@ impl Shell {
         self.conversation = ConversationState::default();
         self.stats = None;
         self.agent = spawn_agent_cwd(PiBinary::Pi, Some(cwd.to_string()));
-        self.boot_sent = false;
+        self.model_label.clear();
     }
 
     pub fn steer(&mut self) {

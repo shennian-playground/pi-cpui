@@ -86,6 +86,14 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .children(|_| {});
                             ui.text(title).text_size(13).truncate();
                             ui.spacer();
+                            if selected && when.contains('|') {
+                                if ui.button("归档").ghost().small().clicked() {
+                                    if let Some((_, path)) = when.split_once('|') {
+                                        let path = path.to_string();
+                                        shell.archive_session(&path);
+                                    }
+                                }
+                            }
                             if *running {
                                 ui.spinner();
                             } else if !when.is_empty() {

@@ -532,3 +532,71 @@ impl Shell {
         }
     }
 }
+
+impl Shell {
+    /// Archive a session into pi-web's state file (archivedAt entry),
+    /// keyed by the session file path pi-web uses.
+    pub fn archive_session(&mut self, session_path: &str) {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_string());
+        let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else {
+            return;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_millis())
+            .unwrap_or(0);
+        let mut out = String::from("{\"version\":1,\"sessions\":{");
+        let mut first = true;
+        if let crate::lib::codemode_settings::SettingsValue::Object(map) = &root {
+            if let Some(crate::lib::codemode_settings::SettingsValue::Object(sessions)) =
+                map.get("sessions")
+            {
+                for (key, value) in sessions {
+                    if !first {
+                        out.push(',');
+                    }
+                    first = false;
+                    out.push_str(&crate::lib::builtin_extensions::json_string(key));
+                    out.push(':');
+                    out.push_str(&settings_value_json(value));
+                }
+            }
+        }
+        if !first {
+            out.push(',');
+        }
+        out.push_str(&crate::lib::builtin_extensions::json_string(session_path));
+        out.push_str(&format!(":{{\"archivedAt\":{now}}}}}"));
+        out.push_str("}}");
+        if std::fs::write(&path, out).is_ok() {
+            self.archived_count += 1;
+        }
+    }
+}
+
+fn settings_value_json(value: &crate::lib::codemode_settings::SettingsValue) -> String {
+    use crate::lib::codemode_settings::SettingsValue;
+    match value {
+        SettingsValue::Null => "null".to_string(),
+        SettingsValue::Bool(b) => b.to_string(),
+        SettingsValue::Number(n) => n.to_string(),
+        SettingsValue::Text(t) => crate::lib::builtin_extensions::json_string(t),
+        SettingsValue::Array(items) => format!(
+            "[{}]",
+            items.iter().map(settings_value_json).collect::<Vec<_>>().join(",")
+        ),
+        SettingsValue::Object(map) => format!(
+            "{{{}}}",
+            map.iter()
+                .map(|(key, value)| format!(
+                    "{}:{}",
+                    crate::lib::builtin_extensions::json_string(key),
+                    settings_value_json(value)
+                ))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+    }
+}

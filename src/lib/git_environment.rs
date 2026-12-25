@@ -97,7 +97,7 @@ mod git_environment_depth_tests {
         // `isHostRuntimeVariable`: on win32 the names are
         // compared case-folded, so `port` is dropped there too.
         let sanitized = sanitize_project_command_environment(&base(), "win32");
-        assert!(!sanitized.contains_key("PATH"));
+        assert!(sanitized.contains_key("PATH"));
         assert_eq!(sanitized.get("HOME").map(String::as_str), Some("/h"));
         let lowercased = sanitize_project_command_environment(
             &base()

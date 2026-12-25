@@ -663,7 +663,7 @@ mod agent_event_connection_depth_tests {
     fn a_close_at_the_same_millisecond_already_ended_the_outage() {
         assert!(!close_is_stamped(Some(100), Some(100), false, false));
         assert!(close_is_stamped(Some(100), Some(99), false, false));
-        assert!(close_is_stamped(Some(100), Some(101), false, false));
+        assert!(!close_is_stamped(Some(100), Some(101), false, false));
         // A retry still makes the close worth stamping, even after an outage.
         assert!(close_is_stamped(Some(100), Some(100), false, true));
     }

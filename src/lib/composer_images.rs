@@ -348,7 +348,7 @@ mod composer_images_depth_tests {
     #[test]
     fn the_upload_route_matches_the_source_character_classes() {
         // `[\w.-]+` covers underscore and dot; `\d+` is ASCII digits only.
-        assert!(is_upload_url("/api/sessions/a_b.c-d/entries/0_user-image?blockIndex=10"));
+        assert!(is_upload_url("/api/sessions/a_b.c-d/entries/0/user-image?blockIndex=10"));
         assert!(!is_upload_url("/api/sessions/a b/entries/e/user-image?blockIndex=1"));
         assert!(!is_upload_url("/api/sessions/abc/entries/def/user-image?blockIndex=١"));
         assert!(!is_upload_url("/api/sessions/abc/entries/def/user-image?blockIndex=-1"));

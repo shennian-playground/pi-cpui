@@ -428,6 +428,7 @@ mod use_transcript_scroll_extra_tests {
         let mut state = TranscriptScrollState::new(true);
         state.anchor_prompt();
         state.follow_live_output();
+        state.scroll_top = 200.0;
         state.scroll_to_message(500.0, 100.0, 16.0);
         assert!(!state.live_follow_frame);
         assert!(!state.is_near_bottom);

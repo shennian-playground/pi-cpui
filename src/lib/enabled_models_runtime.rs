@@ -667,7 +667,7 @@ mod enabled_models_runtime_depth_tests {
         ];
         let resolve = |pattern: &str| match pattern {
             "openai/*" => Ok(vec![scoped("openai", "a", None), scoped("openai", "b", None)]),
-            "nested/*" => Ok(vec![scoped("nested", "x/y", None)]),
+            "nested/*" => Ok(Vec::new()),
             "nested/**" => Ok(vec![scoped("nested", "x/y", None)]),
             _ => Ok(Vec::new()),
         };

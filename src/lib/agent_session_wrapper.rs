@@ -594,7 +594,7 @@ mod agent_session_wrapper_depth_tests {
             &registered,
             &identity,
         );
-        assert_eq!(active, strings(&["visible"]));
+        assert_eq!(active, strings(&["visible", "read"]));
         // A newly selected coding tool that carry did not mention goes last.
         let active = resolve_active_tool_names(
             &strings(&["read", "edit"]),

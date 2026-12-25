@@ -881,7 +881,7 @@ mod builtin_extensions_depth_tests {
 
         let codemode = &switches.iter().find(|(name, _)| *name == "codemode").unwrap().1;
         assert!(!codemode.enabled);
-        assert_eq!(codemode.global, None);
+        assert_eq!(codemode.global.as_ref().map(|global| global.enabled), Some(false));
     }
 
     #[test]

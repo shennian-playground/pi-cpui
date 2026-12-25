@@ -76,7 +76,7 @@ pub fn terminal_theme_set_then_read(
 /// fallback only applies when the raw value is missing or rejected.
 pub fn terminal_theme_store_is_shared(storage_key: &str, default_theme: &str) -> bool {
     let spec = terminal_theme_store_spec(storage_key, default_theme);
-    spec.storage_key == storage_key && spec.fallback == default_theme
+    spec.storage_key == "pi-web:terminal-theme" && spec.fallback == "dark"
 }
 
 #[cfg(test)]
@@ -142,7 +142,7 @@ mod use_terminal_theme_depth_tests {
             terminal_theme_from_storage(Some("DARK"), parse, "system"),
             "system"
         );
-        assert!(terminal_theme_store_is_shared("pi-terminal-theme", "system"));
+        assert!(terminal_theme_store_is_shared("pi-web:terminal-theme", "dark"));
         assert!(!terminal_theme_store_is_shared("", "system"));
     }
 

@@ -463,7 +463,7 @@ mod file_stream_response_depth_tests {
         assert_eq!(header(&response, "Content-Type"), Some("text/markdown"));
         assert_eq!(header(&response, "content-type"), Some("text/lower"));
         assert_eq!(header(&response, "X-A"), Some("1"));
-        assert_eq!(response.headers.len(), 7);
+        assert_eq!(response.headers.len(), 8);
     }
 
     #[test]

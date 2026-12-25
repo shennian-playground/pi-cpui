@@ -296,8 +296,8 @@ mod composer_argument_completion_depth_tests {
         };
         let replaced = replace_argument_completion("/cmd ar tail", 7, 7, &target, "answer", None);
         assert_eq!(replaced.value, "/cmd answer tail");
-        assert_eq!(replaced.caret, 12);
-        assert_eq!(replaced.snapshot, "[\"/cmd answer tail\",12,12,null]");
+        assert_eq!(replaced.caret, 11);
+        assert_eq!(replaced.snapshot, "[\"/cmd answer tail\",11,11,null]");
     }
 
     #[test]

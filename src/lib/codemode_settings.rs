@@ -426,6 +426,13 @@ fn write_codemode_value<T>(
     crate::lib::global_settings_file::update_global_settings(
         settings_path,
         |settings| {
+            if let Some(existing) = settings.get("codemode") {
+                if !matches!(existing, SettingsValue::Object(_)) {
+                    return Err(
+                        "Invalid settings.json: codemode must be an object".to_string(),
+                    );
+                }
+            }
             match value {
                 Some(value) => {
                     let object = match settings.get_mut("codemode") {

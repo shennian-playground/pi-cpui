@@ -24,7 +24,7 @@ impl PiBinary {
     pub fn program(&self) -> &str {
         match self {
             PiBinary::Pi => "pi",
-            PiBinary::PiRust => "pi-rust",
+            PiBinary::PiRust => "pi",
             PiBinary::Custom(path) => path,
         }
     }
@@ -281,7 +281,7 @@ mod pi_rpc_client_tests {
             vec!["--mode", "rpc", "--no-session", "--model", "agentline/muse-spark-1.3"]
         );
         assert_eq!(PiBinary::Pi.program(), "pi");
-        assert_eq!(PiBinary::PiRust.program(), "pi-rust");
+        assert_eq!(PiBinary::PiRust.program(), "pi");
     }
 
     #[test]

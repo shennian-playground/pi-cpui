@@ -4027,7 +4027,7 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
                 theme::TOOL_BORDER
             }),
         )
-        .rounded_md()
+        .rounded(7)
         .bg(c(theme::TOOL_BG))
         .children_with_response(|ui| {
             ui.row().w_fill().gap(10).items_center().children(|ui| {

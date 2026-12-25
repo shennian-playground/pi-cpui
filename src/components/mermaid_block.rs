@@ -849,3 +849,77 @@ mod mermaid_block_depth_tests {
         assert_eq!(state.key("Escape"), ZoomDialogKey::Close);
     }
 }
+
+/// `getCachedMermaidSvg`.
+pub fn get_cached_mermaid_svg<'a>(cache: &'a MermaidSvgCache, key: &str) -> Option<&'a str> {
+    cache.get(key)
+}
+
+/// `downloadMermaidSvg`: the serialized SVG and the file it downloads as.
+pub fn download_mermaid_svg(serialized_svg: &str) -> (String, &'static str) {
+    (serialized_svg.to_string(), MERMAID_FILE_NAME)
+}
+
+/// What `renderMermaidSvg` does for a code/theme pair.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MermaidRenderDecision {
+    /// Cached: answer it, touching the cache entry.
+    Cached(String),
+    /// An in-flight render for the same key: join it.
+    JoinInFlight,
+    /// Queue a fresh render (serialized: initialize mutates shared theme).
+    Queue,
+}
+
+/// `renderMermaidSvg`'s decision over the cache and in-flight keys.
+pub fn render_mermaid_svg(
+    cache: &mut MermaidSvgCache,
+    in_flight: &[String],
+    code: &str,
+    is_dark: bool,
+) -> MermaidRenderDecision {
+    let key = mermaid_svg_cache_key(is_dark, code);
+    if let Some(svg) = cache.get(&key).map(|svg| svg.to_string()) {
+        cache.cache(&key, &svg);
+        return MermaidRenderDecision::Cached(svg);
+    }
+    if in_flight.contains(&key) {
+        return MermaidRenderDecision::JoinInFlight;
+    }
+    MermaidRenderDecision::Queue
+}
+
+/// `mermaid.initialize` options for a render.
+pub fn mermaid_initialize_options(is_dark: bool) -> [(&'static str, &'static str); 4] {
+    [
+        ("startOnLoad", "false"),
+        ("securityLevel", "strict"),
+        ("suppressErrorRendering", "true"),
+        ("theme", if is_dark { "dark" } else { "default" }),
+    ]
+}
+
+#[cfg(test)]
+mod mermaid_block_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn render_decision_cache_join_queue() {
+        let mut cache = MermaidSvgCache::new();
+        assert_eq!(render_mermaid_svg(&mut cache, &[], "graph TD", true), MermaidRenderDecision::Queue);
+        let key = mermaid_svg_cache_key(true, "graph TD");
+        assert_eq!(
+            render_mermaid_svg(&mut cache, &[key.clone()], "graph TD", true),
+            MermaidRenderDecision::JoinInFlight
+        );
+        cache.cache(&key, "<svg/>");
+        assert_eq!(get_cached_mermaid_svg(&cache, &key), Some("<svg/>"));
+        assert_eq!(
+            render_mermaid_svg(&mut cache, &[], "graph TD", true),
+            MermaidRenderDecision::Cached("<svg/>".into())
+        );
+        assert_eq!(download_mermaid_svg("<svg/>").1, "mermaid-diagram.svg");
+        assert_eq!(mermaid_initialize_options(false)[3].1, "default");
+    }
+}
+

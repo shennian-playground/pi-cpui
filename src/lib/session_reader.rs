@@ -2558,3 +2558,61 @@ mod session_reader_depth2_tests {
         assert_eq!(read_session_entry_route("e", Some(101), Some(3), 3, limits), SessionEntryRoute::Scan);
     }
 }
+
+/// `readSessionInfo`: scan one file, build the one-row list (project info
+/// and modified-as-last-message match `listAllSessions`), answer its row.
+pub fn read_session_info<T>(
+    scanned: Option<T>,
+    build_list: impl FnOnce(Vec<T>) -> Vec<SessionInfo>,
+) -> Option<SessionInfo> {
+    build_list(scanned.into_iter().collect()).into_iter().next()
+}
+
+/// `resolveSessionIdByPath`: reverse cache first, then the targeted header
+/// read (caching the path), then the authoritative list scan's reverse
+/// cache. No negative caching.
+pub fn resolve_session_id_by_path(
+    caches: &mut SessionPathCaches,
+    file_path: &str,
+    targeted: impl FnOnce(&str) -> Option<String>,
+    list_scan: impl FnOnce(&mut SessionPathCaches),
+) -> Option<String> {
+    if let Some(id) = caches.id_for_path(file_path) {
+        return Some(id.to_string());
+    }
+    if let Some(id) = targeted(file_path) {
+        caches.cache_session_path(&id, file_path);
+        return Some(id);
+    }
+    list_scan(caches);
+    caches.id_for_path(file_path).map(|id| id.to_string())
+}
+
+#[cfg(test)]
+mod session_reader_depth3_tests {
+    use super::*;
+
+    #[test]
+    fn resolve_id_by_path_order() {
+        let mut caches = SessionPathCaches::default();
+        caches.cache_session_path("s1", "/s/a.jsonl");
+        // Reverse cache wins without the targeted read.
+        assert_eq!(
+            resolve_session_id_by_path(&mut caches, "/s/a.jsonl", |_| panic!("no"), |_| panic!("no")),
+            Some("s1".into())
+        );
+        // Targeted header read caches the path.
+        assert_eq!(
+            resolve_session_id_by_path(&mut caches, "/s/b.jsonl", |_| Some("s2".into()), |_| panic!("no")),
+            Some("s2".into())
+        );
+        assert_eq!(caches.path_for("s2"), Some("/s/b.jsonl"));
+        // Otherwise the list scan fills the reverse cache.
+        assert_eq!(
+            resolve_session_id_by_path(&mut caches, "/s/c.jsonl", |_| None, |c| c.cache_session_path("s3", "/s/c.jsonl")),
+            Some("s3".into())
+        );
+        assert_eq!(read_session_info::<i32>(None, |rows| rows.into_iter().map(|_| SessionInfo::default()).collect()), None);
+    }
+}
+

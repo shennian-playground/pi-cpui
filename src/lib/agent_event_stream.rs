@@ -730,3 +730,54 @@ mod agent_event_stream_depth_tests {
         assert_eq!(startup_error_text("no model"), "Failed to start agent: no model");
     }
 }
+
+/// `createAgentEventStream`'s opening state: the transport opens at once,
+/// the snapshot publishes only after the agent is ready and its listener
+/// installed; meta only labels the stream for the debug panel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentEventStreamOpen {
+    pub session_id: String,
+    pub holder: Option<String>,
+    pub address: Option<String>,
+    pub client: Option<String>,
+    pub output_deltas: bool,
+    pub backlog_limit_bytes: usize,
+    pub snapshot_published: bool,
+    pub closed: bool,
+}
+
+/// `createAgentEventStream`: open the stream state.
+pub fn create_agent_event_stream(
+    session_id: &str,
+    holder: Option<&str>,
+    address: Option<&str>,
+    client: Option<&str>,
+    output_deltas: bool,
+    backlog_raw: Option<&str>,
+) -> AgentEventStreamOpen {
+    AgentEventStreamOpen {
+        session_id: session_id.to_string(),
+        holder: holder.map(|value| value.to_string()),
+        address: address.map(|value| value.to_string()),
+        client: client.map(|value| value.to_string()),
+        output_deltas,
+        backlog_limit_bytes: resolve_backlog_limit_bytes(backlog_raw),
+        snapshot_published: false,
+        closed: false,
+    }
+}
+
+#[cfg(test)]
+mod agent_event_stream_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn stream_opens_before_snapshot() {
+        let open = create_agent_event_stream("s1", Some("page"), None, None, true, None);
+        assert_eq!(open.session_id, "s1");
+        assert!(open.output_deltas);
+        assert!(!open.snapshot_published);
+        assert!(!open.closed);
+    }
+}
+

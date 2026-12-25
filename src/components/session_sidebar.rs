@@ -89,20 +89,20 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .row()
                         .w_fill()
                         .h(row_height(if lay.mobile { SidebarLayout::Mobile } else { SidebarLayout::Desktop }, SidebarRowKind::Session))
-                        .px(8)
+                        .pl(26).pr(4)
                         .gap(6)
                         .items_center()
-                        .rounded_md()
+                        .rounded(7)
                         .bg(c(bg))
                         .hover(|s| s.bg(c(theme::HOVER)))
                         .children_with_response(|ui| {
                             ui.column()
                                 .w(3)
-                                .h(16)
+                                .h(14)
                                 .rounded_full()
                                 .bg(c(if selected { theme::ACCENT } else { theme::PANEL }))
                                 .children(|_| {});
-                            ui.text(title).text_size(13).truncate();
+                            ui.text(title).text_size(12).truncate();
                             ui.spacer();
                             if selected && when.contains('|') {
                                 if ui.button("置顶").ghost().small().clicked() {
@@ -121,7 +121,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             if *running {
                                 ui.spinner();
                             } else if !when.is_empty() {
-                                ui.column().w(52).children(|ui| {
+                                ui.column().w(26).children(|ui| {
                                     ui.text(when.split('|').next().unwrap_or(when))
                                         .text_size(11)
                                         .truncate()

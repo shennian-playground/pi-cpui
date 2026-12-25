@@ -4013,18 +4013,18 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             [_, provider, model, ..] => format!("{provider}/{model}"),
             _ => model_label.to_string(),
         };
+        if !thinking.is_empty() {
+            // ProcessDetailsGroup header (ChatWindow:262): chevron 12,
+            // gap 8, min-h 24, padding 2px 0, 12px muted, marginBottom 14;
+            // parts "N 条消息" (+ tool calls / duration when known).
+            ui.row().h(24).mb(14).gap(8).items_center().children(|ui| {
+                ui.icon(IconName::ChevronRight).size(12).text_color(c(theme::MUTED()));
+                ui.text("1 条消息").text_size(12).text_color(c(theme::MUTED()));
+            });
+        }
         if !display.is_empty() {
             ui.row().h(18).mb(4).items_center().children(|ui| {
                 ui.text(display).text_size(11).text_color(c(theme::DIM()));
-            });
-        }
-        if !thinking.is_empty() {
-            // ThinkingBlock: bordered box, radius 7, padding 6x10,
-            // collapsed to its label by default.
-            // Folded process header row: chevron 12 + 12px muted, min-h 24.
-            ui.row().h(24).gap(8).items_center().children(|ui| {
-                ui.icon(IconName::ChevronRight).size(12).text_color(c(theme::MUTED()));
-                ui.text("思考").text_size(12).text_color(c(theme::MUTED()));
             });
         }
         markdown::render(ui, &text_block_content(text));

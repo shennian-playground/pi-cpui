@@ -106,15 +106,20 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
     rows.iter()
         .map(|row| match row {
             ConversationRow::User { text } => Message::user(text),
-            ConversationRow::Assistant { text, output_tokens, .. } => Message::assistant(&format!("{text}\u{1}{output_tokens}")),
+            ConversationRow::Assistant { text, output_tokens, timestamp_ms, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, timestamp_ms: *timestamp_ms },
             ConversationRow::Tool {
                 name,
                 detail,
                 running,
+                duration_ms,
                 ..
             } => Message::tool(&format!(
                 "{name}|{detail}|{}",
-                if *running { "运行中" } else { "" }
+                if *running {
+                    "运行中".to_string()
+                } else {
+                    crate::lib::pi_rpc_events::format_duration_ms(*duration_ms)
+                }
             )),
         })
         .collect()

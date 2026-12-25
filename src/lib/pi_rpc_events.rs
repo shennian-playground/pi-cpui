@@ -22,6 +22,8 @@ pub enum ConversationRow {
         output: String,
         running: bool,
         is_error: bool,
+        duration_ms: u64,
+        started_ms: u64,
     },
 }
 
@@ -172,6 +174,8 @@ impl ConversationState {
                     output: String::new(),
                     running: true,
                     is_error: false,
+                    duration_ms: 0,
+                    started_ms: now_ms(),
                 });
             }
             "tool_execution_update" | "tool_execution_end" => {
@@ -192,6 +196,8 @@ impl ConversationState {
                         output: current,
                         running,
                         is_error: row_error,
+                        duration_ms,
+                        started_ms,
                         ..
                     } = row
                     {
@@ -202,6 +208,9 @@ impl ConversationState {
                             if event_type == "tool_execution_end" {
                                 *running = false;
                                 *row_error = is_error;
+                                if *started_ms > 0 {
+                                    *duration_ms = now_ms().saturating_sub(*started_ms);
+                                }
                             }
                             break;
                         }
@@ -278,6 +287,8 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
                                 output: String::new(),
                                 running: false,
                                 is_error: false,
+                                duration_ms: 0,
+                                started_ms: 0,
                             });
                         }
                     }
@@ -413,5 +424,25 @@ fn timestamp_ms_of(message: &SettingsValue) -> u64 {
     match field(message, "timestamp") {
         Some(SettingsValue::Number(n)) => *n as u64,
         _ => 0,
+    }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// pi-web tool-card duration label: 7.8s / 5m 11s.
+pub fn format_duration_ms(duration_ms: u64) -> String {
+    if duration_ms == 0 {
+        return String::new();
+    }
+    let seconds = duration_ms as f64 / 1000.0;
+    if seconds < 60.0 {
+        format!("{seconds:.1}s")
+    } else {
+        format!("{}m {}s", seconds as u64 / 60, seconds as u64 % 60)
     }
 }

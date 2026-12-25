@@ -34,7 +34,11 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let streaming = shell.stream.is_some();
     let stacked = stacks_composer_layout(false, lay.mobile, streaming);
+    // @container (max-width:480px) hides only the run labels;
+    // the send label always shows.
     let labels = lay.content_w > 480;
+    let send_label = true;
+    let _ = send_label;
     let _ = stacked;
     ui.row().w_fill().px(16).py(4).children(|ui| {
         ui.spacer();
@@ -115,7 +119,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // Send: padding 7x14, radius 8, accent when the
                         // draft has text, panel + dim when empty.
                         let send = ui
-                            .button(if labels { "发送" } else { "" })
+                            .button("发送")
                             .icon(IconName::ArrowRight);
                         let send = if has_text { send.primary() } else { send.outline() };
                         if send.clicked() {

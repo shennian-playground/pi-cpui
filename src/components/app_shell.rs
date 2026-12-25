@@ -1255,7 +1255,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if label == "分支" && shell.messages.is_empty() {
                         continue;
                     }
-                    let clicked = top_cell_state(ui, if lay.compact { "" } else { label }, icon, shell.messages.is_empty());
+                    let clicked = top_cell_state(ui, label, icon, shell.messages.is_empty());
                     vsep(ui);
                     if clicked {
                         match label {

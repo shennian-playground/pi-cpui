@@ -419,6 +419,11 @@ impl Shell {
                 self.conversation.apply(&record);
                 if settled {
                     let _ = agent.send_command("get_session_stats", "");
+                    if self.sound_on {
+                        let _ = std::process::Command::new("paplay")
+                            .arg("/usr/share/sounds/freedesktop/stereo/complete.oga")
+                            .spawn();
+                    }
                 }
                 changed = true;
             }

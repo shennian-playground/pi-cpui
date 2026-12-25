@@ -4,9 +4,32 @@
 
 use cpui::Ui;
 
+
+fn strip_links(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let tail = &rest[open + 1..];
+        if let Some(close) = tail.find("](") {
+            if let Some(end) = tail[close + 2..].find(')') {
+                out.push_str(&tail[..close]);
+                rest = &tail[close + 2 + end + 1..];
+                continue;
+            }
+        }
+        out.push('[');
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
+}
+
 pub fn render(ui: &mut Ui<'_>, text: &str) {
     let mut in_code = false;
-    for line in text.lines() {
+    for raw_line in text.lines() {
+        let owned = strip_links(raw_line);
+        let line = owned.as_str();
         if line.trim_start().starts_with("```") {
             in_code = !in_code;
             continue;

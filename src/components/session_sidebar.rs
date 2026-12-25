@@ -150,7 +150,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             ui.row().h(28).gap(6).items_center().children(|ui| {
                 ui.icon(IconName::Archive).size(14).text_color(c(theme::DIM));
-                if ui.button(&format!("已归档 · {}", shell.archived_count)).ghost().small().clicked() {
+                if ui.button(&format!("已归档 · {}", shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| !r.hidden && shell.archived_ids.contains(&r.id)).count())).ghost().small().clicked() {
                     shell.toggle_sidebar_panel("归档");
                 }
             });

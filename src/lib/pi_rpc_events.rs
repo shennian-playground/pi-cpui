@@ -262,7 +262,7 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
             "assistant" => {
                 let text = message_text(message);
                 if !text.is_empty() {
-                    rows.push(ConversationRow::Assistant { text, streaming: false });
+                    rows.push(ConversationRow::Assistant { text, streaming: false, output_tokens: usage_output(message) });
                 }
                 if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
                     for block in blocks {

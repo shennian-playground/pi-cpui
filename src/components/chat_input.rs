@@ -43,10 +43,22 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             .px(if lay.mobile { 8 } else { 12 })
             .py(if lay.mobile { 6 } else { 10 })
             .gap(8)
-            .border(1, c(if streaming { theme::AMBER } else { theme::BORDER }))
+            .border(1, c(theme::AMBER))
             .rounded_lg()
             .bg(c(theme::PANEL))
             .children(|ui| {
+                if shell.model_menu_open && !shell.models.is_empty() {
+                    ui.column().gap(2).children(|ui| {
+                        for (provider, id) in shell.models.clone() {
+                            let label = format!("{provider}/{id}");
+                            let mark = if label == shell.model_label { "● " } else { "○ " };
+                            if ui.button(&format!("{mark}{label}")).ghost().small().clicked() {
+                                shell.model_menu_open = false;
+                                shell.set_model(&provider, &id);
+                            }
+                        }
+                    });
+                }
                 if let Some(request) = shell.extension_ui.first().cloned() {
                     ui.column().gap(6).children(|ui| {
                         ui.text(&request.title).text_size(13).font_bold();
@@ -97,18 +109,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .ghost()
                             .small()
                             .clicked()
-                            && !shell.models.is_empty()
                         {
-                            let current = shell
-                                .models
-                                .iter()
-                                .position(|(provider, id)| {
-                                    format!("{provider}/{id}") == shell.model_label
-                                })
-                                .map(|index| (index + 1) % shell.models.len())
-                                .unwrap_or(0);
-                            let (provider, id) = shell.models[current].clone();
-                            shell.set_model(&provider, &id);
+                            shell.model_menu_open = !shell.model_menu_open;
                         }
                     }
                     ui.spacer();

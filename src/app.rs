@@ -39,6 +39,7 @@ pub struct Shell {
     pub thinking_level: String,
     pub models: Vec<(String, String)>,
     pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
+    pub model_menu_open: bool,
     last_scan: Instant,
     conversation: ConversationState,
 }
@@ -79,6 +80,7 @@ impl Default for Shell {
             thinking_level: String::new(),
             models: Vec::new(),
             extension_ui: Vec::new(),
+            model_menu_open: false,
             last_scan: Instant::now(),
             conversation: ConversationState::default(),
         }

@@ -1120,7 +1120,7 @@ fn top_cell_state(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool) 
     let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
     let row = ui.row().h(36).gap(6).items_center().justify_center();
     let row = if disabled { row } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
-    let row = if label.is_empty() { row.w(36) } else { row.px(12).min_w(24 + 21 + label.chars().count() as i32 * 12) };
+    let row = if label.is_empty() { row.w(36) } else { row.px(12) };
     let (_, resp) = row.children_with_response(|ui| {
         ui.icon(icon).size(15).text_color(c(color));
         if !label.is_empty() {

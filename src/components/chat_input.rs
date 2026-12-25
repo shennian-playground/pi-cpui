@@ -40,11 +40,11 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
         ui.spacer();
         ui.column()
             .w(lay.content_w)
-            .px(if lay.mobile { 8 } else { 12 })
+            .px(if lay.mobile { 8 } else { 12 }) // pi-web 10px 10px 10px 14px
             .py(if lay.mobile { 6 } else { 10 })
             .gap(8)
             .border(1, c(theme::AMBER))
-            .rounded_lg()
+            .rounded(14)
             .bg(c(theme::PANEL))
             .children(|ui| {
                 if shell.model_menu_open && !shell.models.is_empty() {

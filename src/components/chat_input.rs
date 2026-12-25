@@ -121,7 +121,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         let send = ui
                             .button("发送")
                             .icon(IconName::ArrowRight);
-                        let send = if has_text { send.primary() } else { send.outline() };
+                        // ChatInput:2684 empty draft bg var(--bg-panel), no border.
+                        let send = if has_text { send.primary() } else { send.bg(c(theme::PANEL())) };
                         if send.clicked() {
                             shell.enqueue();
                         }

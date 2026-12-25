@@ -3981,7 +3981,6 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
     ui.row().w_fill().children(|ui| {
         ui.spacer();
         ui.column()
-            .w_fill()
             .px(12)
             .py(8)
             .border(1, c(theme::USER_BG()))

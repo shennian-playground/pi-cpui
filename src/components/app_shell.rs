@@ -1105,6 +1105,24 @@ fn vsep(ui: &mut Ui<'_>) {
     ui.column().w(1).h(36).bg(c(theme::BORDER())).children(|_| {});
 }
 
+/// One top-bar cell (sidebar.css .sidebar-tab/.sidebar-new-button and
+/// AppShell's chat-bar cells): full bar height, padding 0 12, gap 6,
+/// 12px muted label, 15px icon; icon-only cells are 36 wide
+/// (TOP_BAR_ICON_BUTTON_SIZE = var(--top-bar-height)).
+fn top_cell(ui: &mut Ui<'_>, label: &str, icon: IconName) -> bool {
+    let row = ui.row().h(36).gap(6).items_center().justify_center()
+        .hover(|s| s.bg(c(theme::HOVER())));
+    let row = if label.is_empty() { row.w(36) } else { row.px(12) };
+    let (_, resp) = row.children_with_response(|ui| {
+        ui.icon(icon).size(15).text_color(c(theme::MUTED()));
+        if !label.is_empty() {
+            ui.text(label).text_size(12).text_color(c(theme::MUTED()));
+        }
+    });
+    resp.clicked()
+}
+
+
 /// The selected session's title as the bar names it, walking the seeded list
 /// the way the sidebar numbers its rows.
 fn selected_session_title(selected: usize) -> Option<&'static str> {
@@ -1176,41 +1194,40 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
     ui.row()
         .w_fill()
         .h(bar_h)
-        .px(12)
-        .gap(4)
+        .px(0)
+        .gap(0)
         .items_center()
         .bg(c(theme::PANEL()))
         .children(|ui| {
-            ui.text("Pi Web").text_size(15).font_bold();
+            // Sidebar header zone (sidebar.css .sidebar-header): brand
+            // (mono 15/700, margin-left 7, padding 2 4), spacer, then
+            // New/search/sort cells divided by 1px lines.
+            ui.row().w(lay.sidebar_w.max(0)).h(bar_h).items_center().children(|ui| {
+                ui.row().ml(7).px(4).items_center().children(|ui| {
+                    ui.text("Pi Web").text_size(15).font_bold().mono();
+                });
+                ui.spacer();
+                vsep(ui);
+                if top_cell(ui, "新建", IconName::Plus) {
+                    shell.new_session();
+                }
+                vsep(ui);
+                if top_cell(ui, "", IconName::Search) {
+                    shell.search_open = !shell.search_open;
+                }
+                if shell.search_open {
+                    ui.textarea(&mut shell.search_query)
+                        .placeholder("搜索会话…")
+                        .unframed();
+                }
+                vsep(ui);
+                if top_cell(ui, "", IconName::Clock) {
+                    shell.reload_history();
+                }
+            });
             vsep(ui);
-            if ui
-                .button("新建")
-                .icon(IconName::Plus)
-                .ghost()
-                .small()
-                .clicked()
-            {
-                shell.new_session();
-            }
-            if ui.button("").icon(IconName::Search).ghost().small().clicked() {
-                shell.search_open = !shell.search_open;
-            }
-            if shell.search_open {
-                ui.textarea(&mut shell.search_query)
-                    .placeholder("搜索会话…")
-                    .unframed();
-            }
-            if ui.button("").icon(IconName::Clock).ghost().small().clicked() {
-                shell.reload_history();
-            }
             // The panel toggle: a phone's drawer, the desktop's column.
-            if ui
-                .button("")
-                .icon(IconName::PanelRight)
-                .ghost()
-                .small()
-                .clicked()
-            {
+            if top_cell(ui, "", IconName::PanelRight) {
                 toggle_sidebar(shell, is_mobile);
             }
             vsep(ui);
@@ -1226,11 +1243,8 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ("工具", IconName::Wrench, Some(TopPanel::Tools)),
                 ];
                 for (label, icon, panel) in actions {
-                    let clicked = if lay.compact {
-                        ui.button("").icon(icon).ghost().small().clicked()
-                    } else {
-                        ui.button(label).icon(icon).ghost().small().clicked()
-                    };
+                    let clicked = top_cell(ui, if lay.compact { "" } else { label }, icon);
+                    vsep(ui);
                     if clicked {
                         match label {
                             "完整历史" => shell.reload_history(),
@@ -1260,9 +1274,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .text_color(c(theme::TEXT()));
                 ui.spacer();
             }
-            if shows_debug_button(true)
-                && ui.button("").icon(IconName::Bug).ghost().small().clicked()
-            {
+            if shows_debug_button(true) && top_cell(ui, "", IconName::Bug) {
                 let toggle =
                     toggle_top_panel(active_top_panel(), TopPanel::Debug, is_mobile, false, false);
                 set_active_top_panel(toggle.panel);
@@ -1322,7 +1334,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .text_color(c(context_percent_color(usage.percent)));
             }
             vsep(ui);
-            if ui.button("").icon(IconName::PanelRight).ghost().small().clicked() {
+            if top_cell(ui, "", IconName::PanelRight) {
                 toggle_sidebar(shell, is_mobile);
             }
             let _ = icon_size;

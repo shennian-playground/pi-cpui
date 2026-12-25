@@ -1223,6 +1223,11 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.button(label).icon(icon).ghost().small().clicked()
                     };
                     if clicked {
+                        match label {
+                            "完整历史" => shell.reload_history(),
+                            "生成标题" => shell.generate_title(),
+                            _ => {}
+                        }
                         if let Some(panel) = panel {
                             let toggle = toggle_top_panel(
                                 active_top_panel(),

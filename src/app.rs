@@ -126,6 +126,10 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
 }
 
 impl Shell {
+    pub fn has_agent(&self) -> bool {
+        self.agent.is_some()
+    }
+
     fn start_reply(&mut self, text: String) {
         if let Some(agent) = &self.agent {
             let fields = format!(
@@ -434,5 +438,27 @@ fn archived_count_std() -> usize {
             _ => 0,
         },
         _ => 0,
+    }
+}
+
+impl Shell {
+    /// 完整历史: reload the full message history from the agent.
+    pub fn reload_history(&mut self) {
+        if let Some(agent) = &self.agent {
+            let _ = agent.send_command("get_messages", None);
+        }
+    }
+
+    /// 生成标题: ask the agent for a short title (real prompt round).
+    pub fn generate_title(&mut self) {
+        if let Some(agent) = &self.agent {
+            let fields = format!(
+                "\"message\":{}",
+                crate::lib::builtin_extensions::json_string(
+                    "用不超过20个字给这个会话起个标题，只回标题本身"
+                )
+            );
+            let _ = agent.send_command("prompt", Some(&fields));
+        }
     }
 }

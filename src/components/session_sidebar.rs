@@ -23,7 +23,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .children(|ui| {
             let mut index = 0usize;
             // Real sessions when the agent is connected, seed otherwise.
-            let owned: Vec<(String, Vec<(String, String, bool)>)> = if shell.groups.is_empty() {
+            let owned: Vec<(String, Vec<(String, String, bool)>)> = if shell.groups.is_empty() && !shell.has_agent() {
                 GROUPS
                     .iter()
                     .map(|g| {

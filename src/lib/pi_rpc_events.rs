@@ -288,7 +288,7 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
                                 running: false,
                                 is_error: false,
                                 duration_ms: 0,
-                                started_ms: 0,
+                                started_ms: timestamp_ms(message),
                             });
                         }
                     }
@@ -296,13 +296,17 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
             }
             "toolResult" => {
                 let id = text_of(field(message, "toolCallId"));
-                if let Some(ConversationRow::Tool { output, is_error, .. }) = rows
+                if let Some(ConversationRow::Tool { output, is_error, duration_ms, started_ms, .. }) = rows
                     .iter_mut()
                     .rev()
                     .find(|row| matches!(row, ConversationRow::Tool { tool_call_id, .. } if *tool_call_id == id))
                 {
                     *output = message_text(message);
                     *is_error = matches!(field(message, "isError"), Some(SettingsValue::Bool(true)));
+                    let end = timestamp_ms(message);
+                    if *started_ms > 0 && end > *started_ms {
+                        *duration_ms = end - *started_ms;
+                    }
                 }
             }
             _ => {}

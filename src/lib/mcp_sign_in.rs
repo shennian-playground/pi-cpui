@@ -1278,3 +1278,162 @@ mod mcp_sign_in_depth_tests {
         assert!(!write_guard_holds(&counts, &key, flow.sign_outs_at_start));
     }
 }
+
+/// `McpSignInStartOptions`: the time limit, how long an ended flow stays
+/// readable, and the finish grace; the constants by default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct McpSignInStartOptions {
+    pub ttl_ms: u64,
+    pub keep_ms: u64,
+    pub finish_grace_ms: u64,
+}
+
+impl Default for McpSignInStartOptions {
+    fn default() -> Self {
+        Self {
+            ttl_ms: MCP_SIGN_IN_TTL_MS,
+            keep_ms: MCP_SIGN_IN_KEEP_MS,
+            finish_grace_ms: MCP_SIGN_IN_FINISH_GRACE_MS,
+        }
+    }
+}
+
+impl McpSignInRegistry {
+    /// `startMcpSignIn` with its options: keep/grace land on the new flow.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_mcp_sign_in(
+        &mut self,
+        name: &str,
+        url: &str,
+        scope: &'static str,
+        config_key: &str,
+        counts: &McpSignOutCounts,
+        now: u64,
+        options: McpSignInStartOptions,
+    ) -> Result<SignInStart, String> {
+        let started = self.start(name, url, scope, config_key, counts, now, options.ttl_ms)?;
+        if !started.joined {
+            if let Some(flow) = self.flows.iter_mut().find(|flow| flow.id == started.flow.flow_id) {
+                flow.keep_ms = options.keep_ms;
+                flow.grace_ms = options.finish_grace_ms;
+            }
+        }
+        Ok(started)
+    }
+
+    /// `readMcpSignIn`.
+    pub fn read_mcp_sign_in(&self, flow_id: &str, now: u64) -> Option<McpSignInFlowInfo> {
+        self.read(flow_id, now)
+    }
+
+    /// `cancelMcpSignIn`.
+    pub fn cancel_mcp_sign_in(&mut self, flow_id: &str, now: u64) -> Option<McpSignInFlowInfo> {
+        self.cancel(flow_id, now)
+    }
+
+    /// `cancelMcpSignInsFor`.
+    pub fn cancel_mcp_sign_ins_for(&mut self, name: &str, url: &str) {
+        self.cancel_for(name, url)
+    }
+
+    /// `clearMcpSignIns`.
+    pub fn clear_mcp_sign_ins(&mut self) {
+        self.clear()
+    }
+}
+
+/// `signOutMcpServer`: bar every run started before now from writing, cancel
+/// the active sign-in, and only then remove the credentials. A missing
+/// `mcp-auth.json` is not created just to find nothing in it. `auth_file`
+/// is whether it exists; `remove` is the SDK store's removal, answering
+/// whether it held anything.
+pub fn sign_out_mcp_server(
+    registry: &mut McpSignInRegistry,
+    counts: &McpSignOutCounts,
+    name: &str,
+    url: &str,
+    auth_file_exists: bool,
+    remove: &dyn Fn(&str, &str) -> bool,
+) -> Result<bool, String> {
+    counts.note_sign_out(&mcp_sign_in_key(name, url)?);
+    registry.cancel_mcp_sign_ins_for(name, url);
+    if !auth_file_exists {
+        return Ok(false);
+    }
+    Ok(remove(name, url))
+}
+
+#[cfg(test)]
+mod mcp_sign_in_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn sign_out_bars_writers_cancels_then_removes() {
+        let counts = McpSignOutCounts::new();
+        let mut registry = McpSignInRegistry::new();
+        let started = registry
+            .start_mcp_sign_in(
+                "docs",
+                "https://example.com/mcp",
+                "global",
+                "k",
+                &counts,
+                1000,
+                McpSignInStartOptions {
+                    ttl_ms: 5000,
+                    keep_ms: 1234,
+                    finish_grace_ms: 5678,
+                },
+            )
+            .unwrap();
+        assert!(!started.joined);
+        let flow = registry.flow(&started.flow.flow_id).unwrap();
+        assert_eq!(flow.keep_ms, 1234);
+        assert_eq!(flow.grace_ms, 5678);
+        assert_eq!(flow.expires_at, 6000);
+        // Joining keeps the first flow's options.
+        let joined = registry
+            .start_mcp_sign_in(
+                "docs",
+                "https://example.com/mcp",
+                "global",
+                "k",
+                &counts,
+                2000,
+                McpSignInStartOptions::default(),
+            )
+            .unwrap();
+        assert!(joined.joined);
+        assert_eq!(registry.flow(&started.flow.flow_id).unwrap().keep_ms, 1234);
+
+        let removed = sign_out_mcp_server(
+            &mut registry,
+            &counts,
+            "docs",
+            "https://example.com/mcp",
+            true,
+            &|name, url| name == "docs" && url == "https://example.com/mcp",
+        )
+        .unwrap();
+        assert!(removed);
+        // The active flow was cancelled and writers are barred.
+        assert_eq!(
+            registry.read_mcp_sign_in(&started.flow.flow_id, 3000).unwrap().phase,
+            McpSignInPhase::Cancelled
+        );
+        let key = mcp_sign_in_key("docs", "https://example.com/mcp").unwrap();
+        assert_eq!(counts.count(&key), 1);
+        // Missing auth file: nothing removed, sign-out still counted.
+        let removed = sign_out_mcp_server(
+            &mut registry,
+            &counts,
+            "docs",
+            "https://example.com/mcp",
+            false,
+            &|_, _| panic!("must not remove"),
+        )
+        .unwrap();
+        assert!(!removed);
+        assert_eq!(counts.count(&key), 2);
+    }
+}

@@ -2177,3 +2177,384 @@ mod session_reader_depth_tests {
         assert_eq!(json_text(&blocks[1], "toolName"), Some("n"));
     }
 }
+
+/// `listAllSessions`' cache decision: fresh hit, stale hit (rebuild in the
+/// background), join the in-flight scan, or start one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionListDecision {
+    Fresh,
+    Stale,
+    JoinInFlight,
+    Load,
+}
+
+/// The session-list cache: one scan's data, its generation and time, and the
+/// generation of the scan in flight. Invalidation bumps the generation and
+/// keeps the previous scan for `allowStale` callers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SessionListCache {
+    pub generation: u64,
+    pub data: Option<Vec<SessionInfo>>,
+    pub cached_at: u64,
+    pub cached_generation: u64,
+    pub in_flight_generation: Option<u64>,
+}
+
+impl SessionListCache {
+    /// `invalidateSessionListCache`: bump the generation; the previous scan
+    /// is kept, no longer fresh but still complete.
+    pub fn invalidate_session_list_cache(&mut self) {
+        self.generation += 1;
+    }
+
+    /// `getSessionListVersion`: the generation (the membership check it may
+    /// start is the caller's).
+    pub fn get_session_list_version(&self) -> u64 {
+        self.generation
+    }
+
+    /// `listAllSessions(options)` up to the load itself.
+    pub fn decide(&mut self, force: bool, allow_stale: bool, now: u64) -> SessionListDecision {
+        if force {
+            self.invalidate_session_list_cache();
+        }
+        if self.data.is_some()
+            && self.cached_generation == self.generation
+            && now.saturating_sub(self.cached_at) < SESSION_LIST_CACHE_TTL_MS
+        {
+            return SessionListDecision::Fresh;
+        }
+        if allow_stale && self.data.is_some() {
+            return SessionListDecision::Stale;
+        }
+        if self.in_flight_generation == Some(self.generation) {
+            return SessionListDecision::JoinInFlight;
+        }
+        self.in_flight_generation = Some(self.generation);
+        SessionListDecision::Load
+    }
+
+    /// A finished scan: stored only when no mutation invalidated it while it
+    /// ran; otherwise the caller joins (or starts) a current-generation scan.
+    /// Returns whether the data was cached.
+    pub fn finish_load(&mut self, generation: u64, data: Vec<SessionInfo>, now: u64) -> bool {
+        if self.in_flight_generation == Some(generation) {
+            self.in_flight_generation = None;
+        }
+        if generation != self.generation {
+            return false;
+        }
+        self.data = Some(data);
+        self.cached_at = now;
+        self.cached_generation = generation;
+        true
+    }
+}
+
+/// The two path caches, kept in step: session id → path and path key → id.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SessionPathCaches {
+    pub by_id: Vec<(String, String)>,
+    pub by_path: Vec<(String, String)>,
+}
+
+fn session_path_key(path: &str) -> String {
+    resolve_path(path)
+}
+
+impl SessionPathCaches {
+    pub fn path_for(&self, session_id: &str) -> Option<&str> {
+        self.by_id
+            .iter()
+            .find(|(id, _)| id == session_id)
+            .map(|(_, path)| path.as_str())
+    }
+
+    pub fn id_for_path(&self, file_path: &str) -> Option<&str> {
+        let key = session_path_key(file_path);
+        self.by_path
+            .iter()
+            .find(|(held, _)| *held == key)
+            .map(|(_, id)| id.as_str())
+    }
+
+    /// `cacheSessionPath`: both directions, dropping the stale halves of a
+    /// moved session or a path taken over by another session.
+    pub fn cache_session_path(&mut self, session_id: &str, file_path: &str) {
+        let normalized = resolve_path(file_path);
+        let path_key = session_path_key(&normalized);
+        let previous_path = self.path_for(session_id).map(|path| path.to_string());
+        let previous_id = self.id_for_path(&path_key).map(|id| id.to_string());
+        if let Some(previous_path) = &previous_path {
+            let previous_key = session_path_key(previous_path);
+            if previous_key != path_key {
+                self.by_path
+                    .retain(|(key, id)| !(key == &previous_key && id == session_id));
+            }
+        }
+        if let Some(previous_id) = &previous_id {
+            if previous_id != session_id {
+                let owner_path = self.path_for(previous_id).map(|path| path.to_string());
+                if owner_path.as_deref().map(session_path_key).as_deref() == Some(path_key.as_str())
+                {
+                    self.by_id.retain(|(id, _)| id != previous_id);
+                }
+            }
+        }
+        self.by_id.retain(|(id, _)| id != session_id);
+        self.by_id.push((session_id.to_string(), normalized));
+        self.by_path.retain(|(key, _)| key != &path_key);
+        self.by_path.push((path_key, session_id.to_string()));
+    }
+
+    /// `invalidateSessionPathCache`: both directions, the reverse only while
+    /// it still names this session.
+    pub fn invalidate_session_path_cache(&mut self, session_id: &str) {
+        let file_path = self.path_for(session_id).map(|path| path.to_string());
+        self.by_id.retain(|(id, _)| id != session_id);
+        if let Some(file_path) = file_path {
+            let path_key = session_path_key(&file_path);
+            self.by_path
+                .retain(|(key, id)| !(key == &path_key && id == session_id));
+        }
+    }
+}
+
+/// `openSessionManager`'s decision for one path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmOpenDecision {
+    /// Mutable open: always fresh, cache untouched.
+    FreshMutable,
+    /// No stats: drop any entry, open fresh.
+    FreshNoStats,
+    /// Fingerprint unchanged: reuse (and LRU-touch) the cached manager.
+    Cached,
+    /// Open fresh and cache it.
+    OpenAndCache,
+    /// Too large to hold: drop any stale entry, serve fresh.
+    FreshOversize,
+}
+
+/// The read-only SessionManager cache, entries oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SmCache {
+    pub entries: Vec<(String, SmCacheEntry)>,
+}
+
+impl SmCache {
+    /// `invalidateSessionManagerCache`: one path, or all of them.
+    pub fn invalidate_session_manager_cache(&mut self, file_path: Option<&str>) {
+        match file_path {
+            None => self.entries.clear(),
+            Some(file_path) => {
+                let key = session_path_key(file_path);
+                self.entries.retain(|(held, _)| held != &key);
+            }
+        }
+    }
+
+    /// `openSessionManager` up to the open itself; `stats` is
+    /// `(fingerprint, bytes)`. Cache bookkeeping for the decision is done
+    /// here except inserting a freshly opened manager (`insert`).
+    pub fn decide_open(
+        &mut self,
+        file_path: &str,
+        mutable: bool,
+        stats: Option<(&str, u64)>,
+        limits: SmCacheLimits,
+    ) -> SmOpenDecision {
+        if mutable {
+            return SmOpenDecision::FreshMutable;
+        }
+        let key = session_path_key(file_path);
+        let Some((fingerprint, bytes)) = stats else {
+            self.entries.retain(|(held, _)| held != &key);
+            return SmOpenDecision::FreshNoStats;
+        };
+        if let Some(position) = self
+            .entries
+            .iter()
+            .position(|(held, entry)| held == &key && entry.fingerprint == fingerprint)
+        {
+            // LRU touch.
+            let entry = self.entries.remove(position);
+            self.entries.push(entry);
+            return SmOpenDecision::Cached;
+        }
+        if bytes > limits.max_file_bytes as u64 {
+            self.entries.retain(|(held, _)| held != &key);
+            return SmOpenDecision::FreshOversize;
+        }
+        SmOpenDecision::OpenAndCache
+    }
+
+    /// Cache a freshly opened manager and evict to the budget.
+    pub fn insert(&mut self, file_path: &str, fingerprint: &str, bytes: u64, limits: SmCacheLimits) {
+        let key = session_path_key(file_path);
+        self.entries.retain(|(held, _)| held != &key);
+        self.entries.push((
+            key,
+            SmCacheEntry {
+                fingerprint: fingerprint.to_string(),
+                bytes,
+            },
+        ));
+        self.entries = evict_sm_cache(std::mem::take(&mut self.entries), limits);
+    }
+}
+
+/// `readSessionEntry`'s route: through the manager cache, or a line scan of
+/// a file too large to cache.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionEntryRoute {
+    /// Empty id: nothing to read.
+    None,
+    Manager,
+    Scan,
+}
+
+pub fn read_session_entry_route(
+    entry_id: &str,
+    file_bytes: Option<u64>,
+    header_version: Option<u64>,
+    current_version: u64,
+    limits: SmCacheLimits,
+) -> SessionEntryRoute {
+    if entry_id.is_empty() {
+        return SessionEntryRoute::None;
+    }
+    match file_bytes {
+        None => SessionEntryRoute::Manager,
+        Some(bytes) if bytes <= limits.max_file_bytes as u64 => SessionEntryRoute::Manager,
+        Some(_) => match header_version {
+            // No header, or a legacy file the manager must migrate.
+            None => SessionEntryRoute::Manager,
+            Some(version) if version < current_version => SessionEntryRoute::Manager,
+            Some(_) => SessionEntryRoute::Scan,
+        },
+    }
+}
+
+/// `matchSessionEntryLine`: only a line holding the id as a JSON string is
+/// parsed; malformed lines are skipped; the header is not an entry.
+pub fn match_session_entry_line(
+    line: &str,
+    entry_id: &str,
+    parse: &dyn Fn(&str) -> Option<JsonValue>,
+) -> Option<JsonValue> {
+    let needle = format!("\"{}\"", entry_id.replace('\\', "\\\\").replace('"', "\\\""));
+    if !line.contains(&needle) {
+        return None;
+    }
+    let entry = parse(line)?;
+    let JsonValue::Object(fields) = &entry else {
+        return None;
+    };
+    let field = |name: &str| {
+        fields.iter().find(|(key, _)| key == name).map(|(_, value)| value)
+    };
+    if field("type") == Some(&JsonValue::Text("session".to_string())) {
+        return None;
+    }
+    if field("id") == Some(&JsonValue::Text(entry_id.to_string())) {
+        Some(entry)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod session_reader_depth2_tests {
+    use super::*;
+
+    fn info(id: &str) -> SessionInfo {
+        SessionInfo {
+            id: id.to_string(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn list_cache_fresh_stale_and_generation_rules() {
+        let mut cache = SessionListCache::default();
+        assert_eq!(cache.decide(false, false, 0), SessionListDecision::Load);
+        assert_eq!(cache.decide(false, false, 0), SessionListDecision::JoinInFlight);
+        assert!(cache.finish_load(0, vec![info("a")], 1000));
+        assert_eq!(cache.decide(false, false, 2000), SessionListDecision::Fresh);
+        // Past the TTL it loads again; allowStale takes the old scan.
+        assert_eq!(
+            cache.decide(false, true, 1000 + SESSION_LIST_CACHE_TTL_MS),
+            SessionListDecision::Stale
+        );
+        cache.invalidate_session_list_cache();
+        assert_eq!(cache.get_session_list_version(), 1);
+        assert_eq!(cache.decide(false, true, 2000), SessionListDecision::Stale);
+        assert_eq!(cache.decide(false, false, 2000), SessionListDecision::Load);
+        // A scan invalidated mid-flight is not cached.
+        cache.invalidate_session_list_cache();
+        assert!(!cache.finish_load(1, vec![info("b")], 3000));
+        // Force invalidates first, so even a fresh cache reloads.
+        let mut cache = SessionListCache::default();
+        cache.decide(false, false, 0);
+        cache.finish_load(0, vec![info("a")], 0);
+        assert_eq!(cache.decide(true, false, 10), SessionListDecision::Load);
+    }
+
+    #[test]
+    fn path_caches_stay_in_step_through_moves_and_takeovers() {
+        let mut caches = SessionPathCaches::default();
+        caches.cache_session_path("s1", "/sessions/a/s1.jsonl");
+        caches.cache_session_path("s2", "/sessions/b/s2.jsonl");
+        assert_eq!(caches.path_for("s1"), Some("/sessions/a/s1.jsonl"));
+        assert_eq!(caches.id_for_path("/sessions/a/s1.jsonl"), Some("s1"));
+        // s1 moves: the old reverse entry goes.
+        caches.cache_session_path("s1", "/sessions/c/s1.jsonl");
+        assert_eq!(caches.id_for_path("/sessions/a/s1.jsonl"), None);
+        // s3 takes over s2's path: s2 loses its forward entry.
+        caches.cache_session_path("s3", "/sessions/b/s2.jsonl");
+        assert_eq!(caches.path_for("s2"), None);
+        assert_eq!(caches.id_for_path("/sessions/b/s2.jsonl"), Some("s3"));
+        caches.invalidate_session_path_cache("s1");
+        assert_eq!(caches.path_for("s1"), None);
+        assert_eq!(caches.id_for_path("/sessions/c/s1.jsonl"), None);
+    }
+
+    #[test]
+    fn manager_cache_decisions_and_entry_routes() {
+        let limits = SmCacheLimits {
+            max_entries: 2,
+            max_total_bytes: 1000,
+            max_file_bytes: 100,
+        };
+        let mut cache = SmCache::default();
+        assert_eq!(
+            cache.decide_open("/s/a.jsonl", true, Some(("1:1", 10)), limits),
+            SmOpenDecision::FreshMutable
+        );
+        assert_eq!(
+            cache.decide_open("/s/a.jsonl", false, None, limits),
+            SmOpenDecision::FreshNoStats
+        );
+        assert_eq!(
+            cache.decide_open("/s/a.jsonl", false, Some(("1:1", 10)), limits),
+            SmOpenDecision::OpenAndCache
+        );
+        cache.insert("/s/a.jsonl", "1:1", 10, limits);
+        assert_eq!(
+            cache.decide_open("/s/a.jsonl", false, Some(("1:1", 10)), limits),
+            SmOpenDecision::Cached
+        );
+        assert_eq!(
+            cache.decide_open("/s/big.jsonl", false, Some(("9:9", 101)), limits),
+            SmOpenDecision::FreshOversize
+        );
+        cache.invalidate_session_manager_cache(Some("/s/a.jsonl"));
+        assert!(cache.entries.is_empty());
+
+        assert_eq!(read_session_entry_route("", Some(1), Some(3), 3, limits), SessionEntryRoute::None);
+        assert_eq!(read_session_entry_route("e", None, None, 3, limits), SessionEntryRoute::Manager);
+        assert_eq!(read_session_entry_route("e", Some(100), Some(3), 3, limits), SessionEntryRoute::Manager);
+        assert_eq!(read_session_entry_route("e", Some(101), Some(2), 3, limits), SessionEntryRoute::Manager);
+        assert_eq!(read_session_entry_route("e", Some(101), Some(3), 3, limits), SessionEntryRoute::Scan);
+    }
+}

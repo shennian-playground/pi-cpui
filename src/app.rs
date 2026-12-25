@@ -579,10 +579,10 @@ impl Shell {
 fn settings_value_json(value: &crate::lib::codemode_settings::SettingsValue) -> String {
     use crate::lib::codemode_settings::SettingsValue;
     match value {
-        SettingsValue::Null => "null".to_string(),
+        SettingsValue::Undefined | SettingsValue::Null => "null".to_string(),
         SettingsValue::Bool(b) => b.to_string(),
         SettingsValue::Number(n) => n.to_string(),
-        SettingsValue::Text(t) => crate::lib::builtin_extensions::json_string(t),
+        SettingsValue::String(t) => crate::lib::builtin_extensions::json_string(t),
         SettingsValue::Array(items) => format!(
             "[{}]",
             items.iter().map(settings_value_json).collect::<Vec<_>>().join(",")

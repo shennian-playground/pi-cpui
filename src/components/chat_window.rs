@@ -1711,38 +1711,38 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     ui.row().fill().children(|ui| {
         ui.column().fill().children(|ui| {
             top_panel_strip(shell, ui);
-            ui.scroll().fill().py(16).children(|ui| {
-                ui.row().w_fill().children(|ui| {
-                    ui.spacer();
-                    ui.column()
-                        .w(lay.content_w)
-                        .gap(PROCESS_DETAILS_MARGIN_BOTTOM as i32)
-                        .children(|ui| {
-                            for (index, msg) in messages.iter().enumerate() {
-                                if message(ui, msg.role, &msg.text, expanded.contains(&index), &shell.model_label, msg.output_tokens, msg.timestamp_ms, &msg.tool_output, &msg.thinking) {
-                                    toggled.push(index);
-                                }
-                            }
-                            if waiting {
-                                ui.row().gap(8).items_center().children(|ui| {
-                                    ui.spinner();
-                                    ui.text("正在等待模型…").text_color(c(theme::DIM));
-                                });
-                            } else if streaming {
-                                ui.row().gap(8).items_center().children(|ui| {
-                                    ui.spinner();
-                                    ui.text("正在运行…").text_color(c(theme::DIM));
-                                });
-                            }
-                            if queued > 0 {
-                                ui.text(format_args!("排队后续消息 {queued} 条"))
-                                    .text_size(12)
-                                    .text_color(c(theme::DIM));
+            // Virtual list: only visible rows are declared, however long
+            // the session gets. Stick to the end while streaming.
+            let toggled_cell = std::cell::RefCell::new(Vec::new());
+            let model_label = shell.model_label.clone();
+            ui.list(messages.len())
+                .estimated_row_height(72)
+                .fill()
+                .show(|ui, index| {
+                    let msg = &messages[index];
+                    ui.row().w_fill().py(7).children(|ui| {
+                        ui.spacer();
+                        ui.column().w(lay.content_w).children(|ui| {
+                            if message(ui, msg.role, &msg.text, expanded.contains(&index), &model_label, msg.output_tokens, msg.timestamp_ms, &msg.tool_output, &msg.thinking) {
+                                toggled_cell.borrow_mut().push(index);
                             }
                         });
-                    ui.spacer();
+                        ui.spacer();
+                    });
                 });
-            });
+            toggled.extend(toggled_cell.into_inner());
+            if waiting || streaming {
+                ui.row().gap(8).items_center().children(|ui| {
+                    ui.spinner();
+                    ui.text(if waiting { "正在等待模型…" } else { "正在运行…" })
+                        .text_color(c(theme::DIM));
+                });
+            }
+            if queued > 0 {
+                ui.text(format_args!("排队后续消息 {queued} 条"))
+                    .text_size(12)
+                    .text_color(c(theme::DIM));
+            }
             composer(shell, ui);
         });
         // The minimap's room is kept while it hides: the column stays put when

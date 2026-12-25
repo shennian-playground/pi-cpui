@@ -466,7 +466,7 @@ pub fn commands_from_response(line: &str) -> Vec<String> {
     };
     commands
         .iter()
-        .filter_map(|command| text_of(field(command, "name")))
+        .map(|command| text_of(field(command, "name"))).filter(|name| !name.is_empty())
         .map(|name| format!("/{name}"))
         .collect()
 }

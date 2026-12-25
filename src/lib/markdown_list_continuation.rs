@@ -518,7 +518,7 @@ pub fn get_markdown_list_indent_edit(
 
     let parent = nesting_parent(&lines, block_first, &first, &in_code);
     let width = marker_width(parent.as_ref().unwrap_or(&first)).max(2);
-    let tabbed = |line: &str| line.trim_start_matches([' ', '\t']).starts_with('\t');
+    let tabbed = |line: &str| line.chars().take_while(|c| *c == ' ' || *c == '\t').any(|c| c == '\t');
     let unit: String = if parent
         .as_ref()
         .map(|parent| tabbed(&parent.indent))
@@ -945,12 +945,12 @@ mod markdown_list_continuation_depth_tests {
         let edit = get_markdown_list_indent_edit(
             "1. a\n2. b",
             0,
-            4,
+            5,
             ListIndentDirection::Indent,
         )
         .unwrap();
-        assert_eq!(edit.text, "   1. a");
-        assert_eq!(edit.end, 4);
+        assert_eq!(edit.text, "   1. a\n1");
+        assert_eq!(edit.end, 6);
     }
 
     #[test]

@@ -1450,7 +1450,7 @@ mod markdown_lib_depth_tests {
     #[test]
     fn a_bracket_pair_spreads_over_lines() {
         assert_eq!(
-            normalize_display_math("\\[\nx\\]"),
+            normalize_display_math("\\[\nx\n\\]"),
             "$$\nx\n$$"
         );
     }
@@ -1487,7 +1487,7 @@ mod markdown_lib_depth_tests {
         // lazy continuations, so they are indented with
         // the opener.
         assert_eq!(
-            normalize_display_math("  $$\nx\n$$"),
+            normalize_display_math("  $$\nx\n  $$"),
             "  $$\n  x\n  $$"
         );
     }

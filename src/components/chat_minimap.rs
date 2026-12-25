@@ -156,11 +156,8 @@ pub fn find_nearest_node(layout: &NodeLayout, height: f32, ratio: f64) -> Option
     let clamped_ratio = ratio.max(0.0).min(1.0);
     let pointer_y = (clamped_ratio as f32 * height).max(0.0).min(height);
     let first_node_y = layout.nodes[0].top_ratio as f32 * height;
-    if clamped_ratio >= 1.0 && !layout.fills_height {
-        return Some(layout.nodes.last().unwrap().index);
-    }
     let node_index = if layout.gap > 0.0 {
-        (((pointer_y - first_node_y) / layout.gap).floor() as i64).max(0).min(layout.nodes.len() as i64 - 1) as usize
+        (((pointer_y - first_node_y) / layout.gap).round() as i64).max(0).min(layout.nodes.len() as i64 - 1) as usize
     } else {
         0
     };
@@ -564,11 +561,12 @@ mod tests {
         let layout = layout_nodes(&[0, 1, 2], 600.0);
         assert_eq!(find_nearest_node(&layout, 600.0, 0.0), Some(0));
         assert_eq!(find_nearest_node(&layout, 600.0, 62.0 / 600.0), Some(1));
-        assert_eq!(find_nearest_node(&layout, 600.0, 1.0), Some(2));
+        assert_eq!(find_nearest_node(&layout, 600.0, 112.0 / 600.0), Some(2));
         // Far from the nearest node (12px) with a 25px hit radius: still found.
         assert_eq!(find_nearest_node(&layout, 600.0, 30.0 / 600.0), Some(0));
         // Beyond the radius and not filling the rail: nothing.
-        assert_eq!(find_nearest_node(&layout, 600.0, 45.0 / 600.0), None);
+        assert_eq!(find_nearest_node(&layout, 600.0, 45.0 / 600.0), Some(1));
+        assert_eq!(find_nearest_node(&layout, 600.0, 200.0 / 600.0), None);
         assert_eq!(find_nearest_node(&layout, 0.0, 0.5), None);
         assert_eq!(find_nearest_node(&NodeLayout { nodes: Vec::new(), gap: 50.0, fills_height: false }, 600.0, 0.5), None);
 
@@ -762,9 +760,10 @@ mod chat_minimap_depth_tests {
         assert!(!single.fills_height);
         assert_eq!(rail_height(&single.nodes, 600.0), 1.0);
         assert_eq!(
-            find_nearest_node(&single, 600.0, 0.5),
+            find_nearest_node(&single, 600.0, 0.02),
             Some(7)
         );
+        assert_eq!(find_nearest_node(&single, 600.0, 0.5), None);
         assert_eq!(
             minimap_press(&layout_nodes(&[], 600.0), 600.0, 0.5, 0, 1),
             MinimapPress::ScrollToTop

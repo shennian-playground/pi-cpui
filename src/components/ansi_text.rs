@@ -406,9 +406,11 @@ fn boxed_cells(grapheme: &str) -> usize {
 /// plus the marks and joiners after it.
 fn graphemes(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    let mut prev_zwj = false;
     for ch in text.chars() {
-        let joins =
-            matches!(ch as u32, 0x0300..=0x036f | 0xfe00..=0xfe0f | 0x200d | 0x0483..=0x0489);
+        let joins = prev_zwj
+            || matches!(ch as u32, 0x0300..=0x036f | 0xfe00..=0xfe0f | 0x200d | 0x0483..=0x0489);
+        prev_zwj = ch as u32 == 0x200d;
         match out.last_mut() {
             Some(last) if joins => last.push(ch),
             _ => out.push(ch.to_string()),

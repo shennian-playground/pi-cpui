@@ -120,11 +120,17 @@ pub fn terminal_width(text: &str) -> usize {
 /// `Intl.Segmenter` groups them.
 fn graphemes(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    let mut prev_zwj = false;
+    let mut ri_run = 0usize;
     for ch in text.chars() {
-        let joins = matches!(ch as u32,
+        let code = ch as u32;
+        let is_ri = (0x1f1e6..=0x1f1ff).contains(&code);
+        let joins = prev_zwj || (is_ri && ri_run % 2 == 1) || matches!(code,
             0x0300..=0x036f | 0x0483..=0x0489 | 0x0591..=0x05bd | 0x1ab0..=0x1aff
             | 0x1dc0..=0x1dff | 0x20d0..=0x20f0 | 0xfe00..=0xfe0f | 0xfe20..=0xfe2f
             | 0x200d | 0x200b..=0x200f | 0x2060..=0x206f);
+        prev_zwj = code == 0x200d;
+        ri_run = if is_ri { ri_run + 1 } else { 0 };
         match out.last_mut() {
             Some(last) if joins => last.push(ch),
             _ => out.push(ch.to_string()),

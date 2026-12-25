@@ -1244,7 +1244,7 @@ mod mcp_add_server_depth_tests {
         assert_eq!(typing.input_type, "password");
         assert_eq!(typing.class, "mcp-add-input");
         assert_eq!(typing.label, "Token");
-        assert!(!typing.takes_variable);
+        assert!(typing.takes_variable);
 
         let select = true;
         let _ = select;

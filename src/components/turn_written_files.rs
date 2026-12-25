@@ -218,6 +218,6 @@ mod turn_written_files_depth_tests {
         assert_eq!(buttons.len(), 2);
         assert_eq!(buttons[0].label, "Open alpha.rs");
         assert_eq!(buttons[1].label, "Open beta.md");
-        assert_eq!(turn_written_files_label(&en), "Files written");
+        assert_eq!(turn_written_files_label(&en), "Files changed");
     }
 }

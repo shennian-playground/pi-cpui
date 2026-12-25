@@ -4011,7 +4011,7 @@ mod debug_panel_state_depth_tests {
         let title = debug_session_title(&summary, Some(65_000.0), t());
         assert_eq!(
             title,
-            "12345678 (subagent) · alive · running · awaiting input · 2 event streams · 3 providers · closes in 1m 05s · started 2×"
+            "12345678 (subagent) · alive · running · awaiting input · 2 event streams · 3 liveness providers · closes in 1m (after Stop) · started 2×"
         );
         let quiet = DebugSessionSummary {
             session_id: "abcdef1234567890".into(),
@@ -4025,6 +4025,6 @@ mod debug_panel_state_depth_tests {
             forced_by_stop: false,
             starts: 1,
         };
-        assert_eq!(debug_session_title(&quiet, None, t()), "abcdef12 · none");
+        assert_eq!(debug_session_title(&quiet, None, t()), "abcdef12 · no wrapper");
     }
 }

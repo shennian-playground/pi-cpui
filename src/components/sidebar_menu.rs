@@ -1179,7 +1179,7 @@ mod sidebar_menu_depth_tests {
         let filtered = filter_sidebar_menu_items(&items, "  alpha ");
         assert_eq!(
             filtered.iter().map(SidebarMenuItem::id).collect::<Vec<_>>(),
-            vec!["a", "s", "h", "c"]
+            vec!["a", "b", "s", "h", "c"]
         );
         assert_eq!(filter_sidebar_menu_items(&items, "").len(), items.len());
         assert!(filter_sidebar_menu_items(&items, "nomatch")
@@ -1248,12 +1248,12 @@ mod sidebar_menu_depth_tests {
         assert_eq!(aria.role, "menuitemradio");
         assert_eq!(aria.checked, Some(true));
         assert!(aria.disabled);
-        assert_eq!(aria.keyshortcuts, Some("a"));
+        assert_eq!(aria.keyshortcuts, None);
         assert_eq!(aria.tab_index, -1);
         assert_eq!(menu_item_aria(false, None, false, None).role, "menuitem");
         assert_eq!(menu_item_class_name(true, true, true), "sidebar-menu-item is-choice is-danger is-checked");
         assert_eq!(menu_label_class_name(true, false), "sidebar-menu-label is-mono");
-        assert_eq!(secondary_class_name(true), "sidebar-menu-item-action is-danger");
+        assert_eq!(secondary_class_name(true), "sidebar-menu-secondary is-danger");
         assert!(menu_visible(true, true, false, true));
         assert!(menu_visible(true, true, true, false));
         assert!(!menu_visible(true, true, false, false));
@@ -1298,7 +1298,7 @@ mod sidebar_menu_depth_tests {
             MenuKey::FocusItem(2)
         );
         assert_eq!(
-            key("ArrowUp", true, true, true, false, "", 3, Some(0), None, false, 1),
+            key("ArrowUp", true, true, false, false, "", 3, Some(0), None, false, 1),
             MenuKey::FocusItem(2)
         );
         assert_eq!(

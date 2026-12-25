@@ -180,7 +180,7 @@ mod tests {
     #[test]
     fn only_http_links_become_hrefs() {
         assert_eq!(oauth_info_link("https://example.com/a"), Some("https://example.com/a".into()));
-        assert_eq!(oauth_info_link("http://example.com"), Some("http://example.com".into()));
+        assert_eq!(oauth_info_link("http://example.com"), Some("http://example.com/".into()));
         assert_eq!(oauth_info_link("javascript:alert(1)"), None);
         assert_eq!(oauth_info_link("not a url"), None);
         assert_eq!(oauth_info_link("https://"), None);

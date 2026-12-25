@@ -644,3 +644,118 @@ mod tests {
         assert_eq!(edit.patterns(), Some(&["a/*".to_string()][..]));
     }
 }
+
+
+#[cfg(test)]
+mod enabled_models_runtime_depth_tests {
+    use super::*;
+
+    fn scoped(provider: &str, id: &str, level: Option<&str>) -> ResolvedScopedModel {
+        ResolvedScopedModel {
+            provider: provider.to_string(),
+            id: id.to_string(),
+            thinking_level: level.map(|value| value.to_string()),
+        }
+    }
+
+    #[test]
+    fn provider_globs_prefer_the_shortest_full_coverage() {
+        let models = vec![
+            ModelInfo::new("openai", "a", "A"),
+            ModelInfo::new("openai", "b", "B"),
+            ModelInfo::new("nested", "x/y", "XY"),
+        ];
+        let resolve = |pattern: &str| match pattern {
+            "openai/*" => Ok(vec![scoped("openai", "a", None), scoped("openai", "b", None)]),
+            "nested/*" => Ok(vec![scoped("nested", "x/y", None)]),
+            "nested/**" => Ok(vec![scoped("nested", "x/y", None)]),
+            _ => Ok(Vec::new()),
+        };
+        let globs = resolve_provider_globs(&models, &resolve);
+        assert_eq!(
+            globs,
+            vec![
+                ("openai".to_string(), "openai/*".to_string()),
+                ("nested".to_string(), "nested/**".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_provider_glob_cannot_miss_or_add_a_model() {
+        let models = vec![
+            ModelInfo::new("p", "a", "A"),
+            ModelInfo::new("p", "b", "B"),
+        ];
+        let only_one = |_pattern: &str| Ok(vec![scoped("p", "a", None)]);
+        assert!(resolve_provider_globs(&models, &only_one).is_empty());
+        let with_extra = |_pattern: &str| {
+            Ok(vec![
+                scoped("p", "a", None),
+                scoped("p", "b", None),
+                scoped("p", "c", None),
+            ])
+        };
+        assert!(resolve_provider_globs(&models, &with_extra).is_empty());
+    }
+
+    #[test]
+    fn the_first_thinking_pin_of_a_pattern_wins() {
+        let resolutions = resolve_pattern_matches(
+            &["p/*".to_string()],
+            |_pattern| {
+                Ok(vec![
+                    scoped("p", "a", Some("low")),
+                    scoped("p", "b", Some("high")),
+                ])
+            },
+        );
+        assert_eq!(resolutions[0].matched, vec!["p/a", "p/b"]);
+        assert_eq!(resolutions[0].pin.as_deref(), Some("low"));
+    }
+
+    #[test]
+    fn custom_provider_ids_exclude_builtin_and_registered_providers() {
+        let ids = custom_provider_ids(
+            &["custom".to_string(), "builtin".to_string(), "registered".to_string()],
+            &["builtin".to_string()],
+            &["registered".to_string()],
+        );
+        assert_eq!(ids, vec!["custom".to_string()]);
+    }
+
+    #[test]
+    fn a_project_settings_path_points_at_the_project_file() {
+        let settings = read_enabled_models_settings(
+            Some(vec!["p/*".to_string()]),
+            Some(vec!["p/*".to_string()]),
+            "/home/u/repo",
+            "/home/u/.pi/agent",
+            Some("/home/u"),
+        );
+        assert_eq!(settings.scope, "project");
+        assert_eq!(settings.path, "~/repo/.pi/settings.json");
+        assert_eq!(settings.patterns, Some(vec!["p/*".to_string()]));
+    }
+
+    #[test]
+    fn write_errors_pick_global_load_before_storage_errors() {
+        assert_eq!(
+            check_enabled_models_write(
+                &[
+                    ("project".to_string(), "project bad".to_string()),
+                    ("global".to_string(), "global bad".to_string()),
+                ],
+                &["disk full".to_string()],
+            ),
+            Err(WriteEnabledModelsError::GlobalLoad("global bad".to_string()))
+        );
+        assert_eq!(
+            check_enabled_models_write(
+                &[("project".to_string(), "ignored".to_string())],
+                &[],
+            ),
+            Ok(())
+        );
+    }
+}

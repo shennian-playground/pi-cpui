@@ -2859,3 +2859,68 @@ mod tests {
         assert_eq!(inline_value(&words("--x=y")[0], 4).text, "y");
     }
 }
+
+
+#[cfg(test)]
+mod mcp_import_cli_depth_tests {
+    use super::*;
+
+    fn words(input: &str) -> Vec<String> {
+        split_shell_words(input)
+            .unwrap()
+            .into_iter()
+            .map(|word| word.text)
+            .collect()
+    }
+
+    #[test]
+    fn shell_words_join_quotes_and_escapes() {
+        assert_eq!(words("npx -y 'pack age' \"a b\""), vec!["npx", "-y", "pack age", "a b"]);
+        assert_eq!(words("echo a\\ b"), vec!["echo", "a b"]);
+        assert!(split_shell_words("echo a | b").is_err());
+        assert!(split_shell_words("echo 'unterminated").is_err());
+        assert!(split_shell_words("echo $(whoami)").is_err());
+    }
+
+    #[test]
+    fn assignments_are_recognized_before_commands() {
+        let words = split_shell_words("TOKEN=abc npx server").unwrap();
+        let assignment = shell_assignment(&words[0]).unwrap();
+        assert_eq!(assignment.name, "TOKEN");
+        assert_eq!(literal_word(&words[0]), Some("TOKEN=abc".to_string()));
+        assert!(shell_assignment(&words[1]).is_none());
+        assert_eq!(command_start(&words).unwrap(), 1);
+    }
+
+    #[test]
+    fn numbers_follow_javascript_number_conversion() {
+        assert_eq!(js_number(""), 0.0);
+        assert_eq!(js_number(" 0x10 "), 16.0);
+        assert_eq!(js_number("Infinity"), f64::INFINITY);
+        assert_eq!(js_number("-Infinity"), f64::NEG_INFINITY);
+        assert!(js_number("bad").is_nan());
+    }
+
+    #[test]
+    fn package_cli_names_are_recognized() {
+        assert_eq!(cli_package("@earendil-works/pi-coding-agent"), Some("pi"));
+        assert_eq!(cli_package("@anthropic-ai/claude-code"), Some("claude"));
+        assert_eq!(cli_package("@openai/codex"), Some("codex"));
+        assert_eq!(cli_package("@google/gemini-cli"), Some("gemini"));
+        assert_eq!(cli_package("unknown"), None);
+        assert_eq!(MANAGEMENT_CLIS, ["pi", "claude", "codex", "gemini"]);
+    }
+
+    #[test]
+    fn pi_option_kinds_and_command_options_match_the_source() {
+        assert_eq!(pi_option_kind("local"), Some(PiOptionKind::Flag));
+        assert_eq!(pi_option_kind("url"), Some(PiOptionKind::Value));
+        assert_eq!(pi_option_kind("env"), Some(PiOptionKind::List));
+        assert_eq!(pi_option_kind("unknown"), None);
+        assert!(is_mcp_remote("mcp-remote"));
+        assert!(is_mcp_remote("mcp-remote@1.0.0"));
+        assert!(!is_mcp_remote("other"));
+        assert!(url_word("HTTPS://example.test"));
+        assert!(!url_word("ftp://example.test"));
+    }
+}

@@ -1013,3 +1013,111 @@ mod tests {
         );
     }
 }
+
+
+#[cfg(test)]
+mod mcp_entry_request_depth_tests {
+    use super::*;
+
+    fn text(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    #[test]
+    fn refusal_and_body_shape_match_the_route_contract() {
+        let refusal = mcp_entry_refusal(
+            403,
+            McpRefusalReason::RequestDenied,
+            "Untrusted API request",
+            None,
+            None,
+        );
+        assert_eq!(refusal.status, 403);
+        assert_eq!(refusal.reason.as_str(), "request-denied");
+        assert_eq!(refusal.error, "Untrusted API request");
+        assert!(is_mcp_entry_refusal(403, true));
+        assert!(!is_mcp_entry_refusal(403, false));
+        assert!(!is_mcp_entry_refusal(99, true));
+        assert!(!is_mcp_entry_refusal(600, true));
+    }
+
+    #[test]
+    fn a_server_name_must_be_a_bounded_non_empty_string() {
+        assert_eq!(read_mcp_server_name(Some(&text("docs"))), Some("docs".to_string()));
+        assert_eq!(read_mcp_server_name(Some(&text(""))), None);
+        assert_eq!(read_mcp_server_name(Some(&ConfigValue::Number(1.0))), None);
+        assert_eq!(read_mcp_server_name(None), None);
+        assert!(read_mcp_server_name(Some(&text(&"a".repeat(1024)))).is_some());
+        assert!(read_mcp_server_name(Some(&text(&"a".repeat(1025)))).is_none());
+    }
+
+    #[test]
+    fn scopes_accept_only_global_and_project() {
+        assert_eq!(read_mcp_scope(Some(&text("global"))), Some(McpScope::Global));
+        assert_eq!(read_mcp_scope(Some(&text("project"))), Some(McpScope::Project));
+        assert_eq!(read_mcp_scope(Some(&text("local"))), None);
+        assert_eq!(read_mcp_scope(None), None);
+    }
+
+    #[test]
+    fn a_project_must_be_absolute_allowed_and_a_directory() {
+        let deps = ValidateProjectDeps {
+            allowed_roots: &["/repo".to_string()],
+            is_existing_file_path_allowed: &|path, roots| {
+                roots.iter().any(|root| path.starts_with(root))
+            },
+            resolve_path: &|path| path.to_string(),
+            is_directory: &|path| path == "/repo",
+        };
+        assert!(validate_mcp_project(Some(&text("relative")), &deps).is_err());
+        let denied = validate_mcp_project(Some(&text("/other")), &deps).unwrap_err();
+        assert_eq!(denied.reason, McpRefusalReason::CwdDenied);
+        let not_dir = validate_mcp_project(Some(&text("/repo/file")), &deps).unwrap_err();
+        assert_eq!(not_dir.reason, McpRefusalReason::CwdNotDirectory);
+        let project = validate_mcp_project(Some(&text("/repo")), &deps).unwrap();
+        assert_eq!(project.cwd, "/repo");
+        assert_eq!(project.allowed_roots, vec!["/repo".to_string()]);
+    }
+
+    #[test]
+    fn trust_refusals_distinguish_unreadable_and_untrusted() {
+        assert_eq!(
+            mcp_project_trust_refusal(Err("boom".to_string()), "not trusted")
+                .unwrap()
+                .reason,
+            McpRefusalReason::TrustUnreadable
+        );
+        assert_eq!(
+            mcp_project_trust_refusal(
+                Ok(ProjectTrustStatus {
+                    decision: None,
+                    decision_error: Some("bad trust".to_string()),
+                }),
+                "not trusted",
+            )
+            .unwrap()
+            .reason,
+            McpRefusalReason::TrustUnreadable
+        );
+        assert_eq!(
+            mcp_project_trust_refusal(
+                Ok(ProjectTrustStatus {
+                    decision: Some(false),
+                    decision_error: None,
+                }),
+                "not trusted",
+            )
+            .unwrap()
+            .reason,
+            McpRefusalReason::ProjectUntrusted
+        );
+        assert!(mcp_project_trust_refusal(
+            Ok(ProjectTrustStatus {
+                decision: Some(true),
+                decision_error: None,
+            }),
+            "not trusted",
+        )
+        .is_none());
+    }
+}

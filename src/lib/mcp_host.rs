@@ -1175,3 +1175,120 @@ mod tests {
         );
     }
 }
+
+
+#[cfg(test)]
+mod mcp_host_depth_tests {
+    use super::*;
+
+    fn cv(value: &str) -> ConfigValue {
+        ConfigValue::String(value.to_string())
+    }
+
+    fn message(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
+        ConfigValue::object(
+            entries
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn an_idle_timeout_is_parsed_but_out_of_range_values_fall_back() {
+        assert_eq!(resolve_mcp_idle_ms(None), DEFAULT_MCP_IDLE_MS);
+        assert_eq!(resolve_mcp_idle_ms(Some("   ")), DEFAULT_MCP_IDLE_MS);
+        assert_eq!(resolve_mcp_idle_ms(Some("0")), 0);
+        assert_eq!(resolve_mcp_idle_ms(Some("1500")), 1500);
+        assert_eq!(resolve_mcp_idle_ms(Some("-1")), DEFAULT_MCP_IDLE_MS);
+        assert_eq!(resolve_mcp_idle_ms(Some("not-a-number")), DEFAULT_MCP_IDLE_MS);
+    }
+
+    #[test]
+    fn a_codemode_exposure_falls_back_to_deferred_when_sandbox_is_missing() {
+        let config = ConfigValue::object(vec![
+            ("exposure".to_string(), cv("codemode")),
+            (
+                "toolExposure".to_string(),
+                ConfigValue::object(vec![("mcp__a__b".to_string(), cv("codemode"))]),
+            ),
+        ]);
+        let config = with_reachable_exposure(&config, false);
+        assert_eq!(config.get("exposure"), Some(&cv("deferred")));
+        assert_eq!(
+            config.get("toolExposure").unwrap().get("mcp__a__b"),
+            Some(&cv("deferred"))
+        );
+        assert_eq!(with_reachable_exposure(&config, true), config);
+    }
+
+    #[test]
+    fn oauth_signin_errors_are_recognized_only_when_oauth_is_in_use() {
+        assert!(asks_for_sign_in("McpOAuthAuthorizationRequiredError: login", true));
+        assert!(!asks_for_sign_in("McpOAuthAuthorizationRequiredError: login", false));
+        assert!(asks_for_sign_in("McpAuthRequiredError: 401", true));
+        assert!(!asks_for_sign_in("McpAuthRequiredError: 401", false));
+        assert!(!asks_for_sign_in("OtherError: nope", true));
+        assert_eq!(
+            error_name("McpConnectionClosedError: gone"),
+            Some("McpConnectionClosedError")
+        );
+    }
+
+    #[test]
+    fn a_registration_conflict_extracts_the_extension_name() {
+        assert_eq!(
+            conflict_extension("server \"docs\" is already registered by extension \"other\""),
+            Some("other".to_string())
+        );
+        assert_eq!(conflict_extension("no conflict"), None);
+        assert_eq!(
+            conflict_extension("is already registered by extension \"\""),
+            None
+        );
+    }
+
+    #[test]
+    fn a_connection_watch_needs_initialization_and_a_tools_list() {
+        let mut watch = ConnectionWatch::new();
+        watch.on_send(&message(vec![
+            ("id", ConfigValue::Number(1.0)),
+            ("method", cv("tools/list")),
+        ]));
+        watch.on_send(&message(vec![
+            ("method", cv("notifications/initialized")),
+        ]));
+        watch.on_message(&message(vec![
+            ("id", ConfigValue::Number(1.0)),
+            (
+                "result",
+                ConfigValue::object(vec![(
+                    "capabilities".to_string(),
+                    ConfigValue::object(vec![("tools".to_string(), ConfigValue::object(vec![]))]),
+                )]),
+            ),
+        ]));
+        assert_eq!(watch.poll_ready(), Some("ready"));
+        assert_eq!(watch.on_close(), None);
+    }
+
+    #[test]
+    fn an_untrusted_project_file_is_ignored_when_not_regular_or_too_large() {
+        let cwd = "/repo";
+        let open = |_path: &str| {
+            Ok(UntrustedFile {
+                real_path: "/repo/.pi/mcp.json".to_string(),
+                is_file: false,
+                size: 1,
+            })
+        };
+        let entries = untrusted_project_server_entries(
+            cwd,
+            &open,
+            &|_| Ok(b"{}".to_vec()),
+            &|_path, _roots| true,
+            &|_| Ok(ConfigValue::object(vec![])),
+        );
+        assert!(entries.is_empty());
+    }
+}

@@ -4262,3 +4262,83 @@ mod encoder_tests {
         assert_eq!(secret_query_parameter("https://h.invalid/"), None);
     }
 }
+
+
+#[cfg(test)]
+mod mcp_import_core_depth_tests {
+    use super::*;
+
+    #[test]
+    fn values_keep_pi_references_for_the_selected_grammar() {
+        let segments = parse_value("Bearer ${TOKEN}", LITERAL_GRAMMAR, true);
+        assert_eq!(preview_text(&segments), "Bearer ${TOKEN}");
+        let union = parse_value("${TOKEN}", UNION_GRAMMAR, true);
+        assert_eq!(preview_text(&union), "${TOKEN}");
+        let gemini = parse_value("$TOKEN", GEMINI_GRAMMAR, true);
+        assert_eq!(preview_text(&gemini), "$TOKEN");
+        assert_eq!(preview_text(&parse_value("$TOKEN", UNION_GRAMMAR, true)), "$TOKEN");
+    }
+
+    #[test]
+    fn literal_escaping_prevents_accidental_shell_and_references() {
+        assert_eq!(escape_config_value("a$b", false), "a$$b");
+        assert_eq!(escape_config_value("!run", true), "$!run");
+        assert_eq!(escape_config_value("!run", false), "!run");
+        assert!(is_command_config_value("!run"));
+        assert!(!is_command_config_value("$!run"));
+        assert_eq!(seal_pi_text("cost$"), "cost$$");
+        assert_eq!(seal_pi_text("cost$$"), "cost$$");
+        assert_eq!(
+            config_value_env_var_names("Bearer ${TOKEN} and $OTHER"),
+            vec!["TOKEN".to_string(), "OTHER".to_string()]
+        );
+    }
+
+    #[test]
+    fn placeholders_and_authorization_schemes_follow_the_source() {
+        assert!(is_whole_placeholder("TODO"));
+        assert!(is_whole_placeholder("****"));
+        assert!(is_whole_placeholder("[your-key]"));
+        assert!(!is_whole_placeholder("hello"));
+        assert_eq!(
+            auth_scheme_value("Bearer   abc"),
+            Some(("Bearer".to_string(), "abc".to_string()))
+        );
+        assert_eq!(
+            auth_scheme_value("api-key: x"),
+            None
+        );
+        assert_eq!(placeholder_spans("a <b> c"), vec![(2, 5)]);
+        assert!(!is_placeholder_path("normal"));
+    }
+
+    #[test]
+    fn names_are_validated_sanitized_and_made_unique() {
+        assert!(is_valid_server_name("docs-1_ok"));
+        assert!(!is_valid_server_name("bad name"));
+        assert!(!is_valid_server_name(""));
+        assert_eq!(sanitize_server_name(" My Server! "), "My-Server");
+        assert_eq!(sanitize_server_name("café mcp"), "cafe-mcp");
+        assert_eq!(
+            suggest_free_name("docs", &["docs".to_string(), "docs-2".to_string()]),
+            "docs-3"
+        );
+        assert_eq!(suggest_free_name("docs", &[]), "docs");
+    }
+
+    #[test]
+    fn numbers_urls_and_name_helpers_match_the_source() {
+        assert_eq!(format_number(2.0), "2");
+        assert_eq!(format_number(1.5), "1.5");
+        let parsed = parse_url("https://example.test:8443/a?b=1#x").unwrap();
+        assert_eq!(parsed.scheme, "https");
+        assert_eq!(parsed.hostname, "example.test");
+        assert_eq!(parsed.port, "8443");
+        assert_eq!(parsed.pathname, "/a");
+        assert_eq!(parsed.search, "?b=1");
+        assert_eq!(parsed.hash, "#x");
+        assert_eq!(url_to_string(&parsed), "https://example.test:8443/a?b=1#x");
+        assert_eq!(name_from_package("@scope/pkg"), "pkg");
+        assert_eq!(name_from_script("/tmp/run-server.js"), "run-server");
+    }
+}

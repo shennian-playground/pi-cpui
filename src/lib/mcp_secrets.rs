@@ -1628,3 +1628,85 @@ mod tests {
         assert!(literal_secret_fields(&ConfigValue::Array(vec![]), &no_json).is_empty());
     }
 }
+
+
+#[cfg(test)]
+mod mcp_secrets_depth_tests {
+    use super::*;
+
+    #[test]
+    fn header_schemes_are_stripped_case_insensitively() {
+        assert_eq!(strip_authorization_scheme("Bearer abc"), "abc");
+        assert_eq!(strip_authorization_scheme("basic   abc"), "abc");
+        assert_eq!(strip_authorization_scheme("plain abc"), "plain abc");
+        assert_eq!(strip_authorization_scheme("Bearer"), "Bearer");
+    }
+
+    #[test]
+    fn names_are_split_and_secret_names_skip_qualifiers() {
+        assert_eq!(name_words("x-api-key"), vec!["x", "api", "key"]);
+        assert_eq!(name_words("GITHUBTOKEN"), vec!["githubtoken"]);
+        assert!(is_secret_name("GITHUBTOKEN"));
+        assert!(is_secret_name("X-Api-Key"));
+        assert!(!is_secret_name("API_KEY_FILE"));
+        assert!(!is_secret_name("TOKEN_URL"));
+    }
+
+    #[test]
+    fn known_prefixed_tokens_and_jwts_are_recognized() {
+        assert!(known_token("sk-live-abcdefghijklmnop"));
+        assert!(known_token("ghp_abcdefghijklmnopqrst"));
+        assert!(!known_token("normal"));
+        assert!(is_jwt("eyJabcdefgh.abcdefgh.abc"));
+        assert!(!is_jwt("eyJshort.short."));
+        assert!(looks_like_secret_value("sk-live-abcdefghijklmnop"));
+        assert!(!looks_like_secret_value("${TOKEN}"));
+        assert!(!looks_like_secret_value("https://example.test/path"));
+    }
+
+    #[test]
+    fn references_are_recognized_but_escaped_literals_are_not() {
+        assert!(is_reference_only("${TOKEN}"));
+        assert!(is_reference_only("Bearer ${TOKEN}"));
+        assert!(!is_reference_only("$$TOKEN"));
+        assert!(!is_reference_only("token-value"));
+        assert!(contains_reference("prefix-${TOKEN}"));
+    }
+
+    #[test]
+    fn url_masking_hides_credentials_and_keeps_the_rest() {
+        let masked = mask_url("https://user:pass@example.test/path?token=secret");
+        assert!(masked.masked);
+        assert!(masked.value.contains("example.test"));
+        assert!(!masked.value.contains("pass"));
+        assert!(!masked.value.contains("secret"));
+        assert!(masked.value.contains(SECRET_MASK) || masked.value.contains("%E2%80%A2"));
+        let parts = url_secret_parts("https://user:pass@example.test/path");
+        assert!(parts.iter().any(|part| part == "pass"));
+    }
+
+    #[test]
+    fn literal_secret_fields_find_env_headers_urls_and_oauth_secrets() {
+        let config = ConfigValue::object(vec![
+            (
+                "env".to_string(),
+                ConfigValue::object(vec![("API_KEY".to_string(), ConfigValue::String("literal".to_string()))]),
+            ),
+            (
+                "headers".to_string(),
+                ConfigValue::object(vec![("Authorization".to_string(), ConfigValue::String("Bearer abc".to_string()))]),
+            ),
+            (
+                "oauth".to_string(),
+                ConfigValue::object(vec![("clientSecret".to_string(), ConfigValue::String("secret".to_string()))]),
+            ),
+            ("url".to_string(), ConfigValue::String("https://user:pass@example.test".to_string())),
+        ]);
+        let parse = |_text: &str| Err("not needed".to_string());
+        let fields = literal_secret_fields(&config, &parse);
+        assert!(fields.contains(&LiteralSecretField::Env("API_KEY".to_string())));
+        assert!(fields.contains(&LiteralSecretField::Header("Authorization".to_string())));
+        assert!(fields.contains(&LiteralSecretField::OauthClientSecret));
+        assert!(fields.contains(&LiteralSecretField::Url));
+    }
+}

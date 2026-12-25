@@ -46,7 +46,7 @@ pub struct Shell {
     pub search_query: String,
     pub sound_on: bool,
     pub commands: Vec<String>,
-    pub archived_ids: std::collections::HashSet<String>,
+    pub archived_ids: std::collections::HashMap<String, f64>,
     pub pinned_ids: std::collections::HashSet<String>,
     pub cwd: String,
     pub jump_row: Option<usize>,
@@ -198,6 +198,12 @@ fn message_fields(text: &str) -> String {
 }
 
 impl Shell {
+    /// pi-web isFamilyArchived: archivedAt set and not older than the
+    /// session file's mtime (new activity un-archives).
+    pub fn is_archived(&self, row: &crate::lib::session_list_scanner::SessionListRow) -> bool {
+        self.archived_ids.get(&row.id).is_some_and(|at| *at >= row.modified_ms)
+    }
+
     pub fn has_agent(&self) -> bool {
         self.agent.is_some()
     }
@@ -508,8 +514,26 @@ fn pinned_ids_std() -> std::collections::HashSet<String> {
     session_state_ids_std("pinnedAt")
 }
 
-fn archived_ids_std() -> std::collections::HashSet<String> {
-    session_state_ids_std("archivedAt")
+fn archived_ids_std() -> std::collections::HashMap<String, f64> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+    let Ok(text) = std::fs::read_to_string(path) else { return Default::default() };
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else {
+        return Default::default();
+    };
+    let mut out = std::collections::HashMap::new();
+    if let crate::lib::codemode_settings::SettingsValue::Object(map) = &root {
+        if let Some(crate::lib::codemode_settings::SettingsValue::Object(sessions)) = map.get("sessions") {
+            for (id, value) in sessions {
+                if let crate::lib::codemode_settings::SettingsValue::Object(entry) = value {
+                    if let Some(crate::lib::codemode_settings::SettingsValue::Number(at)) = entry.get("archivedAt") {
+                        out.insert(id.clone(), *at);
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 fn session_state_ids_std(key: &str) -> std::collections::HashSet<String> {
@@ -707,7 +731,7 @@ impl Shell {
         }
         let out = settings_value_json(&crate::lib::codemode_settings::SettingsValue::Object(root));
         if std::fs::write(&path, out).is_ok() && mark_key == "archivedAt" {
-            self.archived_ids.insert(session_id);
+            self.archived_ids.insert(session_id, now);
         }
     }
 }

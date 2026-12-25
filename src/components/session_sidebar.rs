@@ -49,7 +49,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 sorted
                             }
                             .into_iter()
-                                .filter(|r| !r.hidden && !shell.archived_ids.contains(&r.id))
+                                .filter(|r| !r.hidden && !shell.is_archived(r))
                                 .filter(|r| {
                                     shell.search_query.is_empty()
                                         || r.title.contains(&shell.search_query)
@@ -150,12 +150,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             ui.row().h(28).gap(6).items_center().children(|ui| {
                 ui.icon(IconName::Archive).size(14).text_color(c(theme::DIM));
-                if ui.button(&format!("已归档 · {}", shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| !r.hidden && shell.archived_ids.contains(&r.id)).count())).ghost().small().clicked() {
+                if ui.button(&format!("已归档 · {}", shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| !r.hidden && shell.is_archived(r)).count())).ghost().small().clicked() {
                     shell.toggle_sidebar_panel("归档");
                 }
             });
             if shell.sidebar_panel == Some("归档") {
-                let rows: Vec<_> = shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| !r.hidden && shell.archived_ids.contains(&r.id)).map(|r| (r.title.clone(), r.path.clone())).collect();
+                let rows: Vec<_> = shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| !r.hidden && shell.is_archived(r)).map(|r| (r.title.clone(), r.path.clone())).collect();
                 for (title, path) in rows {
                     if ui.button(&title).ghost().small().clicked() {
                         shell.unarchive_session(&path);

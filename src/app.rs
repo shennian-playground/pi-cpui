@@ -667,37 +667,21 @@ impl Shell {
         self.archived_count = self.archived_count.saturating_sub(1);
     }
     fn mark_session(&mut self, session_path: &str, mark_key: &str) {
+        // Read-modify-write pi-web's own state file, preserving every
+        // top-level key (projects/projectOrder/readAt/revision) so the
+        // two clients stay interoperable on the user's real data.
         let home = std::env::var("HOME").unwrap_or_default();
         let path = format!("{home}/.pi/agent/pi-web-session-state.json");
         let text = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_string());
-        let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else {
+        let Ok(crate::lib::codemode_settings::SettingsValue::Object(mut root)) =
+            crate::lib::global_settings_file::parse_json_value(&text)
+        else {
             return;
         };
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_millis())
-            .unwrap_or(0);
-        let mut out = String::from("{\"version\":1,\"sessions\":{");
-        let mut first = true;
-        if let crate::lib::codemode_settings::SettingsValue::Object(map) = &root {
-            if let Some(crate::lib::codemode_settings::SettingsValue::Object(sessions)) =
-                map.get("sessions")
-            {
-                for (key, value) in sessions {
-                    if !first {
-                        out.push(',');
-                    }
-                    first = false;
-                    out.push_str(&crate::lib::builtin_extensions::json_string(key));
-                    out.push(':');
-                    out.push_str(&settings_value_json(value));
-                }
-            }
-        }
-        if !first {
-            out.push(',');
-        }
-        // pi-web keys sessions by id, not path: filename is <ts>_<id>.jsonl.
+            .map(|duration| duration.as_millis() as f64)
+            .unwrap_or(0.0);
         let session_id = session_path
             .rsplit('/')
             .next()
@@ -705,13 +689,25 @@ impl Shell {
             .trim_end_matches(".jsonl")
             .rsplit('_')
             .next()
-            .unwrap_or(session_path);
-        out.push_str(&crate::lib::builtin_extensions::json_string(session_id));
-        out.push_str(&format!(":{{\"{mark_key}\":{now}}}}}"));
-        out.push_str("}}");
-        if std::fs::write(&path, out).is_ok() {
-            self.archived_count += 1;
-            if mark_key == "archivedAt" { self.archived_ids.insert(session_id.to_string()); }
+            .unwrap_or(session_path)
+            .to_string();
+        let sessions = root
+            .entry("sessions".to_string())
+            .or_insert_with(|| crate::lib::codemode_settings::SettingsValue::Object(Default::default()));
+        if let crate::lib::codemode_settings::SettingsValue::Object(sessions) = sessions {
+            let entry = sessions
+                .entry(session_id.clone())
+                .or_insert_with(|| crate::lib::codemode_settings::SettingsValue::Object(Default::default()));
+            if let crate::lib::codemode_settings::SettingsValue::Object(entry) = entry {
+                entry.insert(
+                    mark_key.to_string(),
+                    crate::lib::codemode_settings::SettingsValue::Number(now),
+                );
+            }
+        }
+        let out = settings_value_json(&crate::lib::codemode_settings::SettingsValue::Object(root));
+        if std::fs::write(&path, out).is_ok() && mark_key == "archivedAt" {
+            self.archived_ids.insert(session_id);
         }
     }
 }

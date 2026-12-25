@@ -38,8 +38,9 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let labels = lay.content_w > 480;
     ui.row().w_fill().px(16).py(4).children(|ui| {
         ui.spacer();
+        ui.column().w(lay.content_w).gap(4).children(|ui| {
         ui.column()
-            .w(lay.content_w)
+            .w_fill()
             .pl(if lay.mobile { 12 } else { 14 }).pr(if lay.mobile { 6 } else { 10 })
             .py(if lay.mobile { 6 } else { 10 })
             .gap(8)
@@ -106,27 +107,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if ui.button("").icon(IconName::Image).ghost().small().clicked() {
                         shell.input.push_str("@图片路径 ");
                     }
-                    if !lay.mobile {
-                        ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM));
-                        if ui
-                            .button(if shell.model_label.is_empty() { "agentline/muse-spark-1.3" } else { &shell.model_label })
-                            .ghost()
-                            .small()
-                            .clicked()
-                        {
-                            shell.model_menu_open = !shell.model_menu_open;
-                        }
-                    }
                     ui.spacer();
-                    ui.icon(IconName::Zap).size(13).text_color(c(theme::DIM));
-                    if ui
-                        .button(if shell.thinking_level.is_empty() { "off" } else { &shell.thinking_level })
-                        .ghost()
-                        .small()
-                        .clicked()
-                    {
-                        shell.cycle_thinking();
-                    }
                     if shell.stream.is_none() {
                         if ui.button(if labels { "发送" } else { "" }).icon(IconName::Send).outline().clicked() {
                             shell.enqueue();
@@ -159,17 +140,47 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     {
                         shell.stop();
                     }
-                    if ui
-                        .button(if shell.sound_on { "" } else { "静音" })
-                        .icon(IconName::Volume)
-                        .ghost()
-                        .small()
-                        .clicked()
-                    {
-                        shell.sound_on = !shell.sound_on;
-                    }
                 });
             });
+        // Model row below the composer box (pi-web ChatInput footer).
+        ui.row().w_fill().gap(8).items_center().px(4).children(|ui| {
+            if ui.button("").icon(IconName::Image).ghost().small().clicked() {
+                shell.input.push_str("@图片路径 ");
+            }
+            ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM));
+            if ui
+                .button(if shell.model_label.is_empty() { "agentline/muse-spark-1.3" } else { &shell.model_label })
+                .ghost()
+                .small()
+                .clicked()
+            {
+                shell.model_menu_open = !shell.model_menu_open;
+            }
+            ui.spacer();
+            ui.icon(IconName::Zap).size(13).text_color(c(theme::DIM));
+            if ui
+                .button(if shell.thinking_level.is_empty() { "off" } else { &shell.thinking_level })
+                .ghost()
+                .small()
+                .clicked()
+            {
+                shell.cycle_thinking();
+            }
+            ui.text("configured").text_size(12).text_color(c(theme::MUTED));
+            if ui.button("压缩").ghost().small().clicked() {
+                shell.compact();
+            }
+            if ui
+                .button(if shell.sound_on { "" } else { "静音" })
+                .icon(IconName::Volume)
+                .ghost()
+                .small()
+                .clicked()
+            {
+                shell.sound_on = !shell.sound_on;
+            }
+        });
+        });
         ui.spacer();
     });
 }

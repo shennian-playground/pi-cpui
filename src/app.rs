@@ -236,6 +236,12 @@ impl Shell {
         self.model_label.clear();
     }
 
+    pub fn compact(&mut self) {
+        if let Some(agent) = &self.agent {
+            let _ = agent.send_command("compact", "");
+        }
+    }
+
     pub fn steer(&mut self) {
         let text = self.input.trim().to_owned();
         if text.is_empty() {
@@ -380,6 +386,8 @@ impl Shell {
                     if self.pending_switch && line.contains("\"command\":\"switch_session\"") {
                         self.pending_switch = false;
                         let _ = agent.send_command("get_messages", "");
+                        let _ = agent.send_command("get_session_stats", "");
+                        let _ = agent.send_command("get_state", "");
                         continue;
                     }
                     if line.contains("\"command\":\"get_state\"") {

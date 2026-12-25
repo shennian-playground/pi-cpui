@@ -9,6 +9,7 @@ pub mod message_view;
 pub mod minimap;
 
 pub mod session_sidebar;
+pub mod settings_dialog;
 pub mod entry_label;
 pub mod dismiss_button;
 pub mod lock_toggle;

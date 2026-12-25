@@ -512,6 +512,7 @@ impl App for Shell {
         self.advance_stream();
         let streaming = self.streaming();
 
+        ui.stack().fill().children(|ui| {
         ui.column().fill().bg(theme::c(theme::BG())).children(|ui| {
             view::topbar(self, ui);
             ui.separator();
@@ -531,6 +532,9 @@ impl App for Shell {
             });
         });
 
+        let (vw, vh) = ui.window_size();
+        crate::components::settings_dialog::settings_dialog(self, ui, vw as i32, vh as i32);
+        });
         if streaming {
             ui.request_repaint();
         }

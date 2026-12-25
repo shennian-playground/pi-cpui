@@ -24,6 +24,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(session) = std::env::var("PI_CPUI_SHOT_SESSION") {
         app.select_session(&session);
     }
+    if let Ok(panel) = std::env::var("PI_CPUI_SHOT_PANEL") {
+        app.sidebar_panel = Some(Box::leak(panel.into_boxed_str()));
+    }
     for _ in 0..30 {
         if std::env::var("PI_CPUI_SHOT_END").is_ok() && !app.messages.is_empty() {
             app.jump_row = Some(app.messages.len() - 1);

@@ -2991,3 +2991,21 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
         });
 }
+
+thread_local! {
+    static EXPANDED_THINKING: std::cell::RefCell<std::collections::HashSet<String>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
+}
+
+pub fn thinking_expanded(key: &str) -> bool {
+    EXPANDED_THINKING.with(|set| set.borrow().contains(key))
+}
+
+pub fn toggle_thinking(key: &str) {
+    EXPANDED_THINKING.with(|set| {
+        let mut set = set.borrow_mut();
+        if !set.remove(key) {
+            set.insert(key.to_string());
+        }
+    });
+}

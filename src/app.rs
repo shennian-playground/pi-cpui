@@ -445,7 +445,7 @@ impl Shell {
     /// 完整历史: reload the full message history from the agent.
     pub fn reload_history(&mut self) {
         if let Some(agent) = &self.agent {
-            let _ = agent.send_command("get_messages", None);
+            let _ = agent.send_command("get_messages", "");
         }
     }
 
@@ -458,7 +458,7 @@ impl Shell {
                     "用不超过20个字给这个会话起个标题，只回标题本身"
                 )
             );
-            let _ = agent.send_command("prompt", Some(&fields));
+            let _ = agent.send_command("prompt", &fields);
         }
     }
 }

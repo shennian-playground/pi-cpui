@@ -425,3 +425,9 @@ mod extension_ui_theme_depth_tests {
         assert_eq!(load_failure_warning("x"), "[pi-web] Extension UI stays plain text: x");
     }
 }
+
+/// `createPaletteTheme`: the generated colors split into fg/bg token maps.
+pub fn create_palette_theme(generated: &SystemThemeColors) -> PaletteTheme {
+    PaletteTheme::from_generated(generated)
+}
+

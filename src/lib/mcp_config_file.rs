@@ -1394,3 +1394,10 @@ mod mcp_config_file_depth_tests {
         assert_eq!(error.reason, McpConfigWriteReason::InvalidShape);
     }
 }
+
+/// `isMcpConfigWriteError`: the write-error brand check. In Rust the brand
+/// is the type; this is the predicate over a possibly-branded error.
+pub fn is_mcp_config_write_error(error: Option<&McpConfigWriteError>) -> bool {
+    error.is_some()
+}
+

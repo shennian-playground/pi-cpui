@@ -1711,3 +1711,32 @@ mod mcp_add_helpers_depth_tests {
         assert!(!preview.masked);
     }
 }
+
+/// `mcpAddOffersRawPi`: whether reading the paste as pi syntax gives a
+/// server the plain reading does not mark raw, so the panel offers the
+/// "this is a pi config" toggle. `parse` is `parseMcpImport`.
+pub fn mcp_add_offers_raw_pi(
+    text: &str,
+    parse: impl Fn(&str, bool) -> Option<Vec<bool>>,
+) -> bool {
+    let Some(raw) = parse(text, true) else {
+        return false;
+    };
+    let plain = parse(text, false);
+    raw.iter().enumerate().any(|(index, raw_pi)| {
+        *raw_pi && !plain.as_ref().and_then(|servers| servers.get(index)).copied().unwrap_or(false)
+    })
+}
+
+#[cfg(test)]
+mod mcp_add_helpers_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn offers_raw_pi_only_when_it_changes_a_server() {
+        assert!(mcp_add_offers_raw_pi("x", |_, raw| Some(vec![raw])));
+        assert!(!mcp_add_offers_raw_pi("x", |_, _| Some(vec![true])));
+        assert!(!mcp_add_offers_raw_pi("x", |_, raw| if raw { None } else { Some(vec![]) }));
+    }
+}
+

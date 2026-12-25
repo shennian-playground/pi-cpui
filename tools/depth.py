@@ -22,7 +22,7 @@ def snake(s):
 rows = []
 for rs in sorted(ROOT.rglob("*.rs")):
     rel = rs.relative_to(ROOT)
-    if rel.name in ("mod.rs", "root.rs", "theme.rs", "model.rs", "main.rs", "lib.rs") or "i18n" in rel.name:
+    if rel.name in ("mod.rs", "root.rs", "markdown.rs", "theme.rs", "model.rs", "main.rs", "lib.rs") or "i18n" in rel.name:
         continue
     stem = kebab(rs.stem)
     pascal = "".join(part.capitalize() for part in stem.split("-"))

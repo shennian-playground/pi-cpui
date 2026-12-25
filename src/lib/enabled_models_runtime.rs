@@ -759,3 +759,16 @@ mod enabled_models_runtime_depth_tests {
         );
     }
 }
+
+/// `writeEnabledModels`'s composition: run the host write, then drain the
+/// collected load/storage errors so a toggle that did not reach disk does
+/// not report success.
+pub fn write_enabled_models(
+    write: impl FnOnce(),
+    load_errors: &[(String, String)],
+    storage_errors: &[String],
+) -> Result<(), WriteEnabledModelsError> {
+    write();
+    check_enabled_models_write(load_errors, storage_errors)
+}
+

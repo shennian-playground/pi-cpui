@@ -846,3 +846,8 @@ mod session_reference_depth_tests {
     }
 }
 
+
+/// `SESSION_REFERENCE_TOKEN_RE`, as the pattern text the scanner follows.
+pub const SESSION_REFERENCE_TOKEN_RE: &str =
+    r"\[([^\]\r\n]*)\]\(#session:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\)";
+

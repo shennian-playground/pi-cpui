@@ -1536,3 +1536,150 @@ mod markdown_lib_depth_tests {
         );
     }
 }
+
+/// `cjkPunctuationPattern`: the sentence boundaries an autolink literal is
+/// split at. Ideographs are deliberately not boundaries.
+pub fn is_cjk_punctuation(ch: char) -> bool {
+    matches!(ch,
+        '\u{3001}' | '\u{3002}' | '\u{3008}'..='\u{3011}' | '\u{3014}'..='\u{301b}'
+        | '\u{ff01}' | '\u{ff08}' | '\u{ff09}' | '\u{ff0c}' | '\u{ff1a}' | '\u{ff1b}'
+        | '\u{ff1f}' | '\u{2018}' | '\u{2019}' | '\u{201c}' | '\u{201d}'
+        | '\u{2013}' | '\u{2014}' | '\u{2026}' | '\u{00b7}' | '\u{ff5e}' | '\u{301c}')
+}
+
+/// One autolink literal split at its first CJK punctuation mark: the link
+/// keeps the head (url prefix preserved), the tail becomes plain text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutolinkSplit {
+    pub url: String,
+    pub head: String,
+    pub tail: String,
+}
+
+/// `splitAutolinkLiteral`'s decision. `raw_source` is the markdown the
+/// node's span slices to: only a literal whose raw source is its text
+/// splits, so explicit `[text](url)` links stay untouched.
+pub fn split_autolink_literals_at_cjk_punctuation(
+    url: &str,
+    text: &str,
+    raw_source: Option<&str>,
+    has_title: bool,
+    child_count: usize,
+) -> Option<AutolinkSplit> {
+    if has_title || child_count != 1 {
+        return None;
+    }
+    if raw_source != Some(text) {
+        return None;
+    }
+    let cut = text.char_indices().find(|(_, ch)| is_cjk_punctuation(*ch)).map(|(at, _)| at)?;
+    if cut == 0 || !url.ends_with(text) {
+        return None;
+    }
+    let head = &text[..cut];
+    Some(AutolinkSplit {
+        url: format!("{}{}", &url[..url.len() - text.len()], head),
+        head: head.to_string(),
+        tail: text[cut..].to_string(),
+    })
+}
+
+/// KaTeX's lazy load: once loaded it stays; a failed load may be retried.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KatexLoadState {
+    #[default]
+    Idle,
+    Loading,
+    Loaded,
+}
+
+impl KatexLoadState {
+    /// `loadKatex`: start the load unless one is in flight or done.
+    /// Returns whether this call starts it.
+    pub fn load_katex(&mut self) -> bool {
+        match self {
+            Self::Idle => {
+                *self = Self::Loading;
+                true
+            }
+            Self::Loading | Self::Loaded => false,
+        }
+    }
+
+    pub fn load_succeeded(&mut self) {
+        *self = Self::Loaded;
+    }
+
+    /// A failed chunk load clears the way for a retry.
+    pub fn load_failed(&mut self) {
+        if *self == Self::Loading {
+            *self = Self::Idle;
+        }
+    }
+}
+
+/// What `rehypeMath` does with a tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RehypeMathAction {
+    /// KaTeX is loaded: render the formulas.
+    Render,
+    /// Not loaded and the tree has a formula: show its LaTeX, start the
+    /// load, and tell the component to render again when it lands.
+    ShowSourceAndLoad,
+    /// Not loaded, no formula: nothing.
+    Nothing,
+}
+
+/// `rehypeMath`'s decision.
+pub fn rehype_math(state: KatexLoadState, tree_has_math: bool) -> RehypeMathAction {
+    match state {
+        KatexLoadState::Loaded => RehypeMathAction::Render,
+        _ if tree_has_math => RehypeMathAction::ShowSourceAndLoad,
+        _ => RehypeMathAction::Nothing,
+    }
+}
+
+/// `isMath`: a class list carrying one of the math classes.
+pub fn is_math_element(classes: &[&str]) -> bool {
+    classes.iter().any(|name| MATH_CLASSES.contains(name))
+}
+
+#[cfg(test)]
+mod markdown_lib_depth2_tests {
+    use super::*;
+
+    #[test]
+    fn autolink_splits_at_cjk_punctuation_only_for_literals() {
+        let text = "https://a.com，见这里";
+        let split = split_autolink_literals_at_cjk_punctuation(text, text, Some(text), false, 1).unwrap();
+        assert_eq!(split.url, "https://a.com");
+        assert_eq!(split.tail, "，见这里");
+        // www. keeps its http:// prefix; ideographs do not split.
+        let www = "www.a.com。x";
+        assert_eq!(
+            split_autolink_literals_at_cjk_punctuation("http://www.a.com。x", www, Some(www), false, 1).unwrap().url,
+            "http://www.a.com"
+        );
+        let wiki = "https://zh.wikipedia.org/wiki/中文条目";
+        assert_eq!(split_autolink_literals_at_cjk_punctuation(wiki, wiki, Some(wiki), false, 1), None);
+        // Explicit links and titled links are untouched.
+        assert_eq!(split_autolink_literals_at_cjk_punctuation(text, text, Some("[x](y)"), false, 1), None);
+        assert_eq!(split_autolink_literals_at_cjk_punctuation(text, text, Some(text), true, 1), None);
+    }
+
+    #[test]
+    fn katex_loads_once_and_retries_after_failure() {
+        let mut state = KatexLoadState::default();
+        assert_eq!(rehype_math(state, false), RehypeMathAction::Nothing);
+        assert_eq!(rehype_math(state, true), RehypeMathAction::ShowSourceAndLoad);
+        assert!(state.load_katex());
+        assert!(!state.load_katex());
+        state.load_failed();
+        assert!(state.load_katex());
+        state.load_succeeded();
+        assert!(!state.load_katex());
+        assert_eq!(rehype_math(state, false), RehypeMathAction::Render);
+        assert!(is_math_element(&["math-inline"]));
+        assert!(!is_math_element(&["language-rust"]));
+    }
+}

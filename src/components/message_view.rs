@@ -3943,14 +3943,14 @@ impl Json {
 
 /// One message row: the user's bubble, the assistant's header and blocks, a
 /// tool card. Returns whether the tool card was clicked to expand.
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, output_tokens: u64, timestamp_ms: u64, tool_output: &str, thinking: &str) -> bool {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str) -> bool {
     match role {
         Role::User => {
             user_bubble(ui, text, false);
             false
         }
         Role::Assistant => {
-            assistant_bubble(ui, text, model_label, output_tokens, timestamp_ms, thinking);
+            assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking);
             false
         }
         Role::Tool => tool_card(ui, text, expanded, tool_output),
@@ -3979,26 +3979,84 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool) {
 }
 
 /// The assistant's bubble: its header line, its markdown, its stats line.
-fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, output_tokens: u64, timestamp_ms: u64, thinking: &str) {
+fn assistant_bubble(ui: &mut Ui<'_>, text: &str, _model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str) {
     ui.column().w_fill().gap(4).children(|ui| {
-        ui.row().gap(6).items_center().children(|ui| {
-            ui.icon(IconName::Cpu).size(12).text_color(c(theme::DIM()));
-            ui.text(if model_label.is_empty() { "agentline/muse-spark-1.3" } else { model_label })
-                .text_size(11)
-                .text_color(c(theme::DIM()));
-        });
         if !thinking.is_empty() {
-            ui.text(thinking).text_size(12).text_color(c(theme::DIM()));
+            // ThinkingBlock: bordered box, radius 7, padding 6x10,
+            // collapsed to its label by default.
+            ui.column()
+                .w_fill()
+                .px(10)
+                .py(6)
+                .border(1, c(theme::BORDER()))
+                .rounded(7)
+                .children(|ui| {
+                    ui.row().gap(6).items_center().children(|ui| {
+                        ui.icon(IconName::ChevronRight).size(12).text_color(c(theme::DIM()));
+                        ui.text("思考").text_size(12).text_color(c(theme::MUTED()));
+                    });
+                });
         }
         markdown::render(ui, &text_block_content(text));
-        ui.row().w_fill().children(|ui| {
-            ui.text(format!("\u{2193}{}", format_compact_count(output_tokens as f64)))
-                .text_size(11)
-                .text_color(c(theme::DIM()));
+        // Stats line (MessageView formatUsage): up/down/R counts at
+        // 11px dim, the timestamp right at 10px.
+        let mut parts: Vec<String> = Vec::new();
+        if input_tokens > 0 {
+            parts.push(format!("\u{2191}{}", format_notice_tokens(input_tokens as f64)));
+        }
+        if output_tokens > 0 {
+            parts.push(format!("\u{2193}{}", format_notice_tokens(output_tokens as f64)));
+        }
+        if cache_read > 0 {
+            parts.push(format!("R{}", format_notice_tokens(cache_read as f64)));
+        }
+        ui.row().w_fill().mt(4).gap(7).items_center().children(|ui| {
+            if !parts.is_empty() {
+                ui.text(parts.join("   ")).text_size(11).text_color(c(theme::DIM()));
+            }
             ui.spacer();
-            ui.text(&format_hhmm(timestamp_ms)).text_size(11).text_color(c(theme::DIM()));
+            ui.text(&format_message_time(timestamp_ms)).text_size(10).text_color(c(theme::DIM()));
         });
     });
+}
+
+/// pi-web formatTime: today HH:MM, else "M月D日 HH:MM" (zh short date).
+fn format_message_time(timestamp_ms: u64) -> String {
+    if timestamp_ms == 0 {
+        return String::new();
+    }
+    let offset_min: i64 = std::env::var("PI_CPUI_TZ_OFFSET_MIN")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(480);
+    let local = |ms: i64| {
+        let days = (ms + offset_min * 60_000).div_euclid(86_400_000);
+        // civil-from-days (Howard Hinnant's algorithm)
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z.rem_euclid(146_097);
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let y = yoe + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        (if m <= 2 { y + 1 } else { y }, m, d)
+    };
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let (y, m, d) = local(timestamp_ms as i64);
+    let today = local(now_ms);
+    let hhmm = format_hhmm(timestamp_ms);
+    if (y, m, d) == today {
+        hhmm
+    } else if y == today.0 {
+        format!("{m}月{d}日 {hhmm}")
+    } else {
+        format!("{y}年{m}月{d}日 {hhmm}")
+    }
 }
 
 /// The tool card: `name|detail|duration`, its detail under it when expanded.

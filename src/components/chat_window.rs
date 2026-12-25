@@ -1733,7 +1733,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.row().w_fill().py(8).children(|ui| {
                         ui.spacer();
                         ui.column().w(lay.content_w).children(|ui| {
-                            if message(ui, msg.role, &msg.text, expanded.contains(&index), &model_label, msg.output_tokens, msg.timestamp_ms, &msg.tool_output, &msg.thinking) {
+                            if message(ui, msg.role, &msg.text, expanded.contains(&index), &model_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking) {
                                 toggled_cell.borrow_mut().push(index);
                             }
                         });
@@ -2975,7 +2975,7 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
             format!("模型 {}", shell.model_label),
             format!("thinking {}", shell.thinking_level),
             match shell.stats {
-                Some((percent, window, input, output, cache)) => format!(
+                Some((percent, window, input, output, cache, _cost)) => format!(
                     "上下文 {percent:.0}% / {window} · ↑{input} ↓{output} ⟳{cache}"
                 ),
                 None => "统计加载中…".to_string(),

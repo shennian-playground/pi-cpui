@@ -25,6 +25,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.select_session(&session);
     }
     for _ in 0..30 {
+        if std::env::var("PI_CPUI_SHOT_END").is_ok() && !app.messages.is_empty() {
+            app.jump_row = Some(app.messages.len() - 1);
+        }
+        if std::env::var("PI_CPUI_SHOT_LAST").is_ok() && app.messages.len() > 1 {
+            app.messages = vec![app.messages.last().unwrap().clone()];
+        }
         ctx.frame(&mut target, &mut app);
         std::thread::sleep(std::time::Duration::from_millis(100));
     }

@@ -14,7 +14,7 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
     User { text: String },
-    Assistant { text: String, streaming: bool, output_tokens: u64, timestamp_ms: u64, thinking: String },
+    Assistant { text: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
     Tool {
         tool_call_id: String,
         name: String,
@@ -102,7 +102,7 @@ impl ConversationState {
                 self.settled = false;
             }
             "compaction_start" => {
-                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), streaming: true, output_tokens: 0, timestamp_ms: 0, thinking: String::new() });
+                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), streaming: true, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() });
             }
             "compaction_end" => {
                 if let Some(ConversationRow::Assistant { text, streaming, .. }) = self.rows.last_mut() {
@@ -133,6 +133,8 @@ impl ConversationState {
                             text: current,
                             streaming,
                             output_tokens,
+                            input_tokens,
+                            cache_read,
                             timestamp_ms,
                             thinking,
                         }) = self.rows.last_mut()
@@ -141,6 +143,8 @@ impl ConversationState {
                                 *current = text;
                                 *streaming = false;
                                 *output_tokens = usage_output(message);
+                                *input_tokens = usage_field(message, "input");
+                                *cache_read = usage_field(message, "cacheRead");
                                 *timestamp_ms = timestamp_ms_of(message);
                                 *thinking = thinking_text(message);
                                 return;
@@ -150,7 +154,7 @@ impl ConversationState {
                             self.rows.push(ConversationRow::Assistant {
                                 text,
                                 streaming: false,
-                                output_tokens: usage_output(message), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message),
+                                output_tokens: usage_output(message), input_tokens: usage_field(message, "input"), cache_read: usage_field(message, "cacheRead"), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message),
                             });
                         }
                     }
@@ -177,6 +181,8 @@ impl ConversationState {
                         text,
                         streaming: true,
                         output_tokens: 0,
+                        input_tokens: 0,
+                        cache_read: 0,
                         timestamp_ms: 0,
                         thinking: thinking_text(message),
                     }),
@@ -263,7 +269,7 @@ mod pi_rpc_events_tests {
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
-            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false, output_tokens: 0, timestamp_ms: 0, thinking: String::new() }
+            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() }
         );
     }
 }
@@ -290,7 +296,7 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
             "assistant" => {
                 let text = message_text(message);
                 if !text.is_empty() {
-                    rows.push(ConversationRow::Assistant { text, streaming: false, output_tokens: usage_output(message), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
+                    rows.push(ConversationRow::Assistant { text, streaming: false, output_tokens: usage_output(message), input_tokens: usage_field(message, "input"), cache_read: usage_field(message, "cacheRead"), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
                 }
                 if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
                     for block in blocks {
@@ -360,7 +366,7 @@ pub fn model_label_from_state(line: &str) -> Option<String> {
 }
 
 /// (percent, context_window, input, output, cache_read) from stats.
-pub fn stats_from_response(line: &str) -> Option<(f64, u64, u64, u64, u64)> {
+pub fn stats_from_response(line: &str) -> Option<(f64, u64, u64, u64, u64, f64)> {
     let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
     let data = field(&root, "data")?;
     let usage = field(data, "contextUsage");
@@ -375,6 +381,7 @@ pub fn stats_from_response(line: &str) -> Option<(f64, u64, u64, u64, u64)> {
         num(tokens.and_then(|t| field(t, "input"))) as u64,
         num(tokens.and_then(|t| field(t, "output"))) as u64,
         num(tokens.and_then(|t| field(t, "cacheRead"))) as u64,
+        num(field(data, "cost")),
     ))
 }
 
@@ -430,7 +437,11 @@ pub fn thinking_from_state(line: &str) -> Option<String> {
 }
 
 fn usage_output(message: &SettingsValue) -> u64 {
-    match field(message, "usage").and_then(|usage| field(usage, "output")) {
+    usage_field(message, "output")
+}
+
+fn usage_field(message: &SettingsValue, key: &str) -> u64 {
+    match field(message, "usage").and_then(|usage| field(usage, key)) {
         Some(SettingsValue::Number(n)) => *n as u64,
         _ => 0,
     }

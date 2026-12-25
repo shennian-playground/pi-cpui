@@ -1102,7 +1102,7 @@ pub fn minimap_toggle_unavailable(show_chat: bool, has_turns: bool) -> bool {
 // ── Top bar (CPUI view) ──
 
 fn vsep(ui: &mut Ui<'_>) {
-    ui.column().w(1).h(20).bg(c(theme::BORDER())).children(|_| {});
+    ui.column().w(1).h(36).bg(c(theme::BORDER())).children(|_| {});
 }
 
 /// The selected session's title as the bar names it, walking the seeded list
@@ -1200,7 +1200,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .placeholder("搜索会话…")
                     .unframed();
             }
-            if ui.button("").icon(IconName::History).ghost().small().clicked() {
+            if ui.button("").icon(IconName::Clock).ghost().small().clicked() {
                 shell.reload_history();
             }
             // The panel toggle: a phone's drawer, the desktop's column.
@@ -1219,10 +1219,10 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // keeps the icons and drops the words.
                 let actions: [(&str, IconName, Option<TopPanel>); 6] = [
                     ("完整历史", IconName::History, None),
-                    ("生成标题", IconName::Zap, None),
+                    ("生成标题", IconName::Edit, None),
                     ("Agents", IconName::Cpu, Some(TopPanel::Agents)),
                     ("分支", IconName::GitBranch, Some(TopPanel::Branches)),
-                    ("系统", IconName::Monitor, Some(TopPanel::System)),
+                    ("系统", IconName::FileText, Some(TopPanel::System)),
                     ("工具", IconName::Wrench, Some(TopPanel::Tools)),
                 ];
                 for (label, icon, panel) in actions {
@@ -1269,7 +1269,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             // The session stats: the context percent, then the compact counts.
             let usage = match shell.stats {
-                Some((percent, window, _, _, _)) => ContextUsage {
+                Some((percent, window, _, _, _, _)) => ContextUsage {
                     percent: Some(percent),
                     context_window: window as i64,
                 },
@@ -1283,22 +1283,43 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             } else {
                 desktop_context_text(&usage)
             };
-            ui.text(context_text)
-                .text_size(11)
-                .text_color(c(context_percent_color(usage.percent)));
             if !is_mobile {
-                let (input, output, cache) = match shell.stats {
-                    Some((_, _, input, output, cache)) => (input, output, cache),
-                    None => (0, 0, 0),
+                // pi-web renderSessionStatsButton desktop order:
+                // input, output, cacheRead, cost, context; 11px muted.
+                let (input, output, cache, cost) = match shell.stats {
+                    Some((_, _, input, output, cache, cost)) => (input, output, cache, cost),
+                    None => (0, 0, 0, 0.0),
                 };
-                ui.text(format!(
-                    "↑ {}   ↓ {}   ⟳ {}",
-                    format_compact_count(input as f64),
-                    format_compact_count(output as f64),
-                    format_compact_count(cache as f64)
-                ))
-                .text_size(12)
-                .text_color(c(theme::DIM()));
+                let mut parts: Vec<String> = Vec::new();
+                if input > 0 {
+                    parts.push(format!("↑ {}", format_compact_count(input as f64)));
+                }
+                if output > 0 {
+                    parts.push(format!("↓ {}", format_compact_count(output as f64)));
+                }
+                if cache > 0 {
+                    parts.push(format!("⟳ {}", format_compact_count(cache as f64)));
+                }
+                if cost > 0.0 {
+                    parts.push(if cost >= 0.01 {
+                        format!("${cost:.2}")
+                    } else {
+                        "<$0.01".to_string()
+                    });
+                }
+                if !parts.is_empty() {
+                    ui.text(parts.join("   "))
+                        .text_size(11)
+                        .text_color(c(theme::MUTED()));
+                }
+            }
+            if !context_text.is_empty() {
+                ui.icon(IconName::Battery)
+                    .size(12)
+                    .text_color(c(context_percent_color(usage.percent)));
+                ui.text(context_text)
+                    .text_size(11)
+                    .text_color(c(context_percent_color(usage.percent)));
             }
             vsep(ui);
             if ui.button("").icon(IconName::PanelRight).ghost().small().clicked() {

@@ -34,152 +34,170 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let streaming = shell.stream.is_some();
     let stacked = stacks_composer_layout(false, lay.mobile, streaming);
-    // controlSize 44 mobile / 32 desktop maps to large/small.
     let labels = lay.content_w > 480;
+    let _ = stacked;
     ui.row().w_fill().px(16).py(4).children(|ui| {
         ui.spacer();
         ui.column().w(lay.content_w).gap(4).children(|ui| {
-        ui.column()
-            .w_fill()
-            .pl(if lay.mobile { 12 } else { 14 }).pr(if lay.mobile { 6 } else { 10 })
-            .py(if lay.mobile { 6 } else { 10 })
-            .gap(8)
-            .border(1, c(if shell.stream.is_some() { theme::AMBER() } else { theme::BORDER() }))
-            .rounded(14)
-            .bg(c(theme::PANEL()))
-            .children(|ui| {
-                if shell.model_menu_open && !shell.models.is_empty() {
-                    ui.column().gap(2).children(|ui| {
-                        for (provider, id) in shell.models.clone() {
-                            let label = format!("{provider}/{id}");
-                            let mark = if label == shell.model_label { "● " } else { "○ " };
-                            if ui.button(&format!("{mark}{label}")).ghost().small().clicked() {
-                                shell.model_menu_open = false;
-                                shell.set_model(&provider, &id);
-                            }
+            if shell.model_menu_open && !shell.models.is_empty() {
+                ui.column().gap(2).children(|ui| {
+                    for (provider, id) in shell.models.clone() {
+                        let label = format!("{provider}/{id}");
+                        let mark = if label == shell.model_label { "● " } else { "○ " };
+                        if ui.button(&format!("{mark}{label}")).ghost().small().clicked() {
+                            shell.model_menu_open = false;
+                            shell.set_model(&provider, &id);
                         }
-                    });
-                }
-                if let Some(request) = shell.extension_ui.first().cloned() {
-                    ui.column().gap(6).children(|ui| {
-                        ui.text(&request.title).text_size(13).font_bold();
-                        ui.row().gap(6).children(|ui| {
-                            if request.method == "confirm" {
-                                if ui.button("确认").outline().clicked() {
-                                    shell.answer_extension_ui(Some(""));
-                                }
-                            } else {
-                                for option in &request.options {
-                                    if ui.button(option).outline().clicked() {
-                                        let value = option.clone();
-                                        shell.answer_extension_ui(Some(&value));
-                                    }
-                                }
-                                if request.options.is_empty()
-                                    && ui.button("提交输入框内容").outline().clicked()
-                                {
-                                    let value = shell.input.clone();
-                                    shell.input.clear();
+                    }
+                });
+            }
+            if let Some(request) = shell.extension_ui.first().cloned() {
+                ui.column().gap(6).children(|ui| {
+                    ui.text(&request.title).text_size(13).font_bold();
+                    ui.row().gap(6).children(|ui| {
+                        if request.method == "confirm" {
+                            if ui.button("确认").outline().clicked() {
+                                shell.answer_extension_ui(Some(""));
+                            }
+                        } else {
+                            for option in &request.options {
+                                if ui.button(option).outline().clicked() {
+                                    let value = option.clone();
                                     shell.answer_extension_ui(Some(&value));
                                 }
                             }
-                            if ui.button("取消").ghost().clicked() {
-                                shell.answer_extension_ui(None);
+                            if request.options.is_empty()
+                                && ui.button("提交输入框内容").outline().clicked()
+                            {
+                                let value = shell.input.clone();
+                                shell.input.clear();
+                                shell.answer_extension_ui(Some(&value));
                             }
-                        });
-                    });
-                }
-                ui.textarea(&mut shell.input)
-                    .placeholder(if shell.stream.is_some() { "立即引导 / 排队后续消息..." } else { "消息…输入 / 使用命令，输入 @ 查找文件" })
-                    .multiline(2)
-                    .unframed();
-                // pi-web: Enter sends (steer), the textarea turns it
-                // into a trailing newline we consume here.
-                if shell.input.ends_with('\n') {
-                    shell.input.pop();
-                    shell.steer();
-                }
-                let _ = stacked;
-                ui.row().w_fill().gap(8).items_center().children(|ui| {
-                    if ui.button("").icon(IconName::Paperclip).ghost().small().clicked() {
-                        shell.input.push_str("@");
-                    }
-                    if ui.button("").icon(IconName::Image).ghost().small().clicked() {
-                        shell.input.push_str("@图片路径 ");
-                    }
-                    ui.spacer();
-                    if shell.stream.is_none() {
-                        if ui.button(if labels { "发送" } else { "" }).icon(IconName::Send).outline().clicked() {
-                            shell.enqueue();
                         }
-                    }
-                    if shell.stream.is_some() && ui
-                        .button(if labels { "引导" } else { "" })
-                        .icon(IconName::Send)
-                        .outline()
-                        
-                        .clicked()
-                    {
+                        if ui.button("取消").ghost().clicked() {
+                            shell.answer_extension_ui(None);
+                        }
+                    });
+                });
+            }
+            // Composer box (ChatInput.tsx): row, gap 8, padding
+            // 10px 10px 10px 14px, radius 14, bg var(--bg), border
+            // 70% border (amber while streaming); textarea flexes,
+            // the send key sits at the row's end, bottom-aligned.
+            let has_text = !shell.input.trim().is_empty();
+            ui.row()
+                .w_fill()
+                .pl(if lay.mobile { 12 } else { 14 })
+                .pr(if lay.mobile { 6 } else { 10 })
+                .py(if lay.mobile { 6 } else { 10 })
+                .gap(8)
+                .items_end()
+                .border(1, c(if streaming { theme::AMBER() } else { theme::BORDER() }))
+                .rounded(14)
+                .bg(c(theme::BG()))
+                .children(|ui| {
+                    ui.textarea(&mut shell.input)
+                        .placeholder(if streaming {
+                            "立即引导 / 排队后续消息..."
+                        } else {
+                            "消息…输入 / 使用命令，输入 @ 查找文件"
+                        })
+                        .multiline(1)
+                        .max_rows(10)
+                        .w_fill()
+                        .unframed();
+                    // Enter sends (steer): consume the trailing newline.
+                    if shell.input.ends_with('\n') {
+                        shell.input.pop();
                         shell.steer();
                     }
-                    if shell.stream.is_some() && ui
-                        .button(if labels { "后续消息" } else { "" })
-                        .icon(IconName::ArrowUp)
-                        .outline()
-                        
-                        .clicked()
-                    {
-                        shell.enqueue();
-                    }
-                    if shell.stream.is_some() && ui
-                        .button(if labels { "停止" } else { "" })
-                        .icon(IconName::Ban)
-                        .danger()
-                        
-                        .clicked()
-                    {
-                        shell.stop();
+                    if !streaming {
+                        // Send: padding 7x14, radius 8, accent when the
+                        // draft has text, panel + dim when empty.
+                        let send = ui
+                            .button(if labels { "发送" } else { "" })
+                            .icon(IconName::ArrowRight);
+                        let send = if has_text { send.primary() } else { send.outline() };
+                        if send.clicked() {
+                            shell.enqueue();
+                        }
+                    } else {
+                        if ui
+                            .button(if labels { "引导" } else { "" })
+                            .icon(IconName::ArrowRight)
+                            .outline()
+                            .clicked()
+                        {
+                            shell.steer();
+                        }
+                        if ui
+                            .button(if labels { "后续消息" } else { "" })
+                            .icon(IconName::ArrowUp)
+                            .outline()
+                            .clicked()
+                        {
+                            shell.enqueue();
+                        }
+                        if ui
+                            .button(if labels { "停止" } else { "" })
+                            .icon(IconName::Ban)
+                            .danger()
+                            .clicked()
+                        {
+                            shell.stop();
+                        }
                     }
                 });
+            // Bottom bar (ChatInput controls): attach + model left,
+            // thinking / preset / compact / sound right, margin-top 8.
+            ui.row().w_fill().gap(6).items_center().mt(4).children(|ui| {
+                if ui.button("").icon(IconName::Image).ghost().small().w(32).clicked() {
+                    shell.input.push_str("@图片路径 ");
+                }
+                ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM()));
+                let model_label = if shell.model_label.is_empty() {
+                    "agentline/muse-spark-1.3".to_string()
+                } else {
+                    shell.model_label.clone()
+                };
+                // ModelSelector maxWidth 220: cut with an ellipsis.
+                let model_label = if model_label.chars().count() > 30 {
+                    format!("{}…", model_label.chars().take(29).collect::<String>())
+                } else {
+                    model_label
+                };
+                if ui.button(&model_label).ghost().small().clicked() {
+                    shell.model_menu_open = !shell.model_menu_open;
+                }
+                ui.spacer();
+                ui.icon(IconName::Lightbulb).size(13).text_color(c(theme::DIM()));
+                if ui
+                    .button(if shell.thinking_level.is_empty() {
+                        "off"
+                    } else {
+                        &shell.thinking_level
+                    })
+                    .ghost()
+                    .small()
+                    .clicked()
+                {
+                    shell.cycle_thinking();
+                }
+                ui.text("configured").text_size(12).text_color(c(theme::MUTED()));
+                if ui.button("压缩").ghost().small().clicked() {
+                    shell.compact();
+                }
+                if ui
+                    .button(if shell.sound_on { "" } else { "静音" })
+                    .icon(IconName::Volume)
+                    .ghost()
+                    .small()
+                    .w(32)
+                    .clicked()
+                {
+                    shell.sound_on = !shell.sound_on;
+                }
             });
-        // Model row below the composer box (pi-web ChatInput footer).
-        ui.row().w_fill().gap(8).items_center().px(4).children(|ui| {
-            if ui.button("").icon(IconName::Image).ghost().small().clicked() {
-                shell.input.push_str("@图片路径 ");
-            }
-            ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM()));
-            if ui
-                .button(if shell.model_label.is_empty() { "agentline/muse-spark-1.3" } else { &shell.model_label })
-                .ghost()
-                .small()
-                .clicked()
-            {
-                shell.model_menu_open = !shell.model_menu_open;
-            }
-            ui.spacer();
-            ui.icon(IconName::Zap).size(13).text_color(c(theme::DIM()));
-            if ui
-                .button(if shell.thinking_level.is_empty() { "off" } else { &shell.thinking_level })
-                .ghost()
-                .small()
-                .clicked()
-            {
-                shell.cycle_thinking();
-            }
-            ui.text("configured").text_size(12).text_color(c(theme::MUTED()));
-            if ui.button("压缩").ghost().small().clicked() {
-                shell.compact();
-            }
-            if ui
-                .button(if shell.sound_on { "" } else { "静音" })
-                .icon(IconName::Volume)
-                .ghost()
-                .small()
-                .clicked()
-            {
-                shell.sound_on = !shell.sound_on;
-            }
-        });
         });
         ui.spacer();
     });

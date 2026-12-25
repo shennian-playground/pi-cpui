@@ -35,7 +35,7 @@ pub struct Shell {
     pub groups: Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>,
     pending_switch: bool,
     pub model_label: String,
-    pub stats: Option<(f64, u64, u64, u64, u64)>, // percent, window, input, output, cache_read
+    pub stats: Option<(f64, u64, u64, u64, u64, f64)>, // percent, window, input, output, cache_read, cost
     pub thinking_level: String,
     pub models: Vec<(String, String)>,
     pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
@@ -138,7 +138,7 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
     rows.iter()
         .map(|row| match row {
             ConversationRow::User { text } => Message::user(text),
-            ConversationRow::Assistant { text, output_tokens, timestamp_ms, thinking, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: thinking.clone() },
+            ConversationRow::Assistant { text, output_tokens, input_tokens, cache_read, timestamp_ms, thinking, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, input_tokens: *input_tokens, cache_read: *cache_read, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: thinking.clone() },
             ConversationRow::Tool {
                 name,
                 detail,
@@ -157,6 +157,8 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 }
                 ),
                 output_tokens: 0,
+                input_tokens: 0,
+                cache_read: 0,
                 timestamp_ms: 0,
                 tool_output: output.clone(),
                 thinking: String::new(),

@@ -3953,7 +3953,24 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
             assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking);
             false
         }
-        Role::Tool => tool_card(ui, text, expanded, tool_output),
+        Role::Tool => {
+            // The toolcall lives inside an assistant entry in pi-web,
+            // so the group carries the model header above its first card.
+            let mut toggled = false;
+            ui.column().w_fill().gap(4).children(|ui| {
+                if !model_label.is_empty() {
+                    let display = match model_label.split('/').collect::<Vec<_>>().as_slice() {
+                        [_, provider, model, ..] => format!("{provider}/{model}"),
+                        _ => model_label.to_string(),
+                    };
+                    ui.row().h(18).mb(4).items_center().children(|ui| {
+                        ui.text(display).text_size(11).text_color(c(theme::DIM()));
+                    });
+                }
+                toggled = tool_card(ui, text, expanded, tool_output);
+            });
+            toggled
+        }
     }
 }
 

@@ -1758,7 +1758,8 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.row().w_fill().py(8).children(|ui| {
                         ui.spacer();
                         ui.column().w(lay.content_w).children(|ui| {
-                            if message(ui, msg.role, &msg.text, expanded.contains(&index), &model_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking) {
+                            let header_label = if msg.role == crate::model::Role::Tool && index > 0 && messages[index - 1].role == crate::model::Role::Tool { "" } else { &model_label };
+                            if message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking) {
                                 toggled_cell.borrow_mut().push(index);
                             }
                         });

@@ -177,6 +177,14 @@ impl Shell {
     }
 
     /// 引导: send now; while streaming it steers (interrupts current reply).
+    pub fn open_project(&mut self, cwd: &str) {
+        self.cwd = cwd.to_string();
+        self.conversation = ConversationState::default();
+        self.stats = None;
+        self.agent = spawn_agent_cwd(PiBinary::Pi, Some(cwd.to_string()));
+        self.boot_sent = false;
+    }
+
     pub fn steer(&mut self) {
         let text = self.input.trim().to_owned();
         if text.is_empty() {

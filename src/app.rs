@@ -580,7 +580,16 @@ impl Shell {
         if !first {
             out.push(',');
         }
-        out.push_str(&crate::lib::builtin_extensions::json_string(session_path));
+        // pi-web keys sessions by id, not path: filename is <ts>_<id>.jsonl.
+        let session_id = session_path
+            .rsplit('/')
+            .next()
+            .unwrap_or(session_path)
+            .trim_end_matches(".jsonl")
+            .rsplit('_')
+            .next()
+            .unwrap_or(session_path);
+        out.push_str(&crate::lib::builtin_extensions::json_string(session_id));
         out.push_str(&format!(":{{\"archivedAt\":{now}}}}}"));
         out.push_str("}}");
         if std::fs::write(&path, out).is_ok() {

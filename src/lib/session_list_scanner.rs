@@ -1692,6 +1692,7 @@ pub struct SessionListRow {
     pub cwd: String,
     pub title: String,
     pub modified_ms: f64,
+    pub hidden: bool,
 }
 
 fn list_json_field<'a>(
@@ -1724,6 +1725,7 @@ pub fn scan_session_list_std(sessions_dir: &str) -> Vec<SessionListRow> {
         let mut id = String::new();
         let mut cwd = String::new();
         let mut title = String::new();
+        let mut hidden = false;
         for line in &lines {
             let Ok(entry) = crate::lib::global_settings_file::parse_json_value(line) else {
                 continue;
@@ -1755,6 +1757,12 @@ pub fn scan_session_list_std(sessions_dir: &str) -> Vec<SessionListRow> {
                         }
                     }
                 }
+                "custom" => {
+                    let custom = list_json_text(list_json_field(&entry, "customType"));
+                    if custom == "pi-web:subagent" || custom.starts_with("pi-web:side") {
+                        hidden = true;
+                    }
+                }
                 _ => {}
             }
             if !id.is_empty() && !title.is_empty() {
@@ -1775,6 +1783,7 @@ pub fn scan_session_list_std(sessions_dir: &str) -> Vec<SessionListRow> {
                 title.chars().take(80).collect()
             },
             modified_ms,
+            hidden,
         });
     }
     rows.sort_by(|a, b| b.modified_ms.partial_cmp(&a.modified_ms).unwrap_or(std::cmp::Ordering::Equal));

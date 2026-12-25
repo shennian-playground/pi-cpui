@@ -49,7 +49,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 sorted
                             }
                             .into_iter()
-                                .filter(|r| !shell.archived_ids.contains(&r.id))
+                                .filter(|r| !r.hidden && !shell.archived_ids.contains(&r.id))
                                 .filter(|r| {
                                     shell.search_query.is_empty()
                                         || r.title.contains(&shell.search_query)
@@ -155,7 +155,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
             });
             if shell.sidebar_panel == Some("归档") {
-                let rows: Vec<_> = shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| shell.archived_ids.contains(&r.id)).map(|r| (r.title.clone(), r.path.clone())).collect();
+                let rows: Vec<_> = shell.groups.iter().flat_map(|(_, rows)| rows.iter()).filter(|r| !r.hidden && shell.archived_ids.contains(&r.id)).map(|r| (r.title.clone(), r.path.clone())).collect();
                 for (title, path) in rows {
                     if ui.button(&title).ghost().small().clicked() {
                         shell.unarchive_session(&path);

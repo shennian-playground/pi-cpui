@@ -38,6 +38,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
 
+    if let Ok(path) = std::env::var("PI_CPUI_SHOT_GEOM") {
+        pi_cpui::geom::write_json(&path);
+    }
     let snapshot = target.snapshot();
     let mut file = std::fs::File::create(out)?;
     write!(file, "P6\n{} {}\n255\n", snapshot.width, snapshot.height)?;

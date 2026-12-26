@@ -5,64 +5,151 @@ use cpui::{IconName, Ui};
 use crate::app::Shell;
 use crate::theme::{self, c};
 
+
+/// settings.css .config-button small/default (h28 px10 fs11 / h32 px14 fs12),
+/// radius 5, 1px border. secondary / danger / primary variants.
+fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool, min_w: i32) -> bool {
+    let (h, px, fs) = if small { (28, 10, 11) } else { (32, 14, 12) };
+    let (border, bg, fg) = match kind {
+        1 => (0x642929u32, 0x271d1d, theme::DANGER()),
+        2 => (theme::ACCENT(), theme::ACCENT(), 0x182234),
+        _ => (theme::BORDER(), theme::PANEL(), theme::MUTED()),
+    };
+    let row = ui
+        .row()
+        .h(h)
+        .px(px)
+        .rounded(5)
+        .border(1, c(border))
+        .bg(c(bg))
+        .items_center()
+        .justify_center()
+        .hover(|s| s.bg(c(if kind == 2 { theme::ACCENT() } else { theme::HOVER() })));
+    let row = if min_w > 0 { row.min_w(min_w) } else { row };
+    let (_, resp) = row.children_with_response(|ui| {
+        ui.text(label)
+            .text_size(fs)
+            .font_semibold()
+            .text_color(c(fg));
+    });
+    resp.clicked()
+}
+
 pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
     let Some(section) = shell.sidebar_panel else { return };
     if !matches!(section, "模型" | "技能" | "设置") { return; }
-    let w = 1080.min(vw - 16);
-    let h = (vh * 84 / 100).min(vh - 16);
-    // backdrop rgba(0,0,0,0.38): dim approximation via dark bg stack.
+    // Source responsive rules: settings.css:1533 surface width 1080px,
+    // max calc(100vw - 16px), height 84vh max calc(100dvh - 16px);
+    // @media (max-width: 640px) full screen, no border/radius, backdrop bg,
+    // header grid back/title/close, tabs hidden, split column.
+    let phone = vw <= 640;
+    let w = if phone { vw } else { 1080.min(vw - 16) };
+    let h = if phone { vh } else { (vh * 84 / 100).min(vh - 16) };
+    let x = (vw - w) / 2;
+    let y = (vh - h) / 2;
     ui.stack().fill().children(|ui| {
-        // backdrop rgba(0,0,0,0.38) over bg #1a1a1a ~= #101010.
-        ui.column().fill().bg(c(0x101010)).children(|_| {});
-        ui.column().absolute().left((vw - w) / 2).top((vh - h) / 2)
-            .w(w).h(h).bg(c(theme::BG())).rounded(8)
-            .border(1, c(theme::BORDER()))
-            .children(|ui| {
-                // header
-                ui.row().w_fill().h(50).pl(18).pr(52).items_center().children(|ui| {
-                    ui.text("设置").text_size(15).font_bold();
-                    ui.column().w(22).children(|_| {});
-                    for (tab, icon) in [
-                        ("常规", crate::icons::WebIcon::Settings),
-                        ("模型", crate::icons::WebIcon::Models),
-                        ("技能", crate::icons::WebIcon::Skills),
-                        ("子代理", crate::icons::WebIcon::Agents),
-                        ("插件", crate::icons::WebIcon::Plugins),
-                        ("MCP", crate::icons::WebIcon::Mcp),
-                    ] {
-                        let active = tab == section || (section == "设置" && tab == "常规");
-                        ui.stack().w(96).h(50).children(|ui| {
-                            ui.row().w(96).h(50).gap(5).items_center().justify_center()
-                                .children(|ui| {
-                                    crate::icons::draw(ui, icon, 16.0,
-                                        c(if active { theme::TEXT() } else { theme::MUTED() }));
-                                    ui.text(tab).text_size(12)
-                                        .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+        // backdrop: rgba(0,0,0,0.38) over bg #1a1a1a ≈ #101010; phone bg.
+        ui.column().fill().bg(c(if phone { theme::BG() } else { 0x101010 })).children(|_| {});
+        let surface = ui.column().absolute().left(x).top(y).w(w).h(h).bg(c(theme::BG()));
+        let surface = if phone {
+            surface
+        } else {
+            surface.rounded(8).p(1).border(1, c(theme::BORDER()))
+        };
+        let (_, sresp) = surface.children_with_response(|ui| {
+                // header: desktop has title + 6 tabs (96x50 gap2) + absolute
+                // close 30x30 at top10 right14; phone has back (accent 15 +
+                // chevron 20) / centered title 16 / close 44x44 fs24.
+                let (_, hresp) = ui.stack().w_fill().h(50).children_with_response(|ui| {
+                    if phone {
+                        let section_label = if section == "设置" { "设置" } else { section };
+                        ui.row().w_fill().h(50).px(4).items_center().children(|ui| {
+                            let (_, back) = ui.row().h(44).pl(2).pr(6).gap(2).items_center()
+                                .children_with_response(|ui| {
+                                    crate::icons::draw(ui, crate::icons::WebIcon::ChevronLeft, 20.0, c(theme::ACCENT()));
+                                    ui.text("设置").text_size(15).text_color(c(theme::ACCENT()));
                                 });
-                            if active {
-                                // ::after w24 h2 accent bottom center (:1610).
-                                ui.row().absolute().left(36).top(48).w(24).h(2)
-                                    .bg(c(theme::ACCENT())).children(|_| {});
-                            }
+                            let _ = back;
+                            ui.column().fill().children(|_| {});
                         });
-                    }
-                    ui.spacer();
-                    if ui.button("×").ghost().small().clicked() {
-                        shell.sidebar_panel = Some("文件");
+                        // title centered over full width (grid middle column).
+                        ui.row().absolute().left(44).top(0).w(vw - 88).h(50)
+                            .items_center().justify_center().children(|ui| {
+                                ui.text(section_label).text_size(16).font_bold();
+                            });
+                        let (_, close) = ui.row().absolute().right(0).top(0).w(44).h(44)
+                            .items_center().justify_center().rounded(5)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                ui.text("×").text_size(24).text_color(c(theme::MUTED()));
+                            });
+                        if close.clicked() {
+                            shell.sidebar_panel = Some("文件");
+                        }
+                    } else {
+                        ui.row().w_fill().h(50).pl(18).pr(52).items_center().children(|ui| {
+                            ui.text("设置").text_size(15).font_bold();
+                            ui.column().w(22).children(|_| {});
+                            ui.row().w_fill().h(50).gap(2).overflow_hidden().children(|ui| {
+                            for (tab, icon) in [
+                                ("常规", crate::icons::WebIcon::Settings),
+                                ("模型", crate::icons::WebIcon::Models),
+                                ("技能", crate::icons::WebIcon::Skills),
+                                ("子代理", crate::icons::WebIcon::Agents),
+                                ("插件", crate::icons::WebIcon::Plugins),
+                                ("MCP", crate::icons::WebIcon::Mcp),
+                            ] {
+                                let active = tab == section || (section == "设置" && tab == "常规");
+                                ui.stack().w(96).h(50).children(|ui| {
+                                    ui.row().w(96).h(50).gap(5).items_center().justify_center()
+                                        .children(|ui| {
+                                            crate::icons::draw_sw(ui, icon, 16.0,
+                                                c(if active { theme::TEXT() } else { theme::MUTED() }), 1.8);
+                                            ui.text(tab).text_size(12)
+                                                .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                        });
+                                    if active {
+                                        ui.row().absolute().left(36).top(48).w(24).h(2)
+                                            .bg(c(theme::ACCENT())).children(|_| {});
+                                    }
+                                });
+                            }
+                            });
+                        });
+                        let (_, close) = ui.row().absolute().right(14).top(10).w(30).h(30)
+                            .items_center().justify_center().rounded(5)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                ui.text("×").text_size(20).text_color(c(theme::MUTED()));
+                            });
+                        if close.clicked() {
+                            shell.sidebar_panel = Some("文件");
+                        }
                     }
                 });
-                ui.separator();
+                crate::geom::record("header", hresp.rect());
+                ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
                 if section == "设置" {
-                    // settings-general full width, no config header/sidebar/footer.
+                    // settings-general (settings.css:1787): width 100%, padding
+                    // 26px clamp(18px, 4vw, 40px) 40px; children max-width 600
+                    // centered; options max 428 / 420.
+                    let inner_w = w - if phone { 0 } else { 2 };
+                    let pad_x = ((vw as f32 * 0.04) as i32).clamp(18, 40);
+                    let col_w = 600.min(inner_w - 2 * pad_x).max(200);
+                    let grid_w = 428.min(col_w);
+                    let grid_inner = grid_w - 8;
+                    let tile_w = ((grid_inner - 40) / 5).max(36);
+                    let wide_w = ((grid_inner - 20) / 3).max(56);
+                    let opt_w = 420.min(col_w);
                     ui.scroll().fill().children(|ui| {
-                        ui.column().w_fill().pt(26).pb(40).items_center().children(|ui| {
-                            ui.column().w(600).gap(30).children(|ui| {
+                        ui.column().w_fill().pt(26).pb(40).px(pad_x).items_center().children(|ui| {
+                            ui.column().w(col_w).gap(30).children(|ui| {
                                 // 外观: theme-options grid max428 pad4 gap10 row40
                                 // (settings.css:1806), tile span3=76, wide span5.
                                 ui.column().gap(5).children(|ui| {
                                     ui.text("外观").text_size(13).font_bold();
-                                    ui.column().w(428).p(4).gap(10).children(|ui| {
-                                        ui.row().w(420).h(40).rounded(9).bg(c(theme::PANEL()))
+                                    ui.column().w(grid_w).p(4).gap(10).children(|ui| {
+                                        ui.row().w(grid_inner).h(40).rounded(9).bg(c(theme::PANEL()))
                                             .items_center().justify_center().children(|ui| {
                                                 ui.text("跟随系统").text_size(12);
                                             });
@@ -73,7 +160,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         ] {
                                             ui.row().gap(10).children(|ui| {
                                                 for (name, bg, accent) in row {
-                                                    ui.row().w(76).h(40).rounded(9).bg(c(bg))
+                                                    ui.row().w(tile_w).h(40).rounded(9).bg(c(bg))
                                                         .border(1, c(theme::BORDER()))
                                                         .items_center().justify_center().children(|ui| {
                                                             ui.text(name).text_size(12).font_bold()
@@ -84,7 +171,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         }
                                         ui.row().gap(10).children(|ui| {
                                             for (name, bg, accent) in [("高对比浅色", 0xffffff, 0x0034a0), ("高对比深色", 0x000000, 0xffd60a), ("Zenburn", 0x3f3f3f, 0xf0dfaf)] {
-                                                ui.row().w(133).h(40).rounded(9).bg(c(bg))
+                                                ui.row().w(wide_w).h(40).rounded(9).bg(c(bg))
                                                     .border(1, c(theme::BORDER()))
                                                     .items_center().justify_center().children(|ui| {
                                                         ui.text(name).text_size(11).font_bold()
@@ -101,16 +188,16 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     ui.text("填写本机已安装的字体名，多个用逗号分隔，留空使用默认。等宽字体用于代码和终端。仅保存在当前浏览器。")
                                         .text_size(11).text_color(c(theme::DIM()));
                                     for (label, value) in [("界面字体", "常规"), ("等宽字体", "常规"), ("聊天和终端字体大小", "14px"), ("聊天内容宽度", "820px")] {
-                                        ui.column().w(420).h(46).children(|ui| {
+                                        ui.column().w(opt_w).h(46).children(|ui| {
                                             ui.row().w_fill().h(28).gap(8).items_center().justify_between().children(|ui| {
                                                 ui.text(label).text_size(12);
                                                 ui.text(value).text_size(11).text_color(c(theme::DIM()));
                                             });
                                             // range track h4 + knob 12 accent.
                                             ui.stack().w_fill().h(12).children(|ui| {
-                                                ui.row().absolute().left(0).top(4).w(420).h(4)
+                                                ui.row().absolute().left(0).top(4).w(opt_w).h(4)
                                                     .rounded(2).bg(c(theme::HOVER())).children(|_| {});
-                                                ui.row().absolute().left(200).top(0).w(12).h(12)
+                                                ui.row().absolute().left(opt_w * 48 / 100).top(0).w(12).h(12)
                                                     .rounded(6).bg(c(theme::ACCENT())).children(|_| {});
                                             });
                                         });
@@ -124,7 +211,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 ] {
                                     ui.column().gap(5).children(|ui| {
                                         ui.text(heading).text_size(13).font_bold();
-                                        ui.column().w(420).gap(12).children(|ui| {
+                                        ui.column().w(opt_w).gap(12).children(|ui| {
                                             for label in labels {
                                                 ui.row().w_fill().h(28).gap(16).items_center().justify_between().children(|ui| {
                                                     ui.text(label).text_size(12);
@@ -142,7 +229,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 // 侧边栏/内置工具/网络代理/后台推送/语言 (geom 实测).
                                 ui.column().gap(5).children(|ui| {
                                     ui.text("侧边栏").text_size(13).font_bold();
-                                    ui.row().w(420).h(34).gap(16).items_center().justify_between().children(|ui| {
+                                    ui.row().w(opt_w).h(34).gap(16).items_center().justify_between().children(|ui| {
                                         ui.text("文件浏览器").text_size(12);
                                         ui.row().gap(8).children(|ui| {
                                             ui.text("会话下方").text_size(12);
@@ -163,7 +250,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 });
                                 ui.column().gap(5).children(|ui| {
                                     ui.text("网络代理").text_size(13).font_bold();
-                                    ui.row().w(420).h(28).gap(16).items_center().justify_between().children(|ui| {
+                                    ui.row().w(opt_w).h(28).gap(16).items_center().justify_between().children(|ui| {
                                         ui.text("启用代理").text_size(12);
                                         ui.stack().w(32).h(18).children(|ui| {
                                             ui.row().w(32).h(18).rounded(9).bg(c(theme::HOVER())).children(|_| {});
@@ -198,25 +285,32 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 // subtitle mono 11 dim + enable-all button right.
                 // 技能页无 subtitle 行 (geom: main y116 起).
                 if section == "模型" {
-                ui.row().w_fill().h(43).pl(18).pr(14).items_center().justify_between().children(|ui| {
-                    ui.text("~/.pi/agent/settings.json · enabledModels 13/27").text_size(11).text_color(c(theme::DIM()));
+                // enabled-models-banner: height 43 = pad 7 12 + line 15.4;
+                // key/facts mono 11 dim, enable-all button right.
+                let (_, presp) = ui.row().w_fill().h(43).pl(12).pr(12).gap(10).items_center().children_with_response(|ui| {
+                    ui.text("~/.pi/agent/settings.json · enabledModels 13/27")
+                        .text_size(11).mono().truncate().text_color(c(theme::DIM()));
                     ui.column().fill().children(|_| {});
-                    ui.button("启用全部模型").outline().small();
+                    config_button(ui, "启用全部模型", 0, true, 88);
                 });
+                crate::geom::record("panel_header", presp.rect());
                 }
                 // main split: sidebar y159 h524, footer y683 h52.
-                ui.row().h(if section == "模型" { 524 } else { 567 }).children(|ui| {
-                    ui.column().w(240).h_fill().bg(c(theme::PANEL())).children(|ui| {
+                ui.row().w_fill().h_fill().children(|ui| {
+                    let (_, bresp) = ui.column().w(if phone { vw } else { 239 }).h_fill().bg(c(theme::PANEL())).children_with_response(|ui| {
                         ui.scroll().fill().children(|ui| {
                             ui.column().px(6).py(8).children(|ui| {
                                 if section == "模型" {
-                                    // Provider groups (ModelsConfig): provider row
-                                    // h30, model items pl26, counts n/n.
-                                    // Providers from models.json (ModelsConfig data
-                                    // source), enabled count from settings
-                                    // enabledModels patterns (cpa/** = all).
+                                    // Phone data-pane rows: 44px, 14px text.
+                                    let row_h = if phone { 44 } else { 30 };
+                                    let row_fs = if phone { 14 } else { 12 };
+                                    // Provider groups (ModelsConfig): built-in
+                                    // providers first (ProviderIcon 16 + text +
+                                    // mono 10 badge), 4px/8px divider, then
+                                    // custom providers (chip 11 dim + text +
+                                    // badge), 30px rows, models pl26.
                                     let home = std::env::var("HOME").unwrap_or_default();
-                                    let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+                                    let mut groups: Vec<(String, Vec<(String, bool)>)> = Vec::new();
                                     if let Ok(text) = std::fs::read_to_string(
                                         format!("{home}/.pi/agent/models.json")) {
                                         use crate::lib::codemode_settings::SettingsValue as SV;
@@ -227,10 +321,17 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                     let ids = match cfg.as_object()
                                                         .and_then(|o| o.get("models")) {
                                                         Some(SV::Array(items)) => items.iter()
-                                                            .filter_map(|m| match m.as_object()
-                                                                .and_then(|o| o.get("id")) {
-                                                                Some(SV::String(id)) => Some(id.clone()),
-                                                                _ => None,
+                                                            .filter_map(|m| {
+                                                                let o = m.as_object()?;
+                                                                let id = match o.get("id") {
+                                                                    Some(SV::String(id)) => id.clone(),
+                                                                    _ => return None,
+                                                                };
+                                                                let reasoning = match o.get("reasoning") {
+                                                                    Some(SV::Bool(b)) => *b,
+                                                                    _ => false,
+                                                                };
+                                                                Some((id, reasoning))
                                                             }).collect(),
                                                         _ => Vec::new(),
                                                     };
@@ -242,40 +343,69 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     if groups.is_empty() {
                                         for (provider, id) in &shell.models {
                                             if let Some(g) = groups.iter_mut().find(|g| &g.0 == provider) {
-                                                g.1.push(id.clone());
+                                                g.1.push((id.clone(), false));
                                             } else {
-                                                groups.push((provider.clone(), vec![id.clone()]));
+                                                groups.push((provider.clone(), vec![(id.clone(), false)]));
                                             }
                                         }
                                     }
-                                    // Built-in provider row (web: Cloudflare
-                                    // Workers AI 0/14 above custom providers).
-                                    ui.row().h(30).px(8).gap(8).items_center().rounded(5)
+                                    ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5)
                                         .children(|ui| {
-                                            ui.text("Cloudflare Workers AI").text_size(12).truncate();
+                                            crate::icons::draw(ui, crate::icons::WebIcon::Cloudflare, 16.0, c(theme::TEXT()));
+                                            ui.text("Cloudflare Workers AI").text_size(row_fs).truncate();
                                             ui.spacer();
-                                            ui.text("0/14").text_size(11).text_color(c(theme::DIM()));
+                                            ui.text("0/14").text_size(10).mono().text_color(c(theme::DIM()));
                                         });
+                                    ui.row().w_fill().h(1).mx(8).my(4).bg(c(theme::BORDER())).children(|_| {});
+                                    ui.column().gap(0).children(|ui| {
                                     for (provider, ids) in &groups {
-                                        // aria-current bg-selected weight600.
-                                        ui.row().h(30).px(8).gap(8).items_center().rounded(5)
+                                        ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5)
                                             .bg(c(theme::SELECTED()))
                                             .children(|ui| {
-                                                ui.text(provider).text_size(12).font_bold().truncate();
+                                                crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::DIM()));
+                                                ui.text(provider).text_size(row_fs).font_bold().truncate();
                                                 ui.spacer();
                                                 ui.text(&format!("{}/{}", ids.len(), ids.len()))
-                                                    .text_size(11).text_color(c(theme::DIM()));
+                                                    .text_size(10).mono().text_color(c(theme::DIM()));
                                             });
-                                        for id in ids {
-                                            ui.row().h(30).pl(26).pr(8).items_center().rounded(5)
+                                        for (id, reasoning) in ids {
+                                            ui.row().w_fill().h(row_h).pl(26).pr(8).gap(8).items_center().rounded(5)
                                                 .children(|ui| {
-                                                    ui.text(id).text_size(12).truncate();
+                                                    // ConfigSidebarText: id → text-muted.
+                                                    ui.text(id).text_size(row_fs).truncate()
+                                                        .text_color(c(theme::MUTED()));
+                                                    if *reasoning {
+                                                        // reasoning badge T: fs9 pad 1/4, indigo
+                                                        // rgba(99,102,241,0.12) bg / 0.8 fg over panel.
+                                                        ui.spacer();
+                                                        ui.row().px(4).py(1).rounded(3)
+                                                            .bg(c(0x2b2c3d))
+                                                            .children(|ui| {
+                                                                ui.text("T").text_size(9)
+                                                                    .text_color(c(0x5659c8));
+                                                            });
+                                                    }
                                                 });
                                         }
+                                        // models-sidebar-model-footer: + 模型 (flex1
+                                        // pl26 pr4), sort A–Z 36x30, 选择 32x30.
+                                        ui.row().h(row_h).w_fill().gap(0).items_center().children(|ui| {
+                                            ui.row().h(row_h).w_fill().pl(26).pr(4)
+                                                .items_center().rounded(5)
+                                                .hover(|s| s.bg(c(theme::HOVER())))
+                                                .children(|ui| {
+                                                    ui.text("+ 模型").text_size(row_fs).text_color(c(theme::DIM()));
+                                                });
+                                            ui.row().w(if phone { 40 } else { 36 }).h(if phone { 44 } else { 30 }).items_center().justify_center().rounded(5)
+                                                .children(|ui| {
+                                                    ui.text("A–Z").text_size(if phone { 12 } else { 10 }).text_color(c(theme::DIM()));
+                                                });
+                                            ui.row().w(if phone { 48 } else { 32 }).h(if phone { 44 } else { 30 }).items_center().justify_center().rounded(5)
+                                                .children(|ui| {
+                                                    ui.text("选择").text_size(if phone { 12 } else { 10 }).text_color(c(theme::DIM()));
+                                                });
+                                        });
                                     }
-                                    ui.row().h(30).px(8).items_center().children(|ui| {
-                                        ui.text("+ 添加 Provider").text_size(12)
-                                            .text_color(c(theme::MUTED()));
                                     });
                                 } else if section == "技能" {
                                     // config-sidebar-message is-empty pad10/8 fs12.
@@ -293,28 +423,50 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 }
                             });
                         });
+                        // config-list-action: border-top 1 + pad 9 6 + h30 button.
+                        if section == "模型" {
+                            let act_h = if phone { 44 } else { 30 };
+                            ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
+                            ui.row().w_fill().px(6).py(8).children(|ui| {
+                                ui.row().w_fill().h(act_h).px(8).gap(6)
+                                    .items_center().rounded(5)
+                                    .hover(|s| s.bg(c(theme::HOVER())))
+                                    .children(|ui| {
+                                        crate::icons::draw(ui, crate::icons::WebIcon::Plus, 13.0, c(theme::DIM()));
+                                        ui.text("添加 Provider").text_size(if phone { 14 } else { 12 }).text_color(c(theme::DIM()));
+                                    });
+                            });
+                        }
                     });
-                    ui.column().w(838).h_fill().p(20).children(|ui| {
+                    crate::geom::record("sidebar", bresp.rect());
+                    if !phone {
+                    ui.row().w(1).h_fill().bg(c(theme::BORDER())).children(|_| {});
+                    let (_, dresp) = ui.column().w_fill().h_fill().p(20).overflow_hidden().children_with_response(|ui| {
                         if section == "模型" {
                             // detail-stack gap16, heading gap4 (geom_scene).
-                            ui.column().w(798).gap(16).children(|ui| {
-                                ui.row().w_fill().h(28).gap(12).items_center().justify_between().children(|ui| {
-                                    ui.text("PROVIDER").text_size(11).font_bold().text_color(c(theme::DIM()));
-                                    ui.row().gap(8).items_center().children(|ui| {
-                                        // config-switch 32x18 radius9 accent (:1399),
-                                        // knob 12x12 top2 left2 (:1443).
-                                        ui.stack().w(32).h(18).children(|ui| {
-                                            ui.row().w(32).h(18).rounded(9)
-                                                .bg(c(theme::ACCENT())).children(|_| {});
-                                            ui.row().absolute().left(17).top(3).w(12).h(12)
-                                                .rounded(6).bg(c(theme::TEXT())).children(|_| {});
+                            ui.column().w_fill().gap(16).children(|ui| {
+                                // config-detail-heading: header h28 + note
+                                // (fs11 text-dim) in a column gap 4 → 48.5 tall
+                                // (web y179..227.5), then stack gap16 → field0
+                                // lands at y243.5.
+                                ui.column().w_fill().gap(4).children(|ui| {
+                                    ui.row().w_fill().h(28).gap(12).items_center().justify_between().children(|ui| {
+                                        ui.text("PROVIDER").text_size(11).font_semibold().text_color(c(theme::DIM()));
+                                        ui.row().gap(8).items_center().children(|ui| {
+                                            ui.stack().w(32).h(18).children(|ui| {
+                                                ui.row().w(32).h(18).rounded(9)
+                                                    .bg(c(theme::ACCENT())).children(|_| {});
+                                                ui.row().absolute().left(17).top(3).w(12).h(12)
+                                                    .rounded(6).bg(c(theme::TEXT())).children(|_| {});
+                                            });
+                                            config_button(ui, "删除", 1, true, 44);
                                         });
-                                        ui.button("删除").outline().small();
                                     });
-                                });
-                                ui.row().w_fill().justify_end().children(|ui| {
-                                    ui.text("至少需要保留一个启用的模型。").text_size(11)
-                                        .text_color(c(theme::DIM()));
+                                    ui.row().w_fill().justify_end().children(|ui| {
+                                        // .config-detail-heading-note: 11px, lh 1.5 → 16.5.
+                                        ui.text("至少需要保留一个启用的模型。").text_size(11)
+                                            .line_height(16.5).text_color(c(theme::DIM()));
+                                    });
                                 });
                                 // Field values from models.json first provider;
                                 // apiKey masked, never shown raw.
@@ -351,28 +503,55 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         .iter().map(|l| (l.to_string(), String::new())).collect();
                                 }
                                 for (label, value) in &field_values {
+                                    let is_api = label == "API";
+                                    let is_key = label == "API Key";
                                     ui.column().w_fill().gap(5).children(|ui| {
-                                        ui.text(label).text_size(11).text_color(c(theme::MUTED()));
-                                        ui.row().w_fill().h(32).px(10).items_center().rounded(6)
-                                            .border(1, c(theme::BORDER())).children(|ui| {
-                                                ui.text(value).text_size(12).truncate();
-                                            });
+                                        ui.text(label).text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
+                                        let input = ui.row().w_fill().h(if is_api { 30 } else { 32 }).px(9).items_center().rounded(5)
+                                            .border(1, c(theme::BORDER())).bg(c(theme::BG()));
+                                        let input = if is_api { input.gap(4).justify_between() } else { input };
+                                        input.children(|ui| {
+                                            ui.text(value).text_size(12).truncate();
+                                            if is_api {
+                                                crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
+                                            } else if is_key {
+                                                ui.spacer();
+                                                crate::icons::draw(ui, crate::icons::WebIcon::Eye, 14.0, c(theme::DIM()));
+                                            }
+                                        });
                                     });
                                 }
                                 ui.column().w_fill().gap(5).children(|ui| {
-                                    ui.text("Headers").text_size(11).text_color(c(theme::MUTED()));
-                                    ui.row().children(|ui| {
-                                        ui.button("+ 添加 Header").outline().small();
+                                    ui.text("Headers").text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
+                                    ui.row().w_fill().gap(6).children(|ui| {
+                                        ui.row().h(28).px(9).gap(5).rounded(5)
+                                            .border(1, c(theme::BORDER()))
+                                            .items_center().justify_center()
+                                            .hover(|s| s.bg(c(theme::HOVER())))
+                                            .children(|ui| {
+                                                ui.text("+ 添加 Header").text_size(11).text_color(c(theme::MUTED()));
+                                            });
                                     });
                                 });
-                                ui.separator();
-                                ui.row().children(|ui| {
-                                    ui.button("导入模型…").outline().small();
+                                // import-model section: one stack child,
+                                // border-top 1 + padding-top 14 + h30 button
+                                // (web y645.1 h45 → button y660.1).
+                                ui.column().w_fill().gap(0).children(|ui| {
+                                    ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
+                                    ui.row().w_fill().pt(14).children(|ui| {
+                                        ui.row().h(30).px(12).rounded(5)
+                                            .border(1, c(theme::BORDER()))
+                                            .items_center().justify_center()
+                                            .hover(|s| s.bg(c(theme::HOVER())))
+                                            .children(|ui| {
+                                                ui.text("导入模型…").text_size(11).text_color(c(theme::MUTED()));
+                                            });
+                                    });
                                 });
                             });
                         } else if section == "技能" {
                             // config-empty-state grid center min-height160 (:825).
-                            ui.column().w(798).h(527).items_center().justify_center().children(|ui| {
+                            ui.column().w_fill().h_fill().items_center().justify_center().children(|ui| {
                                 ui.text("选择技能").text_size(12).text_color(c(theme::DIM()));
                             });
                         } else {
@@ -388,19 +567,27 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             });
                         }
                     });
+                    crate::geom::record("detail", dresp.rect());
+                    }
                 });
-                ui.separator();
+                ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
                 // config-footer h52 pad 9 14 gap8.
-                ui.row().w_fill().h(52).px(14).items_center().gap(8).justify_between().children(|ui| {
-                    ui.text("已打开的会话：重选该模型后生效。").text_size(11).text_color(c(theme::MUTED()));
+                // config-footer h52 incl top border (separator above is the
+                // border) → content row 51.
+                let (_, fresp) = ui.row().w_fill().h(51).px(14).items_center().gap(8).justify_between().children_with_response(|ui| {
+                    ui.text("已打开的会话：重选该模型后生效。").text_size(11).truncate().text_color(c(theme::DIM()));
                     ui.column().fill().children(|_| {});
-                    // config-button-default min-width96 h32.
-                    ui.row().w(96).h(32).rounded(6).bg(c(theme::ACCENT()))
-                        .items_center().justify_center().children(|ui| {
-                            ui.text("保存").text_size(12).font_bold()
-                                .text_color(c(0x1a1a1a));
+                    let (_, save) = ui.row().w(96).h(32).rounded(5)
+                        .bg(c(theme::ACCENT())).border(1, c(theme::ACCENT()))
+                        .items_center().justify_center()
+                        .children_with_response(|ui| {
+                            ui.text("保存").text_size(12).font_semibold()
+                                .text_color(c(0x182234));
                         });
+                    let _ = save;
                 });
+                crate::geom::record("footer", fresp.rect());
             });
+        crate::geom::record("surface", sresp.rect());
     });
 }

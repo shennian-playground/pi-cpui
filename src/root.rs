@@ -7,6 +7,8 @@
 pub mod app;
 pub mod fonts;
 pub mod icons;
+pub mod geom;
+pub mod svg_path;
 pub mod components;
 #[allow(special_module_name)]
 pub mod lib;

@@ -6,7 +6,7 @@
 //! (panel toggle divider side, chip proportions, eye curvature, volume arcs).
 //! These draw the source geometry instead.
 
-use cpui::{Color, LineCap, LineJoin, Painter, Path, Rect, Response, StrokeStyle, Ui};
+use cpui::{Color, FillRule, LineCap, LineJoin, Painter, Path, Rect, Response, StrokeStyle, Ui};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WebIcon {
@@ -42,12 +42,14 @@ pub enum WebIcon {
     Wrench,
     Tools,
     ChevronDown,
+    ChevronLeft,
     File,
     Models,
     Skills,
     Settings,
     Mcp,
     Plugins,
+    Cloudflare,
     // ChatInput send (14 grid, stroke 2)
     Send,
     // AppShell stats (10 grid, stroke 1.2)
@@ -105,7 +107,11 @@ fn rrect(p: &mut Painter<'_>, k: f32, sw: f32, color: Color, x: f32, y: f32, w: 
 }
 
 fn paint(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color) {
-    const S: f32 = 2.0;
+    paint_scaled(p, icon, k, color, 1.0)
+}
+
+fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_scale: f32) {
+    let S: f32 = 2.0 * sw_scale;
     match icon {
         WebIcon::PanelLeft => {
             rrect(p, k, S, color, 3.0, 3.0, 18.0, 18.0, 2.0);
@@ -246,7 +252,7 @@ fn paint(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color) {
             p.stroke_path(&path, stroke(S * k), color);
         }
         WebIcon::FolderPlus => {
-            paint(p, WebIcon::Folder, k, color);
+            paint_scaled(p, WebIcon::Folder, k, color, sw_scale);
             line(p, k, S, color, (12.0, 11.0), (12.0, 16.0));
             line(p, k, S, color, (9.5, 13.5), (14.5, 13.5));
         }
@@ -340,6 +346,9 @@ fn paint(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color) {
         }
         WebIcon::ChevronDown => {
             poly(p, k, S, color, &[(6.0, 9.0), (12.0, 15.0), (18.0, 9.0)], false);
+        }
+        WebIcon::ChevronLeft => {
+            poly(p, k, S, color, &[(15.0, 18.0), (9.0, 12.0), (15.0, 6.0)], false);
         }
         WebIcon::File => {
             // SidebarIcons FileIcon: M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2
@@ -442,6 +451,20 @@ fn paint(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color) {
                 (18.47, 2.53), (14.71, 6.29), (14.70, 6.30),
             ];
             poly(p, k, S, color, PTS, false);
+        }
+        WebIcon::Cloudflare => {
+            // /provider-icons.svg#cloudflare (24 grid, two filled paths).
+            let p1 = crate::svg_path::parse_scaled(
+                "M16.493 17.4c.135-.52.08-.983-.161-1.338-.215-.328-.592-.519-1.05-.519l-8.663-.109a.148.148 0 01-.135-.082c-.027-.054-.027-.109-.027-.163.027-.082.108-.164.189-.164l8.744-.11c1.05-.054 2.153-.9 2.556-1.937l.511-1.31c.027-.055.027-.11.027-.164C17.92 8.91 15.66 7 12.942 7c-2.503 0-4.628 1.638-5.381 3.903a2.432 2.432 0 00-1.803-.491c-1.21.109-2.153 1.092-2.287 2.32-.027.328 0 .628.054.9C1.56 13.688 0 15.326 0 17.319c0 .19.027.355.027.545 0 .082.08.137.161.137h15.983c.08 0 .188-.055.215-.164l.107-.437",
+                k,
+            );
+            let p2 = crate::svg_path::parse_scaled(
+                "M19.238 11.75h-.242c-.054 0-.108.054-.135.109l-.35 1.2c-.134.52-.08.983.162 1.338.215.328.592.518 1.05.518l1.855.11c.054 0 .108.027.135.082.027.054.027.109.027.163-.027.082-.108.164-.188.164l-1.91.11c-1.05.054-2.153.9-2.557 1.937l-.134.355c-.027.055.026.137.107.137h6.592c.081 0 .162-.055.162-.137.107-.41.188-.846.188-1.31-.027-2.62-2.153-4.777-4.762-4.777",
+                k,
+            );
+            p.fill_path(&p1, FillRule::NonZero, Color::hex(0xF38020));
+            p.fill_path(&p2, FillRule::NonZero, Color::hex(0xFCAD32));
+            let _ = color;
         }
         WebIcon::Lightbulb => {
             // ChatInput.tsx:2879 (11x11): M9.5 2A5.5 5.5 0 0 0 4 7.5c0 1.7.78
@@ -547,8 +570,14 @@ fn paint(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color) {
 /// Draw an icon at logical `size` px in `color`; passive so parent rows keep
 /// the pointer for their own click targets.
 pub fn draw(ui: &mut Ui<'_>, icon: WebIcon, size: f32, color: Color) -> Response {
+    draw_sw(ui, icon, size, color, 2.0)
+}
+
+/// Draw with an explicit source stroke width (SettingsSectionIcon uses 1.8).
+pub fn draw_sw(ui: &mut Ui<'_>, icon: WebIcon, size: f32, color: Color, stroke_width: f32) -> Response {
     let k = size / icon.viewbox();
+    let scale = stroke_width / 2.0;
     ui.canvas(size, size)
         .pointer_events_none()
-        .paint(|p| paint(p, icon, k, color))
+        .paint(|p| paint_scaled(p, icon, k, color, scale))
 }

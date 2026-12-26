@@ -47,17 +47,75 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     ui.column().w(240).h_fill().bg(c(theme::PANEL())).children(|ui| {
                         ui.scroll().fill().children(|ui| {
                             ui.column().px(6).py(8).children(|ui| {
-                                for line in shell.sidebar_panel_lines() {
-                                    ui.row().h(30).px(8).items_center().rounded(5)
-                                        .children(|ui| {
-                                            ui.text(&line).text_size(12).truncate();
-                                        });
+                                if section == "模型" {
+                                    // Provider groups (ModelsConfig): provider row
+                                    // h30, model items pl26, counts n/n.
+                                    let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+                                    for (provider, id) in &shell.models {
+                                        if let Some(g) = groups.iter_mut().find(|g| &g.0 == provider) {
+                                            g.1.push(id.clone());
+                                        } else {
+                                            groups.push((provider.clone(), vec![id.clone()]));
+                                        }
+                                    }
+                                    for (provider, ids) in &groups {
+                                        ui.row().h(30).px(8).gap(8).items_center().rounded(5)
+                                            .children(|ui| {
+                                                ui.text(provider).text_size(12).truncate();
+                                                ui.spacer();
+                                                ui.text(&format!("{}/{}", ids.len(), ids.len()))
+                                                    .text_size(11).text_color(c(theme::DIM()));
+                                            });
+                                        for id in ids {
+                                            ui.row().h(30).pl(26).pr(8).items_center().rounded(5)
+                                                .children(|ui| {
+                                                    ui.text(id).text_size(12).truncate();
+                                                });
+                                        }
+                                    }
+                                    ui.row().h(30).px(8).items_center().children(|ui| {
+                                        ui.text("+ 添加 Provider").text_size(12)
+                                            .text_color(c(theme::MUTED()));
+                                    });
+                                } else {
+                                    for line in shell.sidebar_panel_lines() {
+                                        ui.row().h(30).px(8).items_center().rounded(5)
+                                            .children(|ui| {
+                                                ui.text(&line).text_size(12).truncate();
+                                            });
+                                    }
                                 }
                             });
                         });
                     });
-                    ui.column().fill().p(20).children(|ui| {
-                        ui.text(section).text_size(12).text_color(c(theme::MUTED()));
+                    ui.column().w(838).h_fill().p(20).children(|ui| {
+                        if section == "模型" {
+                            // detail-stack gap16, heading gap4 (geom_scene).
+                            ui.column().w(798).gap(16).children(|ui| {
+                                ui.row().w_fill().h(28).gap(12).items_center().justify_between().children(|ui| {
+                                    ui.text("PROVIDER").text_size(11).font_bold().text_color(c(theme::DIM()));
+                                    ui.row().gap(8).items_center().children(|ui| {
+                                        ui.button("删除").outline().small();
+                                    });
+                                });
+                                ui.row().w_fill().justify_end().children(|ui| {
+                                    ui.text("至少需要保留一个启用的模型。").text_size(11)
+                                        .text_color(c(theme::DIM()));
+                                });
+                                for label in ["Provider ID", "显示名称", "Base URL", "API Key", "API"] {
+                                    ui.column().w_fill().gap(5).children(|ui| {
+                                        ui.text(label).text_size(11).text_color(c(theme::MUTED()));
+                                        ui.row().w_fill().h(32).px(10).items_center().rounded(6)
+                                            .border(1, c(theme::BORDER())).children(|_| {});
+                                    });
+                                }
+                                ui.row().children(|ui| {
+                                    ui.button("导入模型…").outline().small();
+                                });
+                            });
+                        } else {
+                            ui.text(section).text_size(12).text_color(c(theme::MUTED()));
+                        }
                     });
                 });
                 ui.separator();

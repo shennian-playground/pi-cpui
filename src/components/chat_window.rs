@@ -1707,6 +1707,14 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     let empty_new = is_empty_new(false, messages.len(), streaming, streaming);
     let rail = false;
     let _ = shows_minimap_rail(lay.mobile, empty_new);
+    // Same inner box as the composer: 16 left, right 62 (52+scrollbar 10),
+    // minus the 36 minimap column when CPUI lays it out as a flex column.
+    let turns = messages
+        .iter()
+        .filter(|m| m.role == crate::model::Role::User)
+        .count();
+    let minimap_col = crate::components::minimap::minimap_visible(lay.width) && turns > 0;
+    let pad_r = if lay.mobile { 16 } else if minimap_col { 26 } else { 62 };
     let mut toggled: Vec<usize> = Vec::new();
 
     ui.row().fill().children(|ui| {
@@ -1750,12 +1758,17 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             // the session gets. Stick to the end while streaming.
             let toggled_cell = std::cell::RefCell::new(Vec::new());
             let model_label = shell.model_label.clone();
+            // Web scroller padding-top 14 from body 36; CPUI body starts at
+            // 37 (topbar border drawn as a row), so 13 lands rows at y=50.
+            if !messages.is_empty() {
+                ui.row().h(13).children(|_| {});
+            }
             let list = if messages.is_empty() { None } else { Some(ui.list(messages.len())
                 .estimated_row_height(72)
                 .fill()
                 .show(|ui, index| {
                     let msg = &messages[index];
-                    ui.row().w_fill().py(8).children(|ui| {
+                    ui.row().w_fill().pl(16).pr(pad_r).mb(16).children(|ui| {
                         ui.spacer();
                         ui.column().w(lay.content_w).children(|ui| {
                             let header_label = if msg.role == crate::model::Role::Tool && index > 0 && messages[index - 1].role == crate::model::Role::Tool { "" } else { &model_label };

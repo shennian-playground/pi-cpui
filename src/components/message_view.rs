@@ -3993,9 +3993,10 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
             .max_w(content_w * 85 / 100) // maxWidth 85%
             .children(|ui| markdown::render(ui, &normalized));
     });
-    // Bottom row: timestamp right, 10px dim, marginTop 3.
+    // Bottom row: the actions row's height (22, web y94.8..116.8),
+    // timestamp right 10px dim, marginTop 3.
     if timestamp_ms > 0 {
-        ui.row().w_fill().mt(3).gap(6).items_center().children(|ui| {
+        ui.row().w_fill().mt(3).h(22).gap(6).items_center().children(|ui| {
             ui.spacer();
             ui.text(&format_message_time(timestamp_ms)).text_size(10).text_color(c(theme::DIM()));
         });

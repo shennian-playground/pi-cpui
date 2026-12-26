@@ -120,7 +120,11 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
     // ChatWindow: minimap room kept while it hides (desktop always),
     // composer 52px = 16 + 36 rail.
     let minimap = !mobile;
-    let avail = width as i32 - sidebar_w - if minimap { theme::MINIMAP_W } else { 0 } - 32;
+    // Web transcript/composer inner: minimap room 36 + scrollbar gutter 10
+    // + side padding 32 (ChatWindow.tsx scrollbar-subtle [scrollbar-gutter:stable]).
+    let avail = width as i32 - sidebar_w
+        - if minimap { theme::MINIMAP_W + 10 } else { 0 }
+        - 32;
     let content_w = theme::CONTENT_W.min(avail).max(280);
     Layout { width, mobile, compact, sidebar_w, content_w, minimap }
 }

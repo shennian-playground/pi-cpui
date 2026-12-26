@@ -1371,6 +1371,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .text_color(c(context_percent_color(usage.percent)));
                 ui.text(context_text)
                     .text_size(11)
+                    .truncate()
                     .text_color(c(context_percent_color(usage.percent)));
             }
             vsep(ui);

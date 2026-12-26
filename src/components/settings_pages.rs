@@ -429,3 +429,228 @@ pub fn footer_summary(section: &str) -> Option<String> {
         _ => None,
     }
 }
+
+// ── General settings page (settings.css settings-general-*) ─────────────────
+fn section_title(ui: &mut Ui<'_>, title: &str) {
+    ui.row().w_fill().h(19).mb(5).items_center().children(|ui| {
+        ui.text(title).text_size(13).font_bold().line_height(19.5)
+            .text_color(c(theme::TEXT()));
+    });
+}
+
+fn section_desc(ui: &mut Ui<'_>, text: &str) {
+    ui.column().w_fill().mb(12).children(|ui| {
+        ui.text(text).text_size(11).line_height(16.5).text_color(c(theme::DIM()));
+    });
+}
+
+fn slider_row(ui: &mut Ui<'_>, width: i32, pct: f32) {
+    // Chrome accent-color range (measured from web): 8px track (1px #858585
+    // outline, #3b3b3b fill, #a4c2f4 filled part) and a 16px accent thumb.
+    ui.stack().w(width).h(16).children(|ui| {
+        ui.row().absolute().left(0).top(4).w(width).h(8).rounded(4)
+            .border(1, c(0x858585)).bg(c(0x3b3b3b)).children(|_| {});
+        let left = ((width as f32 - 16.0) * pct).round().max(0.0) as i32;
+        let fill_w = (left + 8).clamp(2, width);
+        ui.row().absolute().left(0).top(5).w(fill_w).h(6)
+            .bg(c(theme::ACCENT())).children(|_| {});
+        ui.row().absolute().left(left).top(0).w(16).h(16).rounded(8)
+            .bg(c(theme::ACCENT())).children(|_| {});
+    });
+}
+
+fn reset_button(ui: &mut Ui<'_>) {
+    ui.row().w(28).h(28).rounded(5).items_center().justify_center()
+        .hover(|s| s.bg(c(theme::HOVER())))
+        .children(|ui| {
+            // settings-chat-reset ghost icon: Refresh 14, stroke 1.8, dim.
+            crate::icons::draw_sw(ui, crate::icons::WebIcon::Refresh, 14.0, c(theme::DIM()), 1.8);
+        });
+}
+
+fn serif_input(ui: &mut Ui<'_>, width: i32, h: i32, mono: bool, placeholder: &str) {
+    ui.row().w(width).h(h).px(8).rounded(5)
+        .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+        .items_center().children(|ui| {
+            if mono {
+                ui.text(placeholder).text_size(12).mono().truncate().text_color(c(theme::DIM()));
+            } else {
+                ui.text(placeholder).text_size(12).truncate().text_color(c(theme::DIM()));
+            }
+        });
+}
+
+pub fn general_typography(ui: &mut Ui<'_>, opt_w: i32, phone: bool) {
+    section_title(ui, "字体与排版");
+    section_desc(ui, "填写本机已安装的字体名，多个用逗号分隔，留空使用默认。等宽字体用于代码和终端。仅保存在当前浏览器。");
+    let label_w = 52;
+    let out_w = 67;
+    let input_w = (opt_w - label_w - out_w - 28 - 24).max(60);
+    ui.column().w(opt_w).gap(12).children(|ui| {
+        // Two font rows: label 52 / input flex / weight 67 / reset 28,
+        // gaps 8; weight slider full width below (h16, margin-top 2).
+        for (label, mono, placeholder) in [
+            ("界面字体", false, "系统默认"),
+            ("等宽字体", true, "默认 Noto Sans Mono"),
+        ] {
+            ui.column().w(opt_w).gap(2).children(|ui| {
+                ui.row().w(opt_w).h(28).gap(8).items_center().children(|ui| {
+                    ui.row().w(label_w).items_center().children(|ui| {
+                        ui.text(label).text_size(12).truncate().text_color(c(theme::TEXT()));
+                    });
+                    serif_input(ui, input_w, if phone { 32 } else { 26 }, mono, placeholder);
+                    ui.row().w(out_w).justify_end().items_center().children(|ui| {
+                        ui.text("常规").text_size(11).text_color(c(theme::MUTED()));
+                    });
+                    reset_button(ui);
+                });
+                slider_row(ui, opt_w, 0.6);
+            });
+        }
+        // Chat content font size (14 in 12..24) and width (820 = min).
+        for (label, value, pct) in [
+            ("聊天和终端字体大小", "14px", 2.0 / 12.0),
+            ("聊天内容宽度", "820px", 0.0),
+        ] {
+            ui.column().w(opt_w).gap(2).children(|ui| {
+                ui.row().w(opt_w).h(28).gap(8).items_center().children(|ui| {
+                    ui.text(label).text_size(12).truncate().text_color(c(theme::TEXT()));
+                    ui.spacer();
+                    ui.text(value).text_size(11).text_color(c(theme::MUTED()));
+                    reset_button(ui);
+                });
+                slider_row(ui, opt_w, pct);
+            });
+        }
+    });
+}
+
+fn segmented(ui: &mut Ui<'_>, options: &[(&str, bool)]) {
+    ui.row().gap(3).p(3).rounded(6).border(1, c(theme::BORDER()))
+        .items_center().children(|ui| {
+            for (label, selected) in options {
+                let row = ui.row().h(26).px(10).rounded(4).items_center().justify_center();
+                let row = if *selected { row.bg(c(theme::SELECTED())) } else { row };
+                row.children(|ui| {
+                    if *selected {
+                        ui.text(*label).text_size(12).font_semibold().text_color(c(theme::ACCENT()));
+                    } else {
+                        ui.text(*label).text_size(12).text_color(c(theme::MUTED()));
+                    }
+                });
+            }
+        });
+}
+
+fn switch_option(ui: &mut Ui<'_>, opt_w: i32, label: &str, checked: bool) {
+    ui.row().w(opt_w).h(28).gap(16).items_center().justify_between().children(|ui| {
+        ui.text(label).text_size(12).text_color(c(theme::TEXT()));
+        if checked { checked_switch(ui); } else { unchecked_switch(ui); }
+    });
+}
+
+fn segmented_option(ui: &mut Ui<'_>, opt_w: i32, label: &str, options: &[(&str, bool)]) {
+    ui.row().w(opt_w).h(34).gap(16).items_center().justify_between().children(|ui| {
+        ui.text(label).text_size(12).text_color(c(theme::TEXT()));
+        segmented(ui, options);
+    });
+}
+
+pub fn general_chat(ui: &mut Ui<'_>, opt_w: i32) {
+    section_title(ui, "对话");
+    ui.column().w(opt_w).gap(12).children(|ui| {
+        switch_option(ui, opt_w, "默认展开思考块", true);
+        switch_option(ui, opt_w, "选中文字时显示操作浮窗", true);
+        segmented_option(ui, opt_w, "发送按键", &[("Enter", true), ("Ctrl/Cmd+Enter", false)]);
+        segmented_option(ui, opt_w, "引导消息", &[("逐条送达", true), ("一次全部送达", false)]);
+        segmented_option(ui, opt_w, "后续消息", &[("逐条送达", false), ("一次全部送达", true)]);
+    });
+}
+
+pub fn general_prompt(ui: &mut Ui<'_>, col_w: i32, opt_w: i32) {
+    section_title(ui, "提示");
+    ui.column().w(opt_w).gap(12).children(|ui| {
+        switch_option(ui, opt_w, "缓存未命中", true);
+        switch_option(ui, opt_w, "缓存预热", true);
+        switch_option(ui, opt_w, "压缩费用", true);
+        switch_option(ui, opt_w, "推理被丢弃", true);
+    });
+    ui.column().w_fill().mt(6).children(|ui| {
+        ui.text("pi 在对话中显示的提示：回复重新计费了大部分提示缓存、缓存预热和压缩的费用，以及推理被丢弃。")
+            .text_size(11).line_height(16.5).text_color(c(theme::DIM()));
+    });
+    let _ = col_w;
+}
+
+pub fn general_sidebar(ui: &mut Ui<'_>, opt_w: i32) {
+    section_title(ui, "侧边栏");
+    ui.row().w(opt_w).h(34).gap(16).items_center().justify_between().children(|ui| {
+        ui.text("文件浏览器").text_size(12).text_color(c(theme::TEXT()));
+        segmented(ui, &[("会话下方", true), ("单独标签页", false)]);
+    });
+    ui.row().w_fill().mt(6).children(|ui| {
+        ui.text("手机上始终用标签页切换。").text_size(11).line_height(16.5)
+            .text_color(c(theme::DIM()));
+    });
+}
+
+pub fn general_tools(ui: &mut Ui<'_>) {
+    section_title(ui, "内置工具");
+    section_desc(ui, "工具菜单选 configured 时，新会话启用这些工具。保存到全局 defaultTools。");
+    ui.row().gap(3).p(3).rounded(6).border(1, c(theme::BORDER())).children(|ui| {
+        for (name, checked) in [
+            ("read", true), ("grep", true), ("find", true), ("ls", true),
+            ("edit", false), ("write", false), ("bash", false),
+        ] {
+            let row = ui.row().h(26).px(10).rounded(4).items_center().justify_center();
+            let row = if checked { row.bg(c(theme::SELECTED())) } else { row };
+            row.children(|ui| {
+                if checked {
+                    ui.text(name).text_size(12).font_semibold().text_color(c(theme::ACCENT()));
+                } else {
+                    ui.text(name).text_size(12).text_color(c(theme::MUTED()));
+                }
+            });
+        }
+    });
+}
+
+pub fn general_proxy(ui: &mut Ui<'_>, opt_w: i32) {
+    ui.row().w(opt_w).h(28).items_center().justify_between().children(|ui| {
+        ui.text("网络代理").text_size(13).font_bold().line_height(19.5)
+            .text_color(c(theme::TEXT()));
+        unchecked_switch(ui);
+    });
+}
+
+pub fn general_push(ui: &mut Ui<'_>, opt_w: i32) {
+    section_title(ui, "后台推送");
+    ui.row().w(opt_w).px(10).gap(6).items_center().children(|ui| {
+        ui.column().w_fill().children(|ui| {
+            ui.text("会话在后台完成时发送通知。iPhone 需先将本站添加到主屏幕（iOS 16.4+）。")
+                .text_size(12).line_height(18).text_color(c(theme::MUTED()));
+        });
+        config_button(ui, "注册推送", 0, true, 66);
+    });
+}
+
+pub fn general_lang(ui: &mut Ui<'_>, opt_w: i32) {
+    section_title(ui, "语言");
+    ui.column().w(opt_w).gap(3).children(|ui| {
+        for (name, code, selected) in [
+            ("English", "en", false),
+            ("简体中文", "zh-CN", true),
+            ("繁體中文", "zh-TW", false),
+            ("한국어", "ko", false),
+            ("Русский", "ru", false),
+        ] {
+            let row = ui.row().w(opt_w).h(44).pl(36).pr(10).gap(10)
+                .items_center().justify_between().rounded(5);
+            let row = if selected { row.bg(c(theme::SELECTED())) } else { row };
+            row.children(|ui| {
+                ui.text(name).text_size(12).text_color(c(theme::TEXT()));
+                ui.text(code).text_size(10).mono().text_color(c(theme::MUTED()));
+            });
+        }
+    });
+}

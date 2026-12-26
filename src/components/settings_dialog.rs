@@ -168,8 +168,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             ui.column().w(col_w).gap(30).children(|ui| {
                                 // 外观: theme-options grid max428 pad4 gap10 row40
                                 // (settings.css:1806), tile span3=76, wide span5.
-                                ui.column().gap(5).children(|ui| {
-                                    ui.text("外观").text_size(13).font_bold();
+                                ui.column().children(|ui| {
+                                    ui.row().w_fill().h(20).mb(5).items_center().children(|ui| {
+                                        ui.text("外观").text_size(13).font_bold();
+                                    });
                                     ui.column().w(grid_w).p(4).gap(10).children(|ui| {
                                         ui.row().w(grid_inner).h(40).rounded(9).bg(c(theme::PANEL()))
                                             .items_center().justify_center().children(|ui| {
@@ -203,103 +205,32 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         });
                                     });
                                 });
-                                // 字体与排版: desc 11 dim, range option w420 h46,
-                                // header h28 gap8 label12 (geom 实测).
-                                ui.column().gap(5).children(|ui| {
-                                    ui.text("字体与排版").text_size(13).font_bold();
-                                    ui.text("填写本机已安装的字体名，多个用逗号分隔，留空使用默认。等宽字体用于代码和终端。仅保存在当前浏览器。")
-                                        .text_size(11).text_color(c(theme::DIM()));
-                                    for (label, value) in [("界面字体", "常规"), ("等宽字体", "常规"), ("聊天和终端字体大小", "14px"), ("聊天内容宽度", "820px")] {
-                                        ui.column().w(opt_w).h(46).children(|ui| {
-                                            ui.row().w_fill().h(28).gap(8).items_center().justify_between().children(|ui| {
-                                                ui.text(label).text_size(12);
-                                                ui.text(value).text_size(11).text_color(c(theme::DIM()));
-                                            });
-                                            // range track h4 + knob 12 accent.
-                                            ui.stack().w_fill().h(12).children(|ui| {
-                                                ui.row().absolute().left(0).top(4).w(opt_w).h(4)
-                                                    .rounded(2).bg(c(theme::HOVER())).children(|_| {});
-                                                ui.row().absolute().left(opt_w * 48 / 100).top(0).w(12).h(12)
-                                                    .rounded(6).bg(c(theme::ACCENT())).children(|_| {});
-                                            });
-                                        });
-                                    }
+                                // Sections from settings.css settings-general-*:
+                                // heading 13/650 mb5, desc 11 lh1.5 mb12,
+                                // chat-options max420 gap12, range rows h46.
+                                ui.column().children(|ui| {
+                                    crate::components::settings_pages::general_typography(ui, opt_w, phone);
                                 });
-                                // 对话/提示: chat-options w420 gap12, switch-option
-                                // h28 gap16 label12 (geom 实测).
-                                for (heading, labels) in [
-                                    ("对话", ["默认展开思考块", "选中文字时显示操作浮窗", "发送按键", "引导消息", "后续消息"].as_slice()),
-                                    ("提示", ["缓存未命中", "缓存预热", "压缩费用", "推理被丢弃"].as_slice()),
-                                ] {
-                                    ui.column().gap(5).children(|ui| {
-                                        ui.text(heading).text_size(13).font_bold();
-                                        ui.column().w(opt_w).gap(12).children(|ui| {
-                                            for label in labels {
-                                                ui.row().w_fill().h(28).gap(16).items_center().justify_between().children(|ui| {
-                                                    ui.text(label).text_size(12);
-                                                    ui.stack().w(32).h(18).children(|ui| {
-                                                        ui.row().w(32).h(18).rounded(9)
-                                                            .border(1, c(theme::ACCENT()))
-                                                            .bg(c(theme::ACCENT())).children(|_| {});
-                                                        ui.row().absolute().left(17).top(3).w(12).h(12)
-                                                            .rounded(6).bg(c(theme::BG())).children(|_| {});
-                                                    });
-                                                });
-                                            }
-                                        });
-                                    });
-                                }
-                                // 侧边栏/内置工具/网络代理/后台推送/语言 (geom 实测).
-                                ui.column().gap(5).children(|ui| {
-                                    ui.text("侧边栏").text_size(13).font_bold();
-                                    ui.row().w(opt_w).h(34).gap(16).items_center().justify_between().children(|ui| {
-                                        ui.text("文件浏览器").text_size(12);
-                                        ui.row().gap(8).children(|ui| {
-                                            ui.text("会话下方").text_size(12);
-                                            ui.text("单独标签页").text_size(12);
-                                        });
-                                    });
-                                    ui.text("手机上始终用标签页切换。").text_size(11).text_color(c(theme::DIM()));
+                                ui.column().children(|ui| {
+                                    crate::components::settings_pages::general_chat(ui, opt_w);
                                 });
-                                ui.column().gap(5).children(|ui| {
-                                    ui.text("内置工具").text_size(13).font_bold();
-                                    ui.text("工具菜单选 configured 时，新会话启用这些工具。保存到全局 defaultTools。")
-                                        .text_size(11).text_color(c(theme::DIM()));
-                                    ui.row().gap(16).children(|ui| {
-                                        for name in ["read", "grep", "find", "ls", "edit", "write", "bash"] {
-                                            ui.text(name).text_size(12);
-                                        }
-                                    });
+                                ui.column().children(|ui| {
+                                    crate::components::settings_pages::general_prompt(ui, col_w, opt_w);
                                 });
-                                ui.column().gap(5).children(|ui| {
-                                    ui.text("网络代理").text_size(13).font_bold();
-                                    ui.row().w(opt_w).h(28).gap(16).items_center().justify_between().children(|ui| {
-                                        ui.text("启用代理").text_size(12);
-                                        ui.stack().w(32).h(18).children(|ui| {
-                                            ui.row().w(32).h(18).rounded(9)
-                                                .border(1, c(theme::BORDER()))
-                                                .bg(c(theme::SELECTED())).children(|_| {});
-                                            ui.row().absolute().left(3).top(3).w(12).h(12)
-                                                .rounded(6).bg(c(theme::MUTED())).children(|_| {});
-                                        });
-                                    });
+                                ui.column().children(|ui| {
+                                    crate::components::settings_pages::general_sidebar(ui, opt_w);
                                 });
-                                ui.column().gap(5).children(|ui| {
-                                    ui.text("后台推送").text_size(13).font_bold();
-                                    ui.row().w_fill().gap(16).items_center().justify_between().children(|ui| {
-                                        ui.text("会话在后台完成时发送通知。iPhone 需先将本站添加到主屏幕（iOS 16.4+）。")
-                                            .text_size(12).text_color(c(theme::MUTED()));
-                                        ui.button("注册推送").outline().small();
-                                    });
+                                ui.column().children(|ui| {
+                                    crate::components::settings_pages::general_tools(ui);
                                 });
-                                ui.column().gap(5).children(|ui| {
-                                    ui.text("语言").text_size(13).font_bold();
-                                    for (name, code) in [("English", "en"), ("简体中文", "zh-CN"), ("繁體中文", "zh-TW"), ("한국어", "ko"), ("Русский", "ru")] {
-                                        ui.row().w_fill().h(46).px(36).items_center().justify_between().children(|ui| {
-                                            ui.text(name).text_size(12);
-                                            ui.text(code).text_size(11).text_color(c(theme::DIM()));
-                                        });
-                                    }
+                                ui.column().children(|ui| {
+                                    crate::components::settings_pages::general_proxy(ui, opt_w);
+                                });
+                                ui.column().children(|ui| {
+                                    crate::components::settings_pages::general_push(ui, opt_w);
+                                });
+                                ui.column().children(|ui| {
+                                    crate::components::settings_pages::general_lang(ui, opt_w);
                                 });
                             });
                         });

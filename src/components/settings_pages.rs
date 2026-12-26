@@ -24,6 +24,43 @@ pub fn status_dot(ui: &mut Ui<'_>, active: bool) {
         .children(|_| {});
 }
 
+/// Interactive settings state (behavior layer): per-section sidebar
+/// selection, switch/checkbox toggles, chosen theme tile name.
+/// MCP selection: 0 = codemode row, 1.. = servers (default 1, first server).
+pub struct CfgState {
+    pub selected: std::collections::HashMap<&'static str, usize>,
+    pub toggles: std::collections::HashMap<String, bool>,
+    pub theme_name: &'static str,
+}
+
+impl Default for CfgState {
+    fn default() -> Self {
+        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色" }
+    }
+}
+
+impl CfgState {
+    pub fn sel(&self, section: &'static str) -> usize {
+        self.selected.get(section).copied()
+            .unwrap_or(if section == "MCP" { 1 } else { 0 })
+    }
+    pub fn toggle(&self, key: &str, default: bool) -> bool {
+        self.toggles.get(key).copied().unwrap_or(default)
+    }
+    pub fn flip(&mut self, key: &str, default: bool) {
+        let v = self.toggle(key, default);
+        self.toggles.insert(key.to_string(), !v);
+    }
+}
+
+/// Clickable switch; returns true when clicked this frame.
+pub fn toggle_switch(ui: &mut Ui<'_>, on: bool) -> bool {
+    let (_, resp) = ui.stack().w(32).h(18).children_with_response(|ui| {
+        if on { checked_switch(ui); } else { unchecked_switch(ui); }
+    });
+    resp.clicked()
+}
+
 pub fn unchecked_switch(ui: &mut Ui<'_>) {
     ui.stack().w(32).h(18).children(|ui| {
         ui.row().w(32).h(18).rounded(9)
@@ -59,8 +96,8 @@ fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
         });
 }
 
-fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) {
-    ui.row().gap(7).items_center().children(|ui| {
+fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) -> bool {
+    let (_, resp) = ui.row().gap(7).items_center().children_with_response(|ui| {
         // Native checkbox (AgentsConfig input[type=checkbox]): checked
         // fill measured #757575 on web, not accent.
         ui.row().w(13).h(13).rounded(2)
@@ -74,6 +111,7 @@ fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) {
             });
         ui.text(label).text_size(12).text_color(c(theme::MUTED()));
     });
+    resp.clicked()
 }
 
 fn group_label(ui: &mut Ui<'_>, label: &str) {
@@ -82,16 +120,21 @@ fn group_label(ui: &mut Ui<'_>, label: &str) {
     });
 }
 
-fn sidebar_item(ui: &mut Ui<'_>, label: &str, dot: Option<bool>, muted: bool, selected: bool) {
+fn sidebar_item(ui: &mut Ui<'_>, label: &str, dot: Option<bool>, muted: bool, selected: bool) -> bool {
     let row = ui.row().w_fill().h(30).px(8).gap(8).items_center().rounded(5);
     let row = if selected { row.bg(c(theme::SELECTED())) } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
-    row.children(|ui| {
+    let (_, resp) = row.children_with_response(|ui| {
         if let Some(active) = dot {
             status_dot(ui, active);
         }
         let col = if muted { theme::DIM() } else { theme::TEXT() };
-        ui.text(label).text_size(12).truncate().text_color(c(col));
+        if selected {
+            ui.text(label).text_size(12).font_bold().truncate().text_color(c(col));
+        } else {
+            ui.text(label).text_size(12).truncate().text_color(c(col));
+        }
     });
+    resp.clicked()
 }
 
 struct McpServerRow {
@@ -203,7 +246,7 @@ pub fn agents_feature(ui: &mut Ui<'_>) {
 
 /// Sidebar list contents for sections other than Models (inside the px6 py8
 /// scroll column). Returns true when it rendered something.
-pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32) -> bool {
+pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32, cfg: &mut CfgState) -> bool {
     match section {
         "技能" => {
             ui.row().h(38).px(8).py(10).items_center().children(|ui| {
@@ -213,14 +256,18 @@ pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32) -> bool
         "子代理" => {
             group_label(ui, "内置");
             for (i, name) in ["Explore", "General purpose", "Plan"].iter().enumerate() {
-                sidebar_item(ui, name, Some(true), false, i == 0);
+                if sidebar_item(ui, name, Some(true), false, cfg.sel(section) == i) {
+                    cfg.selected.insert(section, i);
+                }
             }
         }
         "插件" => {
             mcp_group_label(ui, inner_w, "扩展");
             ui.row().h(7).children(|_| {});
             for (i, (name, _)) in extensions_list().iter().enumerate() {
-                mcp_sidebar_item(ui, inner_w, name, theme::ACCENT(), false, i == 0, None);
+                if mcp_sidebar_item(ui, inner_w, name, theme::ACCENT(), false, cfg.sel(section) == i, None) {
+                    cfg.selected.insert(section, i);
+                }
             }
         }
         "MCP" => {
@@ -228,8 +275,10 @@ pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32) -> bool
             // global group with count + group switch, server rows with
             // status dot and state badge. Spacing measured from web
             // elements: group mt 10/12, label h14, empty h21, rows h30.
-            mcp_sidebar_item(ui, inner_w, "代码模式", theme::ACCENT(), false, false,
-                Some(("自动", theme::DIM())));
+            if mcp_sidebar_item(ui, inner_w, "代码模式", theme::ACCENT(), false,
+                cfg.sel(section) == 0, Some(("自动", theme::DIM()))) {
+                cfg.selected.insert(section, 0);
+            }
             ui.row().h(10).children(|_| {});
             mcp_group_label(ui, inner_w, "项目");
             ui.row().w(inner_w).h(21).mt(3).px(8).items_center().children(|ui| {
@@ -254,7 +303,10 @@ pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32) -> bool
                 } else {
                     (theme::DIM(), None)
                 };
-                mcp_sidebar_item(ui, inner_w, &srv.name, dot, srv.direct || !srv.enabled, i == 0, badge);
+                if mcp_sidebar_item(ui, inner_w, &srv.name, dot, srv.direct || !srv.enabled,
+                    cfg.sel(section) == i + 1, badge) {
+                    cfg.selected.insert(section, i + 1);
+                }
             }
         }
         _ => return false,
@@ -269,12 +321,12 @@ fn mcp_group_label(ui: &mut Ui<'_>, inner_w: i32, label: &str) {
 }
 
 fn mcp_sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: u32, muted: bool,
-                    selected: bool, badge: Option<(&str, u32)>) {
+                    selected: bool, badge: Option<(&str, u32)>) -> bool {
     // Explicit width: w_fill shrink-wraps inside the sidebar scroll column,
     // which left the selected bg and badges short of the right edge.
     let row = ui.row().w(inner_w).h(30).px(8).gap(8).items_center().rounded(5);
     let row = if selected { row.bg(c(theme::SELECTED())) } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
-    row.children(|ui| {
+    let (_, resp) = row.children_with_response(|ui| {
         ui.row().w(7).h(7).rounded(4).bg(c(dot)).children(|_| {});
         let col = if muted { theme::DIM() } else { theme::TEXT() };
         if selected {
@@ -287,6 +339,7 @@ fn mcp_sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: u32, muted:
             ui.text(text).text_size(10).text_color(c(color));
         }
     });
+    resp.clicked()
 }
 
 pub fn list_action_label(section: &str) -> &'static str {
@@ -299,7 +352,20 @@ pub fn list_action_label(section: &str) -> &'static str {
     }
 }
 
-pub fn agents_detail(ui: &mut Ui<'_>) {
+pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
+    // BUILTIN_PROFILES (lib/subagents.ts), sidebar order.
+    let profiles: [(&str, &str, &str, &str, &[&str]); 3] = [
+        ("explore", "Explore", "Quickly inspect a codebase without modifying it",
+         "Explore the codebase to answer the delegated question. Do not modify files. Report concrete findings with file paths and relevant symbols.",
+         &["read", "bash", "grep", "find", "ls"]),
+        ("general-purpose", "General purpose", "Handle a focused implementation or investigation task",
+         "Work autonomously on the delegated task. Keep the final answer concise and include important files, decisions, and remaining risks.",
+         &["read", "bash", "edit", "write", "grep", "find", "ls"]),
+        ("plan", "Plan", "Design an implementation plan without modifying files",
+         "Produce an implementation-ready plan for the delegated task. Inspect the repository as needed, do not modify files, and call out dependencies, risks, and verification steps.",
+         &["read", "bash", "grep", "find", "ls"]),
+    ];
+    let (pid, pname, pdesc, pprompt, ptools) = profiles[cfg.sel("子代理").min(2)];
     ui.column().w_fill().gap(16).children(|ui| {
         ui.row().w_fill().h(28).gap(12).items_center().children(|ui| {
             ui.row().gap(7).items_center().children(|ui| {
@@ -310,25 +376,26 @@ pub fn agents_detail(ui: &mut Ui<'_>) {
             ui.spacer();
             ui.row().gap(8).items_center().children(|ui| {
                 config_button(ui, "创建副本", 0, true, 66);
-                checked_switch(ui);
+                let key = format!("agent:{pid}:enabled");
+                if toggle_switch(ui, cfg.toggle(&key, true)) { cfg.flip(&key, true); }
             });
         });
         ui.row().w_fill().gap(12).children(|ui| {
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "子代理 ID");
                 ui.row().w_fill().h(34).items_center().children(|ui| {
-                    ui.text("explore").text_size(12).mono().text_color(c(theme::TEXT()));
+                    ui.text(pid).text_size(12).mono().text_color(c(theme::TEXT()));
                 });
             });
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "显示名称");
-                field_box(ui, 34, false, "Explore");
+                field_box(ui, 34, false, pname);
             });
         });
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "描述");
             // BUILTIN_PROFILES explore (lib/subagents.ts).
-            field_box(ui, 34, false, "Quickly inspect a codebase without modifying it");
+            field_box(ui, 34, false, pdesc);
         });
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "系统指令");
@@ -336,26 +403,27 @@ pub fn agents_detail(ui: &mut Ui<'_>) {
             ui.row().w_fill().h(195).pl(10).pt(11).pr(9).pb(9).rounded(5)
                 .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
                 .items_start().children(|ui| {
-                    ui.text("Explore the codebase to answer the delegated question. Do not modify files. Report concrete findings with file paths and relevant symbols.")
+                    ui.text(pprompt)
                         .text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
         });
         ui.column().w_fill().gap(8).children(|ui| {
             field_label(ui, "工具");
             ui.row().gap(16).children(|ui| {
-                for (tool, checked) in [
-                    ("read", true), ("bash", true), ("edit", false), ("write", false),
-                    ("grep", true), ("find", true), ("ls", true),
-                ] {
-                    checkbox_row(ui, tool, checked);
+                for tool in ["read", "bash", "edit", "write", "grep", "find", "ls"] {
+                    let key = format!("agent:{pid}:tool:{tool}");
+                    let on = cfg.toggle(&key, ptools.contains(&tool));
+                    if checkbox_row(ui, tool, on) { cfg.flip(&key, ptools.contains(&tool)); }
                 }
             });
         });
         ui.column().w_fill().gap(8).children(|ui| {
             field_label(ui, "资源");
             ui.row().gap(16).children(|ui| {
-                checkbox_row(ui, "加载技能", false);
-                checkbox_row(ui, "加载扩展", false);
+                for label in ["加载技能", "加载扩展"] {
+                    let key = format!("agent:{pid}:{label}");
+                    if checkbox_row(ui, label, cfg.toggle(&key, false)) { cfg.flip(&key, false); }
+                }
             });
         });
         ui.column().w_fill().gap(8).children(|ui| {
@@ -385,14 +453,14 @@ pub fn agents_detail(ui: &mut Ui<'_>) {
     });
 }
 
-pub fn plugins_detail(ui: &mut Ui<'_>) {
+pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
     let exts = extensions_list();
-    let (name, path) = exts.first().cloned()
+    let (name, path) = exts.get(cfg.sel("插件")).or_else(|| exts.first()).cloned()
         .unwrap_or_else(|| ("（没有插件）".to_string(), String::new()));
     ui.column().w_fill().gap(16).children(|ui| {
         ui.row().w_fill().h(28).gap(12).items_center().children(|ui| {
             scope_tag(ui, "全局", false);
-            ui.text(name).text_size(14).font_semibold().truncate()
+            ui.text(name.clone()).text_size(14).font_semibold().truncate()
                 .text_color(c(theme::TEXT()));
         });
         for (label, value, mono) in [
@@ -415,9 +483,21 @@ pub fn plugins_detail(ui: &mut Ui<'_>) {
     });
 }
 
-pub fn mcp_detail(ui: &mut Ui<'_>) {
+pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
+    if cfg.sel("MCP") == 0 {
+        ui.column().w_fill().gap(16).children(|ui| {
+            ui.row().w_fill().h(28).gap(12).items_center().children(|ui| {
+                scope_tag(ui, "全局", false);
+                ui.text("代码模式").text_size(14).font_semibold().truncate()
+                    .text_color(c(theme::TEXT()));
+            });
+            ui.text("自动：按需把 MCP 工具收进代码模式脚本。")
+                .text_size(12).text_color(c(theme::DIM()));
+        });
+        return;
+    }
     let servers = mcp_servers();
-    let sel = servers.first();
+    let sel = servers.get(cfg.sel("MCP") - 1).or_else(|| servers.first());
     let (name, url, path, enabled, direct) = match sel {
         Some(s) => (s.name.clone(), s.url.clone(), s.path.clone(), s.enabled, s.direct),
         None => ("（未配置 MCP）".to_string(), String::new(), String::new(), false, false),
@@ -428,14 +508,15 @@ pub fn mcp_detail(ui: &mut Ui<'_>) {
             ui.row().w_fill().h(28).mb(7).gap(12).items_center().children(|ui| {
                 ui.row().gap(7).items_center().children(|ui| {
                     scope_tag(ui, "全局", false);
-                    ui.text(name).text_size(14).font_semibold().truncate()
+                    ui.text(name.clone()).text_size(14).font_semibold().truncate()
                         .text_color(c(theme::TEXT()));
                 });
                 ui.spacer();
                 ui.row().gap(8).items_center().children(|ui| {
                     config_button(ui, "测试连接", 0, true, 66);
                     config_button(ui, "移除", 1, true, 44);
-                    if enabled { checked_switch(ui); } else { unchecked_switch(ui); }
+                    let key = format!("mcp:{name}:enabled");
+                    if toggle_switch(ui, cfg.toggle(&key, enabled)) { cfg.flip(&key, enabled); }
                 });
             });
             ui.row().w_fill().gap(14).items_start().children(|ui| {

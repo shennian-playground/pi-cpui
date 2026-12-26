@@ -233,9 +233,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     ui.column().w(grid_w).p(4).gap(10).children(|ui| {
                                         // System tile: border + light/dark chips (12x12
                                         // gap3) + name gap9, group centered (measured).
-                                        ui.row().w(grid_inner).h(40).rounded(9).bg(c(theme::PANEL()))
+                                        let (_, sys_resp) = ui.row().w(grid_inner).h(40).rounded(9).bg(c(theme::PANEL()))
                                             .border(1, c(theme::BORDER()))
-                                            .items_center().justify_center().gap(9).children(|ui| {
+                                            .items_center().justify_center().gap(9).children_with_response(|ui| {
                                                 ui.row().gap(3).children(|ui| {
                                                     ui.row().w(12).h(12).rounded(3).bg(c(0xffffff))
                                                         .border(1, c(theme::BORDER())).children(|_| {});
@@ -244,29 +244,38 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 });
                                                 ui.text("跟随系统").text_size(12);
                                             });
+                                        if sys_resp.clicked() {
+                                            shell.cfg.theme_name = "跟随系统";
+                                            theme::set_dark(true);
+                                        }
                                         // tile bg/accent from globals.css data-theme blocks.
-                                        for row in [
+                                        for (row_idx, row) in [
                                             [("浅色", 0xffffff, 0x245bce), ("雾青", 0xf4f8f7, 0x1e6559), ("丁香", 0xf8f6fc, 0x6a43a8), ("暖沙", 0xfaf6ee, 0x7a4f10), ("蔷薇", 0xfcf7f8, 0x914360)],
                                             [("深色", 0x1a1a1a, 0xa4c2f4), ("松夜", 0x19201f, 0xacccb7), ("暮紫", 0x1e1a24, 0xcdb4f0), ("余烬", 0x1f1a16, 0xe8b27a), ("岩蓝", 0x161b26, 0x8ccfe0)],
-                                        ] {
+                                        ].iter().enumerate() {
                                             ui.row().gap(10).children(|ui| {
-                                                for (name, bg, accent) in row {
+                                                for (name, bg, accent) in row.iter() {
+                                                    let (name, bg, accent) = (*name, *bg, *accent);
                                                     // Selected: accent outline 2px at 2px offset
                                                     // (measured ring x340-341 around tile x344).
-                                                    ui.stack().w(tile_w).h(40).children(|ui| {
+                                                    let (_, tile_resp) = ui.stack().w(tile_w).h(40).children_with_response(|ui| {
                                                         ui.row().w(tile_w).h(40).rounded(9).bg(c(bg))
                                                             .border(1, c(theme::BORDER()))
                                                             .items_center().justify_center().children(|ui| {
                                                                 ui.text(name).text_size(12).font_bold()
                                                                     .text_color(c(accent));
                                                             });
-                                                        if name == "深色" {
+                                                        if name == shell.cfg.theme_name {
                                                             ui.row().absolute().left(-4).top(-4)
                                                                 .w(tile_w + 8).h(48).rounded(12)
                                                                 .border(2, c(theme::ACCENT()))
                                                                 .children(|_| {});
                                                         }
                                                     });
+                                                    if tile_resp.clicked() {
+                                                        shell.cfg.theme_name = name;
+                                                        theme::set_dark(row_idx == 1);
+                                                    }
                                                 }
                                             });
                                         }
@@ -452,7 +461,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         });
                                     }
                                     });
-                                } else if crate::components::settings_pages::sidebar_for(ui, section, if phone { vw - 12 } else { 227 }) {
+                                } else if crate::components::settings_pages::sidebar_for(ui, section, if phone { vw - 12 } else { 227 }, &mut shell.cfg) {
                                 }
                             });
                         });
@@ -601,11 +610,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 ui.text("选择技能").text_size(12).text_color(c(theme::DIM()));
                             });
                         } else if section == "子代理" {
-                            crate::components::settings_pages::agents_detail(ui);
+                            crate::components::settings_pages::agents_detail(ui, &mut shell.cfg);
                         } else if section == "插件" {
-                            crate::components::settings_pages::plugins_detail(ui);
+                            crate::components::settings_pages::plugins_detail(ui, &shell.cfg);
                         } else if section == "MCP" {
-                            crate::components::settings_pages::mcp_detail(ui);
+                            crate::components::settings_pages::mcp_detail(ui, &mut shell.cfg);
                         }
                     });
                     crate::geom::record("cfg_detail", dresp.rect());

@@ -35,11 +35,12 @@ pub struct CfgState {
     pub choices: std::collections::HashMap<&'static str, usize>,
     pub values: std::collections::HashMap<&'static str, f32>,
     pub notice: String,
+    pub texts: std::collections::HashMap<String, String>,
 }
 
 impl Default for CfgState {
     fn default() -> Self {
-        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色", open_select: None, choices: Default::default(), values: Default::default(), notice: String::new() }
+        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色", open_select: None, choices: Default::default(), values: Default::default(), notice: String::new(), texts: Default::default() }
     }
 }
 
@@ -113,6 +114,16 @@ pub fn checked_switch(ui: &mut Ui<'_>) {
 fn field_label(ui: &mut Ui<'_>, label: &str) {
     ui.text(label).text_size(11).line_height(14.85).font_medium()
         .text_color(c(theme::MUTED()));
+}
+
+fn edit_field(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, mono: bool, initial: &str) {
+    let val = cfg.texts.entry(key.to_string()).or_insert_with(|| initial.to_string());
+    ui.row().w_fill().h(h).px(9).items_center().rounded(5)
+        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+        .children(|ui| {
+            let inp = ui.text_input(val).unframed().w_fill();
+            if mono { inp.mono(); }
+        });
 }
 
 fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
@@ -469,13 +480,13 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
             });
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "显示名称");
-                field_box(ui, 34, false, pname);
+                edit_field(ui, cfg, &format!("agent:{pid}:name"), 34, false, pname);
             });
         });
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "描述");
             // BUILTIN_PROFILES explore (lib/subagents.ts).
-            field_box(ui, 34, false, pdesc);
+            edit_field(ui, cfg, &format!("agent:{pid}:desc"), 34, false, pdesc);
         });
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "系统指令");

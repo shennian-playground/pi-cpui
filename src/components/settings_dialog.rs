@@ -129,11 +129,56 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         });
                                     });
                                 }
-                                for heading in ["侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
-                                    ui.column().gap(5).children(|ui| {
-                                        ui.text(heading).text_size(13).font_bold();
+                                // 侧边栏/内置工具/网络代理/后台推送/语言 (geom 实测).
+                                ui.column().gap(5).children(|ui| {
+                                    ui.text("侧边栏").text_size(13).font_bold();
+                                    ui.row().w(420).h(34).gap(16).items_center().justify_between().children(|ui| {
+                                        ui.text("文件浏览器").text_size(12);
+                                        ui.row().gap(8).children(|ui| {
+                                            ui.text("会话下方").text_size(12);
+                                            ui.text("单独标签页").text_size(12);
+                                        });
                                     });
-                                }
+                                    ui.text("手机上始终用标签页切换。").text_size(11).text_color(c(theme::DIM()));
+                                });
+                                ui.column().gap(5).children(|ui| {
+                                    ui.text("内置工具").text_size(13).font_bold();
+                                    ui.text("工具菜单选 configured 时，新会话启用这些工具。保存到全局 defaultTools。")
+                                        .text_size(11).text_color(c(theme::DIM()));
+                                    ui.row().gap(16).children(|ui| {
+                                        for name in ["read", "grep", "find", "ls", "edit", "write", "bash"] {
+                                            ui.text(name).text_size(12);
+                                        }
+                                    });
+                                });
+                                ui.column().gap(5).children(|ui| {
+                                    ui.text("网络代理").text_size(13).font_bold();
+                                    ui.row().w(420).h(28).gap(16).items_center().justify_between().children(|ui| {
+                                        ui.text("启用代理").text_size(12);
+                                        ui.stack().w(32).h(18).children(|ui| {
+                                            ui.row().w(32).h(18).rounded(9).bg(c(theme::HOVER())).children(|_| {});
+                                            ui.row().absolute().left(3).top(3).w(12).h(12)
+                                                .rounded(6).bg(c(theme::MUTED())).children(|_| {});
+                                        });
+                                    });
+                                });
+                                ui.column().gap(5).children(|ui| {
+                                    ui.text("后台推送").text_size(13).font_bold();
+                                    ui.row().w_fill().gap(16).items_center().justify_between().children(|ui| {
+                                        ui.text("会话在后台完成时发送通知。iPhone 需先将本站添加到主屏幕（iOS 16.4+）。")
+                                            .text_size(12).text_color(c(theme::MUTED()));
+                                        ui.button("注册推送").outline().small();
+                                    });
+                                });
+                                ui.column().gap(5).children(|ui| {
+                                    ui.text("语言").text_size(13).font_bold();
+                                    for (name, code) in [("English", "en"), ("简体中文", "zh-CN"), ("繁體中文", "zh-TW"), ("한국어", "ko"), ("Русский", "ru")] {
+                                        ui.row().w_fill().h(46).px(36).items_center().justify_between().children(|ui| {
+                                            ui.text(name).text_size(12);
+                                            ui.text(code).text_size(11).text_color(c(theme::DIM()));
+                                        });
+                                    }
+                                });
                             });
                         });
                     });

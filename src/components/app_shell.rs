@@ -1126,10 +1126,10 @@ fn top_cell_w(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool, fixe
     let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
     let row = ui.row().h(36).gap(6).items_center().justify_center();
     let row = if disabled { row } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
-    let row = if label.is_empty() {
-        row.w(36)
-    } else if fixed_w > 0 {
+    let row = if fixed_w > 0 {
         row.w(fixed_w)
+    } else if label.is_empty() {
+        row.w(36)
     } else {
         row.px(12)
     };
@@ -1228,12 +1228,15 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.text("Pi Web").text_size(15).font_bold().mono();
                 });
                 ui.spacer();
+                // sidebar css: new 68 wide incl 1px borders (12+12+6+24+12
+                // content 66); search 36 borderless; list-mode 36 incl
+                // border-left. No line after the last cell.
                 vsep(ui);
-                if top_cell(ui, "新建", IconName::Plus) {
+                if top_cell_w(ui, "新建", IconName::Plus, false, 66) {
                     shell.new_session();
                 }
                 vsep(ui);
-                if top_cell(ui, "", IconName::Search) {
+                if top_cell_w(ui, "", IconName::Search, false, 36) {
                     shell.search_open = !shell.search_open;
                 }
                 if shell.search_open {
@@ -1242,13 +1245,12 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .unframed();
                 }
                 vsep(ui);
-                if top_cell(ui, "", IconName::Clock) {
+                if top_cell_w(ui, "", IconName::Clock, false, 35) {
                     shell.reload_history();
                 }
             });
-            vsep(ui);
-            // The panel toggle: a phone's drawer, the desktop's column.
-            if top_cell(ui, "", IconName::PanelRight) {
+            // The panel toggle: 36 outer incl its 1px right border.
+            if top_cell_w(ui, "", IconName::PanelRight, false, 35) {
                 toggle_sidebar(shell, is_mobile);
             }
             vsep(ui);
@@ -1268,11 +1270,13 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if label == "分支" {
                         continue;
                     }
+                    // Web cell widths are border-box incl their 1px right
+                    // border: content = outer - 1, then vsep.
                     let cell_w = match label {
-                        "完整历史" => 87,
-                        "生成标题" => 88,
-                        "Agents" => 78,
-                        _ => 65,
+                        "完整历史" => 86,
+                        "生成标题" => 87,
+                        "Agents" => 77,
+                        _ => 64,
                     };
                     let clicked = top_cell_w(ui, label, icon, shell.messages.is_empty(), cell_w);
                     vsep(ui);
@@ -1305,10 +1309,15 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .text_color(c(theme::TEXT()));
                 ui.spacer();
             }
-            if shows_debug_button(true) && top_cell(ui, "", IconName::Bug) {
-                let toggle =
-                    toggle_top_panel(active_top_panel(), TopPanel::Debug, is_mobile, false, false);
-                set_active_top_panel(toggle.panel);
+            if shows_debug_button(true) {
+                // Debug: 36 outer incl its 1px left border (spacer sits
+                // before it; the cell is right-aligned).
+                vsep(ui);
+                if top_cell_w(ui, "", IconName::Bug, false, 35) {
+                    let toggle =
+                        toggle_top_panel(active_top_panel(), TopPanel::Debug, is_mobile, false, false);
+                    set_active_top_panel(toggle.panel);
+                }
             }
             // The session stats: the context percent, then the compact counts.
             let usage = match shell.stats {
@@ -1326,9 +1335,19 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             } else {
                 desktop_context_text(&usage)
             };
-            // Narrow bar: web truncates stats (minWidth0); CPUI row
-            // would overflow, so hide stats below 960 like compact.
-            if !is_mobile && ui.window_size().0 >= 960.0 {
+            // The stats/context button flexes to the space before the
+            // right toggle (web: width 159.3 at 1280, 48.8 at 800, 24 at
+            // 641 when squeezed), padding 0 12 gap 10, min-width 0.
+            // Explicit width from the bar arithmetic so the row shrinks
+            // like web instead of overflowing: window - sidebar - toggle
+            // - actions(383) - debug(36) - right toggle(36), clamped
+            // [24, 159].
+            let actions_w = if is_mobile { 0 } else { 383 };
+            let debug_w = if shows_debug_button(true) { 36 } else { 0 };
+            let stats_w = ((lay.width as i32) - lay.sidebar_w - 36 - actions_w - debug_w - 36)
+                .clamp(24, 159);
+            ui.row().w(stats_w).h_fill().px(12).gap(10).items_center().justify_end().children(|ui| {
+            if !is_mobile {
                 // pi-web renderSessionStatsButton desktop order:
                 // input, output, cacheRead, cost, context; 11px muted.
                 let (input, output, cache, cost) = match shell.stats {
@@ -1353,14 +1372,11 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 }
                 if !parts.is_empty() {
-                    // AppShell:2438 stats button px12 gap10 nowrap.
-                    ui.row().px(12).gap(10).items_center().children(|ui| {
-                        for part in &parts {
-                            ui.text(part.clone()).truncate()
-                                .text_size(11)
-                                .text_color(c(theme::MUTED()));
-                        }
-                    });
+                    for part in &parts {
+                        ui.text(part.clone()).truncate()
+                            .text_size(11)
+                            .text_color(c(theme::MUTED()));
+                    }
                 }
             }
             // renderSessionStatsButton: null while no stats/context;
@@ -1374,8 +1390,10 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .truncate()
                     .text_color(c(context_percent_color(usage.percent)));
             }
+            });
+            // Right panel toggle: 36 outer incl its 1px left border.
             vsep(ui);
-            if top_cell(ui, "", IconName::PanelRight) {
+            if top_cell_w(ui, "", IconName::PanelRight, false, 35) {
                 toggle_sidebar(shell, is_mobile);
             }
             let _ = icon_size;

@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut app = Shell::default();
 
-    let mut target = Offscreen::new(width, height, scale)?;
+    let mut target = Offscreen::with_fonts(width, height, scale, &pi_cpui::fonts::font_set())?;
     let mut ctx = Context::new(Theme::dark());
     // Two frames: layout settles, spinner/stream state advances.
     ctx.frame(&mut target, &mut app);

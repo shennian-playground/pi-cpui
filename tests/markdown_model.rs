@@ -21,7 +21,7 @@ fn markdown_samples_render() {
         "",
     ] {
         let mut ctx = Context::new(Theme::dark());
-        let mut target = Offscreen::new(640.0, 400.0, 1.0).expect("offscreen");
+        let mut target = Offscreen::with_fonts(640.0, 400.0, 1.0, &pi_cpui::fonts::font_set()).expect("offscreen");
         let mut shell = pi_cpui::app::Shell::default();
         shell.messages = vec![pi_cpui::model::Message::assistant(text)];
         for _ in 0..3 {

@@ -17,7 +17,7 @@ impl Harness {
     fn new(width: f32, height: f32) -> Self {
         let mut h = Self {
             ctx: Context::new(Theme::dark()),
-            target: Offscreen::new(width, height, 1.0).expect("offscreen"),
+            target: Offscreen::with_fonts(width, height, 1.0, &pi_cpui::fonts::font_set()).expect("offscreen"),
             shell: Shell::default(),
         };
         h.frame();

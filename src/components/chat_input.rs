@@ -203,7 +203,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
                             ui.icon(IconName::Cpu).size(12).text_color(c(theme::MUTED()));
-                            ui.text(&model_label).text_size(11).truncate().text_color(c(theme::MUTED()));
+                            ui.text(&model_label).text_size(12).truncate().text_color(c(theme::MUTED()));
                         });
                     if model_btn.clicked() {
                         shell.model_menu_open = !shell.model_menu_open;
@@ -221,7 +221,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
                             ui.icon(IconName::Lightbulb).size(11).text_color(c(theme::MUTED()));
-                            ui.text(&think_label).text_size(11).truncate().text_color(c(theme::MUTED()));
+                            ui.text(&think_label).text_size(12).truncate().text_color(c(theme::MUTED()));
                         });
                     if think_btn.clicked() {
                         shell.cycle_thinking();
@@ -232,7 +232,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
                             ui.icon(IconName::Wrench).size(11).text_color(c(theme::MUTED()));
-                            ui.text("configured").text_size(11).truncate().text_color(c(theme::MUTED()));
+                            ui.text("configured").text_size(12).truncate().text_color(c(theme::MUTED()));
                         });
                     let _ = preset_btn;
                     let (_, compact_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
@@ -240,7 +240,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
                             ui.icon(IconName::Shrink).size(11).text_color(c(theme::MUTED()));
-                            ui.text("压缩").text_size(11).truncate().text_color(c(theme::MUTED()));
+                            ui.text("压缩").text_size(12).truncate().text_color(c(theme::MUTED()));
                         });
                     if compact_btn.clicked() {
                         shell.compact();

@@ -379,7 +379,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             });
 
             // Files section: toggle row + path box + tree, own scroll.
-            ui.column().h(files_h).children(|ui| {
+            ui.column().w_fill().h(files_h).children(|ui| {
                 ui.separator();
                 // Section toggle: chevron + 文件， then the six keys
                 // (terminal/upload/new folder/refresh/eye/search).
@@ -429,11 +429,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // 模型/技能/设置 open the settings dialog; the sidebar
                 // keeps the file tree (pi-web), no duplicate panel lines.
                 if true {
-                    // Path box (project-picker-button): h29, px10, border,
-                    // radius 7, bg hover, 11px mono muted; head pl 15.
+                    // Path box (project-picker is-row): h26, px10, border,
+                    // radius 7, bg hover, 11px mono muted; head pad 2/14/2/15.
                     ui.row().w_fill().pl(15).pr(14).pt(2).pb(2).children(|ui| {
                         ui.row()
-                            .h(29)
+                            .h(26)
                             .w_fill()
                             .px(10)
                             .items_center()

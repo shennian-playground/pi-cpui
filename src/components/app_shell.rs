@@ -1326,7 +1326,9 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             } else {
                 desktop_context_text(&usage)
             };
-            if !is_mobile {
+            // Narrow bar: web truncates stats (minWidth0); CPUI row
+            // would overflow, so hide stats below 960 like compact.
+            if !is_mobile && ui.window_size().0 >= 960.0 {
                 // pi-web renderSessionStatsButton desktop order:
                 // input, output, cacheRead, cost, context; 11px muted.
                 let (input, output, cache, cost) = match shell.stats {

@@ -111,6 +111,14 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 ui.row().w_fill().h(28).gap(12).items_center().justify_between().children(|ui| {
                                     ui.text("PROVIDER").text_size(11).font_bold().text_color(c(theme::DIM()));
                                     ui.row().gap(8).items_center().children(|ui| {
+                                        // config-switch 32x18 radius9 accent (:1399),
+                                        // knob 12x12 top2 left2 (:1443).
+                                        ui.stack().w(32).h(18).children(|ui| {
+                                            ui.row().w(32).h(18).rounded(9)
+                                                .bg(c(theme::ACCENT())).children(|_| {});
+                                            ui.row().absolute().left(17).top(3).w(12).h(12)
+                                                .rounded(6).bg(c(theme::TEXT())).children(|_| {});
+                                        });
                                         ui.button("删除").outline().small();
                                     });
                                 });
@@ -125,6 +133,13 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             .border(1, c(theme::BORDER())).children(|_| {});
                                     });
                                 }
+                                ui.column().w_fill().gap(5).children(|ui| {
+                                    ui.text("Headers").text_size(11).text_color(c(theme::MUTED()));
+                                    ui.row().children(|ui| {
+                                        ui.button("+ 添加 Header").outline().small();
+                                    });
+                                });
+                                ui.separator();
                                 ui.row().children(|ui| {
                                     ui.button("导入模型…").outline().small();
                                 });

@@ -51,6 +51,21 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     }
                 });
                 ui.separator();
+                if section == "设置" {
+                    // settings-general full width, no config header/sidebar/footer.
+                    ui.scroll().fill().children(|ui| {
+                        ui.column().w_fill().pt(26).pb(40).items_center().children(|ui| {
+                            ui.column().w(600).gap(30).children(|ui| {
+                                for heading in ["外观", "字体与排版", "对话", "提示", "侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
+                                    ui.column().gap(5).children(|ui| {
+                                        ui.text(heading).text_size(13).font_bold();
+                                    });
+                                }
+                            });
+                        });
+                    });
+                    return;
+                }
                 // config-panel-header row (settings.css:52-60): h50,
                 // subtitle mono 11 dim + enable-all button right.
                 ui.row().w_fill().h(43).pl(18).pr(14).items_center().justify_between().children(|ui| {

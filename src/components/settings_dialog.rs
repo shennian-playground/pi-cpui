@@ -238,10 +238,20 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             }
                                         }
                                     }
+                                    // Built-in provider row (web: Cloudflare
+                                    // Workers AI 0/14 above custom providers).
+                                    ui.row().h(30).px(8).gap(8).items_center().rounded(5)
+                                        .children(|ui| {
+                                            ui.text("Cloudflare Workers AI").text_size(12).truncate();
+                                            ui.spacer();
+                                            ui.text("0/14").text_size(11).text_color(c(theme::DIM()));
+                                        });
                                     for (provider, ids) in &groups {
+                                        // aria-current bg-selected weight600.
                                         ui.row().h(30).px(8).gap(8).items_center().rounded(5)
+                                            .bg(c(theme::SELECTED()))
                                             .children(|ui| {
-                                                ui.text(provider).text_size(12).truncate();
+                                                ui.text(provider).text_size(12).font_bold().truncate();
                                                 ui.spacer();
                                                 ui.text(&format!("{}/{}", ids.len(), ids.len()))
                                                     .text_size(11).text_color(c(theme::DIM()));

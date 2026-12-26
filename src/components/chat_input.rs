@@ -40,10 +40,13 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let send_label = true;
     let _ = send_label;
     let _ = stacked;
-    ui.row().w_fill().px(16).py(4).children(|ui| {
-        ui.spacer();
+    // ChatInput shell: padding 0 16 8; paddingRight 52 + scrollbar 11 on
+    // desktop (web measured 63). Inner maxWidth 820 centered.
+    let inner = (lay.width as i32 - lay.sidebar_w - if lay.mobile { 32 } else { 79 }).max(280);
+    let box_w = theme::CONTENT_W.min(inner);
+    ui.row().w_fill().pl(16).pr(if lay.mobile { 16 } else { 63 }).pt(0).pb(8).children(|ui| {
         // web: composer_row bottom 752, controls y760 h32 (gap 8).
-        ui.column().w(lay.content_w).gap(8).children(|ui| {
+        ui.column().w(box_w).gap(8).children(|ui| {
             if shell.model_menu_open && !shell.models.is_empty() {
                 ui.column().gap(2).children(|ui| {
                     for (provider, id) in shell.models.clone() {
@@ -97,7 +100,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .py(if lay.mobile { 6 } else { 10 })
                 .gap(8)
                 .items_end()
-                .border(1, c(if streaming { theme::AMBER() } else { theme::BORDER() }))
+                .border(1, c(if streaming { theme::AMBER() } else if theme::is_dark() { 0x383838 } else { 0xe9e9e9 }))
                 .rounded(14)
                 .bg(c(theme::BG()))
                 .children(|ui| {
@@ -117,12 +120,19 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         shell.steer();
                     }
                     if !streaming {
-                        // Send: padding 7x14, radius 8, accent when the
-                        // draft has text, panel + dim when empty.
-                        let send = ui
-                            .button("发送")
-                            .icon(IconName::ArrowRight);
-                        let send = if has_text { send.primary() } else { send.outline() };
+                        // Send: padding 7x14, radius 8, no border, bg accent
+                        // when the draft has text else bg-panel, 13/600,
+                        // accent-contrast / text-dim (ChatInput.tsx:2684).
+                        let fg = if has_text { 0x182234 } else { theme::DIM() };
+                        let bg = if has_text { theme::ACCENT() } else { theme::PANEL() };
+                        let (_, send) = ui.row().h(33).px(14).gap(6)
+                            .rounded(8).bg(c(bg)).items_center().justify_center()
+                            .children_with_response(|ui| {
+                                ui.icon(IconName::ArrowRight).size(14).text_color(c(fg));
+                                if !lay.mobile {
+                                    ui.text("发送").text_size(13).font_bold().text_color(c(fg));
+                                }
+                            });
                         if send.clicked() {
                             shell.enqueue();
                         }

@@ -99,7 +99,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .pr(if lay.mobile { 6 } else { 10 })
                 .py(if lay.mobile { 6 } else { 10 })
                 .gap(8)
-                .items_end()
+                .items_center()
                 .border(1, c(if streaming { theme::AMBER() } else if theme::is_dark() { 0x383838 } else { 0xe9e9e9 }))
                 .rounded(14)
                 .bg(c(theme::BG()))
@@ -125,7 +125,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // accent-contrast / text-dim (ChatInput.tsx:2684).
                         let fg = if has_text { 0x182234 } else { theme::DIM() };
                         let bg = if has_text { theme::ACCENT() } else { theme::PANEL() };
-                        let (_, send) = ui.row().h(33).px(14).gap(6)
+                        let (_, send) = ui.row().h(35).px(14).gap(6)
                             .rounded(8).bg(c(bg)).items_center().justify_center()
                             .children_with_response(|ui| {
                                 ui.icon(IconName::ArrowRight).size(14).text_color(c(fg));
@@ -163,61 +163,92 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     }
                 });
-            // Bottom bar (ChatInput controls): attach + model left,
-            // thinking / preset / compact / sound right, margin-top 8.
-            ui.row().w_fill().gap(6).items_center().h(32).children(|ui| {
-                if ui.button("").icon(IconName::Image).ghost().small().w(32).clicked() {
-                    shell.input.push_str("@图片路径 ");
-                }
-                ui.icon(IconName::Cpu).size(13).text_color(c(theme::DIM()));
-                let model_label = if shell.model_label.is_empty() {
-                    "agentline/muse-spark-1.3".to_string()
-                } else {
-                    shell.model_label.clone()
-                };
-                // ModelSelector maxWidth 220: cut with an ellipsis.
-                let model_label = if model_label.chars().count() > 30 {
-                    format!("{}…", model_label.chars().take(29).collect::<String>())
-                } else {
-                    model_label
-                };
-                if ui.button(&model_label).ghost().small().clicked() {
-                    shell.model_menu_open = !shell.model_menu_open;
-                }
-                ui.spacer();
-                ui.icon(IconName::Lightbulb).size(13).text_color(c(theme::DIM()));
-                if ui
-                    .button(if shell.thinking_level.is_empty() {
-                        "off"
+            // Bottom bar (ChatInput.tsx:2715): marginTop 8, gap 6, h32.
+            // Left: attach 32x32 + model selector (gap 2). Right: thinking /
+            // tool preset / compact (padding 8/12, gap 5, 12px muted) +
+            // sound 32x32 (icon 12, opacity .55 when off).
+            ui.row().w_fill().min_w(430).gap(6).items_center().h(32).children(|ui| {
+                ui.row().gap(2).items_center().children(|ui| {
+                    let (_, attach) = ui.row().w(32).h(32).rounded(9)
+                        .items_center().justify_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.icon(IconName::Image).size(15).text_color(c(theme::MUTED()));
+                        });
+                    if attach.clicked() {
+                        shell.input.push_str("@图片路径 ");
+                    }
+                    let model_label = if shell.model_label.is_empty() {
+                        "agentline/muse-spark-1.3".to_string()
                     } else {
-                        &shell.thinking_level
-                    })
-                    .ghost()
-                    .small()
-                    .clicked()
-                {
-                    shell.cycle_thinking();
-                }
-                // ChatInput:2971 wrench 11 + configured; :3055 shrink 11 + 压缩.
-                ui.icon(IconName::Wrench).size(11).text_color(c(theme::DIM()));
-                ui.text("configured").text_size(12).text_color(c(theme::MUTED()));
-                ui.icon(IconName::Shrink).size(11).text_color(c(theme::DIM()));
-                if ui.button("压缩").ghost().small().clicked() {
-                    shell.compact();
-                }
-                if ui
-                    .button(if shell.sound_on { "" } else { "静音" })
-                    .icon(IconName::Volume)
-                    .ghost()
-                    .small()
-                    .w(32)
-                    .clicked()
-                {
-                    shell.sound_on = !shell.sound_on;
-                }
+                        shell.model_label.clone()
+                    };
+                    // ModelSelector maxWidth 220: cut with an ellipsis.
+                    let model_label = if model_label.chars().count() > 30 {
+                        format!("{}…", model_label.chars().take(29).collect::<String>())
+                    } else {
+                        model_label
+                    };
+                    let (_, model_btn) = ui.row().h(32).px(12).gap(6).rounded(9)
+                        .items_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.icon(IconName::Cpu).size(12).text_color(c(theme::MUTED()));
+                            ui.text(&model_label).text_size(11).truncate().text_color(c(theme::MUTED()));
+                        });
+                    if model_btn.clicked() {
+                        shell.model_menu_open = !shell.model_menu_open;
+                    }
+                });
+                ui.spacer();
+                ui.row().gap(2).items_center().children(|ui| {
+                    let think_label = if shell.thinking_level.is_empty() {
+                        "off".to_string()
+                    } else {
+                        shell.thinking_level.clone()
+                    };
+                    let (_, think_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
+                        .items_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.icon(IconName::Lightbulb).size(11).text_color(c(theme::MUTED()));
+                            ui.text(&think_label).text_size(11).truncate().text_color(c(theme::MUTED()));
+                        });
+                    if think_btn.clicked() {
+                        shell.cycle_thinking();
+                    }
+                    // ChatInput:2971 wrench 11 + configured; :3055 shrink 11 + 压缩.
+                    let (_, preset_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
+                        .items_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.icon(IconName::Wrench).size(11).text_color(c(theme::MUTED()));
+                            ui.text("configured").text_size(11).truncate().text_color(c(theme::MUTED()));
+                        });
+                    let _ = preset_btn;
+                    let (_, compact_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
+                        .items_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.icon(IconName::Shrink).size(11).text_color(c(theme::MUTED()));
+                            ui.text("压缩").text_size(11).truncate().text_color(c(theme::MUTED()));
+                        });
+                    if compact_btn.clicked() {
+                        shell.compact();
+                    }
+                    let (_, sound_btn) = ui.row().w(32).h(32).rounded(9)
+                        .items_center().justify_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.icon(IconName::Volume).size(12)
+                                .text_color(c(if shell.sound_on { theme::MUTED() } else { theme::DIM() }));
+                        });
+                    if sound_btn.clicked() {
+                        shell.sound_on = !shell.sound_on;
+                    }
+                });
             });
         });
-        ui.spacer();
     });
 }
 

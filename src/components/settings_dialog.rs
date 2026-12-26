@@ -13,7 +13,8 @@ pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool,
     let (border, bg, fg) = match kind {
         1 => (0x642929u32, 0x271d1d, theme::DANGER()),
         2 => (theme::ACCENT(), theme::ACCENT(), 0x182234),
-        _ => (theme::BORDER(), theme::PANEL(), theme::MUTED()),
+        _ => (theme::BORDER(), theme::PANEL(),
+              if crate::components::settings_pages::hover_is(label) { theme::TEXT() } else { theme::MUTED() }),
     };
     let row = ui
         .row()
@@ -24,7 +25,12 @@ pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool,
         .bg(c(bg))
         .items_center()
         .justify_center()
-        .hover(|s| s.bg(c(if kind == 2 { theme::ACCENT() } else { theme::HOVER() })));
+        .hover(|s| if kind == 1 {
+            // Web danger hover: bg alpha .06->.12, border .35->.5 over PANEL.
+            s.bg(c(0x3c2828)).border(1, c(0x893434))
+        } else {
+            s.bg(c(if kind == 2 { theme::ACCENT() } else { theme::HOVER() }))
+        });
     let row = if min_w > 0 { row.min_w(min_w) } else { row };
     let (_, resp) = row.children_with_response(|ui| {
         if kind == 2 {
@@ -33,6 +39,7 @@ pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool,
             ui.text(label).text_size(fs).text_color(c(fg));
         }
     });
+    crate::components::settings_pages::set_hover(label, resp.hovered());
     resp.clicked()
 }
 
@@ -168,19 +175,22 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 ("MCP", crate::icons::WebIcon::Mcp),
                             ] {
                                 let active = tab == section || (section == "设置" && tab == "常规");
+                                // Web tab hover: color MUTED->TEXT, no bg (probe).
+                                let lit = active || crate::components::settings_pages::hover_is(tab);
                                 let (_, tab_resp) = ui.stack().w(96).h(50).children_with_response(|ui| {
                                     ui.row().w(96).h(50).gap(5).items_center().justify_center()
                                         .children(|ui| {
                                             crate::icons::draw_sw(ui, icon, 16.0,
-                                                c(if active { theme::TEXT() } else { theme::MUTED() }), 1.8);
+                                                c(if lit { theme::TEXT() } else { theme::MUTED() }), 1.8);
                                             ui.text(tab).text_size(12)
-                                                .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                                .text_color(c(if lit { theme::TEXT() } else { theme::MUTED() }));
                                         });
                                     if active {
                                         ui.row().absolute().left(36).top(48).w(24).h(2)
                                             .bg(c(theme::ACCENT())).children(|_| {});
                                     }
                                 });
+                                crate::components::settings_pages::set_hover(tab, tab_resp.hovered());
                                 if tab_resp.clicked() {
                                     shell.sidebar_panel = Some(match tab {
                                         "常规" => "设置",
@@ -199,9 +209,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             .items_center().justify_center().rounded(5)
                             .hover(|s| s.bg(c(theme::HOVER())))
                             .children_with_response(|ui| {
-                                ui.text("×").text_size(20).text_color(c(theme::MUTED()));
+                                ui.text("×").text_size(20).text_color(c(
+                                    if crate::components::settings_pages::hover_is("close") { theme::TEXT() } else { theme::MUTED() }));
                             });
                         crate::geom::record("close", close.rect());
+                        crate::components::settings_pages::set_hover("close", close.hovered());
                         if close.clicked() {
                             shell.sidebar_panel = Some("文件");
                         }

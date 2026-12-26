@@ -53,6 +53,20 @@ impl CfgState {
     }
 }
 
+/// Previous-frame hover key: CPUI hover Style has no text color, so
+/// color-only hovers (web: tab/button/close MUTED->TEXT) read last
+/// frame's hovered element. One frame lag, invisible in practice.
+static HOVER_KEY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+pub fn hover_is(key: &str) -> bool {
+    HOVER_KEY.lock().map(|g| g.as_deref() == Some(key)).unwrap_or(false)
+}
+pub fn set_hover(key: &str, hovered: bool) {
+    if let Ok(mut g) = HOVER_KEY.lock() {
+        if hovered { *g = Some(key.to_string()); }
+        else if g.as_deref() == Some(key) { *g = None; }
+    }
+}
+
 /// Clickable switch; returns true when clicked this frame.
 pub fn toggle_switch(ui: &mut Ui<'_>, on: bool) -> bool {
     let (_, resp) = ui.stack().w(32).h(18).children_with_response(|ui| {
@@ -63,8 +77,10 @@ pub fn toggle_switch(ui: &mut Ui<'_>, on: bool) -> bool {
 
 pub fn unchecked_switch(ui: &mut Ui<'_>) {
     ui.stack().w(32).h(18).children(|ui| {
+        // Web .config-switch:hover border BORDER->MUTED (probe 2026-12-27).
         ui.row().w(32).h(18).rounded(9)
-            .border(1, c(theme::BORDER())).bg(c(theme::SELECTED())).children(|_| {});
+            .border(1, c(theme::BORDER())).bg(c(theme::SELECTED()))
+            .hover(|s| s.border(1, c(theme::MUTED()))).children(|_| {});
         ui.row().absolute().left(3).top(3).w(12).h(12)
             .rounded(6).bg(c(theme::MUTED())).children(|_| {});
     });

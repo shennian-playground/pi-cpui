@@ -379,7 +379,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.separator();
                 // Section toggle: chevron + 文件， then the six keys
                 // (terminal/upload/new folder/refresh/eye/search).
-                ui.row().h(28).pl(6).pr(10).gap(2).items_center().children(|ui| {
+                ui.row().h(28).pl(6).pr(14).gap(2).items_center().children(|ui| {
                     let (_, toggle) = ui
                         .row()
                         .w(64)
@@ -427,7 +427,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 if true {
                     // Path box (project-picker-button): h29, px10, border,
                     // radius 7, bg hover, 11px mono muted; head pl 15.
-                    ui.row().w_fill().pl(15).pr(10).pb(2).children(|ui| {
+                    ui.row().w_fill().pl(15).pr(14).pt(2).pb(2).children(|ui| {
                         ui.row()
                             .h(29)
                             .w_fill()

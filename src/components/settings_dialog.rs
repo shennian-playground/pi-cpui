@@ -189,13 +189,16 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 }
                 // config-panel-header row (settings.css:52-60): h50,
                 // subtitle mono 11 dim + enable-all button right.
+                // 技能页无 subtitle 行 (geom: main y116 起).
+                if section == "模型" {
                 ui.row().w_fill().h(43).pl(18).pr(14).items_center().justify_between().children(|ui| {
                     ui.text("~/.pi/agent/settings.json · enabledModels 13/27").text_size(11).text_color(c(theme::DIM()));
                     ui.column().fill().children(|_| {});
                     ui.button("启用全部模型").outline().small();
                 });
+                }
                 // main split: sidebar y159 h524, footer y683 h52.
-                ui.row().h(524).children(|ui| {
+                ui.row().h(if section == "模型" { 524 } else { 567 }).children(|ui| {
                     ui.column().w(240).h_fill().bg(c(theme::PANEL())).children(|ui| {
                         ui.scroll().fill().children(|ui| {
                             ui.column().px(6).py(8).children(|ui| {

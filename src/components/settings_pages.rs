@@ -49,21 +49,23 @@ fn field_label(ui: &mut Ui<'_>, label: &str) {
 
 fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
     ui.row().w_fill().h(h).px(9).items_center().rounded(5)
-        .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
         .children(|ui| {
             if mono {
-                ui.text(text).text_size(12).mono().truncate().text_color(c(theme::TEXT()));
+                ui.text(text).text_size(12).mono().truncate().text_color(c(theme::MUTED()));
             } else {
-                ui.text(text).text_size(12).truncate().text_color(c(theme::TEXT()));
+                ui.text(text).text_size(12).truncate().text_color(c(theme::MUTED()));
             }
         });
 }
 
 fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) {
     ui.row().gap(7).items_center().children(|ui| {
+        // Native checkbox (AgentsConfig input[type=checkbox]): checked
+        // fill measured #757575 on web, not accent.
         ui.row().w(13).h(13).rounded(2)
             .border(1, c(theme::BORDER()))
-            .bg(c(if checked { theme::ACCENT() } else { theme::BG() }))
+            .bg(c(if checked { 0x757575 } else { theme::BG() }))
             .items_center().justify_center()
             .children(|ui| {
                 if checked {
@@ -124,11 +126,14 @@ fn mcp_servers() -> Vec<McpServerRow> {
                     enabled,
                     direct,
                     url: get("url"),
-                    path: path.clone(),
+                    path: "~/.pi/agent/mcp.json".to_string(),
                 });
             }
         }
     }
+    // SettingsValue objects are BTreeMaps (alphabetical); web keeps
+    // mcp.json file order, so re-sort by first key occurrence in text.
+    out.sort_by_key(|s| text.find(&format!("\"{}\"", s.name)).unwrap_or(usize::MAX));
     out
 }
 
@@ -154,9 +159,9 @@ pub fn agents_feature(ui: &mut Ui<'_>) {
             .children(|ui| {
                 ui.column().gap(3).children(|ui| {
                     ui.text("启用 Pi Web 内置子代理").text_size(12).font_semibold()
-                        .text_color(c(theme::TEXT()));
+                        .line_height(18.0).text_color(c(theme::TEXT()));
                     ui.text("提供 Pi Web 集成的 Agent 工具，并停用发生冲突的 pi-subagents 扩展。")
-                        .text_size(12).truncate().text_color(c(theme::MUTED()));
+                        .text_size(12).line_height(16.8).truncate().text_color(c(theme::MUTED()));
                 });
                 ui.spacer();
                 ui.row().gap(10).items_center().children(|ui| {
@@ -239,12 +244,15 @@ pub fn agents_detail(ui: &mut Ui<'_>) {
                     .text_color(c(theme::DIM()));
             });
             ui.spacer();
-            config_button(ui, "创建副本", 0, true, 66);
+            ui.row().gap(8).items_center().children(|ui| {
+                config_button(ui, "创建副本", 0, true, 66);
+                checked_switch(ui);
+            });
         });
         ui.row().w_fill().gap(12).children(|ui| {
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "子代理 ID");
-                ui.row().w_fill().h(34).px(9).items_center().children(|ui| {
+                ui.row().w_fill().h(34).items_center().children(|ui| {
                     ui.text("explore").text_size(12).mono().text_color(c(theme::TEXT()));
                 });
             });
@@ -255,15 +263,16 @@ pub fn agents_detail(ui: &mut Ui<'_>) {
         });
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "描述");
-            field_box(ui, 34, false, "Explore the codebase to answer questions");
+            // BUILTIN_PROFILES explore (lib/subagents.ts).
+            field_box(ui, 34, false, "Quickly inspect a codebase without modifying it");
         });
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "系统指令");
             ui.row().w_fill().h(195).p(9).rounded(5)
-                .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+                .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
                 .items_start().children(|ui| {
-                    ui.text("Explore the codebase to answer questions about the repository. Read files, search code, and report findings.")
-                        .text_size(12).truncate().text_color(c(theme::TEXT()));
+                    ui.text("Explore the codebase to answer the delegated question. Do not modify files. Report concrete findings with file paths and relevant symbols.")
+                        .text_size(12).line_height(17.4).text_color(c(theme::MUTED()));
                 });
         });
         ui.column().w_fill().gap(8).children(|ui| {
@@ -280,8 +289,8 @@ pub fn agents_detail(ui: &mut Ui<'_>) {
         ui.column().w_fill().gap(8).children(|ui| {
             field_label(ui, "资源");
             ui.row().gap(16).children(|ui| {
-                checkbox_row(ui, "加载技能", true);
-                checkbox_row(ui, "加载扩展", true);
+                checkbox_row(ui, "加载技能", false);
+                checkbox_row(ui, "加载扩展", false);
             });
         });
         ui.column().w_fill().gap(8).children(|ui| {
@@ -344,13 +353,14 @@ pub fn plugins_detail(ui: &mut Ui<'_>) {
 pub fn mcp_detail(ui: &mut Ui<'_>) {
     let servers = mcp_servers();
     let sel = servers.first();
-    let (name, url, path, enabled) = match sel {
-        Some(s) => (s.name.clone(), s.url.clone(), s.path.clone(), s.enabled),
-        None => ("（未配置 MCP）".to_string(), String::new(), String::new(), false),
+    let (name, url, path, enabled, direct) = match sel {
+        Some(s) => (s.name.clone(), s.url.clone(), s.path.clone(), s.enabled, s.direct),
+        None => ("（未配置 MCP）".to_string(), String::new(), String::new(), false, false),
     };
     ui.column().w_fill().gap(16).children(|ui| {
         ui.column().w_fill().gap(9).children(|ui| {
-            ui.row().w_fill().h(28).gap(12).items_center().children(|ui| {
+            // Header to first grid row gap 16 (rows gap 9): mb7 + gap9.
+            ui.row().w_fill().h(28).mb(7).gap(12).items_center().children(|ui| {
                 ui.row().gap(7).items_center().children(|ui| {
                     scope_tag(ui, "全局", false);
                     ui.text(name).text_size(14).font_semibold().truncate()
@@ -365,18 +375,18 @@ pub fn mcp_detail(ui: &mut Ui<'_>) {
             });
             ui.row().w_fill().gap(14).items_start().children(|ui| {
                 ui.column().w(130).children(|ui| {
-                    ui.text("状态").text_size(12).text_color(c(theme::DIM()));
+                    ui.text("状态").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().gap(4).children(|ui| {
-                    ui.text("已在会话中连接").text_size(12).font_semibold()
+                    ui.text("已在会话中连接").text_size(12).font_semibold().line_height(17.4)
                         .text_color(c(theme::ACCENT()));
                     ui.text("/tmp 中的一个会话于 20:38 连接了它。")
-                        .text_size(12).truncate().text_color(c(theme::DIM()));
+                        .text_size(12).line_height(18.0).truncate().text_color(c(theme::DIM()));
                 });
             });
             ui.row().w_fill().gap(14).items_start().children(|ui| {
                 ui.column().w(130).children(|ui| {
-                    ui.text("URL").text_size(12).text_color(c(theme::DIM()));
+                    ui.text("URL").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().children(|ui| {
                     ui.text(url).text_size(11).mono().truncate().text_color(c(theme::TEXT()));
@@ -384,31 +394,34 @@ pub fn mcp_detail(ui: &mut Ui<'_>) {
             });
             ui.row().w_fill().gap(14).items_start().children(|ui| {
                 ui.column().w(130).children(|ui| {
-                    ui.text("登录").text_size(12).text_color(c(theme::DIM()));
+                    ui.text("登录").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().gap(4).children(|ui| {
-                    ui.text("未登录。").text_size(12).text_color(c(theme::TEXT()));
+                    ui.text("未登录。").text_size(12).line_height(18.0).text_color(c(theme::TEXT()));
                     config_button(ui, "登录", 2, true, 44);
                 });
             });
             ui.row().w_fill().gap(14).items_start().children(|ui| {
                 ui.column().w(130).children(|ui| {
-                    ui.text("工具").text_size(12).text_color(c(theme::DIM()));
+                    ui.text("工具").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().gap(4).children(|ui| {
                     ui.row().w(139).h(32).px(8).rounded(5)
                         .border(1, c(theme::BORDER())).bg(c(theme::BG()))
                         .items_center().justify_between().children(|ui| {
-                            ui.text("直接暴露").text_size(12).truncate().text_color(c(theme::TEXT()));
+                            // McpConfig exposure select: codemode is the default
+                            // option, direct only when exposure:"direct".
+                            ui.text(if direct { "直接暴露" } else { "代码模式（默认）" })
+                                .text_size(12).truncate().text_color(c(theme::TEXT()));
                             crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
                         });
                     ui.text("只列出服务器名称和简介，代码模式脚本按需搜索它的工具。")
-                        .text_size(12).truncate().text_color(c(theme::MUTED()));
+                        .text_size(12).line_height(18.0).truncate().text_color(c(theme::MUTED()));
                 });
             });
             ui.row().w_fill().gap(14).items_start().children(|ui| {
                 ui.column().w(130).children(|ui| {
-                    ui.text("文件").text_size(12).text_color(c(theme::DIM()));
+                    ui.text("文件").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().children(|ui| {
                     ui.text(path).text_size(11).mono().truncate().text_color(c(theme::TEXT()));

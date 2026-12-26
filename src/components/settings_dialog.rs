@@ -190,7 +190,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 // config-panel-header row (settings.css:52-60): h50,
                 // subtitle mono 11 dim + enable-all button right.
                 ui.row().w_fill().h(43).pl(18).pr(14).items_center().justify_between().children(|ui| {
-                    ui.text("~/.pi/agent/settings.json").text_size(11).text_color(c(theme::DIM()));
+                    ui.text("~/.pi/agent/settings.json · enabledModels 13/27").text_size(11).text_color(c(theme::DIM()));
                     ui.column().fill().children(|_| {});
                     ui.button("启用全部模型").outline().small();
                 });
@@ -202,12 +202,33 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 if section == "模型" {
                                     // Provider groups (ModelsConfig): provider row
                                     // h30, model items pl26, counts n/n.
+                                    // Providers from models.json (ModelsConfig data
+                                    // source), enabled count from settings
+                                    // enabledModels patterns (cpa/** = all).
+                                    let home = std::env::var("HOME").unwrap_or_default();
                                     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
-                                    for (provider, id) in &shell.models {
-                                        if let Some(g) = groups.iter_mut().find(|g| &g.0 == provider) {
-                                            g.1.push(id.clone());
-                                        } else {
-                                            groups.push((provider.clone(), vec![id.clone()]));
+                                    if let Ok(text) = std::fs::read_to_string(
+                                        format!("{home}/.pi/agent/models.json")) {
+                                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                                            if let Some(providers) = v["providers"].as_object() {
+                                                for (name, cfg) in providers {
+                                                    let ids = cfg["models"].as_array()
+                                                        .map(|a| a.iter()
+                                                            .filter_map(|m| m["id"].as_str().map(String::from))
+                                                            .collect())
+                                                        .unwrap_or_default();
+                                                    groups.push((name.clone(), ids));
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if groups.is_empty() {
+                                        for (provider, id) in &shell.models {
+                                            if let Some(g) = groups.iter_mut().find(|g| &g.0 == provider) {
+                                                g.1.push(id.clone());
+                                            } else {
+                                                groups.push((provider.clone(), vec![id.clone()]));
+                                            }
                                         }
                                     }
                                     for (provider, ids) in &groups {

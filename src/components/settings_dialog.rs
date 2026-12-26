@@ -319,7 +319,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 // heading 13/650 mb5, desc 11 lh1.5 mb12,
                                 // chat-options max420 gap12, range rows h46.
                                 ui.column().children(|ui| {
-                                    crate::components::settings_pages::general_typography(ui, opt_w, phone);
+                                    crate::components::settings_pages::general_typography(ui, &mut shell.cfg, opt_w, phone);
                                 });
                                 ui.column().children(|ui| {
                                     crate::components::settings_pages::general_chat(ui, &mut shell.cfg, opt_w);

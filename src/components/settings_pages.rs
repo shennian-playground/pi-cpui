@@ -33,11 +33,12 @@ pub struct CfgState {
     pub theme_name: &'static str,
     pub open_select: Option<&'static str>,
     pub choices: std::collections::HashMap<&'static str, usize>,
+    pub values: std::collections::HashMap<&'static str, f32>,
 }
 
 impl Default for CfgState {
     fn default() -> Self {
-        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色", open_select: None, choices: Default::default() }
+        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色", open_select: None, choices: Default::default(), values: Default::default() }
     }
 }
 
@@ -662,10 +663,12 @@ fn section_desc(ui: &mut Ui<'_>, text: &str) {
     });
 }
 
-fn slider_row(ui: &mut Ui<'_>, width: i32, pct: f32) {
+fn slider_row(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str, width: i32, pct: f32) {
     // Chrome accent-color range (measured from web): 8px track (1px #858585
     // outline, #3b3b3b fill, #a4c2f4 filled part) and a 16px accent thumb.
-    ui.stack().w(width).h(16).children(|ui| {
+    // Click/drag on the track sets the value from pointer x.
+    let pct = cfg.values.get(key).copied().unwrap_or(pct);
+    let (_, resp) = ui.stack().w(width).h(16).children_with_response(|ui| {
         ui.row().absolute().left(0).top(4).w(width).h(8).rounded(4)
             .border(1, c(0x858585)).bg(c(0x3b3b3b)).children(|_| {});
         let left = ((width as f32 - 16.0) * pct).round().max(0.0) as i32;
@@ -675,6 +678,13 @@ fn slider_row(ui: &mut Ui<'_>, width: i32, pct: f32) {
         ui.row().absolute().left(left).top(0).w(16).h(16).rounded(8)
             .bg(c(theme::ACCENT())).children(|_| {});
     });
+    if resp.pressed() || resp.clicked() {
+        if let Some((px, _)) = ui.pointer() {
+            let r = resp.rect();
+            let v = ((px - r.x as f32 - 8.0) / (width as f32 - 16.0)).clamp(0.0, 1.0);
+            cfg.values.insert(key, v);
+        }
+    }
 }
 
 fn reset_button(ui: &mut Ui<'_>) {
@@ -698,7 +708,7 @@ fn serif_input(ui: &mut Ui<'_>, width: i32, h: i32, mono: bool, placeholder: &st
         });
 }
 
-pub fn general_typography(ui: &mut Ui<'_>, opt_w: i32, phone: bool) {
+pub fn general_typography(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, phone: bool) {
     section_title(ui, "字体与排版");
     section_desc(ui, "填写本机已安装的字体名，多个用逗号分隔，留空使用默认。等宽字体用于代码和终端。仅保存在当前浏览器。");
     let label_w = 52;
@@ -722,22 +732,25 @@ pub fn general_typography(ui: &mut Ui<'_>, opt_w: i32, phone: bool) {
                     });
                     reset_button(ui);
                 });
-                slider_row(ui, opt_w, 0.6);
+                slider_row(ui, cfg, if mono { "mono-weight" } else { "ui-weight" }, opt_w, 0.6);
             });
         }
         // Chat content font size (14 in 12..24) and width (820 = min).
-        for (label, value, pct) in [
-            ("聊天和终端字体大小", "14px", 2.0 / 12.0),
-            ("聊天内容宽度", "820px", 0.0),
+        for (label, key, value, pct) in [
+            ("聊天和终端字体大小", "chat-font-size", "14px", 2.0 / 12.0),
+            ("聊天内容宽度", "chat-width", "820px", 0.0),
         ] {
+            let value = if key == "chat-font-size" {
+                format!("{}px", (12.0 + cfg.values.get(key).copied().unwrap_or(pct) * 12.0).round() as i32)
+            } else { value.to_string() };
             ui.column().w(opt_w).gap(2).children(|ui| {
                 ui.row().w(opt_w).h(28).gap(8).items_center().children(|ui| {
                     ui.text(label).text_size(12).truncate().text_color(c(theme::TEXT()));
                     ui.spacer();
-                    ui.text(value).text_size(11).text_color(c(theme::MUTED()));
+                    ui.text(value.clone()).text_size(11).text_color(c(theme::MUTED()));
                     reset_button(ui);
                 });
-                slider_row(ui, opt_w, pct);
+                slider_row(ui, cfg, key, opt_w, pct);
             });
         }
     });

@@ -33,10 +33,10 @@ pub fn minimap(ui: &mut Ui<'_>, turn_count: usize) -> Option<usize> {
     // ChatMinimap.tsx: width 36, bg-panel, border-left, padding 12,
     // bottom padding 48, node gap <= 50, nodes 8x8 radius 2 on a 1px rail.
     let mut clicked = None;
+    // ChatMinimap rail is an overlay on the chat's bg (no panel fill).
     ui.column()
         .w(theme::MINIMAP_W)
         .h_fill()
-        .bg(c(theme::PANEL()))
         .py(12)
         .items_center()
         .children(|ui| {

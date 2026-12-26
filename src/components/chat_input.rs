@@ -41,10 +41,19 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let _ = send_label;
     let _ = stacked;
     // ChatInput shell: padding 0 16 8; paddingRight 52 + scrollbar 11 on
-    // desktop (web measured 63). Inner maxWidth 820 centered.
-    let inner = (lay.width as i32 - lay.sidebar_w - if lay.mobile { 32 } else { 79 }).max(280);
+    // desktop (web measured 63). In CPUI the minimap is a flex column (36)
+    // at >=960 with turns, which web keeps absolute; subtract it from the
+    // right padding so the inner box still lands web's x=337 at 1280.
+    let turns = shell
+        .messages
+        .iter()
+        .filter(|m| m.role == crate::model::Role::User)
+        .count();
+    let minimap_col = crate::components::minimap::minimap_visible(lay.width) && turns > 0;
+    let inner = (lay.width as i32 - lay.sidebar_w - if lay.mobile { 32 } else { 78 }).max(280);
     let box_w = theme::CONTENT_W.min(inner);
-    ui.row().w_fill().pl(16).pr(if lay.mobile { 16 } else { 63 }).pt(0).pb(8).children(|ui| {
+    let pr = if lay.mobile { 16 } else if minimap_col { 26 } else { 62 };
+    ui.row().w_fill().justify_center().pl(16).pr(pr).pt(0).pb(8).children(|ui| {
         // web: composer_row bottom 752, controls y760 h32 (gap 8).
         ui.column().w(box_w).gap(8).children(|ui| {
             if shell.model_menu_open && !shell.models.is_empty() {

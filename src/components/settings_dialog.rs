@@ -156,7 +156,16 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 ui.text("选择技能").text_size(12).text_color(c(theme::DIM()));
                             });
                         } else {
-                            ui.text(section).text_size(12).text_color(c(theme::MUTED()));
+                            // settings-general pad26/40/40, column max600 center,
+                            // section mt30, heading 13/650 mb5, desc 11 dim mb12
+                            // (settings.css:1765-1800). Rendered in detail pane.
+                            ui.column().w(600).gap(30).children(|ui| {
+                                for heading in ["外观", "字体与排版", "对话", "提示", "侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
+                                    ui.column().gap(5).children(|ui| {
+                                        ui.text(heading).text_size(13).font_bold();
+                                    });
+                                }
+                            });
                         }
                     });
                 });

@@ -700,55 +700,70 @@ pub fn general_typography(ui: &mut Ui<'_>, opt_w: i32, phone: bool) {
     });
 }
 
-fn segmented(ui: &mut Ui<'_>, options: &[(&str, bool)]) {
+fn segmented(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, options: &[(&str, bool)]) {
+    let cur = cfg.selected.get(key).copied()
+        .unwrap_or_else(|| options.iter().position(|(_, s)| *s).unwrap_or(0));
     ui.row().gap(3).p(3).rounded(6).border(1, c(theme::BORDER()))
         .items_center().children(|ui| {
-            for (label, selected) in options {
+            for (i, (label, _)) in options.iter().enumerate() {
+                let selected = i == cur;
                 let row = ui.row().h(26).px(10).rounded(4).items_center().justify_center();
-                let row = if *selected { row.bg(c(theme::SELECTED())) } else { row };
-                row.children(|ui| {
-                    if *selected {
+                let row = if selected { row.bg(c(theme::SELECTED())) }
+                    else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                let (_, resp) = row.children_with_response(|ui| {
+                    if selected {
                         ui.text(*label).text_size(12).font_semibold().text_color(c(theme::ACCENT()));
                     } else {
                         ui.text(*label).text_size(12).text_color(c(theme::MUTED()));
                     }
                 });
+                if resp.clicked() { cfg.selected.insert(leak_key(key), i); }
             }
         });
 }
 
-fn switch_option(ui: &mut Ui<'_>, opt_w: i32, label: &str, checked: bool) {
+/// Segmented keys are &'static literals at call sites; leak is a no-op
+/// guard for the HashMap key type.
+fn leak_key(key: &str) -> &'static str {
+    match key {
+        "发送按键" => "发送按键", "引导消息" => "引导消息", "后续消息" => "后续消息",
+        "文件浏览器" => "文件浏览器", "语言" => "语言", _ => "segmented",
+    }
+}
+
+fn switch_option(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, label: &str, checked: bool) {
     ui.row().w(opt_w).h(28).gap(16).items_center().justify_between().children(|ui| {
         ui.text(label).text_size(12).text_color(c(theme::TEXT()));
-        if checked { checked_switch(ui); } else { unchecked_switch(ui); }
+        let key = format!("general:{label}");
+        if toggle_switch(ui, cfg.toggle(&key, checked)) { cfg.flip(&key, checked); }
     });
 }
 
-fn segmented_option(ui: &mut Ui<'_>, opt_w: i32, label: &str, options: &[(&str, bool)]) {
+fn segmented_option(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, label: &'static str, options: &[(&str, bool)]) {
     ui.row().w(opt_w).h(34).gap(16).items_center().justify_between().children(|ui| {
         ui.text(label).text_size(12).text_color(c(theme::TEXT()));
-        segmented(ui, options);
+        segmented(ui, cfg, label, options);
     });
 }
 
-pub fn general_chat(ui: &mut Ui<'_>, opt_w: i32) {
+pub fn general_chat(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
     section_title(ui, "对话");
     ui.column().w(opt_w).gap(12).children(|ui| {
-        switch_option(ui, opt_w, "默认展开思考块", true);
-        switch_option(ui, opt_w, "选中文字时显示操作浮窗", true);
-        segmented_option(ui, opt_w, "发送按键", &[("Enter", true), ("Ctrl/Cmd+Enter", false)]);
-        segmented_option(ui, opt_w, "引导消息", &[("逐条送达", true), ("一次全部送达", false)]);
-        segmented_option(ui, opt_w, "后续消息", &[("逐条送达", false), ("一次全部送达", true)]);
+        switch_option(ui, cfg, opt_w, "默认展开思考块", true);
+        switch_option(ui, cfg, opt_w, "选中文字时显示操作浮窗", true);
+        segmented_option(ui, cfg, opt_w, "发送按键", &[("Enter", true), ("Ctrl/Cmd+Enter", false)]);
+        segmented_option(ui, cfg, opt_w, "引导消息", &[("逐条送达", true), ("一次全部送达", false)]);
+        segmented_option(ui, cfg, opt_w, "后续消息", &[("逐条送达", false), ("一次全部送达", true)]);
     });
 }
 
-pub fn general_prompt(ui: &mut Ui<'_>, col_w: i32, opt_w: i32) {
+pub fn general_prompt(ui: &mut Ui<'_>, cfg: &mut CfgState, col_w: i32, opt_w: i32) {
     section_title(ui, "提示");
     ui.column().w(opt_w).gap(12).children(|ui| {
-        switch_option(ui, opt_w, "缓存未命中", true);
-        switch_option(ui, opt_w, "缓存预热", true);
-        switch_option(ui, opt_w, "压缩费用", true);
-        switch_option(ui, opt_w, "推理被丢弃", true);
+        switch_option(ui, cfg, opt_w, "缓存未命中", true);
+        switch_option(ui, cfg, opt_w, "缓存预热", true);
+        switch_option(ui, cfg, opt_w, "压缩费用", true);
+        switch_option(ui, cfg, opt_w, "推理被丢弃", true);
     });
     ui.column().w_fill().mt(6).children(|ui| {
         ui.text("pi 在对话中显示的提示：回复重新计费了大部分提示缓存、缓存预热和压缩的费用，以及推理被丢弃。")
@@ -757,11 +772,11 @@ pub fn general_prompt(ui: &mut Ui<'_>, col_w: i32, opt_w: i32) {
     let _ = col_w;
 }
 
-pub fn general_sidebar(ui: &mut Ui<'_>, opt_w: i32) {
+pub fn general_sidebar(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
     section_title(ui, "侧边栏");
     ui.row().w(opt_w).h(34).gap(16).items_center().justify_between().children(|ui| {
         ui.text("文件浏览器").text_size(12).text_color(c(theme::TEXT()));
-        segmented(ui, &[("会话下方", true), ("单独标签页", false)]);
+        segmented(ui, cfg, "文件浏览器", &[("会话下方", true), ("单独标签页", false)]);
     });
     ui.row().w_fill().mt(6).children(|ui| {
         ui.text("手机上始终用标签页切换。").text_size(11).line_height(16.5)
@@ -769,7 +784,7 @@ pub fn general_sidebar(ui: &mut Ui<'_>, opt_w: i32) {
     });
 }
 
-pub fn general_tools(ui: &mut Ui<'_>) {
+pub fn general_tools(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     section_title(ui, "内置工具");
     section_desc(ui, "工具菜单选 configured 时，新会话启用这些工具。保存到全局 defaultTools。");
     ui.row().gap(3).p(3).rounded(6).border(1, c(theme::BORDER())).children(|ui| {
@@ -777,24 +792,29 @@ pub fn general_tools(ui: &mut Ui<'_>) {
             ("read", true), ("grep", true), ("find", true), ("ls", true),
             ("edit", false), ("write", false), ("bash", false),
         ] {
+            let key = format!("general:tool:{name}");
+            let on = cfg.toggle(&key, checked);
             let row = ui.row().h(26).px(10).rounded(4).items_center().justify_center();
-            let row = if checked { row.bg(c(theme::SELECTED())) } else { row };
-            row.children(|ui| {
-                if checked {
+            let row = if on { row.bg(c(theme::SELECTED())) }
+                else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+            let (_, resp) = row.children_with_response(|ui| {
+                if on {
                     ui.text(name).text_size(12).font_semibold().text_color(c(theme::ACCENT()));
                 } else {
                     ui.text(name).text_size(12).text_color(c(theme::MUTED()));
                 }
             });
+            if resp.clicked() { cfg.flip(&key, checked); }
         }
     });
 }
 
-pub fn general_proxy(ui: &mut Ui<'_>, opt_w: i32) {
+pub fn general_proxy(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
     ui.row().w(opt_w).h(28).items_center().justify_between().children(|ui| {
         ui.text("网络代理").text_size(13).font_bold().line_height(19.5)
             .text_color(c(theme::TEXT()));
-        unchecked_switch(ui);
+        let key = "general:网络代理";
+        if toggle_switch(ui, cfg.toggle(key, false)) { cfg.flip(key, false); }
     });
 }
 
@@ -809,23 +829,28 @@ pub fn general_push(ui: &mut Ui<'_>, opt_w: i32) {
     });
 }
 
-pub fn general_lang(ui: &mut Ui<'_>, opt_w: i32) {
+pub fn general_lang(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
     section_title(ui, "语言");
     ui.column().w(opt_w).gap(3).children(|ui| {
-        for (name, code, selected) in [
+        for (i, (name, code, def_selected)) in [
             ("English", "en", false),
             ("简体中文", "zh-CN", true),
             ("繁體中文", "zh-TW", false),
             ("한국어", "ko", false),
             ("Русский", "ru", false),
-        ] {
+        ].iter().enumerate() {
+            let (name, code) = (*name, *code);
+            let selected = cfg.selected.get("语言").copied()
+                .unwrap_or(if *def_selected { i } else { usize::MAX }) == i;
             let row = ui.row().w(opt_w).h(44).pl(36).pr(10).gap(10)
                 .items_center().justify_between().rounded(5);
-            let row = if selected { row.bg(c(theme::SELECTED())) } else { row };
-            row.children(|ui| {
+            let row = if selected { row.bg(c(theme::SELECTED())) }
+                else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+            let (_, resp) = row.children_with_response(|ui| {
                 ui.text(name).text_size(12).text_color(c(theme::TEXT()));
                 ui.text(code).text_size(10).mono().text_color(c(theme::MUTED()));
             });
+            if resp.clicked() { cfg.selected.insert("语言", i); }
         }
     });
 }

@@ -293,12 +293,24 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         }
                                         ui.row().gap(10).children(|ui| {
                                             for (name, bg, accent) in [("高对比浅色", 0xffffff, 0x0034a0), ("高对比深色", 0x000000, 0xffd60a), ("Zenburn", 0x3f3f3f, 0xf0dfaf)] {
-                                                ui.row().w(wide_w).h(40).rounded(9).bg(c(bg))
-                                                    .border(1, c(theme::BORDER()))
-                                                    .items_center().justify_center().children(|ui| {
-                                                        ui.text(name).text_size(11).font_bold()
-                                                            .text_color(c(accent));
-                                                    });
+                                                let (_, wresp) = ui.stack().w(wide_w).h(40).children_with_response(|ui| {
+                                                    ui.row().w(wide_w).h(40).rounded(9).bg(c(bg))
+                                                        .border(1, c(theme::BORDER()))
+                                                        .items_center().justify_center().children(|ui| {
+                                                            ui.text(name).text_size(11).font_bold()
+                                                                .text_color(c(accent));
+                                                        });
+                                                    if name == shell.cfg.theme_name {
+                                                        ui.row().absolute().left(-4).top(-4)
+                                                            .w(wide_w + 8).h(48).rounded(12)
+                                                            .border(2, c(theme::ACCENT()))
+                                                            .children(|_| {});
+                                                    }
+                                                });
+                                                if wresp.clicked() {
+                                                    shell.cfg.theme_name = name;
+                                                    theme::set_dark(name != "高对比浅色");
+                                                }
                                             }
                                         });
                                     });
@@ -310,25 +322,25 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     crate::components::settings_pages::general_typography(ui, opt_w, phone);
                                 });
                                 ui.column().children(|ui| {
-                                    crate::components::settings_pages::general_chat(ui, opt_w);
+                                    crate::components::settings_pages::general_chat(ui, &mut shell.cfg, opt_w);
                                 });
                                 ui.column().children(|ui| {
-                                    crate::components::settings_pages::general_prompt(ui, col_w, opt_w);
+                                    crate::components::settings_pages::general_prompt(ui, &mut shell.cfg, col_w, opt_w);
                                 });
                                 ui.column().children(|ui| {
-                                    crate::components::settings_pages::general_sidebar(ui, opt_w);
+                                    crate::components::settings_pages::general_sidebar(ui, &mut shell.cfg, opt_w);
                                 });
                                 ui.column().children(|ui| {
-                                    crate::components::settings_pages::general_tools(ui);
+                                    crate::components::settings_pages::general_tools(ui, &mut shell.cfg);
                                 });
                                 ui.column().children(|ui| {
-                                    crate::components::settings_pages::general_proxy(ui, opt_w);
+                                    crate::components::settings_pages::general_proxy(ui, &mut shell.cfg, opt_w);
                                 });
                                 ui.column().children(|ui| {
                                     crate::components::settings_pages::general_push(ui, opt_w);
                                 });
                                 ui.column().children(|ui| {
-                                    crate::components::settings_pages::general_lang(ui, opt_w);
+                                    crate::components::settings_pages::general_lang(ui, &mut shell.cfg, opt_w);
                                 });
                             });
                         });
@@ -421,6 +433,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     // offers them (web getAvailable); with no built-in
                                     // auth the sidebar starts at the custom group.
                                     ui.column().gap(0).children(|ui| {
+                                    let mut flat = 0usize;
                                     for (provider, ids) in &groups {
                                         ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5)
                                             .bg(c(theme::SELECTED()))
@@ -435,8 +448,12 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                     .text_size(10).mono().text_color(c(theme::DIM()));
                                             });
                                         for (id, reasoning) in ids {
-                                            ui.row().w_fill().h(row_h).pl(26).pr(8).gap(8).items_center().rounded(5)
-                                                .children(|ui| {
+                                            let idx = flat; flat += 1;
+                                            let sel = shell.cfg.selected.get("模型").copied() == Some(idx);
+                                            let row = ui.row().w_fill().h(row_h).pl(26).pr(8).gap(8).items_center().rounded(5);
+                                            let row = if sel { row.bg(c(theme::SELECTED())) }
+                                                else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                                            let (_, mresp) = row.children_with_response(|ui| {
                                                     // ConfigSidebarText: id → text-muted.
                                                     ui.text(id).text_size(row_fs).truncate()
                                                         .text_color(c(theme::MUTED()));
@@ -452,6 +469,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                             });
                                                     }
                                                 });
+                                            if mresp.clicked() {
+                                                shell.cfg.selected.insert("模型", idx);
+                                            }
                                         }
                                         // models-sidebar-model-footer: + 模型 (flex1
                                         // pl26 pr4), sort A–Z 36x30, 选择 32x30.
@@ -510,13 +530,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         ui.row().gap(8).items_center().children(|ui| {
                                             // config-switch: 32x18 radius9 border accent,
                                             // knob 12x12 left16+1 top2+1 bg var(--bg).
-                                            ui.stack().w(32).h(18).children(|ui| {
-                                                ui.row().w(32).h(18).rounded(9)
-                                                    .border(1, c(theme::ACCENT()))
-                                                    .bg(c(theme::ACCENT())).children(|_| {});
-                                                ui.row().absolute().left(17).top(3).w(12).h(12)
-                                                    .rounded(6).bg(c(theme::BG())).children(|_| {});
-                                            });
+                                            let key = "model:provider:enabled";
+                                            if crate::components::settings_pages::toggle_switch(
+                                                ui, shell.cfg.toggle(key, true)) {
+                                                shell.cfg.flip(key, true);
+                                            }
                                             config_button(ui, "删除", 1, true, 44);
                                         });
                                     });

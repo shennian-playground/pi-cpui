@@ -109,6 +109,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
     // max calc(100vw - 16px), height 84vh max calc(100dvh - 16px);
     // @media (max-width: 640px) full screen, no border/radius, backdrop bg,
     // header grid back/title/close, tabs hidden, split column.
+    // Web: Escape and backdrop click both close the dialog (browser probe).
+    if ui.key_pressed(cpui::Key::Escape) {
+        shell.sidebar_panel = None;
+        return;
+    }
     let phone = vw <= 640;
     let w = if phone { vw } else { 1080.min(vw - 16) };
     let h = if phone { vh } else { (vh * 84 / 100).min(vh - 16) };
@@ -124,7 +129,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
         } else {
             cpui::Color::hex(0x000000).alpha(0.38)
         };
-        ui.column().fill().bg(backdrop).children(|_| {});
+        let (_, bdrop) = ui.column().fill().bg(backdrop).children_with_response(|_| {});
+        if bdrop.clicked() && !phone {
+            shell.sidebar_panel = None;
+        }
         let surface = ui.column().absolute().left(x).top(y).w(w).h(h).bg(c(theme::BG()));
         let surface = if phone {
             surface

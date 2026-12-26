@@ -1252,14 +1252,14 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
         &title_owned
     };
 
-    ui.row()
+    let (_, topbar_resp) = ui.row()
         .w_fill()
         .h(bar_h)
         .px(0)
         .gap(0)
         .items_center()
         .bg(c(theme::PANEL()))
-        .children(|ui| {
+        .children_with_response(|ui| {
             // Sidebar header zone (sidebar.css .sidebar-header): brand
             // (mono 15/700, margin-left 7, padding 2 4), spacer, then
             // New/search/sort cells divided by 1px lines.
@@ -1474,6 +1474,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             let _ = icon_size;
         });
+    crate::geom::record("topbar", topbar_resp.rect());
 }
 
 #[cfg(test)]

@@ -108,11 +108,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .filter(|r| !r.hidden && shell.is_archived(r))
         .count();
 
-    ui.column()
+    let (_, sidebar_resp) = ui.column()
         .w(lay.sidebar_w)
         .h_fill()
         .bg(c(theme::PANEL()))
-        .children(|ui| {
+        .children_with_response(|ui| {
             // Sessions (app/sidebar.css .session-tree-scroll: inset 6,
             // padding-bottom 6; rows 28, spacer 8, more 24).
             ui.scroll().h(sessions_h).children(|ui| {
@@ -387,7 +387,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // Section toggle takes the row's remainder, then the seven
                 // keys (terminal/upload/new folder/refresh/eye/changes/
                 // search), 24 wide each with no gap (sidebar.css:1474).
-                ui.row().w_fill().h(28).pl(6).pr(14).gap(2).items_center().children(|ui| {
+                let (_, fs_resp) = ui.row().w_fill().h(28).pl(6).pr(14).gap(2).items_center().children_with_response(|ui| {
                     let (_, toggle) = ui
                         .row()
                         .h(28)
@@ -433,12 +433,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     });
                 });
+                crate::geom::record("files_section", fs_resp.rect());
                 // 模型/技能/设置 open the settings dialog; the sidebar
                 // keeps the file tree (pi-web), no duplicate panel lines.
                 if true {
                     // Path box (project-picker is-row): h26, px10, border,
                     // radius 7, bg hover, 11px mono muted; head pad 2/14/2/15.
-                    ui.row().w_fill().pl(15).pr(14).pt(2).pb(2).children(|ui| {
+                    let (_, fh_resp) = ui.row().w_fill().pl(15).pr(14).pt(2).pb(2).children_with_response(|ui| {
                         ui.row()
                             .h(26)
                             .w_fill()
@@ -455,6 +456,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .text_color(c(theme::MUTED()));
                             });
                     });
+                    crate::geom::record("files_head", fh_resp.rect());
                     let entries = shell.file_entries();
                     ui.scroll().h_fill().children(|ui| {
                         // sidebar.css: .sidebar-files-scroll padding-top 2;
@@ -540,6 +542,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
             });
         });
+    crate::geom::record("sidebar", sidebar_resp.rect());
 }
 
 // ---------------------------------------------------------------------------

@@ -49,24 +49,24 @@ def check(panel, w, h):
         pad = 0 if phone else 1
         hd = expect("header", (s[0] + pad, s[1] + pad, s[2] - 2 * pad, 50))
         if panel == "设置":
-            for absent in ("sidebar", "detail", "footer", "panel_header"):
+            for absent in ("cfg_sidebar", "cfg_detail", "footer", "cfg_banner"):
                 if absent in g:
                     errs.append(f"{absent} should not exist on general page")
         else:
             if panel == "模型":
-                ph = expect("panel_header", (s[0] + pad, s[1] + pad + 51, s[2] - 2 * pad, 43))
+                ph = expect("cfg_banner", (s[0] + pad, s[1] + pad + 51, s[2] - 2 * pad, 43))
                 top = s[1] + pad + 51 + 43
             else:
                 top = s[1] + pad + 51
             bottom = s[1] + s[3] - pad - 52
             if phone:
-                expect("sidebar", (s[0], top, s[2], bottom - top))
-                if "detail" in g:
+                expect("cfg_sidebar", (s[0], top, s[2], bottom - top))
+                if "cfg_detail" in g:
                     errs.append("detail should be hidden on phone list pane")
             else:
-                sb = expect("sidebar", (s[0] + 1, top, 239, bottom - top))
+                sb = expect("cfg_sidebar", (s[0] + 1, top, 239, bottom - top))
                 if sb:
-                    expect("detail", (sb[0] + 239 + 1, top, s[2] - 2 - 240, bottom - top))
+                    expect("cfg_detail", (sb[0] + 239 + 1, top, s[2] - 2 - 240, bottom - top))
             expect("footer", (s[0] + pad, bottom + 1, s[2] - 2 * pad, 51))
     status = "OK" if not errs else "BAD"
     print(f"{status} panel={panel} {w}x{h}" + ("" if not errs else " :: " + "; ".join(errs)))

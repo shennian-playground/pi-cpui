@@ -48,8 +48,13 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
     let x = (vw - w) / 2;
     let y = (vh - h) / 2;
     ui.stack().fill().children(|ui| {
-        // backdrop: rgba(0,0,0,0.38) over bg #1a1a1a ≈ #101010; phone bg.
-        ui.column().fill().bg(c(if phone { theme::BG() } else { 0x101010 })).children(|_| {});
+        // backdrop: rgba(0,0,0,0.38) (settings.css:1541), phone var(--bg).
+        let backdrop = if phone {
+            c(theme::BG())
+        } else {
+            cpui::Color::hex(0x000000).alpha(0.38)
+        };
+        ui.column().fill().bg(backdrop).children(|_| {});
         let surface = ui.column().absolute().left(x).top(y).w(w).h(h).bg(c(theme::BG()));
         let surface = if phone {
             surface
@@ -83,6 +88,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             .children_with_response(|ui| {
                                 ui.text("×").text_size(24).text_color(c(theme::MUTED()));
                             });
+                        crate::geom::record("close", close.rect());
                         if close.clicked() {
                             shell.sidebar_panel = Some("文件");
                         }
@@ -122,6 +128,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             .children_with_response(|ui| {
                                 ui.text("×").text_size(20).text_color(c(theme::MUTED()));
                             });
+                        crate::geom::record("close", close.rect());
                         if close.clicked() {
                             shell.sidebar_panel = Some("文件");
                         }
@@ -217,9 +224,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                     ui.text(label).text_size(12);
                                                     ui.stack().w(32).h(18).children(|ui| {
                                                         ui.row().w(32).h(18).rounded(9)
+                                                            .border(1, c(theme::ACCENT()))
                                                             .bg(c(theme::ACCENT())).children(|_| {});
                                                         ui.row().absolute().left(17).top(3).w(12).h(12)
-                                                            .rounded(6).bg(c(theme::TEXT())).children(|_| {});
+                                                            .rounded(6).bg(c(theme::BG())).children(|_| {});
                                                     });
                                                 });
                                             }
@@ -253,7 +261,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     ui.row().w(opt_w).h(28).gap(16).items_center().justify_between().children(|ui| {
                                         ui.text("启用代理").text_size(12);
                                         ui.stack().w(32).h(18).children(|ui| {
-                                            ui.row().w(32).h(18).rounded(9).bg(c(theme::HOVER())).children(|_| {});
+                                            ui.row().w(32).h(18).rounded(9)
+                                                .border(1, c(theme::BORDER()))
+                                                .bg(c(theme::SELECTED())).children(|_| {});
                                             ui.row().absolute().left(3).top(3).w(12).h(12)
                                                 .rounded(6).bg(c(theme::MUTED())).children(|_| {});
                                         });
@@ -287,13 +297,17 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 if section == "模型" {
                 // enabled-models-banner: height 43 = pad 7 12 + line 15.4;
                 // key/facts mono 11 dim, enable-all button right.
-                let (_, presp) = ui.row().w_fill().h(43).pl(12).pr(12).gap(10).items_center().children_with_response(|ui| {
-                    ui.text("~/.pi/agent/settings.json · enabledModels 13/27")
-                        .text_size(11).mono().truncate().text_color(c(theme::DIM()));
-                    ui.column().fill().children(|_| {});
-                    config_button(ui, "启用全部模型", 0, true, 88);
+                let (_, presp) = ui.column().w_fill().h(43).children_with_response(|ui| {
+                    ui.row().w_fill().h(42).pl(12).pr(12).gap(10).items_center().bg(c(theme::PANEL()))
+                        .children(|ui| {
+                            ui.text("~/.pi/agent/settings.json · enabledModels 13/27")
+                                .text_size(11).mono().truncate().text_color(c(theme::MUTED()));
+                            ui.column().fill().children(|_| {});
+                            config_button(ui, "启用全部模型", 0, true, 88);
+                        });
+                    ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
                 });
-                crate::geom::record("panel_header", presp.rect());
+                crate::geom::record("cfg_banner", presp.rect());
                 }
                 // main split: sidebar y159 h524, footer y683 h52.
                 ui.row().w_fill().h_fill().children(|ui| {
@@ -438,7 +452,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             });
                         }
                     });
-                    crate::geom::record("sidebar", bresp.rect());
+                    crate::geom::record("cfg_sidebar", bresp.rect());
                     if !phone {
                     ui.row().w(1).h_fill().bg(c(theme::BORDER())).children(|_| {});
                     let (_, dresp) = ui.column().w_fill().h_fill().p(20).overflow_hidden().children_with_response(|ui| {
@@ -453,11 +467,14 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     ui.row().w_fill().h(28).gap(12).items_center().justify_between().children(|ui| {
                                         ui.text("PROVIDER").text_size(11).font_semibold().text_color(c(theme::DIM()));
                                         ui.row().gap(8).items_center().children(|ui| {
+                                            // config-switch: 32x18 radius9 border accent,
+                                            // knob 12x12 left16+1 top2+1 bg var(--bg).
                                             ui.stack().w(32).h(18).children(|ui| {
                                                 ui.row().w(32).h(18).rounded(9)
+                                                    .border(1, c(theme::ACCENT()))
                                                     .bg(c(theme::ACCENT())).children(|_| {});
                                                 ui.row().absolute().left(17).top(3).w(12).h(12)
-                                                    .rounded(6).bg(c(theme::TEXT())).children(|_| {});
+                                                    .rounded(6).bg(c(theme::BG())).children(|_| {});
                                             });
                                             config_button(ui, "删除", 1, true, 44);
                                         });
@@ -505,13 +522,22 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 for (label, value) in &field_values {
                                     let is_api = label == "API";
                                     let is_key = label == "API Key";
+                                    // ModelsConfig TextInput: bg var(--bg-panel), mono
+                                    // for Provider ID / Base URL / API Key.
+                                    let mono = label == "Provider ID" || label == "Base URL" || is_key;
                                     ui.column().w_fill().gap(5).children(|ui| {
                                         ui.text(label).text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
-                                        let input = ui.row().w_fill().h(if is_api { 30 } else { 32 }).px(9).items_center().rounded(5)
-                                            .border(1, c(theme::BORDER())).bg(c(theme::BG()));
+                                        let input = ui.row().w_fill().h(if is_api { 30 } else { 32 })
+                                            .pl(if is_api { 14 } else { 9 }).pr(9)
+                                            .items_center().rounded(5)
+                                            .border(1, c(theme::BORDER())).bg(c(theme::PANEL()));
                                         let input = if is_api { input.gap(4).justify_between() } else { input };
                                         input.children(|ui| {
-                                            ui.text(value).text_size(12).truncate();
+                                            if mono {
+                                                ui.text(value).text_size(12).truncate().mono();
+                                            } else {
+                                                ui.text(value).text_size(12).truncate();
+                                            }
                                             if is_api {
                                                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
                                             } else if is_key {
@@ -567,7 +593,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             });
                         }
                     });
-                    crate::geom::record("detail", dresp.rect());
+                    crate::geom::record("cfg_detail", dresp.rect());
                     }
                 });
                 ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
@@ -584,7 +610,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             ui.text("保存").text_size(12).font_semibold()
                                 .text_color(c(0x182234));
                         });
-                    let _ = save;
+                    crate::geom::record("save", save.rect());
                 });
                 crate::geom::record("footer", fresp.rect());
             });

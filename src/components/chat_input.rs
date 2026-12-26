@@ -53,7 +53,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let inner = (lay.width as i32 - lay.sidebar_w - if lay.mobile { 32 } else { 78 }).max(280);
     let box_w = theme::CONTENT_W.min(inner);
     let pr = if lay.mobile { 16 } else if minimap_col { 26 } else { 62 };
-    ui.row().w_fill().justify_center().pl(16).pr(pr).pt(0).pb(8).children(|ui| {
+    let (_, composer_resp) = ui.row().w_fill().justify_center().pl(16).pr(pr).pt(0).pb(8).children_with_response(|ui| {
         // web: composer_row bottom 752, controls y760 h32 (gap 8).
         ui.column().w(box_w).gap(8).children(|ui| {
             if shell.model_menu_open && !shell.models.is_empty() {
@@ -176,7 +176,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             // Left: attach 32x32 + model selector (gap 2). Right: thinking /
             // tool preset / compact (padding 8/12, gap 5, 12px muted) +
             // sound 32x32 (icon 12, opacity .55 when off).
-            ui.row().w_fill().min_w(430).gap(6).items_center().h(32).children(|ui| {
+            let (_, controls_resp) = ui.row().w_fill().min_w(430).gap(6).items_center().h(32).children_with_response(|ui| {
                 ui.row().gap(2).items_center().children(|ui| {
                     let (_, attach) = ui.row().w(32).h(32).rounded(9)
                         .items_center().justify_center()
@@ -261,8 +261,10 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                 });
             });
+            crate::geom::record("controls", controls_resp.rect());
         });
     });
+    crate::geom::record("composer_row", composer_resp.rect());
 }
 
 #[cfg(test)]

@@ -1396,10 +1396,19 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             // like web instead of overflowing: window - sidebar - toggle
             // - actions(383) - debug(36) - right toggle(36), clamped
             // [24, 159].
+            // renderSessionStatsButton: null without sessionStats/contextUsage
+            // (new-session page) → debug's auto margin takes the whole gap,
+            // landing right next to the file toggle (web 1280: x1208).
+            let has_context = !context_text.is_empty() && !shell.messages.is_empty();
+            // The stats button only exists with an open session showing data
+            // (new-session page: renderSessionStatsButton returns null).
+            let show_stats = !is_mobile && !shell.messages.is_empty()
+                && (shell.stats.is_some() || has_context);
             let actions_w = if is_mobile { 0 } else { 383 };
             let debug_w = if shows_debug_button(true) { 36 } else { 0 };
             let stats_w = ((lay.width as i32) - lay.sidebar_w - 36 - actions_w - debug_w - 36)
                 .clamp(24, 159);
+            if show_stats {
             ui.row().w(stats_w).h_fill().px(12).gap(10).items_center().justify_end().children(|ui| {
             if !is_mobile {
                 // pi-web renderSessionStatsButton desktop order:
@@ -1467,6 +1476,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
             }
             });
+            }
             // Right panel toggle: 36 outer incl its 1px left border.
             vsep(ui);
             if top_cell_web(ui, "", crate::icons::WebIcon::PanelRight, false, 35, 16.0) {

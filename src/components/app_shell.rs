@@ -1180,6 +1180,7 @@ fn top_cell_web(
             ui.text(label).text_size(11).truncate().text_color(c(color));
         }
     });
+    if resp.hovered() { ui.set_cursor(if disabled { cpui::CursorIcon::NotAllowed } else { cpui::CursorIcon::Pointer }); }
     !disabled && resp.clicked()
 }
 

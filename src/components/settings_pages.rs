@@ -715,15 +715,16 @@ fn reset_button(ui: &mut Ui<'_>) {
 }
 
 fn serif_input(ui: &mut Ui<'_>, width: i32, h: i32, mono: bool, placeholder: &str) {
-    ui.row().w(width).h(h).px(8).rounded(5)
+    let (_, resp) = ui.row().w(width).h(h).px(8).rounded(5)
         .border(1, c(theme::BORDER())).bg(c(theme::BG()))
-        .items_center().children(|ui| {
+        .items_center().children_with_response(|ui| {
             if mono {
                 ui.text(placeholder).text_size(12).mono().truncate().text_color(c(theme::DIM()));
             } else {
                 ui.text(placeholder).text_size(12).truncate().text_color(c(theme::DIM()));
             }
         });
+    txt(ui, &resp);
 }
 
 pub fn general_typography(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, phone: bool) {

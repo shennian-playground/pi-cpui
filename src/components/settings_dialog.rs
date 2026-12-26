@@ -29,7 +29,7 @@ pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool,
             // Web danger hover: bg alpha .06->.12, border .35->.5 over PANEL.
             s.bg(c(0x3c2828)).border(1, c(0x893434))
         } else {
-            s.bg(c(if kind == 2 { theme::ACCENT() } else { theme::HOVER() }))
+            s.bg(c(if kind == 2 { 0x1d4ed8 } else { theme::HOVER() }))
         });
     let row = if min_w > 0 { row.min_w(min_w) } else { row };
     let (_, resp) = row.children_with_response(|ui| {
@@ -506,13 +506,20 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             let act_label = crate::components::settings_pages::list_action_label(section);
                             ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
                             ui.row().w_fill().px(6).py(8).children(|ui| {
-                                ui.row().w_fill().h(act_h).px(8).gap(6)
+                                let lit = crate::components::settings_pages::hover_is("list-action");
+                                let fg = if lit { theme::MUTED() } else { theme::DIM() };
+                                let (_, aresp) = ui.row().w_fill().h(act_h).px(8).gap(6)
                                     .items_center().rounded(5)
                                     .hover(|s| s.bg(c(theme::HOVER())))
-                                    .children(|ui| {
-                                        crate::icons::draw(ui, crate::icons::WebIcon::Plus, 13.0, c(theme::DIM()));
-                                        ui.text(act_label).text_size(if phone { 14 } else { 12 }).text_color(c(theme::DIM()));
+                                    .children_with_response(|ui| {
+                                        crate::icons::draw(ui, crate::icons::WebIcon::Plus, 13.0, c(fg));
+                                        ui.text(act_label).text_size(if phone { 14 } else { 12 }).text_color(c(fg));
                                     });
+                                crate::components::settings_pages::set_hover("list-action", aresp.hovered());
+                                crate::components::settings_pages::ptr(ui, &aresp);
+                                if aresp.clicked() {
+                                    shell.cfg.notice = format!("{act_label}：未接入");
+                                }
                             });
                         }
                     });

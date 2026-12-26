@@ -381,12 +381,14 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             // Files section: toggle row + path box + tree, own scroll.
             ui.column().w_fill().h(files_h).children(|ui| {
                 ui.separator();
-                // Section toggle: chevron + 文件， then the six keys
-                // (terminal/upload/new folder/refresh/eye/search).
-                ui.row().h(28).pl(6).pr(14).gap(2).items_center().children(|ui| {
+                // Section toggle takes the row's remainder, then the seven
+                // keys (terminal/upload/new folder/refresh/eye/changes/
+                // search), 24 wide each with no gap (sidebar.css:1474).
+                ui.row().w_fill().h(28).pl(6).pr(14).gap(2).items_center().children(|ui| {
                     let (_, toggle) = ui
                         .row()
-                        .w(64)
+                        .h(28)
+                        .px(5)
                         .gap(3)
                         .items_center()
                         .children_with_response(|ui| {
@@ -400,31 +402,33 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         shell.toggle_sidebar_panel("文件");
                     }
                     ui.spacer();
-                    for icon in [
-                        IconName::Terminal,
-                        IconName::Upload,
-                        IconName::FolderPlus,
-                        IconName::Refresh,
-                        IconName::Eye,
-                        IconName::Search,
-                    ] {
-                        // sidebar-files-keys: each key max 24 wide,
-                        // height var(--row-button)=24, radius 6, icon 13.
-                        let (_, key) = ui
-                            .row()
-                            .w(24)
-                            .h(24)
-                            .items_center()
-                            .justify_center()
-                            .rounded(6)
-                            .hover(|s| s.bg(c(theme::SELECTED())))
-                            .children_with_response(|ui| {
-                                ui.icon(icon).size(13).text_color(c(theme::DIM()));
-                            });
-                        if key.clicked() {
-                            shell.toggle_sidebar_panel("文件");
+                    // keys group 7*24 with no gap, right-aligned to the inset.
+                    ui.row().w(168).gap(0).items_center().children(|ui| {
+                        for icon in [
+                            IconName::Terminal,
+                            IconName::Upload,
+                            IconName::FolderPlus,
+                            IconName::Refresh,
+                            IconName::Eye,
+                            IconName::Commit,
+                            IconName::Search,
+                        ] {
+                            let (_, key) = ui
+                                .row()
+                                .w(24)
+                                .h(24)
+                                .items_center()
+                                .justify_center()
+                                .rounded(6)
+                                .hover(|s| s.bg(c(theme::SELECTED())))
+                                .children_with_response(|ui| {
+                                    ui.icon(icon).size(13).text_color(c(theme::DIM()));
+                                });
+                            if key.clicked() {
+                                shell.toggle_sidebar_panel("文件");
+                            }
                         }
-                    }
+                    });
                 });
                 // 模型/技能/设置 open the settings dialog; the sidebar
                 // keeps the file tree (pi-web), no duplicate panel lines.

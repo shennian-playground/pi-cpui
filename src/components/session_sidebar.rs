@@ -115,7 +115,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .children_with_response(|ui| {
             // Sessions (app/sidebar.css .session-tree-scroll: inset 6,
             // padding-bottom 6; rows 28, spacer 8, more 24).
-            ui.scroll().h(sessions_h).children(|ui| {
+            let (_, sessions_resp) = ui.scroll().h(sessions_h).children_with_response(|ui| {
                 ui.column().h(8).children(|_| {});
                 for (gi, group) in groups.iter().enumerate() {
                     if gi > 0 {
@@ -380,9 +380,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
                 ui.column().h(6).children(|_| {});
             });
+            crate::geom::record("sessions_panel", sessions_resp.rect());
 
             // Files section: toggle row + path box + tree, own scroll.
-            ui.column().w_fill().h(files_h).children(|ui| {
+            let (_, files_panel_resp) = ui.column().w_fill().h(files_h).children_with_response(|ui| {
                 ui.separator();
                 // Section toggle takes the row's remainder, then the seven
                 // keys (terminal/upload/new folder/refresh/eye/changes/
@@ -513,6 +514,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 }
             });
+            crate::geom::record("files_panel", files_panel_resp.rect());
 
             // Bottom row (AppShell): padding 8, three flex-1 keys h32
             // radius 9, icon 14 + label 12 muted.

@@ -102,7 +102,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             // 70% border (amber while streaming); textarea flexes,
             // the send key sits at the row's end, bottom-aligned.
             let has_text = !shell.input.trim().is_empty();
-            ui.row()
+            let (_, box_resp) = ui.row()
                 .w_fill()
                 .pl(if lay.mobile { 12 } else { 14 })
                 .pr(if lay.mobile { 6 } else { 10 })
@@ -112,7 +112,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .border(1, c(if streaming { theme::AMBER() } else if theme::is_dark() { 0x383838 } else { 0xe9e9e9 }))
                 .rounded(14)
                 .bg(c(theme::BG()))
-                .children(|ui| {
+                .children_with_response(|ui| {
                     ui.textarea(&mut shell.input)
                         .placeholder(if streaming {
                             "立即引导 / 排队后续消息..."
@@ -172,6 +172,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     }
                 });
+            crate::geom::record("composer_row", box_resp.rect());
             // Bottom bar (ChatInput.tsx:2715): marginTop 8, gap 6, h32.
             // Left: attach 32x32 + model selector (gap 2). Right: thinking /
             // tool preset / compact (padding 8/12, gap 5, 12px muted) +
@@ -264,7 +265,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             crate::geom::record("controls", controls_resp.rect());
         });
     });
-    crate::geom::record("composer_row", composer_resp.rect());
+    crate::geom::record("composer_shell", composer_resp.rect());
 }
 
 #[cfg(test)]

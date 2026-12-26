@@ -13,7 +13,7 @@ description: Translate a web UI to native CPUI rendering with quantitative verif
   `--check` 防漂移
 - `tools/extract_styles.py` — 组件内联样式数值目录
 - `examples/shot.rs` — CPUI Offscreen 离屏出图，任意尺寸×缩放
-- `tools/diff.py` — 像素差分区报告，容差三旋钮，退出码进 CI
+- `tools/ui_lab.py` — UI 级比对统一流水线：`probe`(web DOM 几何+截图) / `audit`(几何 landmark+像素聚类+overlay) / `responsive`(源码响应式公式门禁) / `pipeline`(全量汇总)，详见 `docs/UI_DIFF.md`（旧 diff/geom 脚本归档在 `tools/legacy/`）
 - `tests/geometry.rs` — 像素探针量布局边界
 - `tests/interaction.rs` — Input 注入模拟点击/悬停/滚动/打字
 - `tests/baselines/` — 三档断点 golden 图

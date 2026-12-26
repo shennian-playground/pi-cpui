@@ -36,6 +36,64 @@ pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool,
     resp.clicked()
 }
 
+/// enabledModels patterns from ~/.pi/agent/settings.json (pi-web
+/// EnabledModelsBanner: enabledTotal/availableTotal over runtime models;
+/// cpui's available set is the models.json providers it renders).
+fn enabled_patterns(home: &str) -> Vec<String> {
+    use crate::lib::codemode_settings::SettingsValue as SV;
+    let Ok(text) = std::fs::read_to_string(format!("{home}/.pi/agent/settings.json")) else {
+        return Vec::new();
+    };
+    let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) else { return Vec::new() };
+    match v.as_object().and_then(|o| o.get("enabledModels")) {
+        Some(SV::Array(items)) => items.iter().filter_map(|i| match i {
+            SV::String(s) => Some(s.clone()),
+            _ => None,
+        }).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Glob match for enabledModels patterns (`cpa/**`, `provider/*`, exact
+/// `provider/id`, optional `:<thinking>` pin). `*` matches any run.
+fn glob_match(pattern: &str, text: &str) -> bool {
+    let pat = match pattern.rsplit_once(':') {
+        Some((head, pin)) if !pin.is_empty() && pin.chars().all(|ch| ch.is_ascii_alphabetic()) => head,
+        _ => pattern,
+    };
+    fn inner(p: &[u8], t: &[u8]) -> bool {
+        if p.is_empty() { return t.is_empty(); }
+        if p[0] == b'*' {
+            let rest = &p[p.iter().take_while(|&&b| b == b'*').count()..];
+            if rest.is_empty() { return true; }
+            return (0..=t.len()).any(|i| inner(rest, &t[i..]));
+        }
+        !t.is_empty() && p[0] == t[0] && inner(&p[1..], &t[1..])
+    }
+    inner(pat.as_bytes(), text.as_bytes())
+}
+
+fn model_refs(home: &str) -> Vec<String> {
+    use crate::lib::codemode_settings::SettingsValue as SV;
+    let mut refs = Vec::new();
+    let Ok(text) = std::fs::read_to_string(format!("{home}/.pi/agent/models.json")) else {
+        return refs;
+    };
+    let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) else { return refs };
+    if let Some(SV::Object(providers)) = v.as_object().and_then(|o| o.get("providers")) {
+        for (name, cfg) in providers {
+            if let Some(SV::Array(items)) = cfg.as_object().and_then(|o| o.get("models")) {
+                for m in items {
+                    if let Some(SV::String(id)) = m.as_object().and_then(|o| o.get("id")) {
+                        refs.push(format!("{name}/{id}"));
+                    }
+                }
+            }
+        }
+    }
+    refs
+}
+
 pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
     let Some(section) = shell.sidebar_panel else { return };
     if !matches!(section, "模型" | "技能" | "设置" | "子代理" | "插件" | "MCP") { return; }
@@ -241,12 +299,19 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 // subtitle mono 11 dim + enable-all button right.
                 // 技能页无 subtitle 行 (geom: main y116 起).
                 if section == "模型" {
-                // enabled-models-banner: height 43 = pad 7 12 + line 15.4;
-                // key/facts mono 11 dim, enable-all button right.
+                // enabled-models-banner (EnabledModelsBanner.tsx): shown only
+                // while scoped (patterns non-empty); counts computed from
+                // settings.json patterns over models.json refs, not hardcoded.
+                let home = std::env::var("HOME").unwrap_or_default();
+                let patterns = enabled_patterns(&home);
+                let refs = model_refs(&home);
+                let enabled_n = refs.iter()
+                    .filter(|r| patterns.iter().any(|p| glob_match(p, r))).count();
+                if !patterns.is_empty() {
                 let (_, presp) = ui.column().w_fill().h(43).children_with_response(|ui| {
                     ui.row().w_fill().h(42).pl(12).pr(12).gap(10).items_center().bg(c(theme::PANEL()))
                         .children(|ui| {
-                            ui.text("~/.pi/agent/settings.json · enabledModels 13/27")
+                            ui.text(&format!("~/.pi/agent/settings.json · enabledModels {}/{}", enabled_n, refs.len()))
                                 .text_size(11).mono().truncate().text_color(c(theme::MUTED()));
                             ui.column().fill().children(|_| {});
                             config_button(ui, "启用全部模型", 0, true, 88);
@@ -254,6 +319,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
                 });
                 crate::geom::record("cfg_banner", presp.rect());
+                }
                 } else if section == "子代理" {
                     crate::components::settings_pages::agents_feature(ui);
                 }
@@ -311,14 +377,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             }
                                         }
                                     }
-                                    ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5)
-                                        .children(|ui| {
-                                            crate::icons::draw(ui, crate::icons::WebIcon::Cloudflare, 16.0, c(theme::TEXT()));
-                                            ui.text("Cloudflare Workers AI").text_size(row_fs).truncate();
-                                            ui.spacer();
-                                            ui.text("0/14").text_size(10).mono().text_color(c(theme::DIM()));
-                                        });
-                                    ui.row().w_fill().h(1).mx(8).my(4).bg(c(theme::BORDER())).children(|_| {});
+                                    // Built-in providers render only when the runtime
+                                    // offers them (web getAvailable); with no built-in
+                                    // auth the sidebar starts at the custom group.
                                     ui.column().gap(0).children(|ui| {
                                     for (provider, ids) in &groups {
                                         ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5)
@@ -327,7 +388,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::DIM()));
                                                 ui.text(provider).text_size(row_fs).font_bold().truncate();
                                                 ui.spacer();
-                                                ui.text(&format!("{}/{}", ids.len(), ids.len()))
+                                                let pats = enabled_patterns(&home);
+                                                let en = ids.iter().filter(|(id, _)| pats.is_empty()
+                                                    || pats.iter().any(|p| glob_match(p, &format!("{provider}/{id}")))).count();
+                                                ui.text(&format!("{}/{}", en, ids.len()))
                                                     .text_size(10).mono().text_color(c(theme::DIM()));
                                             });
                                         for (id, reasoning) in ids {

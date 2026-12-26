@@ -1116,11 +1116,23 @@ fn top_cell(ui: &mut Ui<'_>, label: &str, icon: IconName) -> bool {
 /// Disabled cells (AppShell: no selected session / no messages):
 /// text-dim at opacity 0.45, no hover.
 fn top_cell_state(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool) -> bool {
+    top_cell_w(ui, label, icon, disabled, 0)
+}
+
+/// Fixed-width variant: web action cells keep natural width (87/88/78/65/65
+/// at 1280 geom) and stats truncates instead (AppShell:2438 minWidth0).
+fn top_cell_w(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool, fixed_w: i32) -> bool {
     // opacity 0.45 over the panel: muted #b7b7b7 on #242424 -> ~#5c5c5c.
     let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
     let row = ui.row().h(36).gap(6).items_center().justify_center();
     let row = if disabled { row } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
-    let row = if label.is_empty() { row.w(36) } else { row.px(12) };
+    let row = if label.is_empty() {
+        row.w(36)
+    } else if fixed_w > 0 {
+        row.w(fixed_w)
+    } else {
+        row.px(12)
+    };
     let (_, resp) = row.children_with_response(|ui| {
         // geom probe: action cells fs11, icon 12-13 (AppShell).
         ui.icon(icon).size(13).text_color(c(color));
@@ -1256,7 +1268,13 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if label == "分支" {
                         continue;
                     }
-                    let clicked = top_cell_state(ui, label, icon, shell.messages.is_empty());
+                    let cell_w = match label {
+                        "完整历史" => 87,
+                        "生成标题" => 88,
+                        "Agents" => 78,
+                        _ => 65,
+                    };
+                    let clicked = top_cell_w(ui, label, icon, shell.messages.is_empty(), cell_w);
                     vsep(ui);
                     if clicked {
                         match label {

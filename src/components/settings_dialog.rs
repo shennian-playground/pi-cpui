@@ -21,13 +21,29 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 ui.row().w_fill().h(50).pl(18).pr(52).items_center().children(|ui| {
                     ui.text("设置").text_size(15).font_bold();
                     ui.column().w(22).children(|_| {});
-                    for tab in ["常规", "模型", "技能", "子代理", "插件", "MCP"] {
+                    for (tab, icon) in [
+                        ("常规", IconName::Settings),
+                        ("模型", IconName::Cpu),
+                        ("技能", IconName::Layers),
+                        ("子代理", IconName::Cpu),
+                        ("插件", IconName::Layers),
+                        ("MCP", IconName::Plug),
+                    ] {
                         let active = tab == section || (section == "设置" && tab == "常规");
-                        ui.row().w(96).h(50).gap(5).items_center().justify_center()
-                            .children(|ui| {
-                                ui.text(tab).text_size(12)
-                                    .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
-                            });
+                        ui.stack().w(96).h(50).children(|ui| {
+                            ui.row().w(96).h(50).gap(5).items_center().justify_center()
+                                .children(|ui| {
+                                    ui.icon(icon).size(16)
+                                        .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                    ui.text(tab).text_size(12)
+                                        .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                });
+                            if active {
+                                // ::after w24 h2 accent bottom center (:1610).
+                                ui.row().absolute().left(36).top(48).w(24).h(2)
+                                    .bg(c(theme::ACCENT())).children(|_| {});
+                            }
+                        });
                     }
                     ui.spacer();
                     if ui.button("×").ghost().small().clicked() {

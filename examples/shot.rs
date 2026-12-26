@@ -27,7 +27,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(panel) = std::env::var("PI_CPUI_SHOT_PANEL") {
         app.sidebar_panel = Some(Box::leak(panel.into_boxed_str()));
     }
-    for _ in 0..30 {
+    let want_session = std::env::var("PI_CPUI_SHOT_SESSION").is_ok();
+    let max_frames = if want_session { 100 } else { 30 };
+    for i in 0..max_frames {
         if std::env::var("PI_CPUI_SHOT_END").is_ok() && !app.messages.is_empty() {
             app.jump_row = Some(app.messages.len() - 1);
         }
@@ -36,6 +38,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         ctx.frame(&mut target, &mut app);
         std::thread::sleep(std::time::Duration::from_millis(100));
+        // A session switch goes through pi RPC; wait (up to 10s) until its
+        // messages arrive, after at least 30 frames for layout/spinners.
+        if want_session && i >= 30 && !app.messages.is_empty() {
+            break;
+        }
     }
 
     if let Ok(path) = std::env::var("PI_CPUI_SHOT_GEOM") {

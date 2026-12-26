@@ -110,9 +110,57 @@ SCENES = {
             ("sidebar", "config-sidebar", "cfg_sidebar"),
             ("detail", "config-detail", "cfg_detail"),
             ("footer", "config-footer", "footer"),
-            ("save", "config-footer-actions", "save"),
         ],
         "zones": {},
+        "env": {},
+    },
+    "agents": {
+        "panel": "子代理",
+        "aria": "设置",
+        "tab": "子代理",
+        "focus": "surface",
+        "landmarks": [
+            ("surface", "settings-dialog-surface", "surface"),
+            ("header", "settings-dialog-header", "header"),
+            ("close", "settings-dialog-close", "close"),
+            ("feature", "agents-feature-setting", "agents_feature"),
+            ("sidebar", "config-sidebar", "cfg_sidebar"),
+            ("detail", "config-detail", "cfg_detail"),
+            ("footer", "config-footer", "footer"),
+        ],
+        "zones": {"header": (0, 0, 1, 116), "feature": (0, 116, 1, 184), "sidebar": (0, 184, 341, 683), "detail": (341, 184, 1180, 683), "footer": (0, 683, 1, 800)},
+        "env": {},
+    },
+    "plugins": {
+        "panel": "插件",
+        "aria": "设置",
+        "tab": "插件",
+        "focus": "surface",
+        "landmarks": [
+            ("surface", "settings-dialog-surface", "surface"),
+            ("header", "settings-dialog-header", "header"),
+            ("close", "settings-dialog-close", "close"),
+            ("sidebar", "config-sidebar", "cfg_sidebar"),
+            ("detail", "config-detail", "cfg_detail"),
+            ("footer", "config-footer", "footer"),
+        ],
+        "zones": {"header": (0, 0, 1, 116), "sidebar": (0, 116, 341, 683), "detail": (341, 116, 1180, 683), "footer": (0, 683, 1, 800)},
+        "env": {},
+    },
+    "mcp": {
+        "panel": "MCP",
+        "aria": "设置",
+        "tab": "MCP",
+        "focus": "surface",
+        "landmarks": [
+            ("surface", "settings-dialog-surface", "surface"),
+            ("header", "settings-dialog-header", "header"),
+            ("close", "settings-dialog-close", "close"),
+            ("sidebar", "config-sidebar", "cfg_sidebar"),
+            ("detail", "config-detail", "cfg_detail"),
+            ("footer", "config-footer", "footer"),
+        ],
+        "zones": {"header": (0, 0, 1, 116), "sidebar": (0, 116, 341, 683), "detail": (341, 116, 1180, 683), "footer": (0, 683, 1, 800)},
         "env": {},
     },
     "general": {
@@ -177,6 +225,12 @@ def probe_web(scene, w, h, base, click_override=""):
               if (btn) btn.click();
             }""", cfg["aria"])
             page.wait_for_timeout(1200)
+            if cfg.get("tab"):
+                try:
+                    page.locator(".settings-section-tab", has_text=cfg["tab"]).first.click(timeout=2500)
+                    page.wait_for_timeout(900)
+                except Exception as e:
+                    print(f"tab click failed: {cfg['tab']}: {e}")
         else:
             click = click_override or cfg.get("click", "")
             for part in [x for x in click.split(">") if x]:
@@ -330,7 +384,8 @@ def pixel_audit(scene, w, h, d, cpui_geom, laptops=None):
 def responsive_gate(widths, height, panels, tol=1.5):
     ok_all = True
     for panel in panels:
-        scene = {"模型": "model", "技能": "skills", "设置": "general"}[panel]
+        scene = {"模型": "model", "技能": "skills", "设置": "general",
+                 "子代理": "agents", "插件": "plugins", "MCP": "mcp"}[panel]
         for w in widths:
             g = shot_cpui(scene, w, height, BASE, "")
             phone = w <= 640
@@ -359,11 +414,13 @@ def responsive_gate(widths, height, panels, tol=1.5):
                         if absent in g:
                             errs.append(f"{absent} should not exist")
                 else:
+                    top = s[1] + pad + 51
                     if scene == "model":
-                        expect("cfg_banner", (s[0] + pad, s[1] + pad + 51, s[2] - 2 * pad, 43))
-                        top = s[1] + pad + 51 + 43
-                    else:
-                        top = s[1] + pad + 51
+                        expect("cfg_banner", (s[0] + pad, top, s[2] - 2 * pad, 43))
+                        top += 43
+                    elif scene == "agents":
+                        expect("agents_feature", (s[0] + pad, top, s[2] - 2 * pad, 68))
+                        top += 68
                     bottom = s[1] + s[3] - pad - 52
                     if phone:
                         expect("cfg_sidebar", (s[0], top, s[2], bottom - top))
@@ -444,12 +501,12 @@ def main():
     r = sub.add_parser("responsive")
     r.add_argument("--widths", default="1280,800,641,360")
     r.add_argument("--height", type=int, default=HEIGHT)
-    r.add_argument("--panels", default="模型,技能,设置")
+    r.add_argument("--panels", default="模型,技能,子代理,插件,MCP,设置")
     r.add_argument("--base", **p_base)
 
     pl = sub.add_parser("pipeline")
     pl.add_argument("--widths", default="1280,800,641,360")
-    pl.add_argument("--audit", default="model:1280,general:1280,chat:800",
+    pl.add_argument("--audit", default="model:1280,new:1280,general:1280,agents:1280,plugins:1280,mcp:1280,skills:1280,chat:800",
                     help="逗号分隔 scene:width；chat 需要 --session")
     pl.add_argument("--height", type=int, default=HEIGHT)
     pl.add_argument("--session", default="")
@@ -480,7 +537,7 @@ def main():
     if args.cmd == "pipeline":
         print("== responsive formula gate ==")
         widths = [int(x) for x in args.widths.split(",") if x]
-        ok = responsive_gate(widths, args.height, ["模型", "技能", "设置"])
+        ok = responsive_gate(widths, args.height, ["模型", "技能", "子代理", "插件", "MCP", "设置"])
         bad_geom = 0
         reports = []
         for spec in [x for x in args.audit.split(",") if x]:

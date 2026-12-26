@@ -45,6 +45,7 @@ pub enum WebIcon {
     ChevronLeft,
     External,
     MoreDots,
+    Check,
     File,
     Models,
     Skills,
@@ -351,6 +352,9 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         }
         WebIcon::ChevronLeft => {
             poly(p, k, S, color, &[(15.0, 18.0), (9.0, 12.0), (15.0, 6.0)], false);
+        }
+        WebIcon::Check => {
+            poly(p, k, S, color, &[(20.0, 6.0), (9.0, 17.0), (4.0, 12.0)], false);
         }
         WebIcon::MoreDots => {
             // AppShell mobile more: 3 filled dots r1.5 at x 5/12/19 y12.

@@ -8,7 +8,7 @@ use crate::theme::{self, c};
 
 /// settings.css .config-button small/default (h28 px10 fs11 / h32 px14 fs12),
 /// radius 5, 1px border. secondary / danger / primary variants.
-fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool, min_w: i32) -> bool {
+pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool, min_w: i32) -> bool {
     let (h, px, fs) = if small { (28, 10, 11) } else { (32, 14, 12) };
     let (border, bg, fg) = match kind {
         1 => (0x642929u32, 0x271d1d, theme::DANGER()),
@@ -27,17 +27,18 @@ fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool, min_w: i32
         .hover(|s| s.bg(c(if kind == 2 { theme::ACCENT() } else { theme::HOVER() })));
     let row = if min_w > 0 { row.min_w(min_w) } else { row };
     let (_, resp) = row.children_with_response(|ui| {
-        ui.text(label)
-            .text_size(fs)
-            .font_semibold()
-            .text_color(c(fg));
+        if kind == 2 {
+            ui.text(label).text_size(fs).font_semibold().text_color(c(fg));
+        } else {
+            ui.text(label).text_size(fs).text_color(c(fg));
+        }
     });
     resp.clicked()
 }
 
 pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
     let Some(section) = shell.sidebar_panel else { return };
-    if !matches!(section, "模型" | "技能" | "设置") { return; }
+    if !matches!(section, "模型" | "技能" | "设置" | "子代理" | "插件" | "MCP") { return; }
     // Source responsive rules: settings.css:1533 surface width 1080px,
     // max calc(100vw - 16px), height 84vh max calc(100dvh - 16px);
     // @media (max-width: 640px) full screen, no border/radius, backdrop bg,
@@ -47,6 +48,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
     let h = if phone { vh } else { (vh * 84 / 100).min(vh - 16) };
     let x = (vw - w) / 2;
     let y = (vh - h) / 2;
+    let inner_w = w - if phone { 0 } else { 2 };
+    // config-detail takes the remaining split width (sidebar 240 incl border).
+    let detail_w = (inner_w - 240).max(100);
     ui.stack().fill().children(|ui| {
         // backdrop: rgba(0,0,0,0.38) (settings.css:1541), phone var(--bg).
         let backdrop = if phone {
@@ -106,7 +110,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 ("MCP", crate::icons::WebIcon::Mcp),
                             ] {
                                 let active = tab == section || (section == "设置" && tab == "常规");
-                                ui.stack().w(96).h(50).children(|ui| {
+                                let (_, tab_resp) = ui.stack().w(96).h(50).children_with_response(|ui| {
                                     ui.row().w(96).h(50).gap(5).items_center().justify_center()
                                         .children(|ui| {
                                             crate::icons::draw_sw(ui, icon, 16.0,
@@ -119,6 +123,17 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             .bg(c(theme::ACCENT())).children(|_| {});
                                     }
                                 });
+                                if tab_resp.clicked() {
+                                    shell.sidebar_panel = Some(match tab {
+                                        "常规" => "设置",
+                                        "模型" => "模型",
+                                        "技能" => "技能",
+                                        "子代理" => "子代理",
+                                        "插件" => "插件",
+                                        "MCP" => "MCP",
+                                        _ => "设置",
+                                    });
+                                }
                             }
                             });
                         });
@@ -308,6 +323,8 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
                 });
                 crate::geom::record("cfg_banner", presp.rect());
+                } else if section == "子代理" {
+                    crate::components::settings_pages::agents_feature(ui);
                 }
                 // main split: sidebar y159 h524, footer y683 h52.
                 ui.row().w_fill().h_fill().children(|ui| {
@@ -421,25 +438,14 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         });
                                     }
                                     });
-                                } else if section == "技能" {
-                                    // config-sidebar-message is-empty pad10/8 fs12.
-                                    ui.row().h(38).px(8).py(10).items_center().children(|ui| {
-                                        ui.text("未找到技能").text_size(12)
-                                            .text_color(c(theme::DIM()));
-                                    });
-                                } else {
-                                    for line in shell.sidebar_panel_lines() {
-                                        ui.row().h(30).px(8).items_center().rounded(5)
-                                            .children(|ui| {
-                                                ui.text(&line).text_size(12).truncate();
-                                            });
-                                    }
+                                } else if crate::components::settings_pages::sidebar_for(ui, section) {
                                 }
                             });
                         });
                         // config-list-action: border-top 1 + pad 9 6 + h30 button.
-                        if section == "模型" {
+                        if section != "设置" {
                             let act_h = if phone { 44 } else { 30 };
+                            let act_label = crate::components::settings_pages::list_action_label(section);
                             ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
                             ui.row().w_fill().px(6).py(8).children(|ui| {
                                 ui.row().w_fill().h(act_h).px(8).gap(6)
@@ -447,7 +453,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     .hover(|s| s.bg(c(theme::HOVER())))
                                     .children(|ui| {
                                         crate::icons::draw(ui, crate::icons::WebIcon::Plus, 13.0, c(theme::DIM()));
-                                        ui.text("添加 Provider").text_size(if phone { 14 } else { 12 }).text_color(c(theme::DIM()));
+                                        ui.text(act_label).text_size(if phone { 14 } else { 12 }).text_color(c(theme::DIM()));
                                     });
                             });
                         }
@@ -455,7 +461,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     crate::geom::record("cfg_sidebar", bresp.rect());
                     if !phone {
                     ui.row().w(1).h_fill().bg(c(theme::BORDER())).children(|_| {});
-                    let (_, dresp) = ui.column().w_fill().h_fill().p(20).overflow_hidden().children_with_response(|ui| {
+                    let (_, dresp) = ui.column().w(detail_w).h_fill().p(20).overflow_hidden().children_with_response(|ui| {
                         if section == "模型" {
                             // detail-stack gap16, heading gap4 (geom_scene).
                             ui.column().w_fill().gap(16).children(|ui| {
@@ -580,17 +586,12 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             ui.column().w_fill().h_fill().items_center().justify_center().children(|ui| {
                                 ui.text("选择技能").text_size(12).text_color(c(theme::DIM()));
                             });
-                        } else {
-                            // settings-general pad26/40/40, column max600 center,
-                            // section mt30, heading 13/650 mb5, desc 11 dim mb12
-                            // (settings.css:1765-1800). Rendered in detail pane.
-                            ui.column().w(600).gap(30).children(|ui| {
-                                for heading in ["外观", "字体与排版", "对话", "提示", "侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
-                                    ui.column().gap(5).children(|ui| {
-                                        ui.text(heading).text_size(13).font_bold();
-                                    });
-                                }
-                            });
+                        } else if section == "子代理" {
+                            crate::components::settings_pages::agents_detail(ui);
+                        } else if section == "插件" {
+                            crate::components::settings_pages::plugins_detail(ui);
+                        } else if section == "MCP" {
+                            crate::components::settings_pages::mcp_detail(ui);
                         }
                     });
                     crate::geom::record("cfg_detail", dresp.rect());
@@ -601,16 +602,22 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 // config-footer h52 incl top border (separator above is the
                 // border) → content row 51.
                 let (_, fresp) = ui.row().w_fill().h(51).px(14).items_center().gap(8).justify_between().children_with_response(|ui| {
-                    ui.text("已打开的会话：重选该模型后生效。").text_size(11).truncate().text_color(c(theme::DIM()));
-                    ui.column().fill().children(|_| {});
-                    let (_, save) = ui.row().w(96).h(32).rounded(5)
-                        .bg(c(theme::ACCENT())).border(1, c(theme::ACCENT()))
-                        .items_center().justify_center()
-                        .children_with_response(|ui| {
-                            ui.text("保存").text_size(12).font_semibold()
-                                .text_color(c(0x182234));
-                        });
-                    crate::geom::record("save", save.rect());
+                    if section == "模型" {
+                        ui.text("已打开的会话：重选该模型后生效。").text_size(11).truncate().text_color(c(theme::DIM()));
+                        ui.column().fill().children(|_| {});
+                        let (_, save) = ui.row().w(96).h(32).rounded(5)
+                            .bg(c(theme::ACCENT())).border(1, c(theme::ACCENT()))
+                            .items_center().justify_center()
+                            .children_with_response(|ui| {
+                                ui.text("保存").text_size(12).font_semibold()
+                                    .text_color(c(0x182234));
+                            });
+                        crate::geom::record("save", save.rect());
+                    } else if let Some(summary) = crate::components::settings_pages::footer_summary(section) {
+                        ui.text(&summary).text_size(11).truncate().text_color(c(theme::DIM()));
+                        ui.column().fill().children(|_| {});
+                        config_button(ui, "刷新", 0, false, 96);
+                    }
                 });
                 crate::geom::record("footer", fresp.rect());
             });

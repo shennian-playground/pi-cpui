@@ -209,14 +209,21 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
                                     if let Ok(text) = std::fs::read_to_string(
                                         format!("{home}/.pi/agent/models.json")) {
-                                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
-                                            if let Some(providers) = v["providers"].as_object() {
+                                        use crate::lib::codemode_settings::SettingsValue as SV;
+                                        if let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) {
+                                            if let Some(SV::Object(providers)) =
+                                                v.as_object().and_then(|o| o.get("providers")) {
                                                 for (name, cfg) in providers {
-                                                    let ids = cfg["models"].as_array()
-                                                        .map(|a| a.iter()
-                                                            .filter_map(|m| m["id"].as_str().map(String::from))
-                                                            .collect())
-                                                        .unwrap_or_default();
+                                                    let ids = match cfg.as_object()
+                                                        .and_then(|o| o.get("models")) {
+                                                        Some(SV::Array(items)) => items.iter()
+                                                            .filter_map(|m| match m.as_object()
+                                                                .and_then(|o| o.get("id")) {
+                                                                Some(SV::String(id)) => Some(id.clone()),
+                                                                _ => None,
+                                                            }).collect(),
+                                                        _ => Vec::new(),
+                                                    };
                                                     groups.push((name.clone(), ids));
                                                 }
                                             }

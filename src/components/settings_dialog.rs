@@ -90,7 +90,23 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         });
                                     });
                                 });
-                                for heading in ["字体与排版", "对话", "提示", "侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
+                                // 字体与排版: desc 11 dim, range option w420 h46,
+                                // header h28 gap8 label12 (geom 实测).
+                                ui.column().gap(5).children(|ui| {
+                                    ui.text("字体与排版").text_size(13).font_bold();
+                                    ui.text("填写本机已安装的字体名，多个用逗号分隔，留空使用默认。等宽字体用于代码和终端。仅保存在当前浏览器。")
+                                        .text_size(11).text_color(c(theme::DIM()));
+                                    for (label, value) in [("界面字体", "常规"), ("等宽字体", "常规"), ("聊天和终端字体大小", "14px"), ("聊天内容宽度", "820px")] {
+                                        ui.column().w(420).h(46).children(|ui| {
+                                            ui.row().w_fill().h(28).gap(8).items_center().justify_between().children(|ui| {
+                                                ui.text(label).text_size(12);
+                                                ui.text(value).text_size(11).text_color(c(theme::DIM()));
+                                            });
+                                            ui.row().w_fill().h(4).rounded(2).bg(c(theme::HOVER())).children(|_| {});
+                                        });
+                                    }
+                                });
+                                for heading in ["对话", "提示", "侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
                                     ui.column().gap(5).children(|ui| {
                                         ui.text(heading).text_size(13).font_bold();
                                     });

@@ -18,7 +18,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
             .border(1, c(theme::BORDER()))
             .children(|ui| {
                 // header
-                ui.row().h(50).pl(18).pr(52).items_center().children(|ui| {
+                ui.row().w_fill().h(50).pl(18).pr(52).items_center().children(|ui| {
                     ui.text("设置").text_size(15).font_bold();
                     ui.column().w(22).children(|_| {});
                     for tab in ["常规", "模型", "技能", "子代理", "插件", "MCP"] {
@@ -37,7 +37,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 ui.separator();
                 // config-panel-header row (settings.css:52-60): h50,
                 // subtitle mono 11 dim + enable-all button right.
-                ui.row().h(43).pl(18).pr(14).items_center().justify_between().children(|ui| {
+                ui.row().w_fill().h(43).pl(18).pr(14).items_center().justify_between().children(|ui| {
                     ui.text("~/.pi/agent/settings.json").text_size(11).text_color(c(theme::DIM()));
                     ui.column().fill().children(|_| {});
                     ui.button("启用全部模型").outline().small();
@@ -62,7 +62,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 });
                 ui.separator();
                 // config-footer h52 pad 9 14 gap8.
-                ui.row().h(52).px(14).items_center().gap(8).justify_between().children(|ui| {
+                ui.row().w_fill().h(52).px(14).items_center().gap(8).justify_between().children(|ui| {
                     ui.text("已打开的会话：重选该模型后生效。").text_size(11).text_color(c(theme::MUTED()));
                     ui.column().fill().children(|_| {});
                     ui.button("保存").primary();

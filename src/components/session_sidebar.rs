@@ -292,7 +292,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .rounded(7)
                     .hover(|s| s.bg(c(theme::HOVER())))
                     .children_with_response(|ui| {
-                        ui.icon(IconName::FolderPlus).size(12).text_color(c(theme::DIM()));
+                        crate::icons::draw(ui, crate::icons::WebIcon::FolderOpen, 12.0, c(theme::DIM()));
                         ui.text("打开其他项目…").text_size(12).text_color(c(theme::DIM()));
                     });
                 if open.clicked() {
@@ -335,7 +335,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .rounded(7)
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.icon(IconName::Archive).size(12).text_color(c(theme::DIM()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::Archive, 12.0, c(theme::DIM()));
                             ui.text(&format!("已归档 · {archived_count}"))
                                 .text_size(12)
                                 .text_color(c(theme::DIM()));
@@ -405,13 +405,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // keys group 7*24 with no gap, right-aligned to the inset.
                     ui.row().w(168).gap(0).items_center().children(|ui| {
                         for icon in [
-                            IconName::Terminal,
-                            IconName::Upload,
-                            IconName::FolderPlus,
-                            IconName::Refresh,
-                            IconName::Eye,
-                            IconName::Commit,
-                            IconName::Search,
+                            crate::icons::WebIcon::Terminal,
+                            crate::icons::WebIcon::Upload,
+                            crate::icons::WebIcon::FolderPlus,
+                            crate::icons::WebIcon::Refresh,
+                            crate::icons::WebIcon::Eye,
+                            crate::icons::WebIcon::Changes,
+                            crate::icons::WebIcon::Search,
                         ] {
                             let (_, key) = ui
                                 .row()
@@ -422,7 +422,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .rounded(6)
                                 .hover(|s| s.bg(c(theme::SELECTED())))
                                 .children_with_response(|ui| {
-                                    ui.icon(icon).size(13).text_color(c(theme::DIM()));
+                                    crate::icons::draw(ui, icon, 13.0, c(theme::DIM()));
                                 });
                             if key.clicked() {
                                 shell.toggle_sidebar_panel("文件");

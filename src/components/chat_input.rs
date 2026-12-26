@@ -137,7 +137,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         let (_, send) = ui.row().h(35).px(14).gap(6)
                             .rounded(8).bg(c(bg)).items_center().justify_center()
                             .children_with_response(|ui| {
-                                ui.icon(IconName::ArrowRight).size(14).text_color(c(fg));
+                                crate::icons::draw(ui, crate::icons::WebIcon::Send, 14.0, c(fg));
                                 if !lay.mobile {
                                     ui.text("发送").text_size(13).font_bold().text_color(c(fg));
                                 }
@@ -182,7 +182,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .items_center().justify_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.icon(IconName::Image).size(15).text_color(c(theme::MUTED()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::Attach, 15.0, c(theme::MUTED()));
                         });
                     if attach.clicked() {
                         shell.input.push_str("@图片路径 ");
@@ -202,7 +202,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .items_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.icon(IconName::Cpu).size(12).text_color(c(theme::MUTED()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::MUTED()));
                             ui.text(&model_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
                     if model_btn.clicked() {
@@ -220,7 +220,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .items_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.icon(IconName::Lightbulb).size(11).text_color(c(theme::MUTED()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::Lightbulb, 11.0, c(theme::MUTED()));
                             ui.text(&think_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
                     if think_btn.clicked() {
@@ -239,7 +239,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .items_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.icon(IconName::Shrink).size(11).text_color(c(theme::MUTED()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::Shrink, 11.0, c(theme::MUTED()));
                             ui.text("压缩").text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
                     if compact_btn.clicked() {
@@ -249,8 +249,12 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .items_center().justify_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.icon(IconName::Volume).size(12)
-                                .text_color(c(if shell.sound_on { theme::MUTED() } else { theme::DIM() }));
+                            let icon = if shell.sound_on {
+                                crate::icons::WebIcon::Volume
+                            } else {
+                                crate::icons::WebIcon::VolumeOff
+                            };
+                            crate::icons::draw(ui, icon, 12.0, c(if shell.sound_on { theme::MUTED() } else { theme::DIM() }));
                         });
                     if sound_btn.clicked() {
                         shell.sound_on = !shell.sound_on;

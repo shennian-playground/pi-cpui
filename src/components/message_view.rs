@@ -3983,7 +3983,10 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
         ui.column()
             .px(12)
             .py(8)
-            .border(1, c(theme::USER_BG()))
+            .min_h(42)
+            // MessageView.tsx:524: 1px solid var(--user-border, rgba(59,130,246,0.2))
+            // over #1a1a1a = rgb(44,58,81).
+            .border(1, c(0x2c3a51))
             .rounded(MESSAGE_BUBBLE_RADIUS as i32)
             .bg(c(if is_editing {
                 theme::HOVER()

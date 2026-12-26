@@ -1155,6 +1155,34 @@ fn top_cell_wsz(
     !disabled && resp.clicked()
 }
 
+/// Same cell with a web-source SVG icon drawn on a canvas.
+fn top_cell_web(
+    ui: &mut Ui<'_>,
+    label: &str,
+    icon: crate::icons::WebIcon,
+    disabled: bool,
+    fixed_w: i32,
+    icon_size: f32,
+) -> bool {
+    let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
+    let row = ui.row().h(36).gap(6).items_center().justify_center();
+    let row = if disabled { row } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+    let row = if fixed_w > 0 {
+        row.w(fixed_w)
+    } else if label.is_empty() {
+        row.w(36)
+    } else {
+        row.px(12)
+    };
+    let (_, resp) = row.children_with_response(|ui| {
+        crate::icons::draw(ui, icon, icon_size, c(color));
+        if !label.is_empty() {
+            ui.text(label).text_size(11).truncate().text_color(c(color));
+        }
+    });
+    !disabled && resp.clicked()
+}
+
 
 /// The selected session's title as the bar names it, walking the seeded list
 /// the way the sidebar numbers its rows.
@@ -1244,11 +1272,11 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // content 66); search 36 borderless; list-mode 36 incl
                 // border-left. No line after the last cell.
                 vsep(ui);
-                if top_cell_wsz(ui, "新建", IconName::Plus, false, 66, 12) {
+                if top_cell_web(ui, "新建", crate::icons::WebIcon::Plus, false, 66, 12.0) {
                     shell.new_session();
                 }
                 vsep(ui);
-                if top_cell_wsz(ui, "", IconName::Search, false, 36, 16) {
+                if top_cell_web(ui, "", crate::icons::WebIcon::Search, false, 36, 16.0) {
                     shell.search_open = !shell.search_open;
                 }
                 if shell.search_open {
@@ -1257,12 +1285,19 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .unframed();
                 }
                 vsep(ui);
-                if top_cell_wsz(ui, "", IconName::Clock, false, 35, 15) {
+                if top_cell_web(ui, "", crate::icons::WebIcon::Clock, false, 35, 15.0) {
                     shell.reload_history();
                 }
             });
-            // The panel toggle: 36 outer incl its 1px right border; svg 16.
-            if top_cell_wsz(ui, "", IconName::PanelRight, false, 35, 16) {
+            // The panel toggle: 36 outer incl its 1px right border; open shows
+            // the panel-left svg 16, closed the 18px hamburger (AppShell:2774).
+            let sidebar_toggle_icon = if shell.sidebar_open {
+                crate::icons::WebIcon::PanelLeft
+            } else {
+                crate::icons::WebIcon::Menu
+            };
+            let sidebar_toggle_size = if shell.sidebar_open { 16.0 } else { 18.0 };
+            if top_cell_web(ui, "", sidebar_toggle_icon, false, 35, sidebar_toggle_size) {
                 toggle_sidebar(shell, is_mobile);
             }
             vsep(ui);
@@ -1290,12 +1325,14 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         "Agents" => 77,
                         _ => 64,
                     };
-                    let icon_sz = match label {
-                        "系统" | "工具" => 12,
-                        _ => 13,
+                    let clicked = match label {
+                        "完整历史" => top_cell_web(ui, label, crate::icons::WebIcon::History, shell.messages.is_empty(), cell_w, 12.0),
+                        "生成标题" => top_cell_web(ui, label, crate::icons::WebIcon::Edit, shell.messages.is_empty(), cell_w, 13.0),
+                        "Agents" => top_cell_web(ui, label, crate::icons::WebIcon::Agents, shell.messages.is_empty(), cell_w, 13.0),
+                        "系统" => top_cell_web(ui, label, crate::icons::WebIcon::System, shell.messages.is_empty(), cell_w, 12.0),
+                        "工具" => top_cell_wsz(ui, label, icon, shell.messages.is_empty(), cell_w, 12),
+                        _ => top_cell_wsz(ui, label, icon, shell.messages.is_empty(), cell_w, 13),
                     };
-                    let clicked =
-                        top_cell_wsz(ui, label, icon, shell.messages.is_empty(), cell_w, icon_sz);
                     vsep(ui);
                     if clicked {
                         match label {
@@ -1330,7 +1367,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // Debug: 36 outer incl its 1px left border (spacer sits
                 // before it; the cell is right-aligned).
                 vsep(ui);
-                if top_cell_wsz(ui, "", IconName::Bug, false, 35, 13) {
+                if top_cell_web(ui, "", crate::icons::WebIcon::Debug, false, 35, 13.0) {
                     let toggle =
                         toggle_top_panel(active_top_panel(), TopPanel::Debug, is_mobile, false, false);
                     set_active_top_panel(toggle.panel);
@@ -1371,46 +1408,68 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     Some((_, _, input, output, cache, cost)) => (input, output, cache, cost),
                     None => (0, 0, 0, 0.0),
                 };
-                let mut parts: Vec<String> = Vec::new();
+                // AppShell:2465 desktop order: input (up svg), output (down
+                // svg), cacheRead (rotate svg), cost; each span svg 12 +
+                // gap 4; stats button gap 10.
+                let mut parts: Vec<(Option<crate::icons::WebIcon>, String)> = Vec::new();
                 if input > 0 {
-                    parts.push(format!("↑ {}", format_compact_count(input as f64)));
+                    parts.push((
+                        Some(crate::icons::WebIcon::ArrowUp10),
+                        format_compact_count(input as f64),
+                    ));
                 }
                 if output > 0 {
-                    parts.push(format!("↓ {}", format_compact_count(output as f64)));
+                    parts.push((
+                        Some(crate::icons::WebIcon::ArrowDown10),
+                        format_compact_count(output as f64),
+                    ));
                 }
                 if cache > 0 {
-                    parts.push(format!("⟳ {}", format_compact_count(cache as f64)));
+                    parts.push((
+                        Some(crate::icons::WebIcon::Cache10),
+                        format_compact_count(cache as f64),
+                    ));
                 }
                 if cost > 0.0 {
-                    parts.push(if cost >= 0.01 {
-                        format!("${cost:.2}")
-                    } else {
-                        "<$0.01".to_string()
-                    });
+                    parts.push((
+                        None,
+                        if cost >= 0.01 {
+                            format!("${cost:.2}")
+                        } else {
+                            "<$0.01".to_string()
+                        },
+                    ));
                 }
                 if !parts.is_empty() {
-                    for part in &parts {
-                        ui.text(part.clone()).truncate()
-                            .text_size(11)
-                            .text_color(c(theme::MUTED()));
+                    for (icon, part) in &parts {
+                        ui.row().gap(4).items_center().children(|ui| {
+                            if let Some(icon) = icon {
+                                crate::icons::draw(ui, *icon, 12.0, c(theme::MUTED()));
+                            }
+                            ui.text(part.clone()).truncate()
+                                .text_size(11)
+                                .text_color(c(theme::MUTED()));
+                        });
                     }
                 }
             }
             // renderSessionStatsButton: null while no stats/context;
             // an empty new session shows no battery/percent either.
             if !context_text.is_empty() && !shell.messages.is_empty() {
-                ui.icon(IconName::Battery)
-                    .size(12)
-                    .text_color(c(context_percent_color(usage.percent)));
-                ui.text(context_text)
-                    .text_size(11)
-                    .truncate()
-                    .text_color(c(context_percent_color(usage.percent)));
+                // AppShell:2530: context svg 12 + gap 4 + "N% / window".
+                ui.row().gap(4).items_center().children(|ui| {
+                    let col = context_percent_color(usage.percent);
+                    crate::icons::draw(ui, crate::icons::WebIcon::Context10, 12.0, c(col));
+                    ui.text(context_text)
+                        .text_size(11)
+                        .truncate()
+                        .text_color(c(col));
+                });
             }
             });
             // Right panel toggle: 36 outer incl its 1px left border.
             vsep(ui);
-            if top_cell_wsz(ui, "", IconName::PanelRight, false, 35, 16) {
+            if top_cell_web(ui, "", crate::icons::WebIcon::PanelRight, false, 35, 16.0) {
                 toggle_sidebar(shell, is_mobile);
             }
             let _ = icon_size;

@@ -39,7 +39,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 // subtitle mono 11 dim + enable-all button right.
                 ui.row().h(43).pl(18).pr(14).items_center().children(|ui| {
                     ui.text("~/.pi/agent/settings.json").text_size(11).text_color(c(theme::DIM()));
-                    ui.spacer();
+                    ui.column().fill().children(|_| {});
                     ui.button("启用全部模型").outline().small();
                 });
                 // main split: sidebar y159 h524, footer y683 h52.
@@ -64,7 +64,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 // config-footer h52 pad 9 14 gap8.
                 ui.row().h(52).px(14).items_center().gap(8).children(|ui| {
                     ui.text("已打开的会话：重选该模型后生效。").text_size(11).text_color(c(theme::MUTED()));
-                    ui.spacer();
+                    ui.column().fill().children(|_| {});
                     ui.button("保存").primary();
                 });
             });

@@ -56,7 +56,41 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     ui.scroll().fill().children(|ui| {
                         ui.column().w_fill().pt(26).pb(40).items_center().children(|ui| {
                             ui.column().w(600).gap(30).children(|ui| {
-                                for heading in ["外观", "字体与排版", "对话", "提示", "侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
+                                // 外观: theme-options grid max428 pad4 gap10 row40
+                                // (settings.css:1806), tile span3=76, wide span5.
+                                ui.column().gap(5).children(|ui| {
+                                    ui.text("外观").text_size(13).font_bold();
+                                    ui.column().w(428).p(4).gap(10).children(|ui| {
+                                        ui.row().w(420).h(40).rounded(9).bg(c(theme::PANEL()))
+                                            .items_center().justify_center().children(|ui| {
+                                                ui.text("跟随系统").text_size(12);
+                                            });
+                                        for row in [
+                                            ["浅色", "雾青", "丁香", "暖沙", "蔷薇"],
+                                            ["深色", "松夜", "暮紫", "余烬", "岩蓝"],
+                                        ] {
+                                            ui.row().gap(10).children(|ui| {
+                                                for name in row {
+                                                    ui.row().w(76).h(40).rounded(9)
+                                                        .border(1, c(theme::BORDER()))
+                                                        .items_center().justify_center().children(|ui| {
+                                                            ui.text(name).text_size(12).font_bold();
+                                                        });
+                                                }
+                                            });
+                                        }
+                                        ui.row().gap(10).children(|ui| {
+                                            for name in ["高对比浅色", "高对比深色", "Zenburn"] {
+                                                ui.row().w(133).h(40).rounded(9)
+                                                    .border(1, c(theme::BORDER()))
+                                                    .items_center().justify_center().children(|ui| {
+                                                        ui.text(name).text_size(11).font_bold();
+                                                    });
+                                            }
+                                        });
+                                    });
+                                });
+                                for heading in ["字体与排版", "对话", "提示", "侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
                                     ui.column().gap(5).children(|ui| {
                                         ui.text(heading).text_size(13).font_bold();
                                     });

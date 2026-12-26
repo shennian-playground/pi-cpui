@@ -65,26 +65,29 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             .items_center().justify_center().children(|ui| {
                                                 ui.text("跟随系统").text_size(12);
                                             });
+                                        // tile bg/accent from globals.css data-theme blocks.
                                         for row in [
-                                            ["浅色", "雾青", "丁香", "暖沙", "蔷薇"],
-                                            ["深色", "松夜", "暮紫", "余烬", "岩蓝"],
+                                            [("浅色", 0xffffff, 0x245bce), ("雾青", 0xf4f8f7, 0x1e6559), ("丁香", 0xf8f6fc, 0x6a43a8), ("暖沙", 0xfaf6ee, 0x7a4f10), ("蔷薇", 0xfcf7f8, 0x914360)],
+                                            [("深色", 0x1a1a1a, 0xa4c2f4), ("松夜", 0x19201f, 0xacccb7), ("暮紫", 0x1e1a24, 0xcdb4f0), ("余烬", 0x1f1a16, 0xe8b27a), ("岩蓝", 0x161b26, 0x8ccfe0)],
                                         ] {
                                             ui.row().gap(10).children(|ui| {
-                                                for name in row {
-                                                    ui.row().w(76).h(40).rounded(9)
+                                                for (name, bg, accent) in row {
+                                                    ui.row().w(76).h(40).rounded(9).bg(c(bg))
                                                         .border(1, c(theme::BORDER()))
                                                         .items_center().justify_center().children(|ui| {
-                                                            ui.text(name).text_size(12).font_bold();
+                                                            ui.text(name).text_size(12).font_bold()
+                                                                .text_color(c(accent));
                                                         });
                                                 }
                                             });
                                         }
                                         ui.row().gap(10).children(|ui| {
-                                            for name in ["高对比浅色", "高对比深色", "Zenburn"] {
-                                                ui.row().w(133).h(40).rounded(9)
+                                            for (name, bg, accent) in [("高对比浅色", 0xffffff, 0x0034a0), ("高对比深色", 0x000000, 0xffd60a), ("Zenburn", 0x3f3f3f, 0xf0dfaf)] {
+                                                ui.row().w(133).h(40).rounded(9).bg(c(bg))
                                                     .border(1, c(theme::BORDER()))
                                                     .items_center().justify_center().children(|ui| {
-                                                        ui.text(name).text_size(11).font_bold();
+                                                        ui.text(name).text_size(11).font_bold()
+                                                            .text_color(c(accent));
                                                     });
                                             }
                                         });

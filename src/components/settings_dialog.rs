@@ -12,7 +12,8 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
     let h = (vh * 84 / 100).min(vh - 16);
     // backdrop rgba(0,0,0,0.38): dim approximation via dark bg stack.
     ui.stack().fill().children(|ui| {
-        ui.column().fill().children(|_| {});
+        // backdrop rgba(0,0,0,0.38) over bg #1a1a1a ~= #101010.
+        ui.column().fill().bg(c(0x101010)).children(|_| {});
         ui.column().absolute().left((vw - w) / 2).top((vh - h) / 2)
             .w(w).h(h).bg(c(theme::BG())).rounded(8)
             .border(1, c(theme::BORDER()))
@@ -105,7 +106,13 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 ui.text(label).text_size(12);
                                                 ui.text(value).text_size(11).text_color(c(theme::DIM()));
                                             });
-                                            ui.row().w_fill().h(4).rounded(2).bg(c(theme::HOVER())).children(|_| {});
+                                            // range track h4 + knob 12 accent.
+                                            ui.stack().w_fill().h(12).children(|ui| {
+                                                ui.row().absolute().left(0).top(4).w(420).h(4)
+                                                    .rounded(2).bg(c(theme::HOVER())).children(|_| {});
+                                                ui.row().absolute().left(200).top(0).w(12).h(12)
+                                                    .rounded(6).bg(c(theme::ACCENT())).children(|_| {});
+                                            });
                                         });
                                     }
                                 });
@@ -387,7 +394,12 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 ui.row().w_fill().h(52).px(14).items_center().gap(8).justify_between().children(|ui| {
                     ui.text("已打开的会话：重选该模型后生效。").text_size(11).text_color(c(theme::MUTED()));
                     ui.column().fill().children(|_| {});
-                    ui.button("保存").primary();
+                    // config-button-default min-width96 h32.
+                    ui.row().w(96).h(32).rounded(6).bg(c(theme::ACCENT()))
+                        .items_center().justify_center().children(|ui| {
+                            ui.text("保存").text_size(12).font_bold()
+                                .text_color(c(0x1a1a1a));
+                        });
                 });
             });
     });

@@ -106,7 +106,30 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         });
                                     }
                                 });
-                                for heading in ["对话", "提示", "侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
+                                // 对话/提示: chat-options w420 gap12, switch-option
+                                // h28 gap16 label12 (geom 实测).
+                                for (heading, labels) in [
+                                    ("对话", ["默认展开思考块", "选中文字时显示操作浮窗", "发送按键", "引导消息", "后续消息"].as_slice()),
+                                    ("提示", ["缓存未命中", "缓存预热", "压缩费用", "推理被丢弃"].as_slice()),
+                                ] {
+                                    ui.column().gap(5).children(|ui| {
+                                        ui.text(heading).text_size(13).font_bold();
+                                        ui.column().w(420).gap(12).children(|ui| {
+                                            for label in labels {
+                                                ui.row().w_fill().h(28).gap(16).items_center().justify_between().children(|ui| {
+                                                    ui.text(label).text_size(12);
+                                                    ui.stack().w(32).h(18).children(|ui| {
+                                                        ui.row().w(32).h(18).rounded(9)
+                                                            .bg(c(theme::ACCENT())).children(|_| {});
+                                                        ui.row().absolute().left(17).top(3).w(12).h(12)
+                                                            .rounded(6).bg(c(theme::TEXT())).children(|_| {});
+                                                    });
+                                                });
+                                            }
+                                        });
+                                    });
+                                }
+                                for heading in ["侧边栏", "内置工具", "网络代理", "后台推送", "语言"] {
                                     ui.column().gap(5).children(|ui| {
                                         ui.text(heading).text_size(13).font_bold();
                                     });

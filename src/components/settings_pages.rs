@@ -52,9 +52,9 @@ fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
         .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
         .children(|ui| {
             if mono {
-                ui.text(text).text_size(12).mono().truncate().text_color(c(theme::MUTED()));
+                ui.text(text).text_size(12).mono().truncate().text_color(c(theme::DIM()));
             } else {
-                ui.text(text).text_size(12).truncate().text_color(c(theme::MUTED()));
+                ui.text(text).text_size(12).truncate().text_color(c(theme::DIM()));
             }
         });
 }
@@ -144,8 +144,28 @@ fn extensions_list() -> Vec<(String, String)> {
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for e in entries.flatten() {
             let fname = e.file_name().to_string_lossy().into_owned();
-            let display = fname.strip_suffix(".js").unwrap_or(&fname).to_string();
-            out.push((display, format!("{home}/.pi/agent/extensions/{fname}")));
+            let full = format!("{home}/.pi/agent/extensions/{fname}");
+            // Directory package: pi resolves package.json pi.extensions[0]
+            // (e.g. ./src/index.ts) and web names it by the entry's parent
+            // dir ("src"), not the package dir. Mirror that.
+            let pkg = format!("{full}/package.json");
+            use crate::lib::codemode_settings::SettingsValue as SV;
+            let entry = std::fs::read_to_string(&pkg).ok()
+                .and_then(|text| crate::lib::jsonc::parse_jsonc(&text).ok())
+                .and_then(|v| v.as_object().and_then(|o| o.get("pi"))
+                    .and_then(|p| p.as_object()).and_then(|o| o.get("extensions"))
+                    .and_then(|x| match x { SV::Array(a) => a.first(), _ => None })
+                    .and_then(|x| x.as_str()).map(|s| s.to_string()));
+            if let Some(entry) = entry {
+                let rel = entry.trim_start_matches("./");
+                let parent = rel.rsplit_once('/').map(|(p, _)| p.rsplit('/').next().unwrap_or(p))
+                    .unwrap_or(&fname).to_string();
+                out.push((parent, format!("{full}/{rel}")));
+            } else {
+                let display = fname.strip_suffix(".js")
+                    .or_else(|| fname.strip_suffix(".ts")).unwrap_or(&fname).to_string();
+                out.push((display, full));
+            }
         }
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
@@ -197,9 +217,10 @@ pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32) -> bool
             }
         }
         "插件" => {
-            group_label(ui, "扩展");
+            mcp_group_label(ui, inner_w, "扩展");
+            ui.row().h(7).children(|_| {});
             for (i, (name, _)) in extensions_list().iter().enumerate() {
-                sidebar_item(ui, name, Some(true), false, i == 0);
+                mcp_sidebar_item(ui, inner_w, name, theme::ACCENT(), false, i == 0, None);
             }
         }
         "MCP" => {
@@ -311,11 +332,12 @@ pub fn agents_detail(ui: &mut Ui<'_>) {
         });
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "系统指令");
-            ui.row().w_fill().h(195).p(9).rounded(5)
+            // Ink measured: web text x372 y423, cpui was x371 y421.
+            ui.row().w_fill().h(195).pl(10).pt(11).pr(9).pb(9).rounded(5)
                 .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
                 .items_start().children(|ui| {
                     ui.text("Explore the codebase to answer the delegated question. Do not modify files. Report concrete findings with file paths and relevant symbols.")
-                        .text_size(12).line_height(17.4).text_color(c(theme::MUTED()));
+                        .text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
         });
         ui.column().w_fill().gap(8).children(|ui| {
@@ -476,7 +498,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>) {
 
 pub fn footer_summary(section: &str) -> Option<String> {
     match section {
-        "插件" => Some(format!("{} 扩展 · 0 技能 · 0 提示 · 0 主题", extensions_list().len())),
+        "插件" => Some(format!("{}扩展 · 0技能 · 0提示词 · 0主题", extensions_list().len())),
         "MCP" => {
             let servers = mcp_servers();
             let on = servers.iter().filter(|s| s.enabled).count();

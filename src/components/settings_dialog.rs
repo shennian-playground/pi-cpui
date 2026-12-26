@@ -231,8 +231,17 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         ui.text("外观").text_size(13).font_bold();
                                     });
                                     ui.column().w(grid_w).p(4).gap(10).children(|ui| {
+                                        // System tile: border + light/dark chips (12x12
+                                        // gap3) + name gap9, group centered (measured).
                                         ui.row().w(grid_inner).h(40).rounded(9).bg(c(theme::PANEL()))
-                                            .items_center().justify_center().children(|ui| {
+                                            .border(1, c(theme::BORDER()))
+                                            .items_center().justify_center().gap(9).children(|ui| {
+                                                ui.row().gap(3).children(|ui| {
+                                                    ui.row().w(12).h(12).rounded(3).bg(c(0xffffff))
+                                                        .border(1, c(theme::BORDER())).children(|_| {});
+                                                    ui.row().w(12).h(12).rounded(3).bg(c(0x1a1a1a))
+                                                        .border(1, c(theme::BORDER())).children(|_| {});
+                                                });
                                                 ui.text("跟随系统").text_size(12);
                                             });
                                         // tile bg/accent from globals.css data-theme blocks.
@@ -242,12 +251,22 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         ] {
                                             ui.row().gap(10).children(|ui| {
                                                 for (name, bg, accent) in row {
-                                                    ui.row().w(tile_w).h(40).rounded(9).bg(c(bg))
-                                                        .border(1, c(theme::BORDER()))
-                                                        .items_center().justify_center().children(|ui| {
-                                                            ui.text(name).text_size(12).font_bold()
-                                                                .text_color(c(accent));
-                                                        });
+                                                    // Selected: accent outline 2px at 2px offset
+                                                    // (measured ring x340-341 around tile x344).
+                                                    ui.stack().w(tile_w).h(40).children(|ui| {
+                                                        ui.row().w(tile_w).h(40).rounded(9).bg(c(bg))
+                                                            .border(1, c(theme::BORDER()))
+                                                            .items_center().justify_center().children(|ui| {
+                                                                ui.text(name).text_size(12).font_bold()
+                                                                    .text_color(c(accent));
+                                                            });
+                                                        if name == "深色" {
+                                                            ui.row().absolute().left(-4).top(-4)
+                                                                .w(tile_w + 8).h(48).rounded(12)
+                                                                .border(2, c(theme::ACCENT()))
+                                                                .children(|_| {});
+                                                        }
+                                                    });
                                                 }
                                             });
                                         }

@@ -422,7 +422,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     }
                 });
-                if shell.sidebar_panel == Some("文件") || shell.sidebar_panel.is_none() {
+                // 模型/技能/设置 open the settings dialog; the sidebar
+                // keeps the file tree (pi-web), no duplicate panel lines.
+                if true {
                     // Path box (project-picker-button): h29, px10, border,
                     // radius 7, bg hover, 11px mono muted; head pl 15.
                     ui.row().w_fill().pl(15).pr(10).pb(2).children(|ui| {

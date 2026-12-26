@@ -1330,7 +1330,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         "生成标题" => top_cell_web(ui, label, crate::icons::WebIcon::Edit, shell.messages.is_empty(), cell_w, 13.0),
                         "Agents" => top_cell_web(ui, label, crate::icons::WebIcon::Agents, shell.messages.is_empty(), cell_w, 13.0),
                         "系统" => top_cell_web(ui, label, crate::icons::WebIcon::System, shell.messages.is_empty(), cell_w, 12.0),
-                        "工具" => top_cell_wsz(ui, label, icon, shell.messages.is_empty(), cell_w, 12),
+                        "工具" => top_cell_web(ui, label, crate::icons::WebIcon::Tools, shell.messages.is_empty(), cell_w, 12.0),
                         _ => top_cell_wsz(ui, label, icon, shell.messages.is_empty(), cell_w, 13),
                     };
                     vsep(ui);

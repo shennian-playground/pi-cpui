@@ -231,7 +231,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .items_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.icon(IconName::Wrench).size(11).text_color(c(theme::MUTED()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::Wrench, 11.0, c(theme::MUTED()));
                             ui.text("configured").text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
                     let _ = preset_btn;

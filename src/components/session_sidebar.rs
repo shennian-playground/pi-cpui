@@ -17,12 +17,16 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     // pi-web stacked sidebar: sessions fill what the files section
     // (45% of the body, min 220) and the bottom row (48) leave;
     // each section scrolls on its own (SessionSidebar.tsx).
+    // Web sidebarBodyHeight = root(752) - header(36) = window - topbar
+    // - bottom row(48); files = round(45% of that): at 800 -> 716*0.45
+    // = 322, sessions 394 (geom divider y430).
     let body_h = (ui.window_size().1 - theme::TOP_BAR_H as f32 - 1.0).max(0.0);
-    let files_h = (body_h * FILES_SECTION_DEFAULT_SHARE as f32)
+    let panel_h = (body_h - 48.0).max(0.0);
+    let files_h = (panel_h * FILES_SECTION_DEFAULT_SHARE as f32)
         .round()
         .max(FILES_SECTION_MIN_HEIGHT as f32)
-        .min((body_h - SESSIONS_SECTION_MIN_HEIGHT as f32 - 48.0).max(0.0));
-    let sessions_h = (body_h - files_h - 48.0).max(0.0);
+        .min((panel_h - SESSIONS_SECTION_MIN_HEIGHT as f32).max(0.0));
+    let sessions_h = (panel_h - files_h).max(0.0);
 
     // Visible groups in pi-web order: groups with no live session are
     // out (unless current), ordered by the state file's projectOrder,

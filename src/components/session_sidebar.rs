@@ -142,13 +142,16 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .rounded(7)
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.icon(if expanded {
-                                IconName::ChevronDown
-                            } else {
-                                IconName::ChevronRight
-                            })
-                            .size(12)
-                            .text_color(c(theme::DIM()));
+                            crate::icons::draw(
+                                ui,
+                                if expanded {
+                                    crate::icons::WebIcon::ChevronDown
+                                } else {
+                                    crate::icons::WebIcon::ChevronRight
+                                },
+                                12.0,
+                                c(theme::DIM()),
+                            );
                             ui.text(&group.name)
                                 .text_size(12)
                                 .font_semibold()
@@ -340,7 +343,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .text_size(12)
                                 .text_color(c(theme::DIM()));
                             ui.spacer();
-                            ui.icon(IconName::ChevronRight).size(10).text_color(c(theme::DIM()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 10.0, c(theme::DIM()));
                         });
                     if archived.clicked() {
                         shell.toggle_sidebar_panel("归档");
@@ -392,7 +395,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .gap(3)
                         .items_center()
                         .children_with_response(|ui| {
-                            ui.icon(IconName::ChevronDown).size(12).text_color(c(theme::DIM()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
                             ui.text("文件")
                                 .text_size(11)
                                 .font_semibold()
@@ -476,17 +479,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .hover(|s| s.bg(c(theme::HOVER())))
                                 .children(|ui| {
                                     if *is_dir {
-                                        ui.icon(IconName::ChevronRight)
-                                            .size(10)
-                                            .text_color(c(theme::DIM()));
-                                        ui.icon(IconName::Folder)
-                                            .size(14)
-                                            .text_color(c(theme::MUTED()));
+                                        crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 10.0, c(theme::DIM()));
+                                        crate::icons::draw(ui, crate::icons::WebIcon::Folder, 14.0, c(theme::MUTED()));
                                     } else {
                                         ui.column().w(10).children(|_| {});
-                                        ui.icon(IconName::File)
-                                            .size(14)
-                                            .text_color(c(theme::DIM()));
+                                        crate::icons::draw(ui, crate::icons::WebIcon::File, 14.0, c(theme::DIM()));
                                     }
                                     ui.text(name)
                                         .text_size(12)
@@ -514,9 +511,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             ui.separator();
             ui.row().h(47).w_fill().p(8).gap(4).col_weights(&[1.0, 1.0, 1.0]).children(|ui| {
                 for (label, icon, panel) in [
-                    ("模型", IconName::Cpu, "模型"),
-                    ("技能", IconName::Layers, "技能"),
-                    ("设置", IconName::Settings, "设置"),
+                    ("模型", crate::icons::WebIcon::Models, "模型"),
+                    ("技能", crate::icons::WebIcon::Skills, "技能"),
+                    ("设置", crate::icons::WebIcon::Settings, "设置"),
                 ] {
                     let (_, key) = ui
                         .row()
@@ -528,7 +525,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .rounded(9)
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            ui.icon(icon).size(14).text_color(c(theme::MUTED()));
+                            crate::icons::draw(ui, icon, 14.0, c(theme::MUTED()));
                             ui.text(label).text_size(12).text_color(c(theme::MUTED()));
                         });
                     if key.clicked() {

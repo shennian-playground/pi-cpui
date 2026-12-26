@@ -39,6 +39,13 @@ pub enum WebIcon {
     Refresh,
     Lightbulb,
     Debug,
+    ChevronDown,
+    File,
+    Models,
+    Skills,
+    Settings,
+    Mcp,
+    Plugins,
     // ChatInput send (14 grid, stroke 2)
     Send,
     // AppShell stats (10 grid, stroke 1.2)
@@ -328,6 +335,82 @@ fn paint(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color) {
         WebIcon::Clock => {
             circle(p, k, S, color, 12.0, 12.0, 9.0);
             poly(p, k, S, color, &[(12.0, 7.0), (12.0, 12.0), (15.0, 14.0)], false);
+        }
+        WebIcon::ChevronDown => {
+            poly(p, k, S, color, &[(6.0, 9.0), (12.0, 15.0), (18.0, 9.0)], false);
+        }
+        WebIcon::File => {
+            // SidebarIcons FileIcon: M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2
+            // 2h10a2 2 0 0 0 2-2V8Z + M14 3v5h5
+            let mut path = Path::new();
+            path.move_to(14.0 * k, 3.0 * k)
+                .line_to(7.0 * k, 3.0 * k)
+                .quad_to(5.0 * k, 3.0 * k, 5.0 * k, 5.0 * k)
+                .line_to(5.0 * k, 19.0 * k)
+                .quad_to(5.0 * k, 21.0 * k, 7.0 * k, 21.0 * k)
+                .line_to(17.0 * k, 21.0 * k)
+                .quad_to(19.0 * k, 21.0 * k, 19.0 * k, 19.0 * k)
+                .line_to(19.0 * k, 8.0 * k)
+                .close();
+            p.stroke_path(&path, stroke(S * k), color);
+            poly(p, k, S, color, &[(14.0, 3.0), (14.0, 8.0), (19.0, 8.0)], false);
+        }
+        WebIcon::Models => {
+            // SettingsSectionIcon models: rect 4 4 16 16 rx2, rect 9 9 6 6,
+            // pins at 9/15 (x) and 9/15 (y).
+            rrect(p, k, S, color, 4.0, 4.0, 16.0, 16.0, 2.0);
+            poly(p, k, S, color, &[(9.0, 9.0), (15.0, 9.0), (15.0, 15.0), (9.0, 15.0)], true);
+            line(p, k, S, color, (9.0, 1.0), (9.0, 4.0));
+            line(p, k, S, color, (15.0, 1.0), (15.0, 4.0));
+            line(p, k, S, color, (9.0, 20.0), (9.0, 23.0));
+            line(p, k, S, color, (15.0, 20.0), (15.0, 23.0));
+            line(p, k, S, color, (20.0, 9.0), (23.0, 9.0));
+            line(p, k, S, color, (20.0, 15.0), (23.0, 15.0));
+            line(p, k, S, color, (1.0, 9.0), (4.0, 9.0));
+            line(p, k, S, color, (1.0, 15.0), (4.0, 15.0));
+        }
+        WebIcon::Skills => {
+            // SettingsSectionIcon skills: m12 2-10 5 10 5 10-5-10-5Z +
+            // m2 12 10 5 10-5M2 17l10 5 10-5
+            poly(p, k, S, color, &[(12.0, 2.0), (2.0, 7.0), (12.0, 12.0), (22.0, 7.0)], true);
+            poly(p, k, S, color, &[(2.0, 12.0), (12.0, 17.0), (22.0, 12.0)], false);
+            poly(p, k, S, color, &[(2.0, 17.0), (12.0, 22.0), (22.0, 17.0)], false);
+        }
+        WebIcon::Mcp => {
+            // SettingsSectionIcon mcp: rect 3 3 18 7 rx2, rect 3 14 18 7 rx2,
+            // dots at 7,6.5 / 7,17.5 and lines 11 6.5-17 6.5, 11 17.5-17 17.5.
+            rrect(p, k, S, color, 3.0, 3.0, 18.0, 7.0, 2.0);
+            rrect(p, k, S, color, 3.0, 14.0, 18.0, 7.0, 2.0);
+            line(p, k, S, color, (7.0, 6.5), (7.05, 6.5));
+            line(p, k, S, color, (7.0, 17.5), (7.05, 17.5));
+            line(p, k, S, color, (11.0, 6.5), (17.0, 6.5));
+            line(p, k, S, color, (11.0, 17.5), (17.0, 17.5));
+        }
+        WebIcon::Plugins => {
+            // SettingsSectionIcon plugin (default): M9 7V2M15 7V2M6 13V8a1
+            // 1 0 0 1 1-1h10a1 1 0 0 1 1 1v5a6 6 0 0 1-12 0ZM12 19v3
+            line(p, k, S, color, (9.0, 7.0), (9.0, 2.0));
+            line(p, k, S, color, (15.0, 7.0), (15.0, 2.0));
+            let mut path = Path::new();
+            let pi = std::f32::consts::PI;
+            path.move_to(6.0 * k, 13.0 * k)
+                .line_to(6.0 * k, 8.0 * k)
+                .quad_to(6.0 * k, 7.0 * k, 7.0 * k, 7.0 * k)
+                .line_to(17.0 * k, 7.0 * k)
+                .quad_to(18.0 * k, 7.0 * k, 18.0 * k, 8.0 * k)
+                .line_to(18.0 * k, 13.0 * k)
+                .arc((12.0 * k, 13.0 * k), 6.0 * k, 0.0, pi)
+                .close();
+            p.stroke_path(&path, stroke(S * k), color);
+            line(p, k, S, color, (12.0, 19.0), (12.0, 22.0));
+        }
+        WebIcon::Settings => {
+            // SettingsSectionIcon general: M20 7h-9 M14 17H5 + circle 7,7 r3
+            // + circle 17,17 r3
+            line(p, k, S, color, (20.0, 7.0), (11.0, 7.0));
+            line(p, k, S, color, (14.0, 17.0), (5.0, 17.0));
+            circle(p, k, S, color, 7.0, 7.0, 3.0);
+            circle(p, k, S, color, 17.0, 17.0, 3.0);
         }
         WebIcon::Lightbulb => {
             // ChatInput.tsx:2879 (11x11): M9.5 2A5.5 5.5 0 0 0 4 7.5c0 1.7.78

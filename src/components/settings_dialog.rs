@@ -23,19 +23,19 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     ui.text("设置").text_size(15).font_bold();
                     ui.column().w(22).children(|_| {});
                     for (tab, icon) in [
-                        ("常规", IconName::Settings),
-                        ("模型", IconName::Cpu),
-                        ("技能", IconName::Layers),
-                        ("子代理", IconName::Cpu),
-                        ("插件", IconName::Layers),
-                        ("MCP", IconName::Plug),
+                        ("常规", crate::icons::WebIcon::Settings),
+                        ("模型", crate::icons::WebIcon::Models),
+                        ("技能", crate::icons::WebIcon::Skills),
+                        ("子代理", crate::icons::WebIcon::Agents),
+                        ("插件", crate::icons::WebIcon::Plugins),
+                        ("MCP", crate::icons::WebIcon::Mcp),
                     ] {
                         let active = tab == section || (section == "设置" && tab == "常规");
                         ui.stack().w(96).h(50).children(|ui| {
                             ui.row().w(96).h(50).gap(5).items_center().justify_center()
                                 .children(|ui| {
-                                    ui.icon(icon).size(16)
-                                        .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                    crate::icons::draw(ui, icon, 16.0,
+                                        c(if active { theme::TEXT() } else { theme::MUTED() }));
                                     ui.text(tab).text_size(12)
                                         .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
                                 });

@@ -103,6 +103,18 @@ fn model_refs(home: &str) -> Vec<String> {
 }
 
 pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
+    // Persist on change (web localStorage semantics): compare serialized
+    // state each frame while the dialog is open, write only when it moves.
+    {
+        static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+        let now = shell.cfg.to_json();
+        if let Ok(mut last) = LAST.lock() {
+            if *last != now {
+                if !last.is_empty() { shell.cfg.save(); }
+                *last = now;
+            }
+        }
+    }
     let Some(section) = shell.sidebar_panel else { return };
     if !matches!(section, "模型" | "技能" | "设置" | "子代理" | "插件" | "MCP") { return; }
     // Source responsive rules: settings.css:1533 surface width 1080px,

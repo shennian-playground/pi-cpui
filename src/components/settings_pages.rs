@@ -7,6 +7,85 @@ use cpui::Ui;
 use crate::components::settings_dialog::config_button;
 use crate::theme::{self, c};
 
+
+impl CfgState {
+    fn path() -> String {
+        let home = std::env::var("HOME").unwrap_or_default();
+        format!("{home}/.pi/agent/pi-cpui-settings.json")
+    }
+    fn esc(s: &str) -> String {
+        s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
+    }
+    pub fn to_json(&self) -> String {
+        let mut out = String::from("{");
+        out += &format!("\"theme\":\"{}\"", Self::esc(self.theme_name));
+        out += ",\"toggles\":{";
+        let mut first = true;
+        for (k, v) in &self.toggles {
+            if !first { out += ","; } first = false;
+            out += &format!("\"{}\":{}", Self::esc(k), v);
+        }
+        out += "},\"values\":{";
+        first = true;
+        for (k, v) in &self.values {
+            if !first { out += ","; } first = false;
+            out += &format!("\"{}\":{}", Self::esc(k), v);
+        }
+        out += "},\"choices\":{";
+        first = true;
+        for (k, v) in &self.choices {
+            if !first { out += ","; } first = false;
+            out += &format!("\"{}\":{}", Self::esc(k), v);
+        }
+        out += "},\"texts\":{";
+        first = true;
+        for (k, v) in &self.texts {
+            if !first { out += ","; } first = false;
+            out += &format!("\"{}\":\"{}\"", Self::esc(k), Self::esc(v));
+        }
+        out += "}}";
+        out
+    }
+    pub fn save(&self) {
+        let _ = std::fs::write(Self::path(), self.to_json());
+    }
+    pub fn load() -> Self {
+        let mut cfg = Self::default();
+        let Ok(text) = std::fs::read_to_string(Self::path()) else { return cfg };
+        let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) else { return cfg };
+        use crate::lib::codemode_settings::SettingsValue as SV;
+        let Some(root) = v.as_object() else { return cfg };
+        if let Some(SV::String(t)) = root.get("theme") {
+            cfg.theme_name = match t.as_str() {
+                "浅色" => "浅色", "跟随系统" => "跟随系统",
+                "高对比浅色" => "高对比浅色", "高对比深色" => "高对比深色",
+                "Zenburn" => "Zenburn", _ => "深色",
+            };
+            crate::theme::set_dark(cfg.theme_name != "浅色" && cfg.theme_name != "高对比浅色");
+        }
+        if let Some(SV::Object(m)) = root.get("toggles") {
+            for (k, val) in m { if let SV::Bool(b) = val { cfg.toggles.insert(k.clone(), *b); } }
+        }
+        if let Some(SV::Object(m)) = root.get("values") {
+            for (k, val) in m {
+                let f = match val { SV::Number(n) => Some(*n as f32), _ => None };
+                if let Some(f) = f { cfg.values.insert(leak_key(k), f); }
+            }
+        }
+        if let Some(SV::Object(m)) = root.get("choices") {
+            for (k, val) in m {
+                let n = match val { SV::Number(n) => Some(*n as usize), _ => None };
+                if let Some(n) = n { cfg.choices.insert(leak_key(k), n); }
+            }
+        }
+        if let Some(SV::Object(m)) = root.get("texts") {
+            for (k, val) in m { if let SV::String(s) = val { cfg.texts.insert(k.clone(), s.clone()); } }
+        }
+        cfg
+    }
+}
+
+
 pub fn scope_tag(ui: &mut Ui<'_>, label: &str, project: bool) {
     let (bg, fg) = if project {
         (0x2b2c3d, 0x5659c8)

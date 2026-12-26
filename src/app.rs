@@ -103,7 +103,7 @@ impl Default for Shell {
             project_order: project_order_std(),
             row_menu_path: None,
             sidebar_panel: Some("文件"),
-            cfg: Default::default(),
+            cfg: crate::components::settings_pages::CfgState::load(),
             search_open: false,
             search_query: String::new(),
             sound_on: true,

@@ -516,7 +516,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     crate::geom::record("cfg_sidebar", bresp.rect());
                     if !phone {
                     ui.row().w(1).h_fill().bg(c(theme::BORDER())).children(|_| {});
-                    let (_, dresp) = ui.column().w(detail_w).h_fill().p(20).overflow_hidden().children_with_response(|ui| {
+                    let (_, dresp) = ui.column().w(detail_w).h_fill().children_with_response(|ui| {
+                        ui.scroll().fill().children(|ui| {
+                        ui.column().w(detail_w).p(20).children(|ui| {
                         if section == "模型" {
                             // detail-stack gap16, heading gap4 (geom_scene).
                             ui.column().w_fill().gap(16).children(|ui| {
@@ -646,6 +648,8 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                         } else if section == "MCP" {
                             crate::components::settings_pages::mcp_detail(ui, &mut shell.cfg);
                         }
+                        });
+                        });
                     });
                     crate::geom::record("cfg_detail", dresp.rect());
                     }

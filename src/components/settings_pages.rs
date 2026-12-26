@@ -31,11 +31,13 @@ pub struct CfgState {
     pub selected: std::collections::HashMap<&'static str, usize>,
     pub toggles: std::collections::HashMap<String, bool>,
     pub theme_name: &'static str,
+    pub open_select: Option<&'static str>,
+    pub choices: std::collections::HashMap<&'static str, usize>,
 }
 
 impl Default for CfgState {
     fn default() -> Self {
-        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色" }
+        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色", open_select: None, choices: Default::default() }
     }
 }
 
@@ -267,6 +269,50 @@ pub fn agents_feature(ui: &mut Ui<'_>) {
 
 /// Sidebar list contents for sections other than Models (inside the px6 py8
 /// scroll column). Returns true when it rendered something.
+/// Dropdown select: click toggles an absolute option list under the box,
+/// click an option to choose + close. Option rows h30, hover HOVER bg,
+/// chosen row SELECTED bg (web config-select menu approximation).
+pub fn select_box(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
+                  options: &[&'static str], width: i32) {
+    select_box_dir(ui, cfg, key, options, width, false)
+}
+pub fn select_box_dir(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
+                  options: &[&'static str], width: i32, up: bool) {
+    let cur = cfg.choices.get(key).copied().unwrap_or(0).min(options.len() - 1);
+    let open = cfg.open_select == Some(key);
+    ui.stack().w(width).h(32).children(|ui| {
+        let (_, resp) = ui.row().w(width).h(32).px(9).rounded(5)
+            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+            .items_center().justify_between()
+            .children_with_response(|ui| {
+                ui.text(options[cur]).text_size(12).truncate().text_color(c(theme::TEXT()));
+                crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
+            });
+        if resp.clicked() {
+            cfg.open_select = if open { None } else { Some(key) };
+        }
+        if open {
+            let menu_h = options.len() as i32 * 30 + 8;
+            ui.column().absolute().left(0).top(if up { -menu_h - 4 } else { 36 }).w(width).h(menu_h).p(4)
+                .rounded(7).border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                .children(|ui| {
+                    for (i, opt) in options.iter().enumerate() {
+                        let row = ui.row().w(width - 8).h(30).px(8).items_center().rounded(5);
+                        let row = if i == cur { row.bg(c(theme::SELECTED())) }
+                                  else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                        let (_, r) = row.children_with_response(|ui| {
+                            ui.text(*opt).text_size(12).truncate().text_color(c(theme::TEXT()));
+                        });
+                        if r.clicked() {
+                            cfg.choices.insert(key, i);
+                            cfg.open_select = None;
+                        }
+                    }
+                });
+        }
+    });
+}
+
 pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32, cfg: &mut CfgState) -> bool {
     match section {
         "技能" => {
@@ -455,16 +501,12 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
         ui.row().w_fill().gap(12).children(|ui| {
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "指定模型");
-                ui.row().w_fill().h(32).px(9).rounded(5)
-                    .border(1, c(theme::BORDER())).bg(c(theme::BG()))
-                    .items_center().justify_between().children(|ui| {
-                        ui.text("跟随父会话").text_size(12).truncate().text_color(c(theme::TEXT()));
-                        crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
-                    });
+                select_box_dir(ui, cfg, "agent-model", &["跟随父会话"], 258, true);
             });
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "思考级别");
-                field_box(ui, 32, false, "继承");
+                select_box_dir(ui, cfg, "agent-thinking",
+                    &["继承", "off", "minimal", "low", "medium", "high", "xhigh"], 258, true);
             });
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "最大轮次");
@@ -573,15 +615,11 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     ui.text("工具").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().gap(4).children(|ui| {
-                    ui.row().w(139).h(32).px(8).rounded(5)
-                        .border(1, c(theme::BORDER())).bg(c(theme::BG()))
-                        .items_center().justify_between().children(|ui| {
-                            // McpConfig exposure select: codemode is the default
-                            // option, direct only when exposure:"direct".
-                            ui.text(if direct { "直接暴露" } else { "代码模式（默认）" })
-                                .text_size(12).truncate().text_color(c(theme::TEXT()));
-                            crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
-                        });
+                    // McpConfig exposure select: codemode default, direct
+                    // only when exposure:"direct" (seed choice once).
+                    cfg.choices.entry("mcp-exposure").or_insert(if direct { 1 } else { 0 });
+                    select_box(ui, cfg, "mcp-exposure",
+                        &["代码模式（默认）", "直接暴露"], 139);
                     ui.text("只列出服务器名称和简介，代码模式脚本按需搜索它的工具。")
                         .text_size(12).line_height(18.0).truncate().text_color(c(theme::MUTED()));
                 });

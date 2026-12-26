@@ -72,15 +72,18 @@ pub fn toggle_switch(ui: &mut Ui<'_>, on: bool) -> bool {
     let (_, resp) = ui.stack().w(32).h(18).children_with_response(|ui| {
         if on { checked_switch(ui); } else { unchecked_switch(ui); }
     });
+    set_hover("switch", resp.hovered());
     resp.clicked()
 }
 
 pub fn unchecked_switch(ui: &mut Ui<'_>) {
     ui.stack().w(32).h(18).children(|ui| {
         // Web .config-switch:hover border BORDER->MUTED (probe 2026-12-27).
+        // No .hover() here: a hover-styled child swallows the parent
+        // stack's click (headless test: switch stuck after first toggle).
+        let border = if hover_is("switch") { theme::MUTED() } else { theme::BORDER() };
         ui.row().w(32).h(18).rounded(9)
-            .border(1, c(theme::BORDER())).bg(c(theme::SELECTED()))
-            .hover(|s| s.border(1, c(theme::MUTED()))).children(|_| {});
+            .border(1, c(border)).bg(c(theme::SELECTED())).children(|_| {});
         ui.row().absolute().left(3).top(3).w(12).h(12)
             .rounded(6).bg(c(theme::MUTED())).children(|_| {});
     });
@@ -136,8 +139,10 @@ fn group_label(ui: &mut Ui<'_>, label: &str) {
     });
 }
 
-fn sidebar_item(ui: &mut Ui<'_>, label: &str, dot: Option<bool>, muted: bool, selected: bool) -> bool {
-    let row = ui.row().w_fill().h(30).px(8).gap(8).items_center().rounded(5);
+fn sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: Option<bool>, muted: bool, selected: bool) -> bool {
+    // Explicit width: w_fill shrink-wraps inside the scroll column
+    // (selected bg measured ~120px instead of 227 in headless test).
+    let row = ui.row().w(inner_w).h(30).px(8).gap(8).items_center().rounded(5);
     let row = if selected { row.bg(c(theme::SELECTED())) } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
     let (_, resp) = row.children_with_response(|ui| {
         if let Some(active) = dot {
@@ -272,7 +277,7 @@ pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32, cfg: &m
         "子代理" => {
             group_label(ui, "内置");
             for (i, name) in ["Explore", "General purpose", "Plan"].iter().enumerate() {
-                if sidebar_item(ui, name, Some(true), false, cfg.sel(section) == i) {
+                if sidebar_item(ui, inner_w, name, Some(true), false, cfg.sel(section) == i) {
                     cfg.selected.insert(section, i);
                 }
             }

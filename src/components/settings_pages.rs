@@ -71,13 +71,21 @@ pub fn set_hover(key: &str, hovered: bool) {
     }
 }
 
+/// Web cursor:pointer on every clickable (probe 2026-12-27: tabs,
+/// sidebar items, switches, buttons, theme tiles, language rows...).
+pub fn ptr(ui: &mut Ui<'_>, resp: &cpui::Response) {
+    if resp.hovered() { ui.set_cursor(cpui::CursorIcon::Pointer); }
+}
+pub fn txt(ui: &mut Ui<'_>, resp: &cpui::Response) {
+    if resp.hovered() { ui.set_cursor(cpui::CursorIcon::Text); }
+}
 /// Clickable switch; returns true when clicked this frame.
 pub fn toggle_switch(ui: &mut Ui<'_>, on: bool) -> bool {
     let (_, resp) = ui.stack().w(32).h(18).children_with_response(|ui| {
         if on { checked_switch(ui); } else { unchecked_switch(ui); }
     });
     set_hover("switch", resp.hovered());
-    resp.clicked()
+    ptr(ui, &resp); resp.clicked()
 }
 
 pub fn unchecked_switch(ui: &mut Ui<'_>) {
@@ -108,15 +116,16 @@ fn field_label(ui: &mut Ui<'_>, label: &str) {
 }
 
 fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
-    ui.row().w_fill().h(h).px(9).items_center().rounded(5)
+    let (_, resp) = ui.row().w_fill().h(h).px(9).items_center().rounded(5)
         .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
-        .children(|ui| {
+        .children_with_response(|ui| {
             if mono {
                 ui.text(text).text_size(12).mono().truncate().text_color(c(theme::DIM()));
             } else {
                 ui.text(text).text_size(12).truncate().text_color(c(theme::DIM()));
             }
         });
+    txt(ui, &resp);
 }
 
 fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) -> bool {
@@ -134,7 +143,7 @@ fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) -> bool {
             });
         ui.text(label).text_size(12).text_color(c(theme::MUTED()));
     });
-    resp.clicked()
+    ptr(ui, &resp); resp.clicked()
 }
 
 fn group_label(ui: &mut Ui<'_>, label: &str) {
@@ -159,7 +168,7 @@ fn sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: Option<bool>, m
             ui.text(label).text_size(12).truncate().text_color(c(col));
         }
     });
-    resp.clicked()
+    ptr(ui, &resp); resp.clicked()
 }
 
 struct McpServerRow {
@@ -290,7 +299,7 @@ pub fn select_box_dir(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
                 ui.text(options[cur]).text_size(12).truncate().text_color(c(theme::TEXT()));
                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
             });
-        if resp.clicked() {
+        ptr(ui, &resp); if resp.clicked() {
             cfg.open_select = if open { None } else { Some(key) };
         }
         if open {
@@ -305,7 +314,7 @@ pub fn select_box_dir(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
                         let (_, r) = row.children_with_response(|ui| {
                             ui.text(*opt).text_size(12).truncate().text_color(c(theme::TEXT()));
                         });
-                        if r.clicked() {
+                        ptr(ui, &r); if r.clicked() {
                             cfg.choices.insert(key, i);
                             cfg.open_select = None;
                         }
@@ -408,7 +417,7 @@ fn mcp_sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: u32, muted:
             ui.text(text).text_size(10).text_color(c(color));
         }
     });
-    resp.clicked()
+    ptr(ui, &resp); resp.clicked()
 }
 
 pub fn list_action_label(section: &str) -> &'static str {
@@ -782,7 +791,7 @@ fn segmented(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, options: &[(&str, b
                         ui.text(*label).text_size(12).text_color(c(theme::MUTED()));
                     }
                 });
-                if resp.clicked() { cfg.selected.insert(leak_key(key), i); }
+                ptr(ui, &resp); if resp.clicked() { cfg.selected.insert(leak_key(key), i); }
             }
         });
 }
@@ -869,7 +878,7 @@ pub fn general_tools(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     ui.text(name).text_size(12).text_color(c(theme::MUTED()));
                 }
             });
-            if resp.clicked() { cfg.flip(&key, checked); }
+            ptr(ui, &resp); if resp.clicked() { cfg.flip(&key, checked); }
         }
     });
 }
@@ -915,7 +924,7 @@ pub fn general_lang(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
                 ui.text(name).text_size(12).text_color(c(theme::TEXT()));
                 ui.text(code).text_size(10).mono().text_color(c(theme::MUTED()));
             });
-            if resp.clicked() { cfg.selected.insert("语言", i); }
+            ptr(ui, &resp); if resp.clicked() { cfg.selected.insert("语言", i); }
         }
     });
 }

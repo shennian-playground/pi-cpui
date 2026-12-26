@@ -54,7 +54,7 @@ pub fn minimap(ui: &mut Ui<'_>, turn_count: usize) -> Option<usize> {
                     .bg(c(0x2e2e2e))
                     .border(1, c(0x6a6a6a))
                     .children_with_response(|_| {});
-                if resp.clicked() {
+                crate::components::settings_pages::ptr(ui, &resp); if resp.clicked() {
                     clicked = Some(turn);
                 }
                 if turn + 1 < turn_count {

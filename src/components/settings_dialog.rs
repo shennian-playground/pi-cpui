@@ -40,6 +40,7 @@ pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool,
         }
     });
     crate::components::settings_pages::set_hover(label, resp.hovered());
+    crate::components::settings_pages::ptr(ui, &resp);
     resp.clicked()
 }
 
@@ -191,6 +192,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     }
                                 });
                                 crate::components::settings_pages::set_hover(tab, tab_resp.hovered());
+                                crate::components::settings_pages::ptr(ui, &tab_resp);
                                 if tab_resp.clicked() {
                                     shell.sidebar_panel = Some(match tab {
                                         "常规" => "设置",
@@ -214,6 +216,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             });
                         crate::geom::record("close", close.rect());
                         crate::components::settings_pages::set_hover("close", close.hovered());
+                        crate::components::settings_pages::ptr(ui, &close);
                         if close.clicked() {
                             shell.sidebar_panel = Some("文件");
                         }

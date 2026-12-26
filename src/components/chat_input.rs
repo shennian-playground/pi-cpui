@@ -153,7 +153,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     ui.text("发送").text_size(13).font_bold().text_color(c(fg));
                                 }
                             });
-                        if send.clicked() {
+                        crate::components::settings_pages::ptr(ui, &send); if send.clicked() {
                             shell.enqueue();
                         }
                     } else {
@@ -195,7 +195,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::Attach, 18.0, c(theme::MUTED()));
                         });
-                    if attach.clicked() {
+                    crate::components::settings_pages::ptr(ui, &attach); if attach.clicked() {
                         shell.input.push_str("@图片路径 ");
                     }
                     let model_label = if shell.model_label.is_empty() {
@@ -210,7 +210,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::MUTED()));
                             ui.text(&model_label).text_size(13).truncate().text_color(c(theme::MUTED()));
                         });
-                    if model_btn.clicked() {
+                    crate::components::settings_pages::ptr(ui, &model_btn); if model_btn.clicked() {
                         shell.model_menu_open = !shell.model_menu_open;
                     }
                     let (_, more) = ui.row().w(68).h(44).px(10).py(8).rounded(9)
@@ -231,7 +231,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::Attach, 15.0, c(theme::MUTED()));
                         });
-                    if attach.clicked() {
+                    crate::components::settings_pages::ptr(ui, &attach); if attach.clicked() {
                         shell.input.push_str("@图片路径 ");
                     }
                     let model_label = if shell.model_label.is_empty() {
@@ -252,7 +252,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::MUTED()));
                             ui.text(&model_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
-                    if model_btn.clicked() {
+                    crate::components::settings_pages::ptr(ui, &model_btn); if model_btn.clicked() {
                         shell.model_menu_open = !shell.model_menu_open;
                     }
                 });
@@ -270,7 +270,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, crate::icons::WebIcon::Lightbulb, 11.0, c(theme::MUTED()));
                             ui.text(&think_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
-                    if think_btn.clicked() {
+                    crate::components::settings_pages::ptr(ui, &think_btn); if think_btn.clicked() {
                         shell.cycle_thinking();
                     }
                     // ChatInput:2971 wrench 11 + configured; :3055 shrink 11 + 压缩.
@@ -289,7 +289,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, crate::icons::WebIcon::Shrink, 11.0, c(theme::MUTED()));
                             ui.text("压缩").text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
-                    if compact_btn.clicked() {
+                    crate::components::settings_pages::ptr(ui, &compact_btn); if compact_btn.clicked() {
                         shell.compact();
                     }
                     let (_, sound_btn) = ui.row().w(32).h(32).rounded(9)
@@ -303,7 +303,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             };
                             crate::icons::draw(ui, icon, 12.0, c(if shell.sound_on { theme::MUTED() } else { theme::DIM() }));
                         });
-                    if sound_btn.clicked() {
+                    crate::components::settings_pages::ptr(ui, &sound_btn); if sound_btn.clicked() {
                         shell.sound_on = !shell.sound_on;
                     }
                 });

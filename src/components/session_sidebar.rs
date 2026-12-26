@@ -162,7 +162,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     theme::MUTED()
                                 }));
                         });
-                    if header.clicked() {
+                    crate::components::settings_pages::ptr(ui, &header); if header.clicked() {
                         shell.group_expansion.insert(group.name.clone(), !expanded);
                     }
                     if !expanded {
@@ -255,7 +255,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .children(|_| {});
                                 }
                             });
-                        if response.clicked() && !row.path.is_empty() {
+                        crate::components::settings_pages::ptr(ui, &response); if response.clicked() && !row.path.is_empty() {
                             let path = row.path.clone();
                             shell.select_session(&path);
                         }
@@ -275,7 +275,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .text_size(12)
                                     .text_color(c(theme::DIM()));
                             });
-                        if more.clicked() {
+                        crate::components::settings_pages::ptr(ui, &more); if more.clicked() {
                             *shell.more_shown.entry(group.name.clone()).or_default() += 20;
                         }
                     }
@@ -298,7 +298,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         crate::icons::draw(ui, crate::icons::WebIcon::FolderOpen, 12.0, c(theme::DIM()));
                         ui.text("打开其他项目…").text_size(12).text_color(c(theme::DIM()));
                     });
-                if open.clicked() {
+                crate::components::settings_pages::ptr(ui, &open); if open.clicked() {
                     shell.toggle_sidebar_panel("项目");
                 }
                 if shell.sidebar_panel == Some("项目") {
@@ -320,7 +320,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .children_with_response(|ui| {
                                 ui.text(&cwd).text_size(11).truncate().text_color(c(theme::MUTED()));
                             });
-                        if item.clicked() {
+                        crate::components::settings_pages::ptr(ui, &item); if item.clicked() {
                             shell.open_project(&cwd);
                         }
                     }
@@ -345,7 +345,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.spacer();
                             crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 10.0, c(theme::DIM()));
                         });
-                    if archived.clicked() {
+                    crate::components::settings_pages::ptr(ui, &archived); if archived.clicked() {
                         shell.toggle_sidebar_panel("归档");
                     }
                     if shell.sidebar_panel == Some("归档") {
@@ -372,7 +372,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .truncate()
                                         .text_color(c(theme::MUTED()));
                                 });
-                            if item.clicked() {
+                            crate::components::settings_pages::ptr(ui, &item); if item.clicked() {
                                 shell.unarchive_session(&path);
                             }
                         }
@@ -402,7 +402,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .font_semibold()
                                 .text_color(c(theme::MUTED()));
                         });
-                    if toggle.clicked() {
+                    crate::components::settings_pages::ptr(ui, &toggle); if toggle.clicked() {
                         shell.toggle_sidebar_panel("文件");
                     }
                     ui.spacer();
@@ -428,7 +428,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .children_with_response(|ui| {
                                     crate::icons::draw(ui, icon, 13.0, c(theme::DIM()));
                                 });
-                            if key.clicked() {
+                            crate::components::settings_pages::ptr(ui, &key); if key.clicked() {
                                 shell.toggle_sidebar_panel("文件");
                             }
                         }
@@ -538,7 +538,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, icon, 14.0, c(theme::MUTED()));
                             ui.text(label).text_size(12).text_color(c(theme::MUTED()));
                         });
-                    if key.clicked() {
+                    crate::components::settings_pages::ptr(ui, &key); if key.clicked() {
                         shell.toggle_sidebar_panel(panel);
                     }
                 }

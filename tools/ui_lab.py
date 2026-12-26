@@ -29,6 +29,32 @@ HEIGHT = 800
 
 # ── scene 配置（唯一真源：加场景只改这里） ──────────────────────────────────
 SCENES = {
+    "new": {
+        "panel": "",
+        "aria": "",
+        "click": "",
+        "focus": None,
+        "landmarks": [
+            ("hero", "new-session-hero", "hero"),
+            ("hero_inner", "new-session-hero-inner", "hero_inner"),
+            ("hero_brand", "new-session-brand", "hero_brand"),
+            ("hero_logo", "new-session-logo", "hero_logo"),
+            ("hero_meta", "new-session-meta", "hero_meta"),
+            ("hero_context", "new-session-context", "hero_context"),
+            ("hero_project", "project-picker is-inline", "hero_project"),
+            ("composer_row", "chat-composer-row", "composer_row"),
+            ("controls", "chat-input-controls", "controls"),
+            ("sessions_panel", "sidebar-sessions-panel", "sessions_panel"),
+            ("files_panel", "sidebar-files-panel", "files_panel"),
+        ],
+        "zones": {
+            "topbar": (0, 0, 1, 36),
+            "sidebar": (0, 36, 260, 800),
+            "hero": (260, 300, 1280, 415),
+            "composer": (260, 660, 1, 800),
+        },
+        "env": {},
+    },
     "chat": {
         "panel": "",
         "aria": "",

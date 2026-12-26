@@ -50,12 +50,17 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
         .filter(|m| m.role == crate::model::Role::User)
         .count();
     let minimap_col = crate::components::minimap::minimap_visible(lay.width) && turns > 0;
-    let inner = (lay.width as i32 - lay.sidebar_w - if lay.mobile { 32 } else { 78 }).max(280);
+    // ChatInput shell paddingRight = 52 + --chat-scrollbar; the transcript's
+    // scrollbar gutter (10) exists only when a transcript is shown.
+    let transcript_shown = !shell.messages.is_empty();
+    let scrollbar = if transcript_shown && !lay.mobile { 10 } else { 0 };
+    let inner = (lay.width as i32 - lay.sidebar_w
+        - if lay.mobile { 32 } else { 16 + 52 + scrollbar }).max(280);
     let box_w = theme::CONTENT_W.min(inner);
-    let pr = if lay.mobile { 16 } else if minimap_col { 26 } else { 62 };
+    let pr = if lay.mobile { 16 } else { 52 + scrollbar - if minimap_col { 36 } else { 0 } };
     let (_, composer_resp) = ui.row().w_fill().justify_center().pl(16).pr(pr).pt(0).pb(8).children_with_response(|ui| {
         // web: composer_row bottom 752, controls y760 h32 (gap 8).
-        ui.column().w(box_w).gap(8).children(|ui| {
+        ui.column().w(box_w).gap(if lay.mobile { 4 } else { 8 }).children(|ui| {
             if shell.model_menu_open && !shell.models.is_empty() {
                 ui.column().gap(2).children(|ui| {
                     for (provider, id) in shell.models.clone() {
@@ -104,6 +109,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             let has_text = !shell.input.trim().is_empty();
             let (_, box_resp) = ui.row()
                 .w_fill()
+                .h(if lay.mobile { 50 } else { 55 })
                 .pl(if lay.mobile { 12 } else { 14 })
                 .pr(if lay.mobile { 6 } else { 10 })
                 .py(if lay.mobile { 6 } else { 10 })
@@ -134,7 +140,12 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // accent-contrast / text-dim (ChatInput.tsx:2684).
                         let fg = if has_text { 0x182234 } else { theme::DIM() };
                         let bg = if has_text { theme::ACCENT() } else { theme::PANEL() };
-                        let (_, send) = ui.row().h(35).px(14).gap(6)
+                        let send_row = if lay.mobile {
+                            ui.row().w(36).h(36).gap(0)
+                        } else {
+                            ui.row().h(35).px(14).gap(6)
+                        };
+                        let (_, send) = send_row
                             .rounded(8).bg(c(bg)).items_center().justify_center()
                             .children_with_response(|ui| {
                                 crate::icons::draw(ui, crate::icons::WebIcon::Send, 14.0, c(fg));
@@ -173,10 +184,45 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                 });
             crate::geom::record("composer_row", box_resp.rect());
-            // Bottom bar (ChatInput.tsx:2715): marginTop 8, gap 6, h32.
-            // Left: attach 32x32 + model selector (gap 2). Right: thinking /
-            // tool preset / compact (padding 8/12, gap 5, 12px muted) +
-            // sound 32x32 (icon 12, opacity .55 when off).
+            // Bottom bar (ChatInput.tsx:2715): marginTop 8 (4 mobile), gap 6,
+            // h32 desktop / h44 mobile. Mobile: attach 44 + model selector
+            // (flex) + More controls 68x44; desktop full cluster.
+            if lay.mobile {
+                let (_, c_resp) = ui.row().w_fill().gap(6).items_center().h(44).children_with_response(|ui| {
+                    let (_, attach) = ui.row().w(44).h(44).rounded(9)
+                        .items_center().justify_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::Attach, 18.0, c(theme::MUTED()));
+                        });
+                    if attach.clicked() {
+                        shell.input.push_str("@图片路径 ");
+                    }
+                    let model_label = if shell.model_label.is_empty() {
+                        "agentline/muse-spark-1.3".to_string()
+                    } else {
+                        shell.model_label.clone()
+                    };
+                    let (_, model_btn) = ui.row().w_fill().h(44).px(10).gap(6).rounded(9)
+                        .items_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::MUTED()));
+                            ui.text(&model_label).text_size(13).truncate().text_color(c(theme::MUTED()));
+                        });
+                    if model_btn.clicked() {
+                        shell.model_menu_open = !shell.model_menu_open;
+                    }
+                    let (_, more) = ui.row().w(68).h(44).px(10).py(8).rounded(9)
+                        .items_center().justify_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 17.0, c(theme::MUTED()));
+                        });
+                    let _ = more;
+                });
+                crate::geom::record("controls", c_resp.rect());
+            } else {
             let (_, controls_resp) = ui.row().w_fill().min_w(430).gap(6).items_center().h(32).children_with_response(|ui| {
                 ui.row().gap(2).items_center().children(|ui| {
                     let (_, attach) = ui.row().w(32).h(32).rounded(9)
@@ -263,6 +309,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
             });
             crate::geom::record("controls", controls_resp.rect());
+            }
         });
     });
     crate::geom::record("composer_shell", composer_resp.rect());

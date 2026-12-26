@@ -1707,6 +1707,15 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     let empty_new = is_empty_new(false, messages.len(), streaming, streaming);
     let rail = false;
     let _ = shows_minimap_rail(lay.mobile, empty_new);
+    // Empty new-session page: no transcript → no scrollbar gutter (10px);
+    // web hero inner = min(820, chatW - 16 - 52) desktop, chatW - 32 mobile.
+    let hero_w = if messages.is_empty() {
+        (lay.width as i32 - lay.sidebar_w - if lay.mobile { 32 } else { 68 })
+            .min(820)
+            .max(280)
+    } else {
+        lay.content_w
+    };
     // Same inner box as the composer: 16 left, right 62 (52+scrollbar 10),
     // minus the 36 minimap column when CPUI lays it out as a flex column.
     let turns = messages
@@ -1721,38 +1730,70 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
         ui.column().fill().children(|ui| {
             top_panel_strip(shell, ui);
             if messages.is_empty() {
-                // pi-web .new-session-hero: padding 0 52 0 16, inner
-                // max-width 820 on the composer's left edge, brand row
-                // gap 12 margin-bottom 20 (logo 40, name mono 22/700).
+                // pi-web .new-session-hero (globals.css:2505-2600): padding
+                // 0 52 0 16; inner max-width 820 margin auto; brand row
+                // gap12 mb20 (logo 40x40 /icons/icon-192.png, Pi Web mono
+                // 22/700 lh1.15, meta mono 11 dim); context bar margin
+                // 0 0 6 -6, project picker is-inline h26 px6 gap4
+                // (icon 12, leaf mono 12 text, chevron 9).
                 ui.spacer();
-                ui.column().children(|ui| {
-                    ui.row().w_fill().pl(16).pr(52).children(|ui| {
-                        ui.spacer();
-                        ui.column().w(lay.content_w).pb(20).children(|ui| {
-                            ui.row().gap(12).items_center().children(|ui| {
-                                ui.text("\u{3c0}").text_size(40).font_bold().text_color(c(theme::ACCENT()));
-                                ui.column().gap(2).children(|ui| {
-                                    ui.text("Pi Web").text_size(22).font_bold().mono().text_color(c(theme::TEXT()));
-                                    // .new-session-meta: 11px dim mono versions line.
-                                    ui.text("web v0.22.2 \u{b7} pi v1.10.0").text_size(11).mono().text_color(c(theme::DIM()));
+                let (_, hero_resp) = ui.row().w_fill()
+                    .pl(16).pr(if lay.mobile { 16 } else { 52 }).pb(6)
+                    .justify_center().children_with_response(|ui| {
+                    let (_, inner_resp) = ui.column().w(hero_w).children_with_response(|ui| {
+                        // globals.css:2934 <=640: brand mb16, logo 32, name 20.
+                        let logo_sz = if lay.mobile { 32 } else { 40 };
+                        let name_fs = if lay.mobile { 20 } else { 22 };
+                        let name_lh = if lay.mobile { 23 } else { 25 };
+                        let (_, brand_resp) = ui.row().w_fill().gap(12).items_center()
+                            .mb(if lay.mobile { 16 } else { 20 })
+                            .children_with_response(|ui| {
+                                let logo = ui.image(crate::icons::hero_logo()).size(logo_sz, logo_sz).response();
+                                crate::geom::record("hero_logo", logo.rect());
+                                let (_, text_resp) = ui.column().gap(2).children_with_response(|ui| {
+                                    ui.text("Pi Web").text_size(name_fs).font_bold().mono()
+                                        .line_height(name_lh).text_color(c(theme::TEXT()));
+                                    let (_, meta_resp) = ui.row().gap(6).items_center()
+                                        .children_with_response(|ui| {
+                                            ui.text("web v0.22.2").text_size(11).mono()
+                                                .text_color(c(theme::DIM()));
+                                            ui.text("→").text_size(11).mono()
+                                                .text_color(c(theme::DIM()));
+                                            let (_, upd) = ui.row().gap(3).items_center()
+                                                .children_with_response(|ui| {
+                                                    ui.text("v0.25.0").text_size(11).mono()
+                                                        .font_semibold().text_color(c(theme::ACCENT()));
+                                                    crate::icons::draw(ui, crate::icons::WebIcon::External, 10.0, c(theme::ACCENT()));
+                                                });
+                                            crate::geom::record("hero_update", upd.rect());
+                                            ui.text("·").text_size(11).mono()
+                                                .text_color(c(theme::DIM()));
+                                            ui.text("pi v1.10.0").text_size(11).mono().truncate()
+                                                .text_color(c(theme::DIM()));
+                                        });
+                                    crate::geom::record("hero_meta", meta_resp.rect());
                                 });
+                                crate::geom::record("hero_text", text_resp.rect());
                             });
-                        });
-                        ui.spacer();
+                        crate::geom::record("hero_brand", brand_resp.rect());
+                        let (_, ctx_resp) = ui.row().w_fill().ml(-6).h(28).items_center()
+                            .children_with_response(|ui| {
+                                let (_, proj_resp) = ui.row().h(26).px(6).gap(4).items_center()
+                                    .children_with_response(|ui| {
+                                        crate::icons::draw(ui, crate::icons::WebIcon::Folder, 12.0, c(theme::MUTED()));
+                                        let full = shell.files_cwd();
+                                        let leaf = full.rsplit('/').next()
+                                            .filter(|s| !s.is_empty()).unwrap_or(&full).to_string();
+                                        ui.text(leaf).text_size(12).mono().text_color(c(theme::TEXT()));
+                                        crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 9.0, c(theme::DIM()));
+                                    });
+                                crate::geom::record("hero_project", proj_resp.rect());
+                            });
+                        crate::geom::record("hero_context", ctx_resp.rect());
                     });
-                    // .new-session-context: min-height 28, margin 0 0 6 -6,
-                    // project folder + name + chevron on composer's edge.
-                    ui.row().w_fill().pl(10).pr(52).children(|ui| {
-                        ui.spacer();
-                        ui.row().w(lay.content_w).h(28).mb(6).gap(4).items_center().children(|ui| {
-                            ui.icon(cpui::IconName::Folder).size(13).text_color(c(theme::MUTED()));
-                            let proj = shell.cwd.rsplit('/').next().unwrap_or(&shell.cwd).to_string();
-                            ui.text(proj).text_size(12).text_color(c(theme::MUTED()));
-                            ui.icon(cpui::IconName::ChevronDown).size(12).text_color(c(theme::DIM()));
-                        });
-                        ui.spacer();
-                    });
+                    crate::geom::record("hero_inner", inner_resp.rect());
                 });
+                crate::geom::record("hero", hero_resp.rect());
             }
             // Virtual list: only visible rows are declared, however long
             // the session gets. Stick to the end while streaming.

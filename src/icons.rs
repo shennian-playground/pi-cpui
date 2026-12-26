@@ -6,7 +6,7 @@
 //! (panel toggle divider side, chip proportions, eye curvature, volume arcs).
 //! These draw the source geometry instead.
 
-use cpui::{Color, FillRule, LineCap, LineJoin, Painter, Path, Rect, Response, StrokeStyle, Ui};
+use cpui::{Bitmap, Color, FillRule, LineCap, LineJoin, Painter, Path, Rect, Response, StrokeStyle, Ui};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WebIcon {
@@ -43,6 +43,8 @@ pub enum WebIcon {
     Tools,
     ChevronDown,
     ChevronLeft,
+    External,
+    MoreDots,
     File,
     Models,
     Skills,
@@ -350,6 +352,17 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         WebIcon::ChevronLeft => {
             poly(p, k, S, color, &[(15.0, 18.0), (9.0, 12.0), (15.0, 6.0)], false);
         }
+        WebIcon::MoreDots => {
+            // AppShell mobile more: 3 filled dots r1.5 at x 5/12/19 y12.
+            for cx in [5.0, 12.0, 19.0] {
+                p.rounded(Rect::new((cx - 1.5) * k, 10.5 * k, 3.0 * k, 3.0 * k), 1.5 * k, color);
+            }
+        }
+        WebIcon::External => {
+            // ChatWindow NewSessionUpdateLink: M7 17 17 7 + M7 7h10v10 (10x10).
+            line(p, k, S, color, (7.0, 17.0), (17.0, 7.0));
+            poly(p, k, S, color, &[(7.0, 7.0), (17.0, 7.0), (17.0, 17.0)], false);
+        }
         WebIcon::File => {
             // SidebarIcons FileIcon: M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2
             // 2h10a2 2 0 0 0 2-2V8Z + M14 3v5h5
@@ -580,4 +593,14 @@ pub fn draw_sw(ui: &mut Ui<'_>, icon: WebIcon, size: f32, color: Color, stroke_w
     ui.canvas(size, size)
         .pointer_events_none()
         .paint(|p| paint_scaled(p, icon, k, color, scale))
+}
+
+/// The new-session logo `/icons/icon-192.png` (40x40 shown).
+pub fn hero_logo() -> &'static Bitmap {
+    use std::sync::OnceLock;
+    static LOGO: OnceLock<Bitmap> = OnceLock::new();
+    LOGO.get_or_init(|| {
+        Bitmap::from_png(include_bytes!("../assets/icon-192.png"))
+            .unwrap_or_else(|_| Bitmap::from_rgba(1, 1, vec![0, 0, 0, 0]).unwrap())
+    })
 }

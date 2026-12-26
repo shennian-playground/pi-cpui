@@ -93,6 +93,12 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         ui.text("+ 添加 Provider").text_size(12)
                                             .text_color(c(theme::MUTED()));
                                     });
+                                } else if section == "技能" {
+                                    // config-sidebar-message is-empty pad10/8 fs12.
+                                    ui.row().h(38).px(8).py(10).items_center().children(|ui| {
+                                        ui.text("未找到技能").text_size(12)
+                                            .text_color(c(theme::DIM()));
+                                    });
                                 } else {
                                     for line in shell.sidebar_panel_lines() {
                                         ui.row().h(30).px(8).items_center().rounded(5)
@@ -143,6 +149,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 ui.row().children(|ui| {
                                     ui.button("导入模型…").outline().small();
                                 });
+                            });
+                        } else if section == "技能" {
+                            // config-empty-state grid center min-height160 (:825).
+                            ui.column().w(798).h(527).items_center().justify_center().children(|ui| {
+                                ui.text("选择技能").text_size(12).text_color(c(theme::DIM()));
                             });
                         } else {
                             ui.text(section).text_size(12).text_color(c(theme::MUTED()));

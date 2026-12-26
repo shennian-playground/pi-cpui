@@ -183,7 +183,7 @@ pub fn agents_feature(ui: &mut Ui<'_>) {
 
 /// Sidebar list contents for sections other than Models (inside the px6 py8
 /// scroll column). Returns true when it rendered something.
-pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str) -> bool {
+pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32) -> bool {
     match section {
         "技能" => {
             ui.row().h(38).px(8).py(10).items_center().children(|ui| {
@@ -203,26 +203,69 @@ pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str) -> bool {
             }
         }
         "MCP" => {
-            ui.column().w_fill().gap(4).children(|ui| {
-                sidebar_item(ui, "代码模式", None, false, false);
+            // McpConfig sidebar: codemode row, project group (empty here),
+            // global group with count + group switch, server rows with
+            // status dot and state badge. Spacing measured from web
+            // elements: group mt 10/12, label h14, empty h21, rows h30.
+            mcp_sidebar_item(ui, inner_w, "代码模式", theme::ACCENT(), false, false,
+                Some(("自动", theme::DIM())));
+            ui.row().h(10).children(|_| {});
+            mcp_group_label(ui, inner_w, "项目");
+            ui.row().w(inner_w).h(21).mt(3).px(8).items_center().children(|ui| {
+                ui.text("没有服务器").text_size(12).text_color(c(theme::DIM()));
             });
-            group_label(ui, "项目");
-            ui.row().w_fill().h(21).px(8).items_center().gap(6).children(|ui| {
+            ui.row().h(12).children(|_| {});
+            ui.row().w(inner_w).h(14).px(8).items_center().gap(6).children(|ui| {
                 ui.text("全局").text_size(10).font_semibold().text_color(c(theme::DIM()));
                 ui.spacer();
                 let servers = mcp_servers();
                 let enabled_n = servers.iter().filter(|s| s.enabled).count();
                 ui.text(&format!("{}/{}", enabled_n, servers.len()))
                     .text_size(10).mono().text_color(c(theme::DIM()));
+                checked_switch(ui);
             });
+            ui.row().h(5).children(|_| {});
             for (i, srv) in mcp_servers().iter().enumerate() {
-                sidebar_item(ui, &srv.name, Some(srv.enabled && !srv.direct),
-                    srv.direct || !srv.enabled, i == 0);
+                let (dot, badge) = if srv.direct {
+                    (theme::DANGER(), Some(("失败", theme::DANGER())))
+                } else if srv.enabled {
+                    (theme::ACCENT(), None)
+                } else {
+                    (theme::DIM(), None)
+                };
+                mcp_sidebar_item(ui, inner_w, &srv.name, dot, srv.direct || !srv.enabled, i == 0, badge);
             }
         }
         _ => return false,
     }
     true
+}
+
+fn mcp_group_label(ui: &mut Ui<'_>, inner_w: i32, label: &str) {
+    ui.row().w(inner_w).h(14).px(8).items_center().children(|ui| {
+        ui.text(label).text_size(10).font_semibold().text_color(c(theme::DIM()));
+    });
+}
+
+fn mcp_sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: u32, muted: bool,
+                    selected: bool, badge: Option<(&str, u32)>) {
+    // Explicit width: w_fill shrink-wraps inside the sidebar scroll column,
+    // which left the selected bg and badges short of the right edge.
+    let row = ui.row().w(inner_w).h(30).px(8).gap(8).items_center().rounded(5);
+    let row = if selected { row.bg(c(theme::SELECTED())) } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+    row.children(|ui| {
+        ui.row().w(7).h(7).rounded(4).bg(c(dot)).children(|_| {});
+        let col = if muted { theme::DIM() } else { theme::TEXT() };
+        if selected {
+            ui.text(label).text_size(12).font_bold().truncate().text_color(c(col));
+        } else {
+            ui.text(label).text_size(12).truncate().text_color(c(col));
+        }
+        if let Some((text, color)) = badge {
+            ui.spacer();
+            ui.text(text).text_size(10).text_color(c(color));
+        }
+    });
 }
 
 pub fn list_action_label(section: &str) -> &'static str {

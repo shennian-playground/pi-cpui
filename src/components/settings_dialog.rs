@@ -433,7 +433,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         });
                                     }
                                     });
-                                } else if crate::components::settings_pages::sidebar_for(ui, section) {
+                                } else if crate::components::settings_pages::sidebar_for(ui, section, if phone { vw - 12 } else { 227 }) {
                                 }
                             });
                         });

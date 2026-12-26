@@ -296,11 +296,47 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     ui.text("至少需要保留一个启用的模型。").text_size(11)
                                         .text_color(c(theme::DIM()));
                                 });
-                                for label in ["Provider ID", "显示名称", "Base URL", "API Key", "API"] {
+                                // Field values from models.json first provider;
+                                // apiKey masked, never shown raw.
+                                let home = std::env::var("HOME").unwrap_or_default();
+                                let mut field_values: Vec<(String, String)> = Vec::new();
+                                if let Ok(text) = std::fs::read_to_string(
+                                    format!("{home}/.pi/agent/models.json")) {
+                                    use crate::lib::codemode_settings::SettingsValue as SV;
+                                    if let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) {
+                                        if let Some(SV::Object(providers)) =
+                                            v.as_object().and_then(|o| o.get("providers")) {
+                                            if let Some((name, cfg)) = providers.iter().next() {
+                                                let get = |k: &str| match cfg.as_object()
+                                                    .and_then(|o| o.get(k)) {
+                                                    Some(SV::String(s)) => s.clone(),
+                                                    _ => String::new(),
+                                                };
+                                                let key = get("apiKey");
+                                                field_values = vec![
+                                                    ("Provider ID".into(), name.clone()),
+                                                    ("显示名称".into(), name.clone()),
+                                                    ("Base URL".into(), get("baseUrl")),
+                                                    ("API Key".into(),
+                                                        if key.is_empty() { String::new() }
+                                                        else { "••••••".into() }),
+                                                    ("API".into(), get("api")),
+                                                ];
+                                            }
+                                        }
+                                    }
+                                }
+                                if field_values.is_empty() {
+                                    field_values = ["Provider ID", "显示名称", "Base URL", "API Key", "API"]
+                                        .iter().map(|l| (l.to_string(), String::new())).collect();
+                                }
+                                for (label, value) in &field_values {
                                     ui.column().w_fill().gap(5).children(|ui| {
                                         ui.text(label).text_size(11).text_color(c(theme::MUTED()));
                                         ui.row().w_fill().h(32).px(10).items_center().rounded(6)
-                                            .border(1, c(theme::BORDER())).children(|_| {});
+                                            .border(1, c(theme::BORDER())).children(|ui| {
+                                                ui.text(value).text_size(12).truncate();
+                                            });
                                     });
                                 }
                                 ui.column().w_fill().gap(5).children(|ui| {

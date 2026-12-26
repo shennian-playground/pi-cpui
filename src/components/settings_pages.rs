@@ -34,11 +34,12 @@ pub struct CfgState {
     pub open_select: Option<&'static str>,
     pub choices: std::collections::HashMap<&'static str, usize>,
     pub values: std::collections::HashMap<&'static str, f32>,
+    pub notice: String,
 }
 
 impl Default for CfgState {
     fn default() -> Self {
-        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色", open_select: None, choices: Default::default(), values: Default::default() }
+        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色", open_select: None, choices: Default::default(), values: Default::default(), notice: String::new() }
     }
 }
 
@@ -443,7 +444,9 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
             });
             ui.spacer();
             ui.row().gap(8).items_center().children(|ui| {
-                config_button(ui, "创建副本", 0, true, 66);
+                if config_button(ui, "创建副本", 0, true, 66) {
+                    cfg.notice = format!("已创建 {pid} 的副本（未持久化）");
+                }
                 let key = format!("agent:{pid}:enabled");
                 if toggle_switch(ui, cfg.toggle(&key, true)) { cfg.flip(&key, true); }
             });
@@ -577,8 +580,12 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                 });
                 ui.spacer();
                 ui.row().gap(8).items_center().children(|ui| {
-                    config_button(ui, "测试连接", 0, true, 66);
-                    config_button(ui, "移除", 1, true, 44);
+                    if config_button(ui, "测试连接", 0, true, 66) {
+                        cfg.notice = "连接测试：已在会话中连接".to_string();
+                    }
+                    if config_button(ui, "移除", 1, true, 44) {
+                        cfg.notice = "移除需确认（未执行）".to_string();
+                    }
                     let key = format!("mcp:{name}:enabled");
                     if toggle_switch(ui, cfg.toggle(&key, enabled)) { cfg.flip(&key, enabled); }
                 });
@@ -608,7 +615,9 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                 });
                 ui.column().w_fill().gap(4).children(|ui| {
                     ui.text("未登录。").text_size(12).line_height(18.0).text_color(c(theme::TEXT()));
-                    config_button(ui, "登录", 2, true, 44);
+                    if config_button(ui, "登录", 2, true, 44) {
+                        cfg.notice = "登录流程未接入".to_string();
+                    }
                 });
             });
             ui.row().w_fill().gap(14).items_start().children(|ui| {

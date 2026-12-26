@@ -1122,6 +1122,19 @@ fn top_cell_state(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool) 
 /// Fixed-width variant: web action cells keep natural width (87/88/78/65/65
 /// at 1280 geom) and stats truncates instead (AppShell:2438 minWidth0).
 fn top_cell_w(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool, fixed_w: i32) -> bool {
+    top_cell_wsz(ui, label, icon, disabled, fixed_w, 13)
+}
+
+/// Same, with the source svg's own size (panels 16, search 16, clock 15,
+/// system/tools 12, new plus 12; others 13).
+fn top_cell_wsz(
+    ui: &mut Ui<'_>,
+    label: &str,
+    icon: IconName,
+    disabled: bool,
+    fixed_w: i32,
+    icon_size: i32,
+) -> bool {
     // opacity 0.45 over the panel: muted #b7b7b7 on #242424 -> ~#5c5c5c.
     let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
     let row = ui.row().h(36).gap(6).items_center().justify_center();
@@ -1134,8 +1147,7 @@ fn top_cell_w(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool, fixe
         row.px(12)
     };
     let (_, resp) = row.children_with_response(|ui| {
-        // geom probe: action cells fs11, icon 12-13 (AppShell).
-        ui.icon(icon).size(13).text_color(c(color));
+        ui.icon(icon).size(icon_size).text_color(c(color));
         if !label.is_empty() {
             ui.text(label).text_size(11).truncate().text_color(c(color));
         }
@@ -1232,11 +1244,11 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // content 66); search 36 borderless; list-mode 36 incl
                 // border-left. No line after the last cell.
                 vsep(ui);
-                if top_cell_w(ui, "新建", IconName::Plus, false, 66) {
+                if top_cell_wsz(ui, "新建", IconName::Plus, false, 66, 12) {
                     shell.new_session();
                 }
                 vsep(ui);
-                if top_cell_w(ui, "", IconName::Search, false, 36) {
+                if top_cell_wsz(ui, "", IconName::Search, false, 36, 16) {
                     shell.search_open = !shell.search_open;
                 }
                 if shell.search_open {
@@ -1245,12 +1257,12 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .unframed();
                 }
                 vsep(ui);
-                if top_cell_w(ui, "", IconName::Clock, false, 35) {
+                if top_cell_wsz(ui, "", IconName::Clock, false, 35, 15) {
                     shell.reload_history();
                 }
             });
-            // The panel toggle: 36 outer incl its 1px right border.
-            if top_cell_w(ui, "", IconName::PanelRight, false, 35) {
+            // The panel toggle: 36 outer incl its 1px right border; svg 16.
+            if top_cell_wsz(ui, "", IconName::PanelRight, false, 35, 16) {
                 toggle_sidebar(shell, is_mobile);
             }
             vsep(ui);
@@ -1278,7 +1290,12 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         "Agents" => 77,
                         _ => 64,
                     };
-                    let clicked = top_cell_w(ui, label, icon, shell.messages.is_empty(), cell_w);
+                    let icon_sz = match label {
+                        "系统" | "工具" => 12,
+                        _ => 13,
+                    };
+                    let clicked =
+                        top_cell_wsz(ui, label, icon, shell.messages.is_empty(), cell_w, icon_sz);
                     vsep(ui);
                     if clicked {
                         match label {
@@ -1313,7 +1330,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // Debug: 36 outer incl its 1px left border (spacer sits
                 // before it; the cell is right-aligned).
                 vsep(ui);
-                if top_cell_w(ui, "", IconName::Bug, false, 35) {
+                if top_cell_wsz(ui, "", IconName::Bug, false, 35, 13) {
                     let toggle =
                         toggle_top_panel(active_top_panel(), TopPanel::Debug, is_mobile, false, false);
                     set_active_top_panel(toggle.panel);
@@ -1393,7 +1410,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             });
             // Right panel toggle: 36 outer incl its 1px left border.
             vsep(ui);
-            if top_cell_w(ui, "", IconName::PanelRight, false, 35) {
+            if top_cell_wsz(ui, "", IconName::PanelRight, false, 35, 16) {
                 toggle_sidebar(shell, is_mobile);
             }
             let _ = icon_size;

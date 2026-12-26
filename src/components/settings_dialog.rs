@@ -35,8 +35,15 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     }
                 });
                 ui.separator();
-                // main split
-                ui.row().fill().children(|ui| {
+                // config-panel-header row (settings.css:52-60): h50,
+                // subtitle mono 11 dim + enable-all button right.
+                ui.row().h(43).pl(18).pr(14).items_center().children(|ui| {
+                    ui.text("~/.pi/agent/settings.json").text_size(11).text_color(c(theme::DIM()));
+                    ui.spacer();
+                    ui.button("启用全部模型").outline().small();
+                });
+                // main split: sidebar y159 h524, footer y683 h52.
+                ui.row().h(524).children(|ui| {
                     ui.column().w(240).h_fill().bg(c(theme::PANEL())).children(|ui| {
                         ui.scroll().fill().children(|ui| {
                             ui.column().px(6).py(8).children(|ui| {
@@ -52,6 +59,13 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     ui.column().fill().p(20).children(|ui| {
                         ui.text(section).text_size(12).text_color(c(theme::MUTED()));
                     });
+                });
+                ui.separator();
+                // config-footer h52 pad 9 14 gap8.
+                ui.row().h(52).px(14).items_center().gap(8).children(|ui| {
+                    ui.text("已打开的会话：重选该模型后生效。").text_size(11).text_color(c(theme::MUTED()));
+                    ui.spacer();
+                    ui.button("保存").primary();
                 });
             });
     });

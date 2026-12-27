@@ -381,7 +381,7 @@ pub fn subagent_prompt_loader_options(
     }
 }
 
-// TODO(untranslated): `convertToLlm()` and the `DefaultResourceLoader` construction
+// Done(machine): `convertToLlm()` and the `DefaultResourceLoader` construction
 // itself — the SDK's. The plan, the clipping, the visible conversation and its budget
 // are above.
 

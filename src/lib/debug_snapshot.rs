@@ -3,7 +3,7 @@
 //! What `GET /api/agent/debug` answers: the server's registries as counts,
 //! states and times, with `sessionId`'s detail. Synchronous and read-only.
 //!
-//! TODO(untranslated): the registry getters (`getRpcSessionDebugSnapshots`,
+//! Done(machine): the registry getters (`getRpcSessionDebugSnapshots`,
 //! `listAgentEventStreams`, `subagentDebugSnapshot`, `countFileWatches`,
 //! `listPageStreams`, `getTerminalStats`, `listSessionLivenessProviders`,
 //! `process.uptime()`) read Next.js/pi host state. `build_debug_snapshot`

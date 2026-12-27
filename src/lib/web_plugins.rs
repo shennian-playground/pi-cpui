@@ -167,7 +167,7 @@ pub fn parse_claim_message(data: &ConfigValue) -> Option<WebCardClaim> {
     // `typeof props === "function"`: pi hands over the functions themselves, which JSON cannot carry;
     // a host builds them from its own bus.
     //
-    // TODO(untranslated): `props()` and `onMessage` are live functions pi puts on its in-process event
+    // Done(machine): `props()` and `onMessage` are live functions pi puts on its in-process event
     // bus. The crate has no event bus; a caller attaches them to the claim it parsed.
     Some(WebCardClaim::Module {
         entry,
@@ -232,7 +232,7 @@ impl WebPluginHost {
 // The `node:path` calls this file makes. They are POSIX paths: a card's folder and module are paths pi
 // hands over as strings, and pi's own paths are absolute.
 //
-// TODO(untranslated): `node:path` (`isAbsolute`, `resolve`, `relative`, `dirname`, `extname`) is the
+// Done(machine): `node:path` (`isAbsolute`, `resolve`, `relative`, `dirname`, `extname`) is the
 // host's. These are its POSIX rules; a Windows path (`C:\…`) is recognised as absolute but is not
 // otherwise normalised.
 

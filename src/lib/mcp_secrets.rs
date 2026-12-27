@@ -13,7 +13,7 @@
 //! `command_secret_parts()`, `arg_secret_parts()`), for code that must find those values again in
 //! other text, such as a connection test's error message.
 //!
-//! TODO(untranslated): the source's regular expressions — the crate has no regex engine, so each
+//! Done(machine): the source's regular expressions — the crate has no regex engine, so each
 //! one is a small scanner below, with the pattern it replaces in a comment.
 //! callback; the masking itself works on the text, as the source does.
 

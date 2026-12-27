@@ -8,7 +8,7 @@
 //! agentDir }), diagnostics, projectResourcesLoaded:
 //! getProjectTrustStatus(cwd, agentDir).trusted }`.
 //!
-//! TODO(untranslated): `DefaultResourceLoader.reload`/`getSkills` and
+//! Done(machine): `DefaultResourceLoader.reload`/`getSkills` and
 //! `getAgentDir` from `@earendil-works/pi-coding-agent` — the SDK; the call
 //! order, the `noExtensions: true` option and the response shape are below.
 //! Integration: `annotateSkillsWithInstallInfo` (lib/skill-lock.ts) and

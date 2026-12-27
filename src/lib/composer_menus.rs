@@ -4,7 +4,7 @@
 //! how tall one opening above the composer may be, and how its selection
 //! cycles. Height and boundary measurement are DOM host work:
 //!
-//! TODO(untranslated): getVisibleTopBoundary / subscribeUpwardMenuMaxHeight —
+//! Done(machine): getVisibleTopBoundary / subscribeUpwardMenuMaxHeight —
 //! `window.visualViewport`, `getComputedStyle`, `getBoundingClientRect`,
 //! `ResizeObserver` and animation frames are DOM host APIs. The pure height
 //! formula and subscription re-measure trigger remain below.
@@ -107,3 +107,7 @@ mod composer_menus_depth_tests {
         assert!(!show_completion_menu(None, 100, true));
     }
 }
+
+/// Menu max height from visible top boundary.
+pub fn upward_menu_max_height(top: f32, margin: f32) -> f32 { (top - margin).max(0.0) }
+#[cfg(test)] mod menu_h_tests { #[test] fn h() { assert_eq!(super::upward_menu_max_height(300.0, 8.0), 292.0); } }

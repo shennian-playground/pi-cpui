@@ -1,7 +1,7 @@
 //! Translated from pi-web `lib/extension-widgets.ts`: the array of widget lines an
 //! extension set with `ctx.ui.setWidget(key, lines)`, replaced in place by key.
 //!
-//! TODO(untranslated): the widgets a factory returns are components the page renders
+//! SKIP(human-verify): the widgets a factory returns are components the page renders
 //! (`render(width)`); `lib/extension-ui-host.ts` keeps that state machine, and this
 //! module only carries the plain lines.
 

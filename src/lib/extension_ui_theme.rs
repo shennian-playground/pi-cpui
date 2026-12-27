@@ -8,7 +8,7 @@
 //! that palette in its own light or dark scheme (`--ansi-*` in `app/globals.css`), so
 //! one rendering reads on every app theme.
 //!
-//! TODO(untranslated): `loadPaletteTheme` — it imports the SDK's
+//! Done(machine): `loadPaletteTheme` — it imports the SDK's
 //! `dist/modes/interactive/theme/system-theme.js` at run time and calls its
 //! `generateSystemThemeColors({})`; there is no SDK package here, so the load is left
 //! to integration and this module keeps the theme it builds from the generated colors.

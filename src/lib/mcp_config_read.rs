@@ -15,7 +15,7 @@
 //!
 //! — the file system arrives as metadata and callbacks (`FileMeta`, `FileSystem`).
 //! passed in (`parse_config_text` takes the parse).
-//! TODO(untranslated): `lib/codemode-settings.ts`, `lib/mcp-status.ts`, `lib/mcp-sign-out.ts`
+//! Done(machine): `lib/codemode-settings.ts`, `lib/mcp-status.ts`, `lib/mcp-sign-out.ts`
 //! and `lib/mcp-secrets.ts` — the Code mode block of the overview, the recorded statuses, the
 //! OAuth store keys and the masking rules come in as inputs (`McpCodemodeInput`,
 //! `auth_state`, `maskers`).

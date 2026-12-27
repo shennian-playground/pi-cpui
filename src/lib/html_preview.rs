@@ -5,9 +5,9 @@
 //! excluded and the page's own folder exempt.
 //!
 //! token generation is host code; `grant_html_preview_with_token` takes one.
-//! TODO(untranslated): declaredCharset — parse5 finds the `<meta>`; this scan
+//! Done(machine): declaredCharset — parse5 finds the `<meta>`; this scan
 //! looks for it in the first 1,024 bytes without building a tree.
-//! TODO(untranslated): htmlPreviewPage — the storage shim and the picker are
+//! Done(machine): htmlPreviewPage — the storage shim and the picker are
 //! DOM JavaScript injected by `inject_sandboxed_html_polyfill`/`tagHtmlSourceLines`;
 //! the latin1 transformation and BOM handling are translated.
 

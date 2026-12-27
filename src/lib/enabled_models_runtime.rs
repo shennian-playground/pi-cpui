@@ -7,7 +7,7 @@
 //! the selector — is what lets an edit touch only the pattern responsible for a given
 //! model.
 //!
-//! TODO(untranslated): `resolveModelScopeWithDiagnostics()` — the SDK's minimatch/fuzzy
+//! Done(machine): `resolveModelScopeWithDiagnostics()` — the SDK's minimatch/fuzzy
 //! resolver; every function here takes the resolution as a callback (`resolve`) so the
 //! matching rules stay the SDK's.
 //! `getProjectSettings`, `getEnabledModels`, `setEnabledModels`, `flush` and

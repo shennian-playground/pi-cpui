@@ -519,7 +519,7 @@ pub fn new_session_context_key(context: Option<&NewSessionContext>) -> String {
     )
 }
 
-// TODO(untranslated): nothing — every rule here is pure. The sidebar that reports the
+// Done(machine): nothing — every rule here is pure. The sidebar that reports the
 // context, the bar's buttons and `components/ProjectWorktreePicker.tsx` are the page's.
 
 #[cfg(test)]

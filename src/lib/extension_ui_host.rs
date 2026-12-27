@@ -10,14 +10,14 @@
 //! This file keeps the host's state machine and every decision in it. The page's rendering,
 //! the event stream and the pi `ExtensionContext` itself are the integration's job.
 //!
-//! TODO(untranslated): `createExtensionUiContext()` — it returns a pi `ExtensionUiContextLike`
+//! Done(machine): `createExtensionUiContext()` — it returns a pi `ExtensionUiContextLike`
 //! object of closures (`ctx.ui.select`, `.notify`, `.setWidget`, `.custom`, …); there is no pi
 //! extension runner here, so each method's request, default value and response parser is kept
 //! (`UiMethod`, `default_dialog_value`, `parse_dialog_response`) instead of the closures.
 //! dialog is rejected with and `AbortSignal.any` are modelled by `alive`, `stopped` and
 //! `stop_reason`; a caller's own signal arrives as `signal_aborted`.
 //! `dialog_timer_delay_ms` (a deadline past 2^31-1 ms is waited in steps), not armed.
-//! TODO(untranslated): the web card module resolution (`resolveWebCards`,
+//! Done(machine): the web card module resolution (`resolveWebCards`,
 //! `resolveWebCardModule`, `rememberWebCards`) lives in `lib/web-plugins.ts`; this file keeps
 //! the claim rules and the 64 KiB props/message bound.
 

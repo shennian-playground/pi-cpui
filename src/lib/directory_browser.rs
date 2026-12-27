@@ -4,7 +4,7 @@
 //! translated to their synchronous Rust equivalents; the same names, checks and
 //! ordering apply.
 //!
-//! TODO(untranslated): runtimeHome — `os.homedir()` is host code; the caller
+//! Done(machine): runtimeHome — `os.homedir()` is host code; the caller
 //! passes the home directory (the tests use a fixed one).
 //! host operation; the candidate list is translated.
 

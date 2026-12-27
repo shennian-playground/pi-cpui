@@ -757,7 +757,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 });
                         });
                     }
-                    ui.scroll().w_fill().h_fill().children(|ui| {
+                    // Explicit height: h_fill inside the fixed-height
+                    // column left a dead gap under the last whole row;
+                    // the web scroll viewport reaches the panel bottom
+                    // and clips the next row mid-height.
+                    let scroll_h = (files_h - 59.0 - if shell.file_search_open { 34.0 } else { 0.0 } - if shell.file_notice.is_empty() { 0.0 } else { 24.0 }).max(0.0);
+                    ui.scroll().w_fill().h(scroll_h).children(|ui| {
                         // sidebar.css: .sidebar-files-scroll padding-top 2;
                         // FileExplorer outer div padding 2px 4px, inner
                         // empty state div padding 8px 12px 11px dim

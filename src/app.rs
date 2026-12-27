@@ -74,6 +74,7 @@ pub struct Shell {
     pub more_shown: std::collections::HashMap<String, usize>,
     pub group_expansion: std::collections::HashMap<String, bool>,
     last_scan: Instant,
+    scan_rx: Option<std::sync::mpsc::Receiver<Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>>>,
     conversation: ConversationState,
 }
 
@@ -149,6 +150,7 @@ impl Default for Shell {
             more_shown: Default::default(),
             group_expansion: Default::default(),
             last_scan: Instant::now(),
+            scan_rx: None,
             conversation: ConversationState::default(),
         }
     }
@@ -418,14 +420,25 @@ impl Shell {
     }
 
     fn advance_stream(&mut self) {
-        if self.agent.is_some() && self.last_scan.elapsed().as_secs() >= 5 {
+        if let Some(rx) = &self.scan_rx {
+            if let Ok(groups) = rx.try_recv() {
+                self.groups = groups;
+                self.scan_rx = None;
+            }
+        }
+        if self.agent.is_some() && self.scan_rx.is_none() && self.last_scan.elapsed().as_secs() >= 5 {
             self.last_scan = Instant::now();
             let agent = crate::agent_dir();
             let dir = std::env::var("PI_CPUI_SESSIONS_DIR")
                 .unwrap_or_else(|_| format!("{agent}/sessions"));
-            self.groups = crate::lib::session_list_scanner::group_session_rows(
-                crate::lib::session_list_scanner::scan_session_list_std(&dir),
-            );
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.scan_rx = Some(rx);
+            std::thread::spawn(move || {
+                let groups = crate::lib::session_list_scanner::group_session_rows(
+                    crate::lib::session_list_scanner::scan_session_list_std(&dir),
+                );
+                let _ = tx.send(groups);
+            });
         }
         if let Some(agent) = &self.agent {
             if self.model_label.is_empty() {
@@ -555,15 +568,15 @@ impl App for Shell {
         if dt > 0.0 && dt < 1.0 {
             self.fps = self.fps * 0.9 + 0.1 / dt;
         }
-        self.advance_stream();
+        let __t = std::time::Instant::now(); self.advance_stream(); crate::frame_log::section("advance", __t.elapsed());
         let streaming = self.streaming();
 
         ui.stack().fill().children(|ui| {
         ui.column().fill().bg(theme::c(theme::BG())).children(|ui| {
-            view::topbar(self, ui);
+            let __t = std::time::Instant::now(); view::topbar(self, ui); crate::frame_log::section("topbar", __t.elapsed());
             ui.separator();
             ui.row().fill().children(|ui| {
-                view::sidebar(self, ui);
+                let __t = std::time::Instant::now(); view::sidebar(self, ui); crate::frame_log::section("sidebar", __t.elapsed());
                 // panel-resize-handle.sidebar-resize-handle: 6px drag
                 // strip, col-resize cursor, width clamped 180..480.
                 if self.sidebar_open {
@@ -585,7 +598,7 @@ impl App for Shell {
                         self.cfg.save();
                     }
                 }
-                view::chat(self, ui);
+                let __t = std::time::Instant::now(); view::chat(self, ui); crate::frame_log::section("chat", __t.elapsed());
                 let turns: Vec<usize> = self
                     .messages
                     .iter()
@@ -600,7 +613,7 @@ impl App for Shell {
         });
 
         let (vw, vh) = ui.window_size();
-        crate::components::settings_dialog::settings_dialog(self, ui, vw as i32, vh as i32);
+        let __t = std::time::Instant::now(); crate::components::settings_dialog::settings_dialog(self, ui, vw as i32, vh as i32); crate::frame_log::section("settings", __t.elapsed());
         });
         crate::frame_log::record_ui(__ui_t0.elapsed());
         if streaming {

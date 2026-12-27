@@ -31,6 +31,7 @@ ureq = "3.6.1"
 # Fastest iteration on Optane (target stays here, write freely; never CARGO_TARGET_DIR to big disk).
 # codegen-units 64: 256 bloated target to 8.2G.
 [profile.dev]
+opt-level = 1
 incremental = true
 debug = 0
 codegen-units = 64

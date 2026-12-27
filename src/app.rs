@@ -736,7 +736,29 @@ impl Shell {
             "target", "vendor",
         ];
         let cwd = self.files_cwd();
-        let Ok(entries) = std::fs::read_dir(&cwd) else { return Vec::new() };
+        // Memoized by cwd mtime (Winc pattern): called every frame.
+        {
+            use std::sync::Mutex;
+            static CACHE: Mutex<Option<(String, std::time::SystemTime, Vec<(String, bool)>)>> = Mutex::new(None);
+            if let Ok(mtime) = std::fs::metadata(&cwd).and_then(|m| m.modified()) {
+                if let Some((c, t, v)) = CACHE.lock().unwrap().as_ref() {
+                    if *c == cwd && *t == mtime { return v.clone(); }
+                }
+                let out = Self::file_entries_uncached(&cwd);
+                *CACHE.lock().unwrap() = Some((cwd, mtime, out.clone()));
+                return out;
+            }
+        }
+        Self::file_entries_uncached(&cwd)
+    }
+
+    fn file_entries_uncached(cwd: &str) -> Vec<(String, bool)> {
+        const HIDDEN: [&str; 13] = [
+            "node_modules", ".git", ".next", "dist", "build", "__pycache__",
+            ".turbo", ".cache", "coverage", ".pytest_cache", ".mypy_cache",
+            "target", "vendor",
+        ];
+        let Ok(entries) = std::fs::read_dir(cwd) else { return Vec::new() };
         let mut out: Vec<(String, bool)> = entries
             .flatten()
             .filter_map(|e| {

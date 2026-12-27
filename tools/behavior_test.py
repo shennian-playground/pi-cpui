@@ -38,4 +38,7 @@ subprocess.run(['xdotool','mousemove','640','450']+['click','5']*6,env=ENV);time
 gs=shot('19');check('general-scroll',diff(base,gs)>50000,diff(base,gs))
 click(1150,90);closed=shot('20');check('close',diff(gs,closed)>100000,diff(gs,closed))
 click(217,776);reopen=shot('21');check('reopen',diff(closed,reopen)>100000,diff(closed,reopen))
+subprocess.run(['xdotool','key','Escape'],env=ENV);time.sleep(.8)
+esc=shot('22');check('esc-close',diff(reopen,esc)>100000,diff(reopen,esc))
+click(217,776);re2=shot('23');click(40,400);bd=shot('24');check('backdrop-close',diff(re2,bd)>100000,diff(re2,bd))
 print('TOTAL',sum(R),'/',len(R));sys.exit(0 if all(R) else 1)

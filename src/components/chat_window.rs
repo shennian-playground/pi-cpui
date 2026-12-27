@@ -1806,11 +1806,14 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             // Explicit viewport height: list fill does not grow in a
             // CPUI column, so it rendered only half the transcript.
             let list_h = (ui.window_size().1 as i32 - 37 - 13 - 103).max(120);
-            let list = if messages.is_empty() { None } else { Some(ui.list(messages.len())
+            let win_start = messages.len().saturating_sub(shell.visible_count.max(50));
+            let win_len = messages.len() - win_start;
+            let list = if messages.is_empty() { None } else { Some(ui.list(win_len)
                 .estimated_row_height(36)
                 .stick_to_end()
                 .h(list_h)
-                .show(|ui, index| {
+                .show(|ui, row| {
+                    let index = win_start + row;
                     let msg = &messages[index];
                     ui.row().w_fill().pl(16).pr(pad_r).mb(16).children(|ui| {
                         ui.spacer();
@@ -1840,9 +1843,16 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 })) };
             if let Some(list) = &list { crate::geom::record("chat_list", list.rect()); }
+            if win_start > 0 {
+                if let Some(list) = &list {
+                    if ui.top_row(list).0 == 0 {
+                        shell.visible_count = shell.visible_count.saturating_add(50);
+                    }
+                }
+            }
             if shell.scroll_tail && !shell.pending_switch && !messages.is_empty() {
                 shell.scroll_tail = false;
-                shell.jump_row = Some(messages.len() - 1);
+                shell.jump_row = Some(win_len - 1);
             }
             if let Some(row) = shell.jump_row.take() {
                 if let Some(list) = &list {

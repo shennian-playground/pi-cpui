@@ -71,6 +71,7 @@ pub struct Shell {
     /// pi-web useTranscriptScroll: first paint of a session lands
     /// at the tail (latest rows), not the oldest.
     pub scroll_tail: bool,
+    pub visible_count: usize,
     pub more_shown: std::collections::HashMap<String, usize>,
     pub group_expansion: std::collections::HashMap<String, bool>,
     last_scan: Instant,
@@ -147,6 +148,7 @@ impl Default for Shell {
             cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| ".".into())),
             jump_row: None,
             scroll_tail: true,
+            visible_count: 50,
             more_shown: Default::default(),
             group_expansion: Default::default(),
             last_scan: Instant::now(),
@@ -353,6 +355,7 @@ impl Shell {
         let _ = agent.send_command("switch_session", &fields);
         self.pending_switch = true;
         self.scroll_tail = true;
+        self.visible_count = 50;
         self.messages.clear();
     }
 

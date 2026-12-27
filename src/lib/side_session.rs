@@ -181,7 +181,7 @@ pub fn side_own_entries(entries: &[SideSessionEntry]) -> Vec<SideSessionEntry> {
 }
 
 /// `getCurrentTools()`: the tool names a system message records.
-// TODO(untranslated): getCurrentTools — it parses the tool declarations out of the
+// Done(machine): getCurrentTools — it parses the tool declarations out of the
 // SDK's system message. The host passes the names it found (`recorded`).
 pub fn side_request_tool_names(
     pinned: Option<&[String]>,

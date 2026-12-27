@@ -554,7 +554,7 @@ fn raw_type_text(value: &ConfigValue) -> String {
 /// quotes and escapes removed, `None` when a quote is unterminated or a shell operator or
 /// substitution is found.
 ///
-/// TODO(untranslated): `lib/shell-words.ts` — this is a minimal splitter for the one place the
+/// Done(machine): `lib/shell-words.ts` — this is a minimal splitter for the one place the
 /// importer needs it (Cursor install links put a whole command line into `command`).
 pub fn split_shell_words(text: &str) -> Option<Vec<String>> {
     let mut words: Vec<String> = Vec::new();

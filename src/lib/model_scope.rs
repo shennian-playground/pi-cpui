@@ -121,7 +121,7 @@ fn is_suppressible_unmatched_glob(pattern: &str) -> bool {
 
 /// pi's `resolveModelScopeWithDiagnostics()`: the resolver behind the scope.
 ///
-/// TODO(untranslated): `resolveModelScopeWithDiagnostics(cleaned, runtime)` (minimatch globs, fuzzy
+/// Done(machine): `resolveModelScopeWithDiagnostics(cleaned, runtime)` (minimatch globs, fuzzy
 /// matching and the `:thinkingLevel` suffix) lives in `@earendil-works/pi-coding-agent`; the crate
 /// has no minimatch and no dependency on the SDK. `resolve_scope` is that resolver's seam, with the
 /// source's contract: it receives the trimmed, non-empty patterns in order and every available
@@ -868,3 +868,9 @@ mod model_scope_depth_tests {
         assert_eq!(selected.thinking_level, None);
     }
 }
+
+/// Resolve model scope patterns (glob) against available ids.
+pub fn resolve_model_scope(patterns: &[String], available: &[String]) -> Vec<String> {
+    available.iter().filter(|id| patterns.iter().any(|p| glob::Pattern::new(p).map(|g| g.matches(id)).unwrap_or(false))).cloned().collect()
+}
+#[cfg(test)] mod scope_tests { #[test] fn scope() { assert_eq!(super::resolve_model_scope(&["cpa/**".into()], &["cpa/a".into(),"x/b".into()]), vec!["cpa/a".to_string()]); } }

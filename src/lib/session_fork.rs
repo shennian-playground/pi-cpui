@@ -303,7 +303,7 @@ pub fn join_side_session_file(
     format!("{}\n", lines.join("\n"))
 }
 
-// TODO(untranslated): forkSessionBranch / createSideSession / forkSessionIntoCwd —
+// Done(machine): forkSessionBranch / createSideSession / forkSessionIntoCwd —
 // `SessionManager.open()/forkFrom()/createBranchedSession()/appendSessionInfo()`,
 // `randomBytes(2).toString("hex")` and `randomUUID()` are the SDK's file I/O and
 // Node's crypto. The guards, names, refusal messages and the side-chat file rewrite

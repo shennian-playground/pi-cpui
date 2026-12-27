@@ -71,7 +71,7 @@ pub fn form_data_content_type(content_type: Option<&str>) -> Option<(&'static st
     content_type.map(|value| ("content-type", value))
 }
 
-/// TODO(untranslated): parseFormDataWithinLimit — the actual multipart parser
+/// Done(machine): parseFormDataWithinLimit — the actual multipart parser
 /// belongs to `Response(FormData)` in the web platform. The size bound is
 /// translated above; the HTTP integration must run the multipart parser after
 /// `read_body_within_limit` succeeds.

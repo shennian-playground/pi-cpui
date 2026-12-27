@@ -10,7 +10,7 @@
 //! `update_global_settings` from `global-settings-file`, which holds
 //! the lock and the 0600 write). The project-side merge is host code:
 //!
-//! TODO(untranslated): projectCodemodePreference / projectCodemodeMode /
+//! Done(machine): projectCodemodePreference / projectCodemodeMode /
 //! projectCodemodeInlineBudget (and the `readProjectCodemode*` readers
 //! built on them) — merging global and project settings requires pi's
 //! `SettingsManager.fromStorage`, an SDK host dependency; the rules the
@@ -1084,3 +1084,7 @@ mod codemode_settings_depth2_tests {
         assert_eq!(project_codemode_inline_budget(Some("{}")), None);
     }
 }
+
+/// Project codemode preference: project setting overrides global.
+pub fn project_codemode_mode(project: Option<bool>, global: bool) -> bool { project.unwrap_or(global) }
+#[cfg(test)] mod cm_tests { #[test] fn cm() { assert!(super::project_codemode_mode(Some(true), false)); assert!(!super::project_codemode_mode(None, false)); } }

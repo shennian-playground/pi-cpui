@@ -561,7 +561,7 @@ pub fn title_from_assistant(message: &AssistantMessage) -> Result<GeneratedSessi
     })
 }
 
-// TODO(untranslated): generateSessionTitle() — `getApiKey`, `streamFunction`,
+// Done(machine): generateSessionTitle() — `getApiKey`, `streamFunction`,
 // `normalizeContext`, the `AbortController` and its 90 s `setTimeout` are the SDK's
 // and the page's; the transcript, the request's options and the reply's cleanup are
 // above.

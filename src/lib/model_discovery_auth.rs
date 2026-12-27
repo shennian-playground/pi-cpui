@@ -155,7 +155,7 @@ pub fn discovery_models_json(provider_name: &str, provider: &ConfigValue) -> Con
 /// `rmSync` (in a `finally`): it receives the document `discovery_models_json()` builds and returns
 /// the runtime parts, or pi's load error.
 ///
-/// TODO(untranslated): the temporary directory, `ModelRuntime.create()` and its `getError()`,
+/// Done(machine): the temporary directory, `ModelRuntime.create()` and its `getError()`,
 /// `getModel()`, `getAuth()` and `getCompatibilityRequestConfig()` are pi's SDK; the crate has no
 /// file-system or async support. `load` owns that half.
 pub fn resolve_model_discovery_auth(

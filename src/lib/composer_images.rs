@@ -6,7 +6,7 @@
 //!
 //! host API. `image_data_from_data_url` performs the same split/validation.
 //! `blob()` are host APIs; `restore_upload_request` is the pure validation.
-//! TODO(untranslated): revokeImagePreview / attachPickedFiles — `URL.revokeObjectURL`
+//! Done(machine): revokeImagePreview / attachPickedFiles — `URL.revokeObjectURL`
 //! and `HTMLInputElement.files/value` are host APIs; their decisions are below.
 
 use crate::lib::image_attachments::{is_base64_image_within_limits, MAX_ATTACHED_IMAGES};

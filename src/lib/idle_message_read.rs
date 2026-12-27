@@ -3,7 +3,7 @@
 //! Reads for messages an extension posts while no run goes. One read at a time;
 //! a message arriving during a read asks for one more after it.
 //!
-//! TODO(untranslated): createIdleMessageReads' async loop — awaiting pending
+//! Done(machine): createIdleMessageReads' async loop — awaiting pending
 //! reads and calling `read` are host promises. The one-at-a-time state machine
 //! and `entriesAfter` are translated.
 

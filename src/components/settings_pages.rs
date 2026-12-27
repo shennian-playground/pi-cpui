@@ -589,12 +589,13 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
         });
         crate::geom::record("cfg_detail_header", dh.rect());
         ui.row().w_fill().gap(12).children(|ui| {
-            ui.column().w_fill().gap(5).children(|ui| {
+            let (_, fresp) = ui.column().w_fill().gap(5).children_with_response(|ui| {
                 field_label(ui, "子代理 ID");
                 ui.row().w_fill().h(34).items_center().children(|ui| {
                     ui.text(pid).text_size(12).mono().text_color(c(theme::TEXT()));
                 });
             });
+            crate::geom::record_first("cfg_field", fresp.rect());
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "显示名称");
                 edit_field(ui, cfg, &format!("agent:{pid}:name"), 34, false, pname);

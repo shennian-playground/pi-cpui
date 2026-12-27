@@ -486,7 +486,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     let mut flat = 0usize;
                                     for (pidx, (provider, ids)) in groups.iter().enumerate() {
                                         let psel = shell.cfg.selected.get("provider").copied().unwrap_or(0) == pidx;
-                                        let prow = ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5);
+                                        let prow = ui.row().w(if phone { vw - 12 } else { 227 }).h(row_h).px(8).gap(8).items_center().rounded(5);
                                         let prow = if psel { prow.bg(c(theme::SELECTED())) } else { prow.hover(|s| s.bg(c(theme::HOVER()))) };
                                         let (_, presp) = prow
                                             .children_with_response(|ui| {
@@ -505,7 +505,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         for (id, reasoning) in ids {
                                             let idx = flat; flat += 1;
                                             let sel = shell.cfg.selected.get("模型").copied() == Some(idx);
-                                            let row = ui.row().w_fill().h(row_h).pl(26).pr(8).gap(8).items_center().rounded(5);
+                                            let row = ui.row().w(if phone { vw - 12 } else { 227 }).h(row_h).pl(26).pr(8).gap(8).items_center().rounded(5);
                                             let row = if sel { row.bg(c(theme::SELECTED())) }
                                                 else { row.hover(|s| s.bg(c(theme::HOVER()))) };
                                             let (_, mresp) = row.children_with_response(|ui| {
@@ -650,7 +650,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     // ModelsConfig TextInput: bg var(--bg-panel), mono
                                     // for Provider ID / Base URL / API Key.
                                     let mono = label == "Provider ID" || label == "Base URL" || is_key;
-                                    ui.column().w_fill().gap(5).children(|ui| {
+                                    let (_, fresp) = ui.column().w_fill().gap(5).children_with_response(|ui| {
                                         ui.text(label).text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
                                         let input = ui.row().w_fill().h(if is_api { 30 } else { 32 })
                                             .pl(if is_api { 14 } else { 9 }).pr(9)
@@ -677,6 +677,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             }
                                         });
                                     });
+                                    crate::geom::record_first("cfg_field", fresp.rect());
                                 }
                                 ui.column().w_fill().gap(5).children(|ui| {
                                     ui.text("Headers").text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));

@@ -93,6 +93,7 @@ SCENES = {
             ("detail", "config-detail", "cfg_detail"),
             ("footer", "config-footer", "footer"),
             ("save", "config-footer-actions", "save"),
+            ("field", "config-field", "cfg_field"),
         ],
         "zones": {
             "header": (0, 0, 1, 116),
@@ -135,6 +136,7 @@ SCENES = {
             ("sidebar_item", "config-sidebar-item", "cfg_sidebar_item"),
             ("detail", "config-detail", "cfg_detail"),
             ("footer", "config-footer", "footer"),
+            ("field", "config-field", "cfg_field"),
         ],
         "zones": {"header": (0, 0, 1, 116), "feature": (0, 116, 1, 184), "sidebar": (0, 184, 341, 683), "detail": (341, 184, 1180, 683), "footer": (0, 683, 1, 800)},
         "env": {},

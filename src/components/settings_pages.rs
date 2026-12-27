@@ -18,7 +18,7 @@ impl CfgState {
     }
     pub fn to_json(&self) -> String {
         let mut out = String::from("{");
-        out += &format!("\"theme\":\"{}\"", Self::esc(self.theme_name));
+        out += &format!("\"theme\":\"{}\",\"section\":\"{}\"", Self::esc(self.theme_name), Self::esc(self.section));
         out += ",\"toggles\":{";
         let mut first = true;
         for (k, v) in &self.toggles {
@@ -43,7 +43,7 @@ impl CfgState {
             if !first { out += ","; } first = false;
             out += &format!("\"{}\":\"{}\"", Self::esc(k), Self::esc(v));
         }
-        out += "}}";
+        out += "},\"selected\":{"; first = true; for (k, v) in &self.selected { if !first { out += ","; } first = false; out += &format!("\"{}\":{}", Self::esc(k), v); } out += "}}";
         out
     }
     pub fn save(&self) {
@@ -63,6 +63,8 @@ impl CfgState {
             };
             crate::theme::set_dark(cfg.theme_name != "浅色" && cfg.theme_name != "高对比浅色");
         }
+        if let Some(SV::String(sec)) = root.get("section") { cfg.section = match sec.as_str() { "模型"=>"模型","技能"=>"技能","子代理"=>"子代理","插件"=>"插件","MCP"=>"MCP",_=>"设置" }; }
+        if let Some(SV::Object(m)) = root.get("selected") { for (k, val) in m { if let SV::Number(n) = val { cfg.selected.insert(leak_key(k), *n as usize); } } }
         if let Some(SV::Object(m)) = root.get("toggles") {
             for (k, val) in m { if let SV::Bool(b) = val { cfg.toggles.insert(k.clone(), *b); } }
         }
@@ -115,11 +117,12 @@ pub struct CfgState {
     pub values: std::collections::HashMap<&'static str, f32>,
     pub notice: String,
     pub texts: std::collections::HashMap<String, String>,
+    pub section: &'static str,
 }
 
 impl Default for CfgState {
     fn default() -> Self {
-        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色", open_select: None, choices: Default::default(), values: Default::default(), notice: String::new(), texts: Default::default() }
+        Self { selected: Default::default(), toggles: Default::default(), theme_name: "深色", open_select: None, choices: Default::default(), values: Default::default(), notice: String::new(), texts: Default::default(), section: "设置" }
     }
 }
 
@@ -203,6 +206,13 @@ fn edit_field(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, mono: bool
             let inp = ui.text_input(val).unframed().w_fill();
             if mono { inp.mono(); }
         });
+}
+
+fn edit_area(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, initial: &str) {
+    let val = cfg.texts.entry(key.to_string()).or_insert_with(|| initial.to_string());
+    ui.row().w_fill().h(h).pl(10).pt(8).pr(9).pb(9).rounded(5)
+        .border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_start()
+        .children(|ui| { ui.text_input(val).unframed().w_fill().multiline(10); });
 }
 
 fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
@@ -340,7 +350,7 @@ fn extensions_list() -> Vec<(String, String)> {
 }
 
 /// agents-feature-setting: content 67 + border-bottom 1 = 68.
-pub fn agents_feature(ui: &mut Ui<'_>) {
+pub fn agents_feature(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     let (_, resp) = ui.column().w_fill().h(68).children_with_response(|ui| {
         ui.row().w_fill().h(67).px(18).gap(18).items_center().bg(c(theme::PANEL()))
             .children(|ui| {
@@ -354,10 +364,11 @@ pub fn agents_feature(ui: &mut Ui<'_>) {
                 ui.row().gap(10).items_center().children(|ui| {
                     ui.row().gap(5).items_center().children(|ui| {
                         ui.text("并发子代理数").text_size(11).text_color(c(theme::MUTED()));
-                        ui.row().w(52).h(28).rounded(4).border(1, c(theme::BORDER()))
-                            .bg(c(theme::BG())).items_center().justify_center()
+                        ui.row().w(52).h(28).px(6).rounded(4).border(1, c(theme::BORDER()))
+                            .bg(c(theme::BG())).items_center()
                             .children(|ui| {
-                                ui.text("10").text_size(11).text_color(c(theme::TEXT()));
+                                let v = cfg.texts.entry("agent:concurrency".to_string()).or_insert_with(|| "10".to_string());
+                                ui.text_input(v).unframed().w_fill();
                             });
                     });
                     unchecked_switch(ui);
@@ -570,12 +581,7 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "系统指令");
             // Ink measured: web text x372 y423, cpui was x371 y421.
-            ui.row().w_fill().h(195).pl(10).pt(11).pr(9).pb(9).rounded(5)
-                .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
-                .items_start().children(|ui| {
-                    ui.text(pprompt)
-                        .text_size(12).line_height(17.4).text_color(c(theme::DIM()));
-                });
+edit_area(ui, cfg, &format!("agent:{pid}:prompt"), 195, pprompt);
         });
         ui.column().w_fill().gap(8).children(|ui| {
             field_label(ui, "工具");
@@ -613,7 +619,7 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
             });
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "最大轮次");
-                field_box(ui, 32, true, "继承父会话");
+                edit_field(ui, cfg, &format!("agent:{pid}:max-turns"), 32, true, "继承父会话");
             });
         });
     });
@@ -804,17 +810,15 @@ fn reset_button(ui: &mut Ui<'_>) {
         });
 }
 
-fn serif_input(ui: &mut Ui<'_>, width: i32, h: i32, mono: bool, placeholder: &str) {
-    let (_, resp) = ui.row().w(width).h(h).px(8).rounded(5)
-        .border(1, c(theme::BORDER())).bg(c(theme::BG()))
-        .items_center().children_with_response(|ui| {
-            if mono {
-                ui.text(placeholder).text_size(12).mono().truncate().text_color(c(theme::DIM()));
-            } else {
-                ui.text(placeholder).text_size(12).truncate().text_color(c(theme::DIM()));
-            }
+fn serif_input(ui: &mut Ui<'_>, cfg: &mut CfgState, width: i32, h: i32, mono: bool, placeholder: &str) {
+    let key = if mono { "font:mono" } else { "font:ui" };
+    let val = cfg.texts.entry(key.to_string()).or_default();
+    ui.row().w(width).h(h).px(8).rounded(5)
+        .border(1, c(theme::BORDER())).bg(c(theme::BG())).items_center()
+        .children(|ui| {
+            let ti = ui.text_input(val).unframed().w_fill().placeholder(placeholder);
+            if mono { ti.mono(); }
         });
-    txt(ui, &resp);
 }
 
 pub fn general_typography(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, phone: bool) {
@@ -835,7 +839,7 @@ pub fn general_typography(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, phone
                     ui.row().w(label_w).items_center().children(|ui| {
                         ui.text(label).text_size(12).truncate().text_color(c(theme::TEXT()));
                     });
-                    serif_input(ui, input_w, if phone { 32 } else { 26 }, mono, placeholder);
+                    serif_input(ui, cfg, input_w, if phone { 32 } else { 26 }, mono, placeholder);
                     ui.row().w(out_w).justify_end().items_center().children(|ui| {
                         ui.text("常规").text_size(11).text_color(c(theme::MUTED()));
                     });

@@ -671,6 +671,8 @@ impl Shell {
 
 impl Shell {
     pub fn toggle_sidebar_panel(&mut self, name: &'static str) {
+        // Settings entry restores the last section (web settings-navigation).
+        let name = if name == "设置" { self.cfg.section } else { name };
         self.sidebar_panel = if self.sidebar_panel == Some(name) {
             None
         } else {

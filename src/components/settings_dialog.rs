@@ -116,6 +116,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
         }
     }
     let Some(section) = shell.sidebar_panel else { return };
+    if matches!(section, "模型" | "技能" | "设置" | "子代理" | "插件" | "MCP") { shell.cfg.section = section; }
     if !matches!(section, "模型" | "技能" | "设置" | "子代理" | "插件" | "MCP") { return; }
     // Source responsive rules: settings.css:1533 surface width 1080px,
     // max calc(100vw - 16px), height 84vh max calc(100dvh - 16px);
@@ -396,7 +397,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 crate::geom::record("cfg_banner", presp.rect());
                 }
                 } else if section == "子代理" {
-                    crate::components::settings_pages::agents_feature(ui);
+                    crate::components::settings_pages::agents_feature(ui, &mut shell.cfg);
                 }
                 // main split: sidebar y159 h524, footer y683 h52.
                 ui.row().w_fill().h_fill().children(|ui| {

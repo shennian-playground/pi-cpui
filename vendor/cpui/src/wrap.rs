@@ -192,13 +192,38 @@ impl<'a> LabelMeasure<'a> {
     }
 }
 
+
+/// Width memo: immediate-mode redraws measure the same slices every
+/// frame; shaping is a pure function of (font, text). Bounded, cleared
+/// wholesale when full (Winc typeset memo pattern).
+pub(crate) fn measure_cached(fonts: &cpui_render::FontSystem, font: cpui_render::Font, text: &str) -> f32 {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    thread_local! {
+        static CACHE: RefCell<HashMap<(u64, String), f32>> = RefCell::new(HashMap::new());
+    }
+    let mut key = font.size.to_bits() as u64;
+    key = key.wrapping_mul(31) ^ font.letter_spacing.to_bits() as u64;
+    key = key.wrapping_mul(31) ^ (font.italic as u64) ^ ((font.tabular_nums as u64) << 1);
+    key = key.wrapping_mul(31) ^ format!("{:?}{:?}", font.kind, font.weight).len() as u64;
+    for b in format!("{:?}{:?}", font.kind, font.weight).bytes() { key = key.wrapping_mul(131) ^ b as u64; }
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some(w) = c.get(&(key, text.to_string())) { return *w; }
+        let w = fonts.measure(font, text);
+        if c.len() > 8192 { c.clear(); }
+        c.insert((key, text.to_string()), w);
+        w
+    })
+}
+
 impl Measure for LabelMeasure<'_> {
     fn width(&mut self, text: &str, range: Range<usize>) -> f32 {
         let slice = &text[range.clone()];
         if self.whole_line() {
             self.fonts.measure_line(self.font, slice, self.paragraphs.dir(range.start))
         } else {
-            self.fonts.measure(self.font, slice)
+            measure_cached(self.fonts, self.font, slice)
         }
     }
 

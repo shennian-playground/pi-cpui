@@ -157,7 +157,7 @@ impl Measure for RunWidths<'_> {
         let first = self.runs.partition_point(|r| r.text.1 <= a);
         let last = self.runs.partition_point(|r| r.text.0 < b);
         let digit = match text[range].contains('\t') {
-            true => self.fonts.measure(self.font, "0"),
+            true => crate::wrap::measure_cached(self.fonts, self.font, "0"),
             false => 0.0,
         };
         // A run the range cuts, one with padding, or one starting with a tab is measured on its
@@ -190,7 +190,7 @@ impl Measure for RunWidths<'_> {
             if end - i > 1 {
                 let lo = (run.text.0 - self.base) as usize;
                 let hi = (self.runs[end - 1].text.1 - self.base) as usize;
-                w += self.fonts.measure(run.look.font, &text[lo..hi]);
+                w += crate::wrap::measure_cached(self.fonts, run.look.font, &text[lo..hi]);
                 i = end;
                 continue;
             }
@@ -204,7 +204,7 @@ impl Measure for RunWidths<'_> {
                     if j > 0 {
                         w = tab_stop(w, digit);
                     }
-                    w += self.fonts.measure(run.look.font, between);
+                    w += crate::wrap::measure_cached(self.fonts, run.look.font, between);
                 }
                 if hi == run.text.1 {
                     w += run.look.pad;
@@ -300,7 +300,7 @@ impl Line<'_> {
             }
         }
         let digit = match text.contains('\t') {
-            true => self.fonts.measure(self.font, "0"),
+            true => crate::wrap::measure_cached(self.fonts, self.font, "0"),
             false => 0.0,
         };
         let mut x = 0.0;
@@ -352,7 +352,7 @@ impl Line<'_> {
                         let s = &self.strings[from as usize..to as usize];
                         let w = match tab(from) {
                             true => tab_stop(x + pads.0, digit) - (x + pads.0),
-                            false => self.fonts.measure(run.look.font, s),
+                            false => crate::wrap::measure_cached(self.fonts, run.look.font, s),
                         };
                         pieces.push(Piece {
                             text: (from, to),

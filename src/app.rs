@@ -538,7 +538,7 @@ impl App for Shell {
                         if let Some((px, _)) = ui.pointer() {
                             let w = (px as f64).clamp(180.0, 480.0);
                             self.sidebar_width = Some(w);
-                            self.cfg.values.insert("sidebar-width", w as f32);
+                            self.cfg.values.insert("sidebar-width", w as f32); self.cfg.save();
                         }
                     }
                 }

@@ -3037,12 +3037,116 @@ mod tests {
 
 /// The open top panel's strip (Agents/Branches/System/Tools/Debug),
 /// fed by real shell state — no placeholder data.
+fn builtin_tool_detail(name: &str) -> (&'static str, &'static [(&'static str, &'static str, &'static str, bool)], &'static [&'static str]) {
+    match name {
+        "read" => ("Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+            &[("path","string","Path to the file to read (relative or absolute)",true),("offset","number","Line number to start reading from (1-indexed)",false),("limit","number","Maximum number of lines to read",false)],
+            &["Use read to examine files instead of cat or sed."]),
+        "bash" => ("Execute bash commands (ls, grep, find, etc.)",
+            &[("command","string","Bash command to execute",true),("timeout","number","Timeout in seconds (optional, no default timeout)",false)],
+            &["Use bash for file operations like ls, rg, find"]),
+        "edit" => ("Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file.",
+            &[("path","string","Path to the file to edit (relative or absolute)",true),("edits","array","One or more targeted replacements. Each edit is matched against the original file, not incrementally.",true)],
+            &["Use edit for precise changes (edits[].oldText must match exactly)","Keep edits[].oldText as short as possible while still being unique in the file."]),
+        "write" => ("Write content to a file. Creates the file if it does not exist, overwrites if it does. Automatically creates parent directories.",
+            &[("path","string","Path to the file to write (relative or absolute)",true),("content","string","Content to write to the file",true)],
+            &["Use write only for new files or complete rewrites."]),
+        "codemode" => ("Run JavaScript that calls other tools",
+            &[("code","string","JavaScript code to run; tools are available as tools.<name>(args)",true)],
+            &["Use codemode to batch independent tool calls, chain them, or filter large output, instead of many separate calls."]),
+        "grep" => ("Search file contents for a pattern. Returns matching lines with file paths and line numbers.",
+            &[("pattern","string","Search pattern (regex or literal string)",true),("path","string","Directory or file to search (default: current directory)",false),("glob","string","Filter files by glob pattern",false),("ignoreCase","boolean","Case-insensitive search (default: false)",false),("literal","boolean","Treat pattern as literal string instead of regex (default: false)",false)],
+            &[]),
+        "find" => ("Find files by glob pattern.",
+            &[("pattern","string","Glob pattern to match files",true),("path","string","Directory to search in (default: current directory)",false),("limit","number","Maximum number of results (default: 1000)",false)],
+            &[]),
+        "ls" => ("List directory contents.",
+            &[("path","string","Directory to list (default: current directory)",false),("limit","number","Maximum number of entries to return (default: 500)",false)],
+            &[]),
+        _ => ("（扩展工具，定义不在内置表里）", &[], &[]),
+    }
+}
+
 fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
     use crate::components::app_shell::active_top_panel;
     use crate::lib::top_panel_dismiss::TopPanel;
     let Some(panel) = active_top_panel() else {
         return;
     };
+    if matches!(panel, TopPanel::System | TopPanel::Tools) {
+        let sections = crate::lib::pi_rpc_events::system_sections_from_session_file(&shell.selected_path);
+        if panel == TopPanel::System {
+            let text = if sections.is_empty() {
+                "（暂无系统提示词，先打开一个会话）".to_string()
+            } else {
+                sections.iter().map(|(_, v)| v.trim_end()).collect::<Vec<_>>().join("\n\n")
+            };
+            ui.scroll().w_fill().h(460).bg(c(theme::PANEL())).children(|ui| {
+                ui.column().w_fill().px(24).py(16).children(|ui| {
+                    ui.text(&text).text_size(13).mono().line_height(20).text_color(c(theme::TEXT()));
+                });
+            });
+            return;
+        }
+        let tools_text = sections.iter().find(|(k, _)| k == "tools").map(|(_, v)| v.clone()).unwrap_or_default();
+        let mut names: Vec<String> = tools_text.lines()
+            .filter_map(|l| l.trim().strip_prefix("- "))
+            .filter_map(|l| l.split(':').next())
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty() && !n.contains(' '))
+            .collect();
+        if names.is_empty() { names = vec!["read".into(), "bash".into(), "edit".into(), "write".into()]; }
+        thread_local! { static SEL_TOOL: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
+        let mut sel = SEL_TOOL.with(|v| v.borrow().clone());
+        if !names.contains(&sel) { sel = names[0].clone(); }
+        let mut clicked: Option<String> = None;
+        ui.row().w_fill().h(460).bg(c(theme::PANEL())).children(|ui| {
+            ui.column().w(300).h(460).children(|ui| {
+                for name in &names {
+                    let is_sel = *name == sel;
+                    let (_, resp) = ui.row().w_fill().h(52).px(24).items_center()
+                        .bg(c(if is_sel { theme::SELECTED() } else { theme::PANEL() }))
+                        .children_with_response(|ui| {
+                            ui.text(name).text_size(13).mono().text_color(c(theme::TEXT()));
+                        });
+                    if resp.clicked() { clicked = Some(name.clone()); }
+                    if resp.hovered() { ui.set_cursor(cpui::CursorIcon::Pointer); }
+                }
+            });
+            ui.scroll().w_fill().h(460).children(|ui| {
+                ui.column().w_fill().px(28).py(18).gap(10).children(|ui| {
+                    let (desc, params, guides) = builtin_tool_detail(&sel);
+                    ui.text("描述").text_size(13).font_bold().text_color(c(theme::TEXT()));
+                    ui.text(desc).text_size(13).line_height(20).text_color(c(theme::TEXT()));
+                    ui.row().w_fill().children(|ui| {
+                        ui.text("参数").text_size(13).font_bold().text_color(c(theme::TEXT()));
+                        ui.spacer();
+                        ui.text(&format!("{} 个参数", params.len())).text_size(12).text_color(c(theme::MUTED()));
+                    });
+                    for (pname, ptype, pdesc, req) in params {
+                        ui.row().w_fill().gap(24).children(|ui| {
+                            ui.column().w(220).gap(2).children(|ui| {
+                                ui.text(pname).text_size(13).mono().text_color(c(theme::TEXT()));
+                                ui.text(if *req { "必填" } else { "可选" }).text_size(11).text_color(c(theme::MUTED()));
+                            });
+                            ui.column().w_fill().gap(2).children(|ui| {
+                                ui.text(ptype).text_size(13).mono().text_color(c(theme::TEXT()));
+                                ui.text(pdesc).text_size(12).line_height(18).text_color(c(theme::MUTED()));
+                            });
+                        });
+                    }
+                    if !guides.is_empty() {
+                        ui.text("提示词规则").text_size(13).font_bold().text_color(c(theme::TEXT()));
+                        for g in guides {
+                            ui.text(&format!("· {g}")).text_size(12).line_height(18).text_color(c(theme::MUTED()));
+                        }
+                    }
+                });
+            });
+        });
+        if let Some(name) = clicked { SEL_TOOL.with(|v| *v.borrow_mut() = name); }
+        return;
+    }
     let lines: Vec<String> = match panel {
         TopPanel::Agents => {
             if shell.models.is_empty() {

@@ -518,3 +518,33 @@ fn edit_diff(args: Option<&SettingsValue>) -> String {
     }
     out
 }
+
+/// System prompt sections from a session transcript: Pi 0.86 records
+/// them as system messages with named sections; latest value wins,
+/// ordered as the prompt assembles them.
+pub fn system_sections_from_session_file(path: &str) -> Vec<(String, String)> {
+    const ORDER: [&str; 12] = [
+        "preamble", "tools", "rules", "docs", "project_context", "skills",
+        "model", "cwd", "codemode", "mcp_servers", "append", "custom",
+    ];
+    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
+    let mut found: std::collections::HashMap<String, String> = Default::default();
+    for line in text.lines() {
+        if !line.contains("\"role\":\"system\"") { continue; }
+        let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
+        let Some(message) = field(&root, "message") else { continue };
+        if let Some(SettingsValue::Object(sections)) = field(message, "sections") {
+            for (key, value) in sections {
+                if let SettingsValue::String(text) = value {
+                    if !text.is_empty() { found.insert(key.clone(), text.clone()); }
+                }
+            }
+        }
+    }
+    let mut out: Vec<(String, String)> = ORDER.iter()
+        .filter_map(|k| found.remove(*k).map(|v| (k.to_string(), v))).collect();
+    let mut rest: Vec<_> = found.into_iter().collect();
+    rest.sort();
+    out.extend(rest);
+    out
+}

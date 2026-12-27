@@ -655,6 +655,29 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
     });
 }
 
+fn probe_url(url: &str) -> String {
+    // Real reachability probe (web status lives in server memory;
+    // cpui has no host, so Test does an actual TCP connect).
+    let rest = url.split("://").nth(1).unwrap_or(url);
+    let hostport = rest.split('/').next().unwrap_or("");
+    let (host, port) = match hostport.rsplit_once(':') {
+        Some((h, p)) => (h.to_string(), p.parse::<u16>().unwrap_or(80)),
+        None => (hostport.to_string(), if url.starts_with("https") { 443 } else { 80 }),
+    };
+    use std::net::ToSocketAddrs;
+    let addr = format!("{host}:{port}").to_socket_addrs().ok().and_then(|mut i| i.next());
+    match addr {
+        Some(a) => {
+            let t = std::time::Instant::now();
+            match std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_millis(1500)) {
+                Ok(_) => format!("连接成功（{}ms）", t.elapsed().as_millis()),
+                Err(e) => format!("连接失败：{e}"),
+            }
+        }
+        None => "连接失败：无法解析地址".to_string(),
+    }
+}
+
 pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     if cfg.sel("MCP") == 0 {
         // Web codemode detail (browser probe): intro, 模式 select,
@@ -718,7 +741,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                 ui.spacer();
                 ui.row().gap(8).items_center().children(|ui| {
                     if config_button(ui, "测试连接", 0, true, 66) {
-                        cfg.notice = "连接测试：已在会话中连接".to_string();
+                        let r = probe_url(&url); cfg.texts.insert(format!("mcp:{name}:status"), r.clone()); cfg.notice = format!("连接测试：{r}");
                     }
                     if config_button(ui, "移除", 1, true, 44) {
                         cfg.notice = "移除需确认（未执行）".to_string();
@@ -732,9 +755,9 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     ui.text("状态").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().gap(4).children(|ui| {
-                    ui.text("已在会话中连接").text_size(12).font_semibold().line_height(17.4)
+                    ui.text(cfg.texts.get(&format!("mcp:{name}:status")).map(|s| s.as_str()).unwrap_or("未测试")).text_size(12).font_semibold().line_height(17.4)
                         .text_color(c(theme::ACCENT()));
-                    ui.text("/tmp 中的一个会话于 20:38 连接了它。")
+                    ui.text("点「测试连接」做真实 TCP 探测。")
                         .text_size(12).line_height(18.0).truncate().text_color(c(theme::DIM()));
                 });
             });

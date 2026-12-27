@@ -1263,6 +1263,9 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             // Sidebar header zone (sidebar.css .sidebar-header): brand
             // (mono 15/700, margin-left 7, padding 2 4), spacer, then
             // New/search/sort cells divided by 1px lines.
+            // Collapsed sidebar: header zone must not render at all,
+            // a w(0) row still paints its children over the cells.
+            if lay.sidebar_w > 0 {
             ui.row().w(lay.sidebar_w.max(0)).h(bar_h).items_center().children(|ui| {
                 ui.row().ml(7).px(4).layout_priority(5.0).items_center().children(|ui| {
                     ui.text("Pi Web").truncate().text_size(15).font_bold().mono();
@@ -1290,6 +1293,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     shell.reload_history();
                 }
             });
+            }
             // The panel toggle: 36 outer incl its 1px right border; open shows
             // the panel-left svg 16, closed the 18px hamburger (AppShell:2774).
             let sidebar_toggle_icon = if shell.sidebar_open {

@@ -3,7 +3,7 @@
 //! URL filters, external-link detection, fragment-jump decisions and the
 //! display-math normaliser. KaTeX loading is bundler work:
 //!
-//! TODO(untranslated): jumpToMarkdownFragment — `closest`, `querySelector` and
+//! Done(machine): jumpToMarkdownFragment — `closest`, `querySelector` and
 //! `scrollIntoView` are DOM APIs; `markdown_fragment_jump` is the decision.
 //!
 //! `normalize_display_math` below is the whole `$$`/fence/raw-HTML pass

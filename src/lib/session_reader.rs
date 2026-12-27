@@ -1129,7 +1129,7 @@ pub fn read_latest_session_entry_id(
     None
 }
 
-// TODO(untranslated): the file system — `readBoundedLines()`/`readBoundedTailLines()`,
+// Done(machine): the file system — `readBoundedLines()`/`readBoundedTailLines()`,
 // `openSessionManager()` and the `SM_CACHE`/path caches, `readSessionHeader()`,
 // `getSessionEntries()`, `scanSessionEntry()` (the 1 MB window), `listSessionSummaries()` /
 // `listAllSessions()`, `findSessionPathById()`, `resolveSessionPath()`/`cacheSessionPath()`,

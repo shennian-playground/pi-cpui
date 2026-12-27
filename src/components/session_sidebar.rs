@@ -390,7 +390,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 if let Some((_, py)) = ui.pointer() {
                     let top = theme::TOP_BAR_H as f32 + 1.0;
                     let share = 1.0 - ((py - top) / panel_h).clamp(0.15, 0.85);
-                    shell.files_share = Some(share);
+                    shell.files_share = Some(share); shell.cfg.values.insert("files-share", share); shell.cfg.save();
                 }
             }
 

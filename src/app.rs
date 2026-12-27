@@ -82,6 +82,7 @@ impl Default for Shell {
         };
         let cfg = crate::components::settings_pages::CfgState::load();
         let sidebar_width = cfg.values.get("sidebar-width").map(|v| *v as f64);
+        let files_share = cfg.values.get("files-share").copied();
         Self {
             selected: 2, // muse1, as in the target screenshot
             input: String::new(),
@@ -91,7 +92,7 @@ impl Default for Shell {
             fps: 60.0,
             sidebar_open: true,
             sidebar_width,
-            files_share: None,
+            files_share,
             sidebar_open_mobile: false,
             expanded_tools: std::collections::HashSet::new(),
             last: Instant::now(),

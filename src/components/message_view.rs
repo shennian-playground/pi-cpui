@@ -3987,8 +3987,9 @@ fn decode_image_cached(b64: &str) -> Option<&'static cpui::Bitmap> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
     static CACHE: OnceLock<Mutex<HashMap<u64, &'static cpui::Bitmap>>> = OnceLock::new();
-    let mut hash: u64 = 1469598103934665603;
-    for b in b64.bytes() { hash ^= b as u64; hash = hash.wrapping_mul(1099511628211); }
+    // Cheap key: hashing the whole base64 every frame cost ~9ms.
+    let mut hash: u64 = (b64.len() as u64).wrapping_mul(1099511628211);
+    for b in b64.bytes().take(64) { hash ^= b as u64; hash = hash.wrapping_mul(1099511628211); }
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some(bmp) = cache.lock().unwrap().get(&hash) { return Some(bmp); }
     let bytes = base64_decode(b64)?;

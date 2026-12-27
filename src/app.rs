@@ -450,8 +450,13 @@ impl Shell {
                 let _ = agent.send_command("get_available_models", "");
                 self.model_label = "…".to_string();
             }
-            if self.stats.is_none() && self.last_scan.elapsed().as_secs() >= 2 {
-                let _ = agent.send_command("get_session_stats", "");
+            if self.last_scan.elapsed().as_secs() >= 2 {
+                // Stats go stale/zero when requested before switch_session
+                // lands; refresh on the scan cadence until real numbers.
+                let stale = match self.stats { None => true, Some((_, _, i, o, c, _)) => i + o + c == 0 && !self.messages.is_empty() };
+                if stale {
+                    let _ = agent.send_command("get_session_stats", "");
+                }
             }
             let mut changed = false;
             while let Some(record) = agent.try_next_record() {

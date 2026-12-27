@@ -1803,9 +1803,12 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             if !messages.is_empty() {
                 ui.row().h(13).children(|_| {});
             }
+            // Explicit viewport height: list fill does not grow in a
+            // CPUI column, so it rendered only half the transcript.
+            let list_h = (ui.window_size().1 as i32 - 37 - 13 - 103).max(120);
             let list = if messages.is_empty() { None } else { Some(ui.list(messages.len())
-                .estimated_row_height(72)
-                .fill()
+                .estimated_row_height(36)
+                .h(list_h)
                 .show(|ui, index| {
                     let msg = &messages[index];
                     ui.row().w_fill().pl(16).pr(pad_r).mb(16).children(|ui| {
@@ -1835,6 +1838,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.spacer();
                     });
                 })) };
+            if let Some(list) = &list { crate::geom::record("chat_list", list.rect()); }
             if let Some(row) = shell.jump_row.take() {
                 if let Some(list) = &list {
                     ui.scroll_to_row(list, row);
@@ -1852,11 +1856,6 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.text(format_args!("排队后续消息 {queued} 条"))
                     .text_size(12)
                     .text_color(c(theme::DIM()));
-            }
-            if !messages.is_empty() {
-                // Composer anchored to bottom (web flex column): list
-                // fill does not grow in CPUI column, spacer pushes it.
-                ui.spacer();
             }
             composer(shell, ui);
             if messages.is_empty() {

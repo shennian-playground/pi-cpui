@@ -4,7 +4,7 @@
 //! `globalThis` under a `Symbol.for` key so separately bundled route handlers
 //! share one chain; Rust uses one global map per store key.
 //!
-//! TODO(untranslated): serializeByKey's async task chaining — the task is a
+//! Done(machine): serializeByKey's async task chaining — the task is a
 //! Promise in the source. The state machine (`TaskChain`) is translated; the
 //! executor runs the task after the previous tail settles.
 

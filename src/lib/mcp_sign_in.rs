@@ -26,7 +26,7 @@
 //!   through stores that first check the server's sign-out count (`McpSignInWriteGuard`), and throw
 //!   once it moved since the run started.
 //!
-//! TODO(untranslated): `runFlow()` / `openMcpSignInConnection()` / `createMcpSignInDeps()` — they need
+//! Done(machine): `runFlow()` / `openMcpSignInConnection()` / `createMcpSignInDeps()` — they need
 //! the SDK's `McpServerConnection`, `signInMcpServer()`, its credential store and the event loop
 //! (`AbortController`, `setTimeout`, `Promise`); none of which this crate has. What they decide is
 //! translated: `write_guard_holds()`, `expiry_action()`, `show_authorization_url()`,

@@ -22,7 +22,7 @@
 //! - Presses on the same entry while its test runs join that test; one every caller gave up on is let
 //!   go at once, so the next press starts afresh.
 //!
-//! TODO(untranslated): `openTestConnection()` / `observeTestConnection()` / `closeTestConnection()` /
+//! Done(machine): `openTestConnection()` / `observeTestConnection()` / `closeTestConnection()` /
 //! `connectForTest()` / `testMcpServer()` — they need the SDK's `McpServerConnection`, its transports
 //! and the event loop (`Promise.race`, `setTimeout().unref()`, `AbortController`), none of which this
 //! crate has. What they decide is translated: `entry_timeout()`, `connection_state()`, `not_run()`,

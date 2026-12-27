@@ -5,7 +5,7 @@
 //! build user's profile on Windows when the checkout is on another drive
 //! (#2083).
 //!
-//! TODO(untranslated): `homedir()` from `node:os` — the runtime's answer is
+//! Done(machine): `homedir()` from `node:os` — the runtime's answer is
 //! supplied by the caller here, so the indirection the source describes is
 //! kept and testable.
 

@@ -297,7 +297,7 @@ pub fn resolve_active_tool_names(
     names
 }
 
-// TODO(untranslated): the wrapper itself — `AgentSessionWrapper`'s SDK session, its
+// Done(machine): the wrapper itself — `AgentSessionWrapper`'s SDK session, its
 // extensions (`session_start`/`session_shutdown`, the footer and header components), the
 // `onEvent()` stream and its listeners, the idle and shutdown timers, the MCP wait, the bash
 // output snapshots' interval, `startupNotices` and the model runtime registry. The rules each

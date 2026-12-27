@@ -544,7 +544,7 @@ impl App for Shell {
                 if self.sidebar_open {
                     let (_, hresp) = ui.column().w(6).ml(-6).h_fill()
                         .children_with_response(|_| {});
-                    if hresp.hovered() || hresp.pressed() {
+                    if hresp.hovered() || hresp.pressed() || self.dragging_sidebar {
                         ui.set_cursor(cpui::CursorIcon::ResizeColumn);
                     }
                     if hresp.pressed() {

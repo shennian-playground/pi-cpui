@@ -792,19 +792,24 @@ pub fn create_agent_copy(pid: &str, pname: &str, pdesc: &str, pprompt: &str, pto
 }
 
 pub fn fetch_models(base_url: &str) -> String {
-    // Web import: GET {baseUrl}/models, list ids with 已添加 marks.
-    // No HTTP client dep: shell out to curl (present on the target).
+    // Web import: GET {baseUrl}/models via ureq, parse with serde_json.
     let base = base_url.trim_end_matches('/');
     if base.is_empty() { return "导入失败：Base URL 为空".to_string(); }
     let url = format!("{base}/models");
-    match std::process::Command::new("curl").args(["-s", "--max-time", "8", &url]).output() {
-        Ok(out) if out.status.success() => {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let n = text.matches("\"id\"").count();
-            if n > 0 { format!("已获取 {n} 个模型（{url}）") }
-            else { format!("导入失败：响应无模型（{url}）") }
-        }
-        Ok(out) => format!("导入失败：curl {}", out.status),
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(8)))
+        .build().into();
+    match agent.get(&url).call() {
+        Ok(mut resp) => match resp.body_mut().read_to_string() {
+            Ok(text) => {
+                let n = serde_json::from_str::<serde_json::Value>(&text).ok()
+                    .and_then(|v| v.get("data").and_then(|d| d.as_array()).map(|a| a.len()))
+                    .unwrap_or(0);
+                if n > 0 { format!("已获取 {n} 个模型（{url}）") }
+                else { format!("导入失败：响应无模型（{url}）") }
+            }
+            Err(e) => format!("导入失败：{e}"),
+        },
         Err(e) => format!("导入失败：{e}"),
     }
 }

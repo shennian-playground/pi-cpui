@@ -29,3 +29,11 @@
 
 ## 已知近似（不压）
 - 聊天宽度上限 1200 未核实；字形像素残差按 2026-12-26 命令不压，只看几何。
+
+## 成熟库替换（2026-12-27 用户定）
+- [x] 加 serde/serde_json/ureq/pulldown-cmark（33 包，首次编译 +52s）
+- [x] fetch_models curl→ureq+serde_json
+- [ ] CfgState 手写 JSON→serde
+- [ ] markdown.rs→pulldown-cmark
+- [ ] jsonc.rs→成熟 JSONC 库（serde_json 不支持注释）
+- [ ] svg_path 评估 resvg/lyon（渲染对齐类，慎换）

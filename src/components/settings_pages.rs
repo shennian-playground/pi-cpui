@@ -711,7 +711,11 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     ui.text("URL").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().children(|ui| {
-                    ui.text(url).text_size(11).mono().truncate().text_color(c(theme::TEXT()));
+                    let val = cfg.texts.entry(format!("mcp:{name}:url")).or_insert_with(|| url.clone());
+                    ui.row().w_fill().h(28).px(8).rounded(5).border(1, c(theme::BORDER()))
+                        .bg(c(theme::PANEL())).items_center().children(|ui| {
+                            ui.text_input(val).unframed().w_fill().mono();
+                        });
                 });
             });
             ui.row().w_fill().gap(14).items_start().children(|ui| {

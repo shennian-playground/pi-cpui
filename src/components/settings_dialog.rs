@@ -625,10 +625,14 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             .border(1, c(theme::BORDER())).bg(c(theme::PANEL()));
                                         let input = if is_api { input.gap(4).justify_between() } else { input };
                                         input.children(|ui| {
-                                            if mono {
-                                                ui.text(value).text_size(12).truncate().mono();
-                                            } else {
+                                            if is_api {
                                                 ui.text(value).text_size(12).truncate();
+                                            } else {
+                                                let fkey = format!("model:provider:{label}");
+                                                let val = shell.cfg.texts.entry(fkey).or_insert_with(|| value.clone());
+                                                let ti = ui.text_input(val).unframed().w_fill();
+                                                let ti = if mono { ti.mono() } else { ti };
+                                                if is_key { ti.password(); }
                                             }
                                             if is_api {
                                                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));

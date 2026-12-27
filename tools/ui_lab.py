@@ -464,6 +464,14 @@ def audit_scene(scene, w, height, base, session="", refresh_probe=False,
             print(f"  SKIP {scene}@{w}: missing web probe")
             return None
     elements = json.loads((d / "elements.json").read_text())
+    if scene == "chat" and not session:
+        # Default to the pi-cpui-test session so cpui shot shows the
+        # same transcript web probe clicked (else hero vs chat BAD).
+        import glob as _g
+        cands = sorted(_g.glob(str(Path.home() / ".pi/agent/sessions/--tmp-pi-cpui-test--/*.jsonl")))
+        if cands:
+            session = cands[-1]
+            Path("/tmp/pi-cpui-test").mkdir(parents=True, exist_ok=True)
     cpui_geom = shot_cpui(scene, w, height, base, session)
     rows, bad = geom_compare(scene, w, elements, cpui_geom, tol)
     pix = pixel_audit(scene, w, height, d, cpui_geom)

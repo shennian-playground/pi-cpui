@@ -1854,6 +1854,11 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .text_size(12)
                     .text_color(c(theme::DIM()));
             }
+            if !messages.is_empty() {
+                // Composer anchored to bottom (web flex column): list
+                // fill does not grow in CPUI column, spacer pushes it.
+                ui.spacer();
+            }
             composer(shell, ui);
             if messages.is_empty() {
                 // ChatWindow.tsx:1707: a flex-1 spacer under the composer

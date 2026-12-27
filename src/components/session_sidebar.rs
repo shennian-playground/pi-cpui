@@ -585,6 +585,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, if shell.files_collapsed { crate::icons::WebIcon::ChevronRight } else { crate::icons::WebIcon::ChevronDown }, 12.0, c(theme::DIM()));
                             ui.text("文件")
+                                .truncate()
                                 .text_size(11)
                                 .font_semibold()
                                 .text_color(c(theme::MUTED()));
@@ -623,7 +624,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let mut key_row = ui
                                 .row()
                                 .w(24)
-                                .layout_priority(5.0)
                                 .h(24)
                                 .items_center()
                                 .justify_center()

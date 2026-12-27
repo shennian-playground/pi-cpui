@@ -1265,7 +1265,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             // New/search/sort cells divided by 1px lines.
             ui.row().w(lay.sidebar_w.max(0)).h(bar_h).items_center().children(|ui| {
                 ui.row().ml(7).px(4).items_center().children(|ui| {
-                    ui.text("Pi Web").text_size(15).font_bold().mono();
+                    ui.text("Pi Web").truncate().text_size(15).font_bold().mono();
                 });
                 ui.spacer();
                 // sidebar css: new 68 wide incl 1px borders (12+12+6+24+12

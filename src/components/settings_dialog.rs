@@ -245,7 +245,31 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 });
                 crate::geom::record("header", hresp.rect());
                 ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
-                if section == "设置" {
+                if section == "设置" && phone {
+                    // settings-phone-home: nav list h52 pad18/16 gap14,
+                    // icon20 label15 chevron16 (web probe 360).
+                    ui.column().w_fill().pb(8).children(|ui| {
+                        for (tab, icon) in [
+                            ("常规", crate::icons::WebIcon::Settings),
+                            ("模型", crate::icons::WebIcon::Models),
+                            ("技能", crate::icons::WebIcon::Skills),
+                            ("子代理", crate::icons::WebIcon::Agents),
+                            ("插件", crate::icons::WebIcon::Plugins),
+                            ("MCP", crate::icons::WebIcon::Mcp),
+                        ] {
+                            let (_, resp) = ui.row().w_fill().h(52).pl(18).pr(16).gap(14)
+                                .items_center().hover(|s| s.bg(c(theme::HOVER())))
+                                .children_with_response(|ui| {
+                                    crate::icons::draw(ui, icon, 20.0, c(theme::MUTED()));
+                                    ui.text(tab).text_size(15).text_color(c(theme::TEXT()));
+                                    ui.spacer();
+                                    crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 16.0, c(theme::DIM()));
+                                });
+                            crate::components::settings_pages::ptr(ui, &resp);
+                            if resp.clicked() { shell.sidebar_panel = Some(tab); }
+                        }
+                    });
+                } else if section == "设置" {
                     // settings-general (settings.css:1787): width 100%, padding
                     // 26px clamp(18px, 4vw, 40px) 40px; children max-width 600
                     // centered; options max 428 / 420.

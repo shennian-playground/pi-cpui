@@ -10,7 +10,8 @@
 - [x] select 盒对 web 真值（h34/px9/rounded5，2026-12-27 probe）；下拉菜单原生不可测，自绘近似保留
 - [x] 思考级别选项表对 web 核实（跟随父会话/off/minimal/low/medium/high/xhigh/max）；指定模型实为代码模式三态
 - [x] Headers 添加/删除行真编辑；导入模型真请求 GET {baseUrl}/models 报个数（列表勾选 UI 未做）
-- [ ] list-action / 创建副本 / 移除 / 登录 notice 占位接真动作
+- [x] 创建副本真写 ~/.pi/agent/agents/<pid>-copy.md（侧栏列自定义子代理未做）
+- [ ] list-action / 移除 / 登录 notice 占位接真动作
 - [ ] 跟随系统主题（现暂按深色）
 - [ ] 拖拽快速移动脱手（pressed 跟随，无 pointer_down）
 - [ ] MCP 测试连接按钮无头坐标实测（逻辑已接线，坐标未点中）

@@ -594,7 +594,7 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
             ui.spacer();
             ui.row().gap(8).items_center().children(|ui| {
                 if config_button(ui, "创建副本", 0, true, 66) {
-                    cfg.notice = format!("已创建 {pid} 的副本（本地）");
+                    cfg.notice = create_agent_copy(pid, pname, pdesc, pprompt, ptools);
                 }
                 let key = format!("agent:{pid}:enabled");
                 if toggle_switch(ui, cfg.toggle(&key, true)) { cfg.flip(&key, true); }
@@ -703,6 +703,22 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
     });
 }
 
+
+
+pub fn create_agent_copy(pid: &str, pname: &str, pdesc: &str, pprompt: &str, ptools: &[&str]) -> String {
+    // Web 创建副本: writes ~/.pi/agent/agents/<pid>-copy.md (frontmatter+prompt),
+    // detail switches to it. We write the same file; sidebar listing of custom
+    // agents is still pending, so report the path.
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dir = format!("{home}/.pi/agent/agents");
+    let path = format!("{dir}/{pid}-copy.md");
+    let tools = ptools.join(", ");
+    let body = format!("---\nname: {pname} copy\ndescription: {pdesc}\ntools: [{tools}]\n---\n\n{pprompt}\n");
+    match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, body)) {
+        Ok(_) => format!("已创建副本 ~/.pi/agent/agents/{pid}-copy.md"),
+        Err(e) => format!("创建副本失败：{e}"),
+    }
+}
 
 pub fn fetch_models(base_url: &str) -> String {
     // Web import: GET {baseUrl}/models, list ids with 已添加 marks.

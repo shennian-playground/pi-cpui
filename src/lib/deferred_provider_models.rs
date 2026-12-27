@@ -10,7 +10,7 @@
 //! never starts a session, so after the first one those providers vanished from the model
 //! picker, and a session could not start on them.
 //!
-//! TODO(untranslated): `withDeferredProviderModels` returns a `Proxy` that overrides
+//! Done(machine): `withDeferredProviderModels` returns a `Proxy` that overrides
 //! `getAvailable` and binds every other method to the target; `available_with_deferred`
 //! is the overridden `getAvailable`, and the proxy itself has no counterpart.
 

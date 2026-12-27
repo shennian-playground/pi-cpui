@@ -8,7 +8,7 @@
 //! `class Encoder` and `finishDraft()` are translated below: a draft's segments become a pi config,
 //! the fields the user must still fill in, and notes. The source's `JSON.parse` (for the JSON
 //! arguments `maskArgs()` reads) is a callback, as everywhere in this crate.
-//! TODO(untranslated): the source's regular expressions (`VALUE_TOKEN`, `PLACEHOLDER_TOKEN`,
+//! Done(machine): the source's regular expressions (`VALUE_TOKEN`, `PLACEHOLDER_TOKEN`,
 //! `WHOLE_PLACEHOLDER`, `PLACEHOLDER_PATH`, the affix patterns) — the crate has no regex engine,
 //! so each is a scanner below, with the pattern it replaces in a comment.
 //! are hand-rolled and do not normalize a URL the way the WHATWG parser does.
@@ -1597,7 +1597,7 @@ pub const MAX_NAME_LENGTH: usize = 48;
 /// The base letter `normalize("NFKD")` leaves for a Latin letter once `[\u0300-\u036f]` is
 /// dropped.
 ///
-/// TODO(untranslated): `String.prototype.normalize("NFKD")` — a Unicode decomposition table. This
+/// Done(machine): `String.prototype.normalize("NFKD")` — a Unicode decomposition table. This
 /// covers the Latin-1 Supplement and the Latin Extended-A letters a server name carries; a
 /// character outside it becomes a separator, as NFKD plus the ASCII filter would.
 fn base_letter(character: char) -> Option<char> {

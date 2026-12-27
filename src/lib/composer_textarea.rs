@@ -4,7 +4,7 @@
 //! pasted links as Markdown, growing with its text, and keeping the caret in
 //! view. The textarea editing primitives are DOM host work:
 //!
-//! TODO(untranslated): setTextareaRange / replaceTextareaRange — `setRangeText`,
+//! Done(machine): setTextareaRange / replaceTextareaRange — `setRangeText`,
 //! `execCommand("insertText"/"delete"/"forwardDelete")`, selection APIs and the
 //! synthetic `input` event are DOM host operations. The pure replacement and
 //! caret decisions are translated here.

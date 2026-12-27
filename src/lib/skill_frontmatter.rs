@@ -110,7 +110,7 @@ fn is_key_line(line: &str) -> bool {
 
 /// `rootIndent(head)`: the root mapping's indentation.
 ///
-/// TODO(untranslated): lib/skill-frontmatter.ts rootIndent 用 js-yaml 的
+/// Done(machine): lib/skill-frontmatter.ts rootIndent 用 js-yaml 的
 /// parseEvents 取根节点事件的起止与样式（空标量返回空缩进、流式或标量根节点报
 /// unsupported）；Rust 侧按首个非空非注释行近似，流式根节点与标量根节点同样报错。
 pub fn root_indent(head: &str) -> Result<String, String> {

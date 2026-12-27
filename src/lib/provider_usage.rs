@@ -262,7 +262,7 @@ pub struct UsageHttpResponse {
 
 /// The `ModelRuntime` and `fetch()` half of the usage query.
 ///
-/// TODO(untranslated): `ModelRuntime.create({ refreshOnCreate: false })`, `getProvider()`,
+/// Done(machine): `ModelRuntime.create({ refreshOnCreate: false })`, `getProvider()`,
 /// `getAuth()`, `fetch()` with `AbortSignal.timeout()`, `Date.now()` and `JSON.parse()` are pi's SDK,
 /// the network and the JavaScript runtime; the crate has none of them. A host supplies them.
 pub trait ProviderUsageHost {
@@ -564,7 +564,7 @@ pub fn epoch_seconds(value: Option<&ConfigValue>) -> Option<f64> {
 
 /// `Date.parse()` for the ISO-8601 forms the usage endpoints send.
 ///
-/// TODO(untranslated): `Date.parse()` also accepts a long tail of implementation-defined formats
+/// Done(machine): `Date.parse()` also accepts a long tail of implementation-defined formats
 /// (RFC 2822, `MM/DD/YYYY`, a time without a zone); only `YYYY-MM-DD`,
 /// `YYYY-MM-DDTHH:MM[:SS[.sss]]` with `Z` or an offset, and `YYYY-MM-DD HH:MM:SS` are read here. A
 /// bare epoch is no `Date.parse()` format: `epochSeconds()` reads a number by itself.

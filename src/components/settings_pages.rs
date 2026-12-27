@@ -549,7 +549,7 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     ];
     let (pid, pname, pdesc, pprompt, ptools) = profiles[cfg.sel("子代理").min(2)];
     ui.column().w_fill().gap(16).children(|ui| {
-        ui.row().w_fill().h(28).gap(12).items_center().children(|ui| {
+        let (_, dh) = ui.row().w_fill().h(28).gap(12).items_center().children_with_response(|ui| {
             ui.row().gap(7).items_center().children(|ui| {
                 scope_tag(ui, "内置", false);
                 ui.text("内置配置").text_size(11).mono().truncate()
@@ -564,6 +564,7 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                 if toggle_switch(ui, cfg.toggle(&key, true)) { cfg.flip(&key, true); }
             });
         });
+        crate::geom::record("cfg_detail_header", dh.rect());
         ui.row().w_fill().gap(12).children(|ui| {
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "子代理 ID");

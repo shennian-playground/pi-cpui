@@ -129,6 +129,7 @@ SCENES = {
             ("close", "settings-dialog-close", "close"),
             ("tabs", "settings-section-tabs", "cfg_tabs"),
             ("feature", "agents-feature-setting", "agents_feature"),
+            ("detail_header", "config-detail-header", "cfg_detail_header"),
             ("sidebar", "config-sidebar", "cfg_sidebar"),
             ("sidebar_item", "config-sidebar-item", "cfg_sidebar_item"),
             ("detail", "config-detail", "cfg_detail"),

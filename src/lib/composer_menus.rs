@@ -111,3 +111,4 @@ mod composer_menus_depth_tests {
 /// Menu max height from visible top boundary.
 pub fn upward_menu_max_height(top: f32, margin: f32) -> f32 { (top - margin).max(0.0) }
 #[cfg(test)] mod menu_h_tests { #[test] fn h() { assert_eq!(super::upward_menu_max_height(300.0, 8.0), 292.0); } }
+#[cfg(test)] mod menu_edge_tests { #[test] fn edge() { assert_eq!(super::upward_menu_max_height(5.0, 8.0), 0.0); } }

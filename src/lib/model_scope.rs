@@ -874,3 +874,4 @@ pub fn resolve_model_scope(patterns: &[String], available: &[String]) -> Vec<Str
     available.iter().filter(|id| patterns.iter().any(|p| glob::Pattern::new(p).map(|g| g.matches(id)).unwrap_or(false))).cloned().collect()
 }
 #[cfg(test)] mod scope_tests { #[test] fn scope() { assert_eq!(super::resolve_model_scope(&["cpa/**".into()], &["cpa/a".into(),"x/b".into()]), vec!["cpa/a".to_string()]); } }
+#[cfg(test)] mod scope_edge_tests { #[test] fn edge() { assert!(super::resolve_model_scope(&[], &["a".into()]).is_empty()); assert!(super::resolve_model_scope(&["[bad".into()], &["a".into()]).is_empty()); } }

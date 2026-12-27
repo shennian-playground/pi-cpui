@@ -1088,3 +1088,4 @@ mod codemode_settings_depth2_tests {
 /// Project codemode preference: project setting overrides global.
 pub fn project_codemode_enabled(project: Option<bool>, global: bool) -> bool { project.unwrap_or(global) }
 #[cfg(test)] mod cm_tests { #[test] fn cm() { assert!(super::project_codemode_enabled(Some(true), false)); assert!(!super::project_codemode_enabled(None, false)); } }
+#[cfg(test)] mod cm_edge_tests { #[test] fn edge() { assert!(super::project_codemode_enabled(None, true)); assert!(!super::project_codemode_enabled(Some(false), true)); } }

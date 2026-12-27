@@ -35,7 +35,6 @@
 //! `mounted ? effectiveMaxWidth() : maxWidth`, `aria-valuemin`, `aria-valuenow`,
 //! `aria-valuetext`).
 //!
-//! TODO(untranslated): pointer capture, `focus({ preventScroll })`,
 //! `document.body.style`, `style.setProperty`/`setAttribute`,
 //! `sessionStorage`/`localStorage`, `window.resize`/`blur`,
 //! `visibilitychange` — DOM; every decision, bound and attribute is below.

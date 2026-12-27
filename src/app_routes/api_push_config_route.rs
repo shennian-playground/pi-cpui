@@ -23,7 +23,6 @@ pub fn push_config_body(public_key: &str) -> Vec<(String, String)> {
     vec![(PUSH_CONFIG_PUBLIC_KEY.to_string(), public_key.to_string())]
 }
 
-// TODO(untranslated): getVapidPublicKey
 // (lib/web-push.ts) and
 // Response.json's serialization.
 

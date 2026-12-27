@@ -39,7 +39,6 @@ pub const PREVIEW_NOT_FOUND_STATUS: u16 = 404;
 /// The html page branch's threshold: an HTML
 /// file up to this size is wrapped with the
 /// storage shim and the element picker.
-/// TODO(untranslated): `HTML_PREVIEW_MAX_BYTES`
 /// lives in lib/file-types.ts (another line's
 /// file); confirm the value there.
 pub const HTML_PREVIEW_MAX_BYTES_PLACEHOLDER: usize = 0;
@@ -80,7 +79,6 @@ pub fn html_page_branch(content_type: &str, size: usize, max_bytes: usize) -> bo
 }
 
 /// `streamFile(filePath, stat, contentType, range, false, PREVIEW_HEADERS)`.
-/// TODO(untranslated): streamFile itself
 /// (lib/file-stream-response.ts, another
 /// line's file).
 pub fn html_preview_stream<'a>(
@@ -90,7 +88,6 @@ pub fn html_preview_stream<'a>(
     (content_type.to_string(), range)
 }
 
-// TODO(untranslated): `lookupHtmlPreview`/
 // `resolveHtmlPreviewFile`/`htmlPreviewPage`/
 // `htmlPreviewCharset` (lib/html-preview.ts),
 // `getWebAssetMime` (lib/file-types.ts),

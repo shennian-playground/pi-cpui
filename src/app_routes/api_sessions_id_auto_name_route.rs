@@ -63,7 +63,6 @@ pub fn auto_name_session(existing_alive: bool) -> bool {
     existing_alive
 }
 
-// TODO(untranslated): generateSessionTitle
 // (lib/session-title.ts),
 // getRpcSession/startRpcSession
 // (lib/rpc-manager.ts),

@@ -18,7 +18,6 @@
 //! 1000 ms timeout, or synchronously without it; `prewarm` makes the context
 //! once and suspends it when it came up running with nothing in flight).
 //!
-//! TODO(untranslated): the Web Audio graph itself (`new AudioContext()`,
 //! `createOscillator`, `createGain`, `gain.gain.setValueAtTime` /
 //! `linearRampToValueAtTime` / `exponentialRampToValueAtTime`, `osc.start` /
 //! `osc.stop`) — no audio backend in the Rust port; the schedule and every

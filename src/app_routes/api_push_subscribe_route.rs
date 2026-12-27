@@ -155,7 +155,6 @@ pub fn push_delete_decision(body_object: bool, endpoint_valid: bool) -> PushDele
     PushDeleteDecision::Removed
 }
 
-// TODO(untranslated): addSubscription/removeSubscription
 // (lib/web-push.ts), getLocalePlugin (lib/i18n/registry.ts), Request.json()
 // parsing, and Response.json's serialization.
 

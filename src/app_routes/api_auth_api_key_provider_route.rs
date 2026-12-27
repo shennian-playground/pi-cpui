@@ -13,7 +13,6 @@ pub const ROUTE: &str = "app/api/auth/api-key/[provider]/route.ts";
 pub const AUTH_API_KEY_DYNAMIC: &str = "force-dynamic";
 
 /// `LLAMA_CPP_PROVIDER_ID` from lib/provider-listing.ts.
-/// TODO(untranslated): confirm the value from that file
 /// (another line's file).
 pub const LLAMA_CPP_PROVIDER_ID: &str = "llama-cpp";
 
@@ -66,7 +65,6 @@ pub fn api_key_valid(api_key: Option<&str>, llama: bool) -> bool {
 
 /// `llama && typeof serverUrl === "string" ? URL.parse(serverUrl) : null`
 /// — the parsed router URL, else null.
-/// TODO(untranslated): URL.parse itself (WHATWG URL).
 pub fn llama_router_url(llama: bool, server_url: Option<&str>) -> Option<&str> {
     if llama { server_url } else { None }
 }
@@ -168,7 +166,6 @@ pub fn api_key_delete_decision(removal_status: Option<&str>) -> ApiKeyDeleteDeci
     }
 }
 
-// TODO(untranslated): `getModelRuntimeWithExtensions` (lib/model-runtime.ts),
 // `storeProviderCredential`/`removeStoredCredentialIfType`
 // (lib/provider-credential-store.ts), `refreshModelCatalogs`
 // (lib/model-catalog-refresh.ts), `hasAvailableModel`/

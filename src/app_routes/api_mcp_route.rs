@@ -280,7 +280,6 @@ pub fn write_target(scope: &str, project_cwd: Option<&str>, agent_dir: &str) -> 
             )
         }
     };
-    // TODO(untranslated): mcpProjectTrustRefusal() from
     // lib/mcp-entry-request.ts decides the
     // untrusted-folder refusal.
     WriteTarget::Project { cwd: cwd.to_string() }
@@ -389,7 +388,6 @@ pub fn server_read_decision(reason: &str) -> ServerReadDecision {
     }
 }
 
-// TODO(untranslated): the file reads/writes
 // (lib/mcp-config-file.ts, lib/mcp-config-read.ts,
 // lib/mcp-entry-request.ts, lib/mcp-add.ts,
 // lib/mcp-undo.ts, lib/mcp-sign-in.ts,

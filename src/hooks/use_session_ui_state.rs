@@ -24,7 +24,6 @@
 //! and `snapshot` (`snapshotSessionUiFlags(localStateRef.current, ids)` for
 //! undo).
 //!
-//! TODO(untranslated): `fetch`, `BroadcastChannel`, `JSON` and the promise
 //! chain (`writeChainRef`) — network/IPC; the guards, the ordering, the
 //! optimistic replay and the revision rules are below.
 //! state machine is `SessionUiStateStore`.

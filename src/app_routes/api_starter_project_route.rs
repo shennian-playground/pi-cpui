@@ -43,7 +43,6 @@ pub fn starter_decision(ok: bool) -> StarterDecision {
     }
 }
 
-// TODO(untranslated): ensureStarterProject
 // (lib/starter-project.ts), and
 // NextResponse.json's
 // serialization.

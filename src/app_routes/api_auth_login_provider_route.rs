@@ -193,7 +193,6 @@ pub fn send_allowed(closed: bool) -> bool {
     !closed
 }
 
-// TODO(untranslated): the ReadableStream/SSE plumbing,
 // AbortController wiring (`req.signal` → abort), the
 // in-memory `__piLoginCallbacks` registry (the
 // manualCodeInput promise), createModelRuntimeWithExtensions/

@@ -45,7 +45,6 @@ pub fn agent_new_cwd_valid(cwd: Option<&str>) -> bool {
 
 /// `parseThinkingLevel`: undefined → undefined; a known level
 /// passes; anything else throws refusal 400.
-/// TODO(untranslated): the throw itself — this returns the
 /// decision instead.
 pub fn parse_thinking_level<'a>(value: Option<&'a str>, known: &[&str]) -> Result<Option<&'a str>, String> {
     match value {

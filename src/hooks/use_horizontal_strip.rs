@@ -13,7 +13,6 @@
 //! strip.right` when it ends after it — only the strip moves, never
 //! `scrollIntoView`, which could scroll the panels around it.
 //!
-//! TODO(untranslated): `WheelEvent`, `getBoundingClientRect`, `querySelector`,
 //! `scrollLeft`/`scrollWidth`/`clientWidth` and `addEventListener` — DOM; the
 //! decision rules, the wheel factor and the reveal arithmetic are below.
 //! element handle the caller owns.

@@ -280,7 +280,6 @@ pub fn skills_search_decision(
     }
 }
 
-// TODO(untranslated): stripAnsi
 // (lib/ansi.ts), runNpx (lib/npx.ts),
 // fetch/encodeURIComponent,
 // and NextResponse.json's

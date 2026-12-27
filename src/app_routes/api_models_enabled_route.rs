@@ -192,7 +192,6 @@ pub fn edit_outcome(ok: bool, changed: bool) -> EditOutcome {
     EditOutcome::Unchanged
 }
 
-// TODO(untranslated): the whole edit
 // machinery (lib/enabled-models.ts,
 // lib/enabled-models-runtime.ts), the
 // model catalog (lib/model-runtime.ts,

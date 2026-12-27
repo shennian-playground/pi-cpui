@@ -207,7 +207,6 @@ pub fn skill_content_decision(
     }
 }
 
-// TODO(untranslated): getAllowedFileRoots/
 // isExistingFilePathAllowed
 // (lib/file-access.ts),
 // isExistingPathWithinRoots

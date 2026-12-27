@@ -84,7 +84,6 @@ pub fn fork_cwd_invalid(has_target_cwd: bool, side: bool, target_cwd: Option<&st
 
 /// `sideChatNameFromText(body.name)
 /// ?? undefined`.
-/// TODO(untranslated): sideChatNameFromText
 /// from lib/session-family.ts
 /// (another line's file).
 pub fn fork_side_name(raw: Option<&str>) -> Option<String> {
@@ -209,7 +208,6 @@ pub fn fork_session_row(info: &str, parent_id: &str, relation: &str) -> (String,
     (info.to_string(), parent_id.to_string(), relation.to_string())
 }
 
-// TODO(untranslated): createSideSession/
 // forkSessionBranch/
 // forkSessionIntoCwd/
 // readForkSourceTitle/

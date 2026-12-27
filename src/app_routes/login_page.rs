@@ -80,7 +80,6 @@ pub fn login_failure_key(status: u16) -> &'static str {
 /// same-origin result is kept — `/\evil.example` and `/<TAB>/evil.example`
 /// parse as another host, so a leading slash alone proves nothing.
 ///
-/// TODO(untranslated): the URL parser (lib/login-destination.ts, another
 /// line's file); this keeps the rule, not the parse.
 pub fn safe_login_destination(next: Option<&str>, origin: &str) -> String {
     let next = match next {

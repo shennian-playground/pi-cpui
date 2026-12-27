@@ -34,7 +34,6 @@
 //! dragged group cancels; `enabled` false cancels) and the click suppression
 //! flags.
 //!
-//! TODO(untranslated): `PointerEvent`, `TouchEvent`, `setPointerCapture`,
 //! `requestAnimationFrame`, `getBoundingClientRect`, `scrollTop`,
 //! `getClientRects`, `window.addEventListener(..., true)` capture listeners —
 //! DOM; the machine, its guards, the numbers and the arithmetic are below.

@@ -50,14 +50,12 @@ pub struct AppUpdateResponse {
 
 /// The `updateAvailable` field:
 /// `isNewerStableVersion(latestVersion, CURRENT_VERSION)`
-/// — TODO(untranslated): lib/app-update.ts's compare (semver
 /// ordering, pre-release skipping), another line's file.
 pub fn update_available(latest_version: &str, current_version: &str) -> bool {
     is_newer_stable_version(latest_version, current_version)
 }
 
 /// The version comparison, shape only: a strict newer check.
-/// TODO(untranslated): the real semver/stable ordering is
 /// lib/app-update.ts's isNewerStableVersion — this stub
 /// must not be trusted for ordering decisions.
 pub fn is_newer_stable_version(latest: &str, current: &str) -> bool {

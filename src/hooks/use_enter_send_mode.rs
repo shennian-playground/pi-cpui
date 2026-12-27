@@ -9,7 +9,6 @@
 //! storage) and `useEnterSendMode` (the stored choice through the external
 //! store, then `effectiveEnterSendMode` against `useIsMobile()`).
 //!
-//! TODO(untranslated): `createStoredChoice`/`useSyncExternalStore` and the
 //! `localStorage` read/write — React/DOM; the parse, the storage write and the
 //! effective-mode decision are below.
 //! Integration: `createStoredChoice` lives in hooks/useStoredChoice.ts and

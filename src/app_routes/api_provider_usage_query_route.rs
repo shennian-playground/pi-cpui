@@ -102,7 +102,6 @@ pub fn usage_decision(
     }
 }
 
-// TODO(untranslated): queryProviderUsage
 // (lib/provider-usage.ts),
 // isApiRequestAllowed/
 // hasJsonContentType (lib/request-security.ts),

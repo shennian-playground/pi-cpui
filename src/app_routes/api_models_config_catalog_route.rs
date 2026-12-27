@@ -85,7 +85,6 @@ pub fn catalog_fetch_decision(ok: bool, entry_count: usize) -> CatalogFetch {
     CatalogFetch::Ok
 }
 
-// TODO(untranslated): fetchCatalog (fetch,
 // AbortSignal.timeout), createRefreshingCache
 // (lib/refreshing-cache.ts),
 // flattenModelsDevCatalog/searchModelCatalog/

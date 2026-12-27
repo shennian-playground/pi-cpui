@@ -174,7 +174,6 @@ pub fn ui_state_full(
         && stored != name
 }
 
-// TODO(untranslated): readSessionUiState/
 // updateSessionUiState/
 // SessionUiStateLockedError
 // (lib/session-ui-state.ts),

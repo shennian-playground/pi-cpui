@@ -16,7 +16,6 @@
 //! render, and a panel narrowed once never widens again — counting the room
 //! within `bounds` keeps the measure on the page's width alone.
 //!
-//! TODO(untranslated): `canvas.getContext("2d")`, `measureText`,
 //! `getComputedStyle`, `getBoundingClientRect`, `ResizeObserver` and
 //! `document.fonts` — DOM measurement; the arithmetic, the fallbacks and the
 //! event ordering are below.

@@ -108,7 +108,6 @@ pub fn sessions_stats_decision(ids_refused: bool, read_ok: bool) -> SessionsStat
     }
 }
 
-// TODO(untranslated): readSessionIdsRequest/
 // NO_STORE (lib/session-ids-request.ts),
 // getRpcSession (lib/rpc-manager.ts),
 // resolveSessionPath/

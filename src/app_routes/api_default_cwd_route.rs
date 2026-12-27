@@ -22,7 +22,6 @@ pub const DEFAULT_CWD_ERROR_STATUS: u16 = 500;
 
 /// The `~/pi-cwd/<YYYYMMDD>` local-date path from
 /// lib/default-cwd.ts's defaultCwdPath().
-/// TODO(untranslated): defaultCwdPath() — another
 /// line's file; the date part is the local date.
 pub fn default_cwd_dir(base: &str, local_date: &str) -> String {
     format!("{}/{}", base.trim_end_matches('/'), local_date)
@@ -31,7 +30,6 @@ pub fn default_cwd_dir(base: &str, local_date: &str) -> String {
 /// The date format: `<YYYYMMDD>`.
 pub const DEFAULT_CWD_DATE_FORMAT: &str = "YYYYMMDD";
 
-// TODO(untranslated): `mkdirSync` (node:fs) and
 // NextResponse.json's serialization.
 
 #[cfg(test)]

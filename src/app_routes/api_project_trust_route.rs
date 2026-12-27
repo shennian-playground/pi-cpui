@@ -167,7 +167,6 @@ pub fn trust_post_decision(
     TrustPostDecision::Trusted
 }
 
-// TODO(untranslated): validateMcpProject
 // and the refusal helpers (lib/mcp-entry-request.ts),
 // readProjectMcpServers (lib/mcp-config-read.ts),
 // getProjectTrustStatus/trustProject

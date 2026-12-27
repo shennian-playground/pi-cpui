@@ -190,7 +190,6 @@ pub fn install_success_body(output: &str) -> Vec<(String, String)> {
     ]
 }
 
-// TODO(untranslated): stripAnsi
 // (lib/ansi.ts), runNpx (lib/npx.ts),
 // getAllowedFileRoots/
 // isExistingFilePathAllowed

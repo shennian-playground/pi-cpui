@@ -207,7 +207,6 @@ pub fn tools_settings_branch(
     ToolsSettingsBranch::PowerShell
 }
 
-// TODO(untranslated): readPowerShellToolEnabled/readBuiltinTools/
 // writeBuiltinTools/writePowerShellToolEnabled (lib/powershell-settings.ts),
 // readCodemodePreference/readCodemodeSettings/writeCodemodeMode/
 // writeCodemodeInlineBudget/writeCodemodePreference

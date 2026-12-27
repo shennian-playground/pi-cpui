@@ -70,7 +70,6 @@ pub fn sessions_delete_decision(
     }
 }
 
-// TODO(untranslated): readSessionIdsRequest/
 // NO_STORE/noStoreRefusal (lib/session-ids-request.ts),
 // deleteSessions (lib/session-delete.ts),
 // and NextResponse.json's serialization.

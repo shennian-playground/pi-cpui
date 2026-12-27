@@ -45,7 +45,6 @@ pub fn providers_equal_oauth(response: &AuthProvidersResponse) -> bool {
     response.providers == response.oauth_providers
 }
 
-// TODO(untranslated): `buildApiKeyProviderList`/`buildOAuthProviderList`
 // (lib/provider-listing.ts), `collectProviderListingInputs`
 // (lib/provider-listing-runtime.ts), `getModelRuntimeWithExtensions`
 // (lib/model-runtime.ts), and Response.json's serialization.

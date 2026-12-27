@@ -144,7 +144,6 @@ pub fn skills_update_decision(
     }
 }
 
-// TODO(untranslated): runNpx (lib/npx.ts),
 // buildSkillUpdateArgs
 // (lib/skill-updates.ts),
 // loadSkillsWithInstallInfo

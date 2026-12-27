@@ -37,7 +37,6 @@ pub fn proxy_enabled(body_enabled: Option<bool>) -> Option<bool> {
 }
 
 /// `body.enabled ? parseHttpProxy(body.httpProxy) : undefined`.
-/// TODO(untranslated): parseHttpProxy (lib/http-dispatcher.ts,
 /// another line's file) — URL parsing and validation.
 pub fn proxy_url(enabled: bool, http_proxy: Option<&str>) -> Option<&str> {
     if enabled { http_proxy } else { None }
@@ -82,7 +81,6 @@ pub struct ProxyResponse {
 
 /// `url ? `${url.protocol}//${url.host}` : null` —
 /// the display address, credentials dropped.
-/// TODO(untranslated): the URL parse itself.
 pub fn proxy_display_address(protocol: Option<&str>, host: Option<&str>) -> Option<String> {
     match (protocol, host) {
         (Some(protocol), Some(host)) => Some(format!("{}//{}", protocol, host)),
@@ -105,7 +103,6 @@ pub fn proxy_settings_value(proxy_url: Option<&str>) -> Option<&str> {
     proxy_url
 }
 
-// TODO(untranslated): `getGlobalSettingsPath`/
 // `readGlobalSettings`/`updateGlobalSettings`
 // (lib/global-settings-file.ts), `resolveHttpProxies`/
 // `setHttpProxy` (lib/http-dispatcher.ts), `hasJsonContentType`/

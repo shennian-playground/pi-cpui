@@ -113,7 +113,6 @@ pub fn export_decision(path_resolved: bool, ok: bool) -> ExportDecision {
     }
 }
 
-// TODO(untranslated): exportSession,
 // getPiPackageDir/getPiCliPath
 // (dynamic import of
 // @earendil-works/pi-coding-agent

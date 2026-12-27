@@ -19,7 +19,6 @@ pub fn path_not_directory(cwd: &str) -> String {
 /// `~/`-prefixed path is home-relative, an absolute
 /// path passes through, anything else is resolved
 /// against the process cwd.
-/// TODO(untranslated): `runtimeHome()` (lib/runtime-home.ts),
 /// `isHomeRelative`/`resolveDirectory` (lib/directory-browser.ts),
 /// and path::resolve/is_absolute themselves.
 pub fn normalize_cwd(cwd: &str, runtime_home: &str, is_home_relative: bool, is_absolute: bool) -> String {
@@ -108,11 +107,9 @@ pub const VALIDATE_ERROR_STATUS: u16 = 500;
 
 /// The missing-cwd body from lib/missing-cwd.ts:
 /// `{ error: cwdMissingMessage(cwd), reason: "cwd-missing", cwd }`.
-/// TODO(untranslated): reuse lib/missing_cwd.rs's
 /// builders once integration moves them.
 pub const CWD_MISSING_REASON: &str = "cwd-missing";
 
-// TODO(untranslated): `statSync`, `allowFileRoot`
 // (lib/file-access.ts), `resolveProject`
 // (lib/worktree.ts), `projectIdentityKey`
 // (lib/project-identity.ts), `runtimeHome`

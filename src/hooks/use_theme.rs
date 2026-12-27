@@ -27,7 +27,6 @@
 //! `requestAnimationFrame`, `document.startViewTransition`, `Element.animate`,
 //! `matchMedia` and `localStorage` — DOM; the state, the transition numbers,
 //! the easing, the class names and every guard are below.
-//! TODO(untranslated): `useSyncExternalStore`/`useCallback` and the module
 //! `listeners` set — React; the store is `ThemeStore`.
 //! Integration: `isDarkTheme`, `isThemePreference`, `ThemePreference` and
 //! `ResolvedTheme` live in lib/theme.ts (another line); the two themes are

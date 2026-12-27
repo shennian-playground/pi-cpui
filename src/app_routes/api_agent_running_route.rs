@@ -59,7 +59,6 @@ pub fn agent_running_server_now(now_ms: u64) -> u64 {
     now_ms
 }
 
-// TODO(untranslated): the five lib readers —
 // getSessionListVersion/getSessionUiStateRevision
 // (lib/session-reader.ts, lib/session-ui-state.ts),
 // getRunningRpcSessionIds/getAwaitingInputRpcSessionIds/

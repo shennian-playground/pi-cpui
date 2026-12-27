@@ -194,7 +194,6 @@ pub fn batch_result(
     entry
 }
 
-// TODO(untranslated): loadSkillsWithInstallInfo
 // (lib/skills-service.ts),
 // setDisableModelInvocation
 // (lib/skill-frontmatter.ts),

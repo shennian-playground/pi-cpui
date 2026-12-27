@@ -222,7 +222,6 @@ pub fn discover_body(models: Vec<String>, endpoint: &str) -> (Vec<String>, Strin
     (models, endpoint.to_string())
 }
 
-// TODO(untranslated): resolveModelDiscoveryAuth (lib/model-discovery-auth.ts),
 // buildModelsListUrl/parseDiscoveredModels (lib/model-discovery.ts),
 // fetch/AbortSignal.timeout, isRecord (lib/is-record.ts), errorMessage
 // (lib/errors.ts), and NextResponse.json's serialization.

@@ -34,7 +34,6 @@
 //! connection snapshot, released/reattached counters, the two due times, the
 //! run flags and the lease record — refs and copies only).
 //!
-//! TODO(untranslated): `EventSource`, `fetch`, `AbortController`, `setTimeout`/
 //! `setInterval`, `document.visibilityState`/`visibilitychange` and the
 //! `AgentEventConnection` object — network, timers and DOM; the guards, the
 //! grace machine, the lease sharing and every constant are below.

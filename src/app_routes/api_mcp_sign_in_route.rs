@@ -31,7 +31,6 @@ pub const NOT_OAUTH_REASON: &str = "sign-in-not-oauth";
 
 /// `mcpOAuthUrl(config)`'s answer:
 /// the URL or None.
-/// TODO(untranslated): mcpOAuthUrl from
 /// lib/mcp-sign-in.ts (another line's
 /// file).
 pub fn oauth_url(config_is_oauth: bool, http_without_authorization: bool) -> Option<&'static str> {
@@ -81,7 +80,6 @@ pub fn sign_in_joined(joined: bool) -> Option<bool> {
 pub const SIGN_IN_INTERNAL_REASON: &str = "internal";
 pub const SIGN_IN_ERROR_STATUS: u16 = 500;
 
-// TODO(untranslated): readConnectableMcpEntry
 // and isMcpEntryRefusal/mcpProjectTrustRefusal
 // (lib/mcp-entry-request.ts),
 // isMcpDisabledByOperator (lib/builtin-extensions.ts),

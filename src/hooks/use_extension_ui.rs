@@ -24,7 +24,6 @@
 //!
 //! `RefObject` reads and the DOM `chatInputRef.current.setText` — React/DOM;
 //! the queue operations, the filters and the command payloads are below.
-//! TODO(untranslated): `sendAgentCommand` and the `console.error` strings —
 //! network and logging; the five command type names and their payload fields
 //! are restated.
 //! Integration: `enqueueExtensionUiRequest`, `upsertExtensionUiRequest`,

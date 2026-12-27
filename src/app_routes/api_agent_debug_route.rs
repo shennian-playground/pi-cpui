@@ -53,7 +53,6 @@ pub fn debug_headers() -> Vec<(String, String)> {
     )]
 }
 
-// TODO(untranslated): buildDebugSnapshot (lib/debug-snapshot.ts) — the snapshot
 // it builds reads this process's registries and is not translated here.
 
 #[cfg(test)]

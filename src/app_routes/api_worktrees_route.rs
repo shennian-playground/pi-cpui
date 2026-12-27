@@ -232,7 +232,6 @@ pub fn delete_failure_body(message: &str, dirty: bool) -> Vec<(String, String)> 
     ]
 }
 
-// TODO(untranslated): addWorktree/findCurrentWorktreePath/isWorktreeRoot/
 // listWorktrees/removeWorktree/resolveProject/WorktreeBranchInUseError/
 // worktreeRemovalRequiresForce (lib/worktree.ts), allowFileRoot/
 // getAllowedFileRoots/isExistingFilePathAllowed/isFilePathAllowed

@@ -7,7 +7,6 @@
 pub const ROUTE: &str = "app/api/agent/[id]/route.ts";
 
 /// `EXTENSION_REPORTED_CODE` from lib/agent-client.ts.
-/// TODO(untranslated): confirm the value from
 /// lib/agent-client.ts (another line's file).
 pub const EXTENSION_REPORTED_CODE: &str = "extension_reported";
 
@@ -42,7 +41,6 @@ pub fn command_type(body_type: Option<&str>) -> Option<&str> {
 /// has moved past (the pi CLI appended to this session and quit)
 /// must go first (#2075). Whether the eviction is needed: the
 /// body's command type is a writing one.
-/// TODO(untranslated): the writing-type list is decided inside
 /// lib/rpc-manager.ts's evictStaleRpcSession; this helper only
 /// mirrors "always evict before handling", as the source does.
 pub fn evict_before_handling(body_type: Option<&str>) -> bool {
@@ -116,7 +114,6 @@ pub fn agent_id_get_includes_system_prompt(system_prompt_param: Option<&str>) ->
     system_prompt_param != Some("0")
 }
 
-// TODO(untranslated): `startRpcSession`/`getRpcSession`/`evictStaleRpcSession`/
 // `setRpcSessionTools` (lib/rpc-manager.ts), `resolveSessionPath`
 // (lib/session-reader.ts), and NextResponse.json's serialization.
 

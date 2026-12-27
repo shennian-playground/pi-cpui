@@ -5,7 +5,6 @@
 //! `useTerminalTheme()` reading it: "every open terminal shares one choice,
 //! kept per browser."
 //!
-//! TODO(untranslated): `createStoredChoice`/`useSyncExternalStore` and
 //! `localStorage` — React/DOM; the shared-store contract (one value per
 //! browser, every component and tab follows a change) is in
 //! hooks/useStoredChoice.ts, this same line's file.

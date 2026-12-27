@@ -71,3 +71,10 @@
 新定义：代码里只保留真欠账——能自动验的纯逻辑/文件读写、只能人验的（Windows/真授权）、分不出档待看的。浏览器/DOM/JSX/React hook 与 Node/服务端专属注释直接删（CPUI 无对应面，留着是噪音），本轮删 202 条，剩 300 条。
 剩 300 条构成（按上一轮粗分推算）：能自动验约 132、只能人验 16、分不出档 100、其余为关键词未命中的浏览器/Node 残留待逐条看。
 后续以测试反馈为准：能自动验的挑值钱的做单测，人验的等桌面点验，不可测的不再记账。
+
+## TODO 第二刀+剩下分类（2026-12-27）
+app_routes（Next 服务端路由，86）+ hooks（React hook，26）全删，共 112 条；累计删 314，剩 188（components 30 + lib 158）。cargo build 0 error。
+剩下 188 分类：
+- 真功能待做（能自动验）：lib 里纯逻辑未接的，如 parseMcpImport/suggestFreeName、resolveModelScope、forkSessionBranch、mcp 配置读。挑值钱做单测+实现。
+- 浏览器残留（下一刀可删）：components 里 fetch/AbortController/Web Audio/requestAnimationFrame/scroll 锚点、lib 里 EventSource/WeakRef/pagehide/router.replace/import() 动态加载。
+- 人验：OAuth/Windows 相关已随 app_routes 删掉大半，剩少量。

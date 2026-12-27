@@ -54,7 +54,6 @@ pub fn logout_success() -> bool {
     true
 }
 
-// TODO(untranslated): `getModelRuntimeWithExtensions`
 // (lib/model-runtime.ts), `removeStoredCredentialIfType`
 // (lib/provider-credential-store.ts),
 // `invalidateModelsCache` (lib/models-cache.ts), and

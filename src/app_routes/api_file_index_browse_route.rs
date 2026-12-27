@@ -103,7 +103,6 @@ pub fn cwd_is_absolute(cwd: &str, windows_absolute: bool) -> bool {
 /// status 500.
 pub const BROWSE_ERROR_STATUS: u16 = 500;
 
-// TODO(untranslated): `listAtPath` (lib/path-listing.ts) and
 // NextResponse.json's serialization.
 
 #[cfg(test)]

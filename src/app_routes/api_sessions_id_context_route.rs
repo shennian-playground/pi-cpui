@@ -111,7 +111,6 @@ pub fn context_decision(live: bool, path_resolved: bool, ok: bool) -> ContextDec
     }
 }
 
-// TODO(untranslated): resolveSessionPath/
 // openSessionManager/
 // buildSessionContext (lib/session-reader.ts),
 // getLiveRpcSession (lib/rpc-manager.ts),

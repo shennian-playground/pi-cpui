@@ -16,7 +16,6 @@
 //! startedAt))` and clears `startedAt`. `setNoticePaused` is the setter for
 //! `pausedNoticeId`.
 //!
-//! TODO(untranslated): `useReducer`'s `noticeReducer`, the `setTimeout`s and
 //! `Date.now()` — React/timers; the countdown accounting and the ordering
 //! rules are below.
 //! Integration: `createNoticeId`, `NOTICE_EXIT_ANIMATION_MS`,

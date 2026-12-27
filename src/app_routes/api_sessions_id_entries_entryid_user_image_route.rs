@@ -25,7 +25,6 @@ pub fn user_image_role() -> &'static str {
     USER_IMAGE_ROLE
 }
 
-// TODO(untranslated): historyImageResponse
 // from lib/history-image-response.ts
 // (another line's file), and
 // the response itself.

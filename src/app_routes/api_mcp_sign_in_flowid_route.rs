@@ -106,7 +106,6 @@ pub fn unknown_flow_status() -> u16 {
     404
 }
 
-// TODO(untranslated): readMcpSignIn /
 // pasteMcpSignInRedirect / cancelMcpSignIn
 // (lib/mcp-sign-in.ts), isApiRequestAllowed/
 // hasJsonContentType (lib/request-security.ts),

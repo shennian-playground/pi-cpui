@@ -11,7 +11,6 @@
 //! The cleanup sets `disposed`, cancels a pending attach frame, removes the
 //! three listeners, clears the timer and removes the class.
 //!
-//! TODO(untranslated): `classList`, `addEventListener`/`removeEventListener`,
 //! `requestAnimationFrame`/`cancelAnimationFrame` and the `setTimeout` — DOM/
 //! timers; the timer/dispose rules, the class name and the delay are below.
 //! `ScrollbarVisibilityState`.

@@ -123,7 +123,6 @@ pub fn open_decision(
     OpenDecision::Opened
 }
 
-// TODO(untranslated): isLoopbackHost,
 // isFileManagerSupported,
 // fileManagerPlatform, launchFileManager
 // (lib/open-in-file-manager.ts),

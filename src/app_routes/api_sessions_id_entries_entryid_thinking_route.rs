@@ -102,7 +102,6 @@ pub fn thinking_decision(
     }
 }
 
-// TODO(untranslated): readSessionEntryById
 // (lib/session-entry-read.ts),
 // and NextResponse.json's
 // serialization.

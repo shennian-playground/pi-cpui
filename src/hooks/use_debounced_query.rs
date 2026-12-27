@@ -12,7 +12,6 @@
 //! exactly `url !== null && current === null` (so a null URL is never loading
 //! and a failure is never loading).
 //!
-//! TODO(untranslated): `fetch`, `AbortController`/`AbortSignal` and the
 //! `setTimeout` timer — no network or timers in the Rust port; the request
 //! shape, the abort rule and the flagged state are below.
 //! `DebouncedQueryState`.

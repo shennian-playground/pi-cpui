@@ -18,7 +18,6 @@
 //! shown version, re-derives the version from the event body and busts the
 //! preview, and `markDisconnected` on both `"error"` and `onerror`).
 //!
-//! TODO(untranslated): `EventSource`, `fetch`, `setTimeout`, `requestIdle*`
 //! and the DOM — no network or streams in the Rust port; the URL shape, the
 //! backoff, the staleness timer and every guard are below.
 //! machine is `FileWatchState`.

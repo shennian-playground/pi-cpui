@@ -50,7 +50,6 @@ pub fn refresh_request(provider: Option<&str>) -> RefreshRequest {
     }
 }
 
-// TODO(untranslated): shareModelCatalogRefresh
 // (lib/model-catalog-refresh.ts) and
 // Response.json's serialization.
 

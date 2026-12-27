@@ -76,7 +76,6 @@ pub fn models_config_success_body() -> Vec<(String, bool)> {
     vec![(MODELS_CONFIG_SUCCESS_KEY.to_string(), true)]
 }
 
-// TODO(untranslated): readModelsConfig/writeModelsConfig (lib/models-config-store.ts),
 // normalizeContextWindowOverrides (lib/model-context.ts), checkProviderEntries
 // (lib/model-provider-check.ts), checkImageMaxBytes (lib/model-image-limits.ts),
 // checkSamplingParams (lib/model-sampling-params.ts), and NextResponse.json's

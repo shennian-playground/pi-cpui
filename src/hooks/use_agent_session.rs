@@ -22,14 +22,12 @@
 //! `pendingBash`) — plus the state the prompts, bash runs, reads, unconfirmed
 //! sends, bash-before-prompt holding and the phase kinds carry.
 //!
-//! TODO(untranslated): `handleAgentEvent` (about 390 lines of stream-event
 //! handling: `agent_start`, `message_start`/`message_update`/`message_end`,
 //! `bash_start`/`bash_output`/`bash_end`, `extension_ui_request`/`_closed`,
 //! `agent_end`/`agent_settled`, `queue_update`, `model_change`, …) — the event
 //! shapes and the reducers it drives are `streaming-message.ts`,
 //! `agent-events.ts` and the React state this hook owns; only the phase union,
 //! the settlement rules and the queue helpers are restated here.
-//! TODO(untranslated): `handleSend`, `executeBash`, `handleAbort`, `loadSession`,
 //! `loadContext`, `loadTools`, `promoteNewSession`, `ensureNewSession`,
 //! `reconcileAgentState`, `readIdleMessages`, `requestSlashCommands` and the
 //! notice callbacks — `fetch`, `AbortController`, `setTimeout`, React state

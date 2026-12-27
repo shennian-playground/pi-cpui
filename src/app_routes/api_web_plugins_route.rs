@@ -136,7 +136,6 @@ pub fn module_headers(version: &str) -> Vec<(String, String)> {
     ]
 }
 
-// TODO(untranslated): getLiveRpcSession (lib/rpc-manager.ts), isWebCardToolName/
 // readWebCardModule/recalledWebCards and the WebCard/WebCardModuleRef types
 // (lib/web-plugins.ts), and NextResponse.json's serialization.
 

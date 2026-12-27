@@ -28,7 +28,6 @@
 //! `scrollToBottom("instant")`; otherwise an idle, near-bottom reader follows
 //! with `scrollToBottom("auto")`).
 //!
-//! TODO(untranslated): `scrollTo`, `getBoundingClientRect`, `scrollHeight`/
 //! `clientHeight`/`scrollTop`, `requestAnimationFrame` and the scroll listener
 //! — DOM; the arithmetic, the tolerances and every guard are below.
 //! React; the state machine is `TranscriptScrollState`.

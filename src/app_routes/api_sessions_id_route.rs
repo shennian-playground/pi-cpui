@@ -238,7 +238,6 @@ pub fn session_delete_decision(missing: &[String]) -> Result<(), (u16, &'static 
     }
 }
 
-// TODO(untranslated): getLiveRpcSession/evictIfDiskAhead/renameRpcSession/
 // subagentDisplayStatus (lib/rpc-manager.ts), existsSync/statSync,
 // attachSessionProjectInfo/openSessionManager/resolveSessionIdByPath/
 // invalidateSessionListCache/invalidateSessionManagerCache/buildSessionContext

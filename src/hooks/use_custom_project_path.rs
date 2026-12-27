@@ -20,7 +20,6 @@
 //! picker was opened by the composer's bar) and `rememberProject`
 //! (a pick that named its project: `projectKey && projectRoot`).
 //!
-//! TODO(untranslated): `fetch`, `AbortController`-less awaited responses and
 //! `focusAfterCommit` DOM focus — no network or DOM in the Rust port; the
 //! request shape, the response guards and the state machine are below.
 //! transitions they carry are `CustomPathState`.

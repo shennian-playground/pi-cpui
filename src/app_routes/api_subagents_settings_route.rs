@@ -97,7 +97,6 @@ pub fn subagent_settings_decision(
     }
 }
 
-// TODO(untranslated): readSubagentSettings/writeBuiltInSubagentsEnabled/
 // writeSubagentMaxConcurrent (lib/subagent-settings.ts), hasJsonContentType/
 // isApiRequestAllowed (lib/request-security.ts), errorMessage (lib/errors.ts),
 // and NextResponse.json's serialization.

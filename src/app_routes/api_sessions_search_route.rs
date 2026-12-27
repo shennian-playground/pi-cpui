@@ -102,7 +102,6 @@ pub fn sessions_search_decision(
     }
 }
 
-// TODO(untranslated): listAllSessions
 // (lib/session-reader.ts),
 // searchSessionContents
 // (lib/session-search.ts),

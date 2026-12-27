@@ -177,7 +177,6 @@ pub fn web_auth_delete_guard(allowed: bool) -> Option<(u16, &'static str)> {
     }
 }
 
-// TODO(untranslated): getAuthRetryAfterMs/recordAuthFailure/recordAuthSuccess/
 // retryAfterSeconds (lib/auth-throttle.ts), isValidBasicAuthorization/
 // isValidWebPassword/isValidWebSessionToken/isWebPasswordEnabled/
 // createWebSessionToken (lib/web-auth.ts), hasJsonContentType/

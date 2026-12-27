@@ -930,7 +930,6 @@ pub fn update_needs_source_or_trust(
     Ok(source.map(|source| !is_local_package_source(source)).unwrap_or(true))
 }
 
-// TODO(untranslated): DefaultPackageManager.resolve/listConfiguredPackages/
 // installAndPersist/remove/update, SettingsManager create/flush/drainErrors
 // and the settings package/extension setters, getAgentDir, getProjectTrustStatus,
 // trustProject, readPackageMetadata's fs.stat/readFileSync/JSON.parse,

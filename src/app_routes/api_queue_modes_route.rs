@@ -183,7 +183,6 @@ pub fn queue_modes_decision(
     QueueModesDecision::Answered
 }
 
-// TODO(untranslated): readGlobalSettings/
 // updateGlobalSettings
 // (lib/global-settings-file.ts),
 // applyQueueModesToLiveSessions

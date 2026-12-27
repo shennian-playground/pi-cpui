@@ -96,7 +96,6 @@ pub struct BashOutputLimit {
     pub max_bytes: usize,
 }
 
-// TODO(untranslated): `resolveBashOutputPath`/`isBashOutputPathReferencedBySession`
 // need Node's fs/lstat and the session-file registry; the download branch's
 // `Readable.toWeb(handle.createReadStream())` stream and `openRegularFileNoFollow`
 // are Node-only.

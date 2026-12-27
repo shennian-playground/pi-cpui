@@ -29,7 +29,6 @@
 //! level: …` notices and the failure notices), and the retry loop with
 //! `AbortController`.
 //!
-//! TODO(untranslated): `fetch`, `AbortController`, `setTimeout`,
 //! `console.error` — network, timers and logging; the URLs, the guards, the
 //! chains, the retry delays and every notice string are below.
 //! the state is `SessionModelsState`.

@@ -68,7 +68,6 @@ pub fn agent_events_decision(
 
 /// `isValidLivenessHolder(holderParam) ? holderParam : null` — the
 /// holder only labels the stream for the debug panel.
-/// TODO(untranslated): `isValidLivenessHolder` lives in
 /// lib/session-liveness.ts (another line's file); pass it through.
 pub fn agent_events_holder(holder_param: Option<&str>, valid: bool) -> Option<&str> {
     if valid { holder_param } else { None }
@@ -76,7 +75,6 @@ pub fn agent_events_holder(holder_param: Option<&str>, valid: bool) -> Option<&s
 
 /// The `describeStreamClient(req.headers)` label merged into the
 /// stream options alongside `holder`.
-/// TODO(untranslated): lib/stream-client.ts's describeStreamClient —
 /// browser-only headers (`sec-ch-ua`, address reporting).
 pub fn agent_events_stream_options(holder: Option<&str>) -> AgentEventsOptions {
     AgentEventsOptions { holder: holder.map(str::to_string) }
@@ -89,7 +87,6 @@ pub struct AgentEventsOptions {
     pub holder: Option<String>,
 }
 
-// TODO(untranslated): `createAgentEventStream` (lib/agent-event-stream.ts)
 // and the SSE `Response(stream, ...)` body are server/EventSource
 // runtime; this file carries the state machine, headers and decisions.
 

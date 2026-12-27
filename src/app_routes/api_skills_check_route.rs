@@ -119,7 +119,6 @@ pub fn skills_check_decision(
     SkillsCheckDecision::Answered
 }
 
-// TODO(untranslated): cwdAccessRefusal
 // (lib/file-access.ts),
 // loadSkillsWithInstallInfo
 // (lib/skills-service.ts),

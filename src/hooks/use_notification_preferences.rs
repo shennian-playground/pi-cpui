@@ -10,7 +10,6 @@
 //! reads through the store hooks, memoised into one object the components and
 //! tabs share.
 //!
-//! TODO(untranslated): `createStoredChoice`/`useSyncExternalStore` and
 //! `localStorage` — React/DOM; the `"true"`/`"false"` encoding, the all-on
 //! default and the parse rule are below.
 //! Integration: `NOTIFICATION_PREFERENCE_KEYS`, `parseStoredSwitch` and

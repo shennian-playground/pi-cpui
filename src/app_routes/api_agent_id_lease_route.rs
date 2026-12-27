@@ -45,7 +45,6 @@ pub fn lease_renews_timer(alive: bool, has_renew_method: bool) -> bool {
 /// The three state probes the body reports, in source order.
 pub const LEASE_STATE_PROBES: [&str; 3] = ["isRunning", "isAwaitingInput", "hasUnsettledSubagentRun"];
 
-// TODO(untranslated): `getRpcSession`/`renewIdleTimer` (lib/rpc-manager.ts)
 // and `hasUnsettledSubagentRun` (lib/subagent-runtime.ts) are server
 // runtime; NextResponse.json's serialization likewise.
 

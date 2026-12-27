@@ -31,7 +31,6 @@
 //! `ResizeObserver` layout effect, the 50 ms effect on the messages and the
 //! scroll listener while active.
 //!
-//! TODO(untranslated): `getBoundingClientRect`, `scrollTo`, `querySelectorAll`,
 //! `ResizeObserver`, `Element` handles and `setTimeout` — DOM; the measure,
 //! the anchor arithmetic, the lock and all four jump targets are below.
 //! React; the state is `TurnNavigationState`.

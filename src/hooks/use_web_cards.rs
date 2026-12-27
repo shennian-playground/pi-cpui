@@ -13,7 +13,6 @@
 //! event stream reconnected, so the runtime — and its cards — may be new
 //! (ADR 0008).
 //!
-//! TODO(untranslated): `fetch`, `AbortController`, `URLSearchParams`, `Set`
 //! identity and `useEffect`/`useState` — network/React; the key, the name
 //! filter, the identity rule and the URL are below.
 

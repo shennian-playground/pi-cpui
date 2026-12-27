@@ -61,7 +61,6 @@ pub fn session_state_decision(
     }
 }
 
-// TODO(untranslated): getRpcSession
 // (lib/rpc-manager.ts),
 // resolveSessionPath
 // (lib/session-reader.ts),

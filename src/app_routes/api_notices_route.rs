@@ -117,7 +117,6 @@ pub fn read_notices(defaults: &[(String, bool)], stored: &[(String, bool)]) -> V
     merged
 }
 
-// TODO(untranslated): readGlobalSettings/
 // updateGlobalSettings (lib/global-settings-file.ts),
 // DEFAULT_NOTICE_SETTINGS/isNoticeSettingKey
 // (lib/transcript-notices.ts),

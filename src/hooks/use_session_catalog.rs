@@ -19,7 +19,6 @@
 //! summary is still in flight within `INITIAL_SUMMARY_WAIT_MS`, re-schedule,
 //! and `noteRunningPoll`).
 //!
-//! TODO(untranslated): `fetch`, `AbortController`, `setTimeout`/`setInterval`,
 //! `document.visibilityState` — network, timers and DOM; the URLs, the id and
 //! version guards, the poll state machine and all four time constants are
 //! below.

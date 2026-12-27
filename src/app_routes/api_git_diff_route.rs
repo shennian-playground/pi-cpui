@@ -30,7 +30,6 @@ pub fn path_rejected(value: &str, windows_absolute: bool) -> bool {
 /// dangling link or an access error.
 /// `hasParentDirectorySegment` is
 /// lib/path-security.ts (another line's file).
-/// TODO(untranslated): lstatSync.
 pub fn diff_path_allowed(
     file_path: &str,
     has_parent_directory_segment: bool,
@@ -92,7 +91,6 @@ pub fn git_diff_decision(
     GitDiffDecision::Diffed
 }
 
-// TODO(untranslated): `getAllowedFileRoots`/
 // `isExistingFilePathAllowed`/`isFilePathAllowed`
 // (lib/file-access.ts), `getGitFileDiff`
 // (lib/git-changes.ts), `lstatSync`/`path.dirname`,

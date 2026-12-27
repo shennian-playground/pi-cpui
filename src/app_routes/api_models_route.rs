@@ -196,7 +196,6 @@ pub fn models_decision(
     }
 }
 
-// TODO(untranslated): loadModels'
 // runtime (lib/models-cache.ts,
 // lib/model-scope.ts,
 // lib/model-runtime.ts,

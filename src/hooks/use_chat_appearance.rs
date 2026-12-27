@@ -13,7 +13,6 @@
 //! write `String(nextValue)` to the key's storage key, notify every listener),
 //! and the `setWidth`/`setFontSize` shorthands.
 //!
-//! TODO(untranslated): `useSyncExternalStore`, the `listeners` `Set` and
 //! `document.documentElement.style.setProperty` — React/DOM; the store state
 //! machine, the clamping and the exact property names and values are below.
 //! the `String(value)` encoding are `read_stored_preference` /

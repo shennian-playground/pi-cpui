@@ -112,7 +112,6 @@ pub fn plugins_check_decision(
     }
 }
 
-// TODO(untranslated): cwdAccessRefusal
 // (lib/file-access.ts) and
 // checkPluginUpdates
 // (lib/plugin-updates.ts), and

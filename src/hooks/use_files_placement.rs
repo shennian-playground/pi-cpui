@@ -7,7 +7,6 @@
 //! and `useFilesPlacement`, and the comment's rule that phones always use
 //! tabs: on a phone the sidebar's file browser is a tab whatever is stored.
 //!
-//! TODO(untranslated): `createStoredChoice`/`useSyncExternalStore` and
 //! `localStorage` — React/DOM; the parse, the write value and the phone rule
 //! are below.
 //! Integration: `createStoredChoice` lives in hooks/useStoredChoice.ts (this

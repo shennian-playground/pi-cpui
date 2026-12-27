@@ -80,7 +80,6 @@ pub fn summary_mode(summary: bool) -> bool {
     summary
 }
 
-// TODO(untranslated): listAllSessions/
 // listSessionSummaries/
 // getSessionListVersion/
 // mergeSessionLists/

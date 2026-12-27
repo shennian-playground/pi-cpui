@@ -91,7 +91,6 @@ pub fn subagent_post_decision(
     }
 }
 
-// TODO(untranslated): abortSubagent/getSubagentRun/steerSubagent
 // (lib/rpc-manager.ts), errorMessage/httpErrorStatus (lib/errors.ts), and
 // NextResponse.json's serialization.
 

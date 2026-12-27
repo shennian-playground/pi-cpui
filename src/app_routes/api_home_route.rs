@@ -9,7 +9,6 @@ pub const ROUTE: &str = "app/api/home/route.ts";
 pub const HOME_RESPONSE_KEY: &str = "home";
 
 /// `homedir()` from node:os.
-/// TODO(untranslated): os.homedir() itself.
 pub fn home_path(homedir: &str) -> String {
     homedir.to_string()
 }

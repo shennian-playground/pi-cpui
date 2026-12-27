@@ -66,12 +66,10 @@ pub fn git_status_decision(
 
 /// A closed request (a newer refresh replaced it)
 /// stops its scan — `request.signal`.
-/// TODO(untranslated): the AbortSignal itself.
 pub fn scan_cancelled(aborted: bool) -> bool {
     aborted
 }
 
-// TODO(untranslated): `getAllowedFileRoots`/
 // `isExistingFilePathAllowed`/`isFilePathAllowed`
 // (lib/file-access.ts), `getGitStatus`
 // (lib/git-changes.ts), `fs.statSync`, and

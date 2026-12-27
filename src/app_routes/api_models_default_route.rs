@@ -172,7 +172,6 @@ pub fn default_saved_body(edit: &DefaultPreferencesEdit) -> Vec<(String, String)
     body
 }
 
-// TODO(untranslated): the settings
 // reads/writes (lib/default-preferences.ts),
 // lib/model-scope.ts, lib/model-runtime.ts,
 // lib/deferred-provider-models.ts,

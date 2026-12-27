@@ -39,7 +39,7 @@ impl CfgState {
                 "高对比浅色" => "高对比浅色", "高对比深色" => "高对比深色",
                 "Zenburn" => "Zenburn", _ => "深色",
             };
-            crate::theme::set_dark(cfg.theme_name != "浅色" && cfg.theme_name != "高对比浅色");
+            crate::theme::set_dark(if cfg.theme_name == "跟随系统" { crate::theme::system_dark() } else { cfg.theme_name != "浅色" && cfg.theme_name != "高对比浅色" });
         }
         if let Some(sec) = v.get("section").and_then(|x| x.as_str()) {
             cfg.section = match sec { "模型"=>"模型","技能"=>"技能","子代理"=>"子代理","插件"=>"插件","MCP"=>"MCP",_=>"设置" };

@@ -22,6 +22,30 @@ pub fn toggle() {
     DARK.store(!is_dark(), Ordering::Relaxed);
 }
 
+
+/// System dark preference: GNOME color-scheme, KDE kdeglobals, GTK_THEME.
+/// Default dark when undetectable (matches prior behaviour).
+pub fn system_dark() -> bool {
+    if let Ok(out) = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+        .output()
+    {
+        let s = String::from_utf8_lossy(&out.stdout);
+        if s.contains("prefer-dark") { return true; }
+        if s.contains("prefer-light") { return false; }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        if let Ok(text) = std::fs::read_to_string(format!("{home}/.config/kdeglobals")) {
+            let lower = text.to_lowercase();
+            if lower.contains("dark") { return true; }
+        }
+    }
+    if let Ok(t) = std::env::var("GTK_THEME") {
+        return t.to_lowercase().contains("dark");
+    }
+    true
+}
+
 macro_rules! token {
     ($name:ident, $light:expr, $dark:expr) => {
         #[allow(non_snake_case)]

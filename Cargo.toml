@@ -6,14 +6,25 @@ description = "pi-web core agent UI, native CPUI rendering + pi-rust core"
 license = "MIT"
 
 [dependencies]
+# CPUI 全框架（渲染层 cpui-render + UI 层）；Winc 只用渲染层因其为编辑器，
+# pi-cpui 复刻 pi-web 界面用全框架省几万行（docs/WINC-借鉴.md）。
 cpui = "0.4.3"
+# enabledModels glob（cpa/**），替代手写递归匹配。
 glob = "0.3.4"
+# JSONC 去注释/尾逗号；注意含 // 字符串的 pretty JSON 会被弄坏，
+# 调用方先 serde_json 直解析、失败才走它（2026-12-27 实测）。
 jsonc-to-json = "0.1.1"
+# Markdown 解析（CommonMark+表格+删除线），布局数值仍按 pi-web 源码；
+# Winc 同选此库。
 pulldown-cmark = "0.13.6"
+# 配置/设置序列化，替代手写 JSON 拼接。
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+# frontmatter YAML（原 js-yaml 注入 TODO）。
 serde_yml = "0.0.13"
+# SVG path 解析（resvg 同款），段转换/弧线转 cubic 保留自有几何。
 svgtypes = "0.16.2"
+# 导入模型 GET /models，替代 shell curl；带 rustls TLS 栈。
 ureq = "3.6.1"
 
 # Fastest iteration on Optane (target stays here, write freely; never CARGO_TARGET_DIR to big disk).

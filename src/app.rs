@@ -356,6 +356,10 @@ impl Shell {
         self.pending_switch = true;
         self.scroll_tail = true;
         self.visible_count = 50;
+        if let Some((input, output, cache, cost)) = crate::lib::pi_rpc_events::file_stats(path) {
+            let (percent, window) = self.stats.map(|s| (s.0, s.1)).unwrap_or((0.0, 0));
+            self.stats = Some((percent, window, input, output, cache, cost));
+        }
         self.conversation.rows = crate::lib::pi_rpc_events::rows_from_session_file(path);
         self.messages = rows_to_messages(&self.conversation.rows);
     }
@@ -501,7 +505,13 @@ impl Shell {
                         continue;
                     }
                     if line.contains("\"command\":\"get_session_stats\"") {
-                        self.stats = crate::lib::pi_rpc_events::stats_from_response(line);
+                        if let Some(rpc) = crate::lib::pi_rpc_events::stats_from_response(line) {
+                            let (input, output, cache, cost) = match self.stats {
+                                Some((_, _, i, o, c, cost)) if i + o + c > 0 => (i, o, c, cost),
+                                _ => (rpc.2, rpc.3, rpc.4, rpc.5),
+                            };
+                            self.stats = Some((rpc.0, rpc.1, input, output, cache, cost));
+                        }
                         continue;
                     }
                     if line.contains("\"command\":\"get_messages\"") {

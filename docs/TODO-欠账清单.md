@@ -38,3 +38,7 @@
 - [x] jsonc.rs→jsonc-to-json+serde_json（179→~80行；json_comments 不去尾逗号已弃）
 - [x] svg_path 解析换 svgtypes（309→174行，弧线转cubic保留）；glob_match 换 glob crate
 - [x] frontmatter YAML 解析接 serde_yml（原注入式 TODO 清掉，33测试过）
+
+## behavior_test 复跑 2026-12-27 14:12（只报不修）
+- 7/22 PASS：agents-tab/mcp-tab/model-tab/model-row/general-scroll/close/reopen。
+- FAIL 15：tab-hover/light-tile(1310)/dark-tile-back/zenburn-ring/agents-gp/agents-plan/sidebar-hover/switch-off/switch-on/mcp-context7/mcp-codemode/plugins-src/provider-switch/esc-close/backdrop-close(2257)，多为 diff=0 点击未落点，疑无头坐标/窗口状态问题，待查。

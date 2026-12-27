@@ -28,9 +28,15 @@ pub fn strip_json_comments(input: &str) -> String {
 
 pub fn parse_jsonc(text: &str) -> Result<SettingsValue, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let json = jsonc_to_json::jsonc_to_json(text);
-    let v: serde_json::Value = serde_json::from_str(&json)
-        .map_err(|e| e.to_string())?;
+    // Direct parse first: jsonc-to-json mangles some pretty JSON whose
+    // strings contain // (observed dropping a comma, 2026-12-27).
+    let v: serde_json::Value = match serde_json::from_str(text) {
+        Ok(v) => v,
+        Err(_) => {
+            let json = jsonc_to_json::jsonc_to_json(text);
+            serde_json::from_str(&json).map_err(|e| e.to_string())?
+        }
+    };
     Ok(convert(v))
 }
 

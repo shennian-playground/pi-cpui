@@ -204,7 +204,7 @@ fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
     txt(ui, &resp);
 }
 
-fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) -> bool {
+pub fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) -> bool {
     let (_, resp) = ui.row().gap(7).items_center().children_with_response(|ui| {
         // Native checkbox (AgentsConfig input[type=checkbox]): checked
         // fill measured #757575 on web, not accent.
@@ -1225,6 +1225,9 @@ pub fn general_lang(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
 /// Read a JSONC config file as serde_json::Value (comments/trailing commas ok).
 fn read_jsonc_value(path: &str) -> Result<serde_json::Value, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    // Direct parse first: jsonc-to-json mangles some pretty JSON whose
+    // strings contain // (observed: dropped comma after nested object).
+    if let Ok(v) = serde_json::from_str(&text) { return Ok(v); }
     let json = jsonc_to_json::jsonc_to_json(&text);
     serde_json::from_str(&json).map_err(|e| e.to_string())
 }
@@ -1322,6 +1325,79 @@ pub fn remove_mcp(name: &str) -> String {
     }
 }
 
+
+/// Fetch model ids into cfg for the import checklist.
+pub fn fetch_models_into(cfg: &mut CfgState, base_url: &str) -> String {
+    let base = base_url.trim_end_matches('/');
+    if base.is_empty() { return "导入失败：Base URL 为空".to_string(); }
+    let url = format!("{base}/models");
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(8)))
+        .build().into();
+    match agent.get(&url).call() {
+        Ok(mut resp) => match resp.body_mut().read_to_string() {
+            Ok(text) => {
+                let ids: Vec<String> = serde_json::from_str::<serde_json::Value>(&text).ok()
+                    .and_then(|v| v.get("data").and_then(|d| d.as_array()).cloned())
+                    .unwrap_or_default().iter()
+                    .filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(|s| s.to_string()))
+                    .collect();
+                if ids.is_empty() { return format!("导入失败：响应无模型（{url}）"); }
+                let n = ids.len();
+                cfg.texts.insert("model:import:list".into(), ids.join("\n"));
+                format!("已获取 {n} 个模型")
+            }
+            Err(e) => format!("导入失败：{e}"),
+        },
+        Err(e) => format!("导入失败：{e}"),
+    }
+}
+
+/// Existing model ids of first provider (for 已添加 marking).
+pub fn existing_model_ids() -> Vec<String> {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let Ok(v) = read_jsonc_value(&path) else { return Vec::new() };
+    let Some(providers) = v.get("providers").and_then(|p| p.as_object()) else { return Vec::new() };
+    let Some((_n, prov)) = providers.iter().next() else { return Vec::new() };
+    prov.get("models").and_then(|m| m.as_array()).map(|a| a.iter()
+        .filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(|s| s.to_string())).collect())
+        .unwrap_or_default()
+}
+
+/// Append checked import models to first provider's models array.
+pub fn add_selected_models(cfg: &CfgState) -> String {
+    let list = cfg.texts.get("model:import:list").cloned().unwrap_or_default();
+    let picked: Vec<String> = list.lines()
+        .filter(|id| cfg.toggles.get(&format!("import:{id}")).copied().unwrap_or(false))
+        .map(|s| s.to_string()).collect();
+    if picked.is_empty() { return "未选择模型".to_string(); }
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let mut v = match read_jsonc_value(&path) { Ok(v) => v, Err(e) => return format!("添加失败：{e}") };
+    let Some(providers) = v.get_mut("providers").and_then(|p| p.as_object_mut()) else {
+        return "添加失败：无 providers".to_string();
+    };
+    let Some((_n, prov)) = providers.iter_mut().next() else { return "添加失败：无 provider".to_string() };
+    let Some(obj) = prov.as_object_mut() else { return "添加失败：provider 不是对象".to_string() };
+    let models = obj.entry("models".to_string())
+        .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+    let Some(arr) = models.as_array_mut() else { return "添加失败：models 不是数组".to_string() };
+    let existing: Vec<String> = arr.iter()
+        .filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(|s| s.to_string())).collect();
+    let mut added = 0;
+    for id in &picked {
+        if !existing.contains(id) {
+            arr.push(serde_json::json!({"id": id}));
+            added += 1;
+        }
+    }
+    match write_json_value(&path, &v) {
+        Ok(()) => format!("已添加 {added} 个模型"),
+        Err(e) => format!("添加失败：{e}"),
+    }
+}
+
 #[cfg(test)]
 mod save_tests {
     use super::*;
@@ -1356,6 +1432,11 @@ mod save_tests {
         assert_eq!(v["mcpServers"]["iso-mcp"]["url"], "http://new/mcp");
         assert_eq!(v["mcpServers"]["iso-mcp"]["enabled"], false);
         assert!(v["mcpServers"].get("gone").is_none());
+        cfg.texts.insert("model:import:list".into(), "m1\nm2".into());
+        cfg.toggles.insert("import:m1".into(), true);
+        cfg.toggles.insert("import:m2".into(), true);
+        assert_eq!(add_selected_models(&cfg), "已添加 1 个模型");
+        assert_eq!(existing_model_ids(), vec!["m1".to_string(), "m2".to_string()]);
         std::env::remove_var("PI_CPUI_AGENT_DIR");
     }
 }

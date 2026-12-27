@@ -722,10 +722,37 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         crate::components::settings_pages::ptr(ui, &iresp);
                                         if iresp.clicked() {
                                             let base = shell.cfg.texts.get("model:provider:Base URL").cloned().unwrap_or_default();
-                                            shell.cfg.notice = crate::components::settings_pages::fetch_models(&base);
+                                            shell.cfg.notice = crate::components::settings_pages::fetch_models_into(&mut shell.cfg, &base);
                                         }
                                     });
                                 });
+                                // Import checklist (web: 已获取 N 个模型 / 已添加 / 添加所选模型).
+                                let import_list = shell.cfg.texts.get("model:import:list").cloned().unwrap_or_default();
+                                if !import_list.is_empty() {
+                                    let existing = crate::components::settings_pages::existing_model_ids();
+                                    ui.column().w_fill().gap(4).children(|ui| {
+                                        for id in import_list.lines() {
+                                            let added = existing.iter().any(|e| e == id);
+                                            let key = format!("import:{id}");
+                                            let label = if added { format!("{id}（已添加）") } else { id.to_string() };
+                                            if crate::components::settings_pages::checkbox_row(ui, &label, shell.cfg.toggle(&key, false)) && !added {
+                                                shell.cfg.flip(&key, false);
+                                            }
+                                        }
+                                        ui.row().w_fill().pt(6).children(|ui| {
+                                            let (_, aresp) = ui.row().h(30).px(12).rounded(5)
+                                                .bg(c(theme::ACCENT())).border(1, c(theme::ACCENT()))
+                                                .items_center().justify_center()
+                                                .children_with_response(|ui| {
+                                                    ui.text("添加所选模型").text_size(11).font_semibold().text_color(c(0x182234));
+                                                });
+                                            crate::components::settings_pages::ptr(ui, &aresp);
+                                            if aresp.clicked() {
+                                                shell.cfg.notice = crate::components::settings_pages::add_selected_models(&shell.cfg);
+                                            }
+                                        });
+                                    });
+                                }
                             });
                         } else if section == "技能" {
                             // config-empty-state grid center min-height160 (:825).

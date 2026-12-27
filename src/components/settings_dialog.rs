@@ -173,7 +173,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             .items_center().justify_center().children(|ui| {
                                 ui.text(section_label).text_size(16).font_bold();
                             });
-                        let (_, close) = ui.row().absolute().right(0).top(0).w(44).h(44)
+                        let (_, close) = ui.row().absolute().right(4).top(3).w(44).h(44)
                             .items_center().justify_center().rounded(5)
                             .hover(|s| s.bg(c(theme::HOVER())))
                             .children_with_response(|ui| {

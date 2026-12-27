@@ -42,3 +42,27 @@ pub fn take_changed() -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn self_save_ignored_external_reloads() {
+        let dir = std::env::temp_dir().join("pi-cpui-watch-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("PI_CPUI_AGENT_DIR", &dir);
+        let path = dir.join("pi-cpui-settings.json");
+        // Own save: watcher fires but content matches -> no reload.
+        note_saved("{\"a\":1}");
+        std::fs::write(&path, "{\"a\":1}").unwrap();
+        CHANGED.store(true, Ordering::Relaxed);
+        assert!(!take_changed());
+        // External edit: content differs -> reload.
+        std::fs::write(&path, "{\"a\":2}").unwrap();
+        CHANGED.store(true, Ordering::Relaxed);
+        assert!(take_changed());
+        // No event -> no reload.
+        assert!(!take_changed());
+    }
+}

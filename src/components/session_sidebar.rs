@@ -275,6 +275,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     let (_, header) = ui
                         .row()
                         .h(28)
+                        .w_fill()
                         .ml(6)
                         .mr(10)
                         .pl(5)
@@ -325,7 +326,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .children_with_response(|ui| {
                                 ui.row()
                                     .h(28)
-                                    .w_fill()
+                                    .w((lay.sidebar_w - 16).max(0))
                                     .pl(20)
                                     .pr(4)
                                     .gap(6)
@@ -406,6 +407,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         let (_, more) = ui
                             .row()
                             .h(24)
+                            .w_fill()
                             .ml(6)
                             .mr(6)
                             .pl(20)
@@ -428,6 +430,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 let (_, open) = ui
                     .row()
                     .h(28)
+                    .w_fill()
                     .ml(6)
                     .mr(10)
                     .pl(5)
@@ -453,6 +456,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         let (_, item) = ui
                             .row()
                             .h(24)
+                            .w_fill()
                             .ml(6)
                             .mr(6)
                             .pl(20)
@@ -471,6 +475,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     let (_, archived) = ui
                         .row()
                         .h(28)
+                        .w_fill()
                         .ml(6)
                         .mr(10)
                         .pl(5)
@@ -502,6 +507,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let (_, item) = ui
                                 .row()
                                 .h(24)
+                                .w_fill()
                                 .ml(6)
                                 .mr(6)
                                 .pl(20)
@@ -880,6 +886,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             // icon 14, name 12px.
                             let fresp = ui.row()
                                 .h(24)
+                                .w((lay.sidebar_w - 12).max(0))
                                 .ml(6)
                                 .mr(6)
                                 .pl(8 + depth * 14)

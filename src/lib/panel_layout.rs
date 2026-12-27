@@ -112,7 +112,7 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
         0
     } else {
         clamp_panel_width(
-            SIDEBAR_DEFAULT_WIDTH,
+            shell.sidebar_width.unwrap_or(SIDEBAR_DEFAULT_WIDTH),
             SIDEBAR_MIN_WIDTH,
             get_sidebar_max_width(width_f64, false, 0.0),
         ) as i32

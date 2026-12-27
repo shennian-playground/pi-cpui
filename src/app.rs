@@ -25,6 +25,7 @@ pub struct Shell {
     pub queue: Vec<String>,
     pub fps: f32,
     pub sidebar_open: bool,
+    pub sidebar_width: Option<f64>,
     /// pi-web lib/sidebar-open.ts: mobile sheet state separate
     /// from desktop, defaults closed.
     pub sidebar_open_mobile: bool,
@@ -86,6 +87,7 @@ impl Default for Shell {
             queue: Vec::new(),
             fps: 60.0,
             sidebar_open: true,
+            sidebar_width: None,
             sidebar_open_mobile: false,
             expanded_tools: std::collections::HashSet::new(),
             last: Instant::now(),
@@ -520,6 +522,20 @@ impl App for Shell {
             ui.separator();
             ui.row().fill().children(|ui| {
                 view::sidebar(self, ui);
+                // panel-resize-handle.sidebar-resize-handle: 6px drag
+                // strip, col-resize cursor, width clamped 180..480.
+                if self.sidebar_open {
+                    let (_, hresp) = ui.column().w(6).h_fill()
+                        .children_with_response(|_| {});
+                    if hresp.hovered() || hresp.pressed() {
+                        ui.set_cursor(cpui::CursorIcon::ResizeColumn);
+                    }
+                    if hresp.pressed() {
+                        if let Some((px, _)) = ui.pointer() {
+                            self.sidebar_width = Some((px as f64).clamp(180.0, 480.0));
+                        }
+                    }
+                }
                 view::chat(self, ui);
                 let turns: Vec<usize> = self
                     .messages

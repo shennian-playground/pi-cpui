@@ -386,11 +386,15 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             if dresp.hovered() || dresp.pressed() {
                 ui.set_cursor(cpui::CursorIcon::ResizeRow);
             }
+            if !dresp.pressed() && shell.dragging_files {
+                shell.dragging_files = false;
+                shell.cfg.save();
+            }
             if dresp.pressed() {
                 if let Some((_, py)) = ui.pointer() {
                     let top = theme::TOP_BAR_H as f32 + 1.0;
                     let share = 1.0 - ((py - top) / panel_h).clamp(0.15, 0.85);
-                    shell.files_share = Some(share); shell.cfg.values.insert("files-share", share); shell.cfg.save();
+                    shell.files_share = Some(share); shell.cfg.values.insert("files-share", share); shell.dragging_files = true;
                 }
             }
 

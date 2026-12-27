@@ -26,6 +26,8 @@ pub struct Shell {
     pub fps: f32,
     pub sidebar_open: bool,
     pub sidebar_width: Option<f64>,
+    pub dragging_sidebar: bool,
+    pub dragging_files: bool,
     pub files_share: Option<f32>,
     /// pi-web lib/sidebar-open.ts: mobile sheet state separate
     /// from desktop, defaults closed.
@@ -93,6 +95,8 @@ impl Default for Shell {
             fps: 60.0,
             sidebar_open: true,
             sidebar_width,
+            dragging_sidebar: false,
+            dragging_files: false,
             files_share,
             sidebar_open_mobile: false,
             expanded_tools: std::collections::HashSet::new(),
@@ -547,8 +551,12 @@ impl App for Shell {
                         if let Some((px, _)) = ui.pointer() {
                             let w = (px as f64).clamp(180.0, 480.0);
                             self.sidebar_width = Some(w);
-                            self.cfg.values.insert("sidebar-width", w as f32); self.cfg.save();
+                            self.cfg.values.insert("sidebar-width", w as f32);
+                            self.dragging_sidebar = true;
                         }
+                    } else if self.dragging_sidebar {
+                        self.dragging_sidebar = false;
+                        self.cfg.save();
                     }
                 }
                 view::chat(self, ui);

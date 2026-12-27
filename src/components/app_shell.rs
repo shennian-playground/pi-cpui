@@ -1323,9 +1323,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 for (label, icon, panel) in actions {
                     let shown = if compact_cells { "" } else { label };
                     // AppShell:2266 sessionHasBranches gates the cell.
-                    if label == "分支" {
-                        continue;
-                    }
+
                     // Web cell widths are border-box incl their 1px right
                     // border: content = outer - 1, then vsep.
                     let cell_w = if compact_cells { 36 } else { match label {
@@ -1337,6 +1335,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     let clicked = match label {
                         "完整历史" => top_cell_web(ui, shown, crate::icons::WebIcon::History, shell.messages.is_empty(), cell_w, 12.0),
                         "生成标题" => top_cell_web(ui, shown, crate::icons::WebIcon::Edit, shell.messages.is_empty(), cell_w, 13.0),
+                        "分支" => top_cell_web(ui, shown, crate::icons::WebIcon::Changes, shell.messages.is_empty(), cell_w, 13.0),
                         "Agents" => top_cell_web(ui, shown, crate::icons::WebIcon::Agents, shell.messages.is_empty(), cell_w, 13.0),
                         "系统" => top_cell_web(ui, shown, crate::icons::WebIcon::System, shell.messages.is_empty(), cell_w, 12.0),
                         "工具" => top_cell_web(ui, shown, crate::icons::WebIcon::Tools, shell.messages.is_empty(), cell_w, 12.0),

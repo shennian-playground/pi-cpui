@@ -548,3 +548,73 @@ pub fn system_sections_from_session_file(path: &str) -> Vec<(String, String)> {
     out.extend(rest);
     out
 }
+
+/// Branch navigator rows from a session transcript: user-message
+/// entries in tree order (depth, preview, on-active-path). Linear
+/// chains compress to their branching/leaf user entry, mirroring
+/// BranchNavigator compressChain.
+pub fn branch_rows_from_session_file(path: &str) -> Vec<(usize, String, bool)> {
+    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
+    // (id, parent, preview) for user entries; all ids for structure.
+    let mut parent_of: std::collections::HashMap<String, Option<String>> = Default::default();
+    let mut children: std::collections::HashMap<String, Vec<String>> = Default::default();
+    let mut preview: std::collections::HashMap<String, String> = Default::default();
+    let mut roots: Vec<String> = Vec::new();
+    let mut last_id = String::new();
+    for line in text.lines() {
+        let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
+        let id = text_of(field(&root, "id"));
+        if id.is_empty() { continue; }
+        let parent = match field(&root, "parentId") {
+            Some(SettingsValue::String(p)) if !p.is_empty() => Some(p.clone()),
+            _ => None,
+        };
+        match &parent {
+            Some(p) => children.entry(p.clone()).or_default().push(id.clone()),
+            None => roots.push(id.clone()),
+        }
+        parent_of.insert(id.clone(), parent);
+        last_id = id.clone();
+        if let Some(message) = field(&root, "message") {
+            if text_of(field(message, "role")) == "user" {
+                let t = message_text(message);
+                let first = t.lines().next().unwrap_or("").trim().to_string();
+                if !first.is_empty() { preview.insert(id, first); }
+            }
+        }
+    }
+    // Active path: last entry up to root.
+    let mut active: std::collections::HashSet<String> = Default::default();
+    let mut cur = Some(last_id);
+    while let Some(id) = cur {
+        if !active.insert(id.clone()) { break; }
+        cur = parent_of.get(&id).cloned().flatten();
+    }
+    // DFS; emit user entries that branch, are leaves, or start a chain.
+    let mut out = Vec::new();
+    let mut stack: Vec<(String, usize)> = roots.iter().rev().map(|r| (r.clone(), 0)).collect();
+    let mut guard = 0usize;
+    while let Some((id, depth)) = stack.pop() {
+        guard += 1;
+        if guard > 200_000 { break; }
+        let kids = children.get(&id).cloned().unwrap_or_default();
+        if let Some(text) = preview.get(&id) {
+            let branching = kids.len() != 1;
+            if branching || active.contains(&id) && kids.is_empty() {
+                out.push((depth, text.clone(), active.contains(&id)));
+            } else if kids.len() == 1 {
+                // compress: only show first user entry of a chain segment
+                let parent_is_user = parent_of.get(&id).cloned().flatten()
+                    .map(|p| preview.contains_key(&p)).unwrap_or(false);
+                if !parent_is_user {
+                    out.push((depth, text.clone(), active.contains(&id)));
+                }
+            }
+        }
+        let child_depth = if kids.len() > 1 { depth + 1 } else { depth };
+        for kid in kids.iter().rev() {
+            stack.push((kid.clone(), child_depth));
+        }
+    }
+    out
+}

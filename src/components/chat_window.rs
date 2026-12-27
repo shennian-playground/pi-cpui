@@ -1725,9 +1725,9 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     let pad_r = if lay.mobile { 16 } else if minimap_col { 26 } else { 62 };
     let mut toggled: Vec<usize> = Vec::new();
 
+    ui.stack().fill().children(|ui| {
     ui.row().fill().children(|ui| {
         ui.column().fill().children(|ui| {
-            top_panel_strip(shell, ui);
             if messages.is_empty() {
                 // pi-web .new-session-hero (globals.css:2505-2600): padding
                 // 0 52 0 16; inner max-width 820 margin auto; brand row
@@ -1877,6 +1877,10 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .h_fill()
                 .children(|_| {});
         }
+    });
+    ui.column().absolute().left(0).top(0).w_fill().children(|ui| {
+        top_panel_strip(shell, ui);
+    });
     });
     for index in toggled {
         if !shell.expanded_tools.remove(&index) {
@@ -3073,6 +3077,46 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
     let Some(panel) = active_top_panel() else {
         return;
     };
+        if panel == TopPanel::Agents {
+            let total_tokens = shell.stats.map(|s| s.2 + s.3 + s.4).unwrap_or(0);
+            let fmt_tokens = |n: u64| if n >= 1_000_000 { format!("{:.1}M", n as f64 / 1e6) } else if n >= 1000 { format!("{:.1}k", n as f64 / 1e3) } else { n.to_string() };
+            ui.column().w(420).bg(c(theme::PANEL())).children(|ui| {
+                ui.row().w_fill().h(52).px(16).items_center().children(|ui| {
+                    ui.text("Agents").text_size(15).font_bold().text_color(c(theme::TEXT()));
+                    ui.spacer();
+                    ui.text(&format!("合计  {} tokens", fmt_tokens(total_tokens))).text_size(12).text_color(c(theme::MUTED()));
+                });
+                ui.row().w_fill().px(16).py(12).gap(12).bg(c(theme::SELECTED())).children(|ui| {
+                    ui.column().gap(4).children(|ui| {
+                        ui.text("主 Agent").text_size(14).font_bold().text_color(c(theme::TEXT()));
+                        ui.text(&shell.model_label).text_size(12).text_color(c(theme::MUTED()));
+                        ui.text(&format!("{} tokens", fmt_tokens(total_tokens))).text_size(12).text_color(c(theme::MUTED()));
+                    });
+                    ui.spacer();
+                    ui.text("当前").text_size(12).text_color(c(theme::MUTED()));
+                });
+            });
+            return;
+        }
+        if panel == TopPanel::Branches {
+            let rows = crate::lib::pi_rpc_events::branch_rows_from_session_file(&shell.selected_path);
+            ui.scroll().w_fill().h(460).bg(c(theme::PANEL())).children(|ui| {
+                ui.column().w_fill().px(12).py(8).children(|ui| {
+                    if rows.is_empty() {
+                        ui.text("（无分支）").text_size(12).text_color(c(theme::MUTED()));
+                    }
+                    for (depth, label, active) in &rows {
+                        ui.row().w_fill().h(30).pl(8 + (*depth as i32) * 22).gap(8).items_center().children(|ui| {
+                            ui.text(if *active { "●" } else { "○" }).text_size(10)
+                                .text_color(c(if *active { theme::ACCENT() } else { theme::DIM() }));
+                            ui.text(label).text_size(12).truncate()
+                                .text_color(c(if *active { theme::TEXT() } else { theme::MUTED() }));
+                        });
+                    }
+                });
+            });
+            return;
+        }
     if matches!(panel, TopPanel::System | TopPanel::Tools) {
         let sections = crate::lib::pi_rpc_events::system_sections_from_session_file(&shell.selected_path);
         if panel == TopPanel::System {

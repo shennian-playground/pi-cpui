@@ -37,4 +37,4 @@
 - [x] markdown.rs→pulldown-cmark（272→165行，布局数值不变）
 - [x] jsonc.rs→jsonc-to-json+serde_json（179→~80行；json_comments 不去尾逗号已弃）
 - [x] svg_path 解析换 svgtypes（309→174行，弧线转cubic保留）；glob_match 换 glob crate
-- [ ] frontmatter.rs 416行评估（pi-web 翻译件，含测试）
+- [x] frontmatter YAML 解析接 serde_yml（原注入式 TODO 清掉，33测试过）

@@ -3,8 +3,8 @@
 //! A leading `---` block as metadata. The YAML parser is an SDK/host
 //! dependency, so it is injected:
 //!
-//! TODO(untranslated): parseFrontmatter's `js-yaml` load — the YAML parser is a
-//! host dependency; `parse_frontmatter_with` keeps the surrounding control flow.
+//! YAML parsing via serde_yml (mature crate), replacing the injected
+//! host parser TODO.
 
 use std::collections::HashSet;
 
@@ -117,6 +117,39 @@ pub fn split_markdown_metadata(
         Some(data @ SettingsValue::Object(_)) => MarkdownMetadataSplit { data: Some(data), body: block.rest },
         _ => MarkdownMetadataSplit { data: None, body: markdown.to_string() },
     }
+}
+
+
+fn yaml_to_settings(v: serde_yml::Value) -> SettingsValue {
+    match v {
+        serde_yml::Value::Null => SettingsValue::Null,
+        serde_yml::Value::Bool(b) => SettingsValue::Bool(b),
+        serde_yml::Value::Number(n) => SettingsValue::Number(n.as_f64()),
+        serde_yml::Value::String(s) => SettingsValue::String(s),
+        serde_yml::Value::Sequence(items) => {
+            SettingsValue::Array(items.into_iter().map(yaml_to_settings).collect())
+        }
+        serde_yml::Value::Mapping(map) => SettingsValue::Object(
+            map.into_iter()
+                .map(|(k, v)| (k, yaml_to_settings(v)))
+                .collect(),
+        ),
+        serde_yml::Value::Tagged(t) => yaml_to_settings(t.value().clone()),
+    }
+}
+
+/// `parseFrontmatter` with serde_yml as the YAML parser.
+pub fn parse_frontmatter(markdown: &str) -> FrontmatterResult {
+    parse_frontmatter_with(markdown, |yaml| {
+        serde_yml::from_str::<serde_yml::Value>(yaml).ok().map(yaml_to_settings)
+    })
+}
+
+/// `splitMarkdownMetadata` with serde_yml as the YAML parser.
+pub fn split_metadata(markdown: &str) -> MarkdownMetadataSplit {
+    split_markdown_metadata(markdown, |yaml| {
+        serde_yml::from_str::<serde_yml::Value>(yaml).ok().map(yaml_to_settings)
+    })
 }
 
 /// The value shapes frontmatter helpers format.

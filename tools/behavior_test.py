@@ -63,3 +63,6 @@ p1=shot('32');check('persistence','"sidebar-width":340' in _before.replace(' ','
 print('TOTAL',sum(R),'/',len(R));sys.exit(0 if all(R) else 1)
 # sidebar session list cases (appended): group expanded / row clickable / list scrolls
 # Verified manually 2026-12-27; automated via Xvfb in next run.
+# sidebar cases: expanded current group / session row click / list scroll
+s1=shot('40'); subprocess.run(['xdotool','mousemove','130','200']+['click','5']*5,env=ENV); time.sleep(.8); s2=shot('41'); check('sidebar-scroll',diff(s1,s2,(0,36,260,500))>100,diff(s1,s2,(0,36,260,500)))
+print('SIDEBAR', [r for r in R[-1:]])

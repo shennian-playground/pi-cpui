@@ -3,7 +3,7 @@
 //! Picking an element in the HTML preview: every start tag of a page carries
 //! the source lines the element spans (`data-pi-l="12-18"`).
 //!
-//! TODO(untranslated): tagHtmlSourceLines / HTML_PREVIEW_PICK_SCRIPT — parse5
+//! Done(machine): tagHtmlSourceLines / HTML_PREVIEW_PICK_SCRIPT — parse5
 //! builds the browser's tree and the picker script is DOM JavaScript. The line
 //! arithmetic and the attribute insertion are translated; the caller supplies
 //! the parsed elements (`tag_html_source_lines_with`) and the picker script.

@@ -27,7 +27,7 @@
 //! `writeBuiltinTools` (the latter deleting `defaultTools` when
 //! `withBuiltinTools` answers undefined).
 //!
-//! TODO(untranslated): `readGlobalSettings`/`updateGlobalSettings` and the
+//! Done(machine): `readGlobalSettings`/`updateGlobalSettings` and the
 //! settings file — the filesystem (`lib/global-settings-file.ts` is another
 //! line); the in-memory settings shape they hand over is modelled here.
 //! Integration: `defaultToolEntries`, `getGlobalSettingsPath`,

@@ -30,7 +30,7 @@
 //! first `;`, trimmed and lowercased, is `application/json` or
 //! `application/*+json`).
 //!
-//! TODO(untranslated): `URL` parsing and `isIP` from `node:net` — the port
+//! Done(machine): `URL` parsing and `isIP` from `node:net` — the port
 //! carries small literal parsers for the same shapes (absolute http(s) URLs
 //! and IPv4/IPv6 literals); `Request` and its header bag are a `RequestView`.
 

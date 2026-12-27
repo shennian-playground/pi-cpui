@@ -4,7 +4,7 @@
 //! request completes, whether its answer is still current, and how a pick
 //! replaces it.
 //!
-//! TODO(untranslated): replaceArgumentCompletion — the native `setRangeText`
+//! Done(machine): replaceArgumentCompletion — the native `setRangeText`
 //! and `afterNativeInput` callbacks live on the textarea host. The pure
 //! replacement and snapshot computation are below.
 

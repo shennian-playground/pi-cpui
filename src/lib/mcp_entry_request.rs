@@ -7,7 +7,7 @@
 //! is read from its file (never a config from the browser) and valid, it does not reference
 //! PI_WEB_PASSWORD, and a project entry's folder is allowed and trusted.
 //!
-//! TODO(untranslated): `Request`/`Response.json` — the route's HTTP answer is `McpEntryRefusal`
+//! Done(machine): `Request`/`Response.json` — the route's HTTP answer is `McpEntryRefusal`
 //! (status + body), and the JSON body a request arrives as is a `ConfigValue`; no HTTP layer
 //! here.
 //! the SDK's agent folder come in as `McpEntryChecks` callbacks and values.

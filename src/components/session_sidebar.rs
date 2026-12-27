@@ -487,22 +487,29 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.text("未找到文件").text_size(11).text_color(c(theme::DIM()));
                             });
                         }
-                        for (name, is_dir) in &entries {
+                        let mut flat: Vec<(String,bool,String,i32)> = Vec::new();
+                        fn walk(shell: &crate::app::Shell, dir: &str, depth: i32, out: &mut Vec<(String,bool,String,i32)>) {
+                            let mut es: Vec<(String,bool)> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.file_type().map(|t| t.is_dir()).unwrap_or(false))).collect()).unwrap_or_default();
+                            es.sort_by(|a,b| b.1.cmp(&a.1).then(a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+                            for (n,d) in es { let full=format!("{dir}/{n}"); out.push((n.clone(),d,full.clone(),depth)); if d && shell.expanded_dirs.contains(&full) { walk(shell,&full,depth+1,out); } }
+                        }
+                        walk(shell, &shell.files_cwd(), 0, &mut flat);
+                        for (name, is_dir, full, depth) in &flat {
                             // File row: h24, pl 8, gap 4, chevron 10,
                             // icon 14, name 12px.
-                            ui.row()
+                            let fresp = ui.row()
                                 .h(24)
                                 .ml(6)
                                 .mr(6)
-                                .pl(8)
+                                .pl(8 + depth * 14)
                                 .pr(8)
                                 .gap(4)
                                 .items_center()
                                 .rounded(4)
                                 .hover(|s| s.bg(c(theme::HOVER())))
-                                .children(|ui| {
+                                .children_with_response(|ui| {
                                     if *is_dir {
-                                        crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 10.0, c(theme::DIM()));
+                                        crate::icons::draw(ui, if shell.expanded_dirs.contains(full) { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 10.0, c(theme::DIM()));
                                         crate::icons::draw(ui, crate::icons::WebIcon::Folder, 14.0, c(theme::MUTED()));
                                     } else {
                                         ui.column().w(10).children(|_| {});
@@ -513,6 +520,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .truncate()
                                         .text_color(c(theme::TEXT()));
                                 });
+                            let fresp = fresp.1;
+                            crate::components::settings_pages::ptr(ui, &fresp);
+                            if fresp.clicked() && *is_dir {
+                                if let Some(i) = shell.expanded_dirs.iter().position(|x| x == full) { shell.expanded_dirs.remove(i); } else { shell.expanded_dirs.push(full.clone()); }
+                            }
                         }
                         });
                         });

@@ -27,7 +27,7 @@ pub struct Shell {
     pub sidebar_open: bool,
     pub sidebar_width: Option<f64>,
     pub dragging_sidebar: bool,
-    pub dragging_files: bool,
+    pub dragging_files: bool, pub expanded_dirs: Vec<String>,
     pub files_share: Option<f32>,
     /// pi-web lib/sidebar-open.ts: mobile sheet state separate
     /// from desktop, defaults closed.
@@ -96,7 +96,7 @@ impl Default for Shell {
             sidebar_open: true,
             sidebar_width,
             dragging_sidebar: false,
-            dragging_files: false,
+            dragging_files: false, expanded_dirs: Vec::new(),
             files_share,
             sidebar_open_mobile: false,
             expanded_tools: std::collections::HashSet::new(),

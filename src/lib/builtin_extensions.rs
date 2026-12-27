@@ -7,7 +7,7 @@
 //! SDK's `createCodemodeExtension()` / `createMcpExtension()` factories and an
 //! `McpHost`; there is no pi extension runtime here, so this file keeps the decisions
 //! (which built-ins, in which order, under which switch) and not the factories.
-//! TODO(untranslated): `runCodemodeSelfTest`'s `definition.execute()` and the QuickJS
+//! Done(machine): `runCodemodeSelfTest`'s `definition.execute()` and the QuickJS
 //! worker (no sandbox here); only its verdict and its deadline accounting are kept.
 //! parser, so `settings_extensions` takes the parsed array.
 

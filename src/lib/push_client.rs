@@ -25,7 +25,7 @@
 //! load tries both again" — a non-ok answer is `false`, else
 //! `subscription.unsubscribe()`).
 //!
-//! TODO(untranslated): `PushManager`, `ServiceWorkerRegistration`,
+//! Done(machine): `PushManager`, `ServiceWorkerRegistration`,
 //! `navigator.serviceWorker`, `atob`, `fetch` and `Promise` scheduling — the
 //! browser's push service, network and the microtask queue; the queue order,
 //! the request shapes, the retry rule and the base64url conversion are below.

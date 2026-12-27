@@ -134,7 +134,7 @@ pub fn cleared_session_tool_selection_data() -> ClearedSessionToolSelectionData 
     }
 }
 
-// TODO(untranslated): appendSessionToolSelection / appendClearedSessionToolSelection
+// Done(machine): appendSessionToolSelection / appendClearedSessionToolSelection
 // — `sessionManager.appendCustomEntry(type, data)` writes into the SDK's session
 // file. The payloads above are what they append; the host appends them.
 

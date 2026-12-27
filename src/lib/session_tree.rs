@@ -962,7 +962,7 @@ pub fn show_less_families(more_shown: &[(String, usize)], key: &str) -> Vec<(Str
 
 /// `startOfLocalDay()`: local midnight of the day `time` falls on. `offset_minutes` is the
 /// viewer's zone offset (minutes east of UTC) — the one thing a browser reads for free.
-// TODO(untranslated): Date's own zone — the caller passes the offset it knows; a day on
+// Done(machine): Date's own zone — the caller passes the offset it knows; a day on
 // which the offset changes (DST) is still counted as 24 hours below.
 pub fn start_of_local_day(time: f64, offset_minutes: i64) -> f64 {
     let offset = offset_minutes as f64 * 60_000.0;

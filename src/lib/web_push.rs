@@ -32,7 +32,7 @@
 //! in its locale, JSON-stringified; a send error with status 404 or 410 drops
 //! that subscription and the state is saved once at the end.
 //!
-//! TODO(untranslated): `webpush.sendNotification`, `webpush.generateVAPIDKeys`,
+//! Done(machine): `webpush.sendNotification`, `webpush.generateVAPIDKeys`,
 //! `existsSync`/`readFileSync`/`mkdirSync`/`writePrivateFileAtomicSync` and
 //! the i18n locale plugins — the push library, the filesystem and the message
 //! tables; the payload shapes, the prune rule (404/410) and every constant are

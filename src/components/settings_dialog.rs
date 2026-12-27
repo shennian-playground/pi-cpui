@@ -270,6 +270,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             if resp.clicked() { shell.sidebar_panel = Some(tab); }
                         }
                     });
+                    return;
                 } else if section == "设置" {
                     // settings-general (settings.css:1787): width 100%, padding
                     // 26px clamp(18px, 4vw, 40px) 40px; children max-width 600

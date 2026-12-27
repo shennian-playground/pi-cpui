@@ -399,10 +399,10 @@ pub fn select_box_dir(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
     let open = cfg.open_select == Some(key);
     ui.stack().w(width).h(34).children(|ui| {
         let (_, resp) = ui.row().w(width).h(34).px(9).rounded(5)
-            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+            .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
             .items_center().justify_between()
             .children_with_response(|ui| {
-                ui.text(options[cur]).text_size(12).truncate().text_color(c(theme::TEXT()));
+                ui.text(options[cur]).text_size(12).truncate().text_color(c(theme::MUTED()));
                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
             });
         ptr(ui, &resp); if resp.clicked() {
@@ -1023,7 +1023,7 @@ fn serif_input(ui: &mut Ui<'_>, cfg: &mut CfgState, width: i32, h: i32, mono: bo
     let key = if mono { "font:mono" } else { "font:ui" };
     let val = cfg.texts.entry(key.to_string()).or_default();
     ui.row().w(width).h(h).px(8).rounded(5)
-        .border(1, c(theme::BORDER())).bg(c(theme::BG())).items_center()
+        .border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_center()
         .children(|ui| {
             let ti = ui.text_input(val).unframed().w_fill().placeholder(placeholder);
             if mono { ti.mono(); }

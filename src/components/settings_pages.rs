@@ -475,7 +475,9 @@ pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32, cfg: &m
             });
             ui.row().h(5).children(|_| {});
             for (i, srv) in mcp_servers().iter().enumerate() {
-                let (dot, badge) = if srv.direct {
+                let failed = cfg.texts.get(&format!("mcp:{}:status", srv.name))
+                    .map(|v| v.starts_with("连接失败")).unwrap_or(false);
+                let (dot, badge) = if failed {
                     (theme::DANGER(), Some(("失败", theme::DANGER())))
                 } else if srv.enabled {
                     (theme::ACCENT(), None)
@@ -555,7 +557,7 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
             ui.spacer();
             ui.row().gap(8).items_center().children(|ui| {
                 if config_button(ui, "创建副本", 0, true, 66) {
-                    cfg.notice = format!("已创建 {pid} 的副本（未持久化）");
+                    cfg.notice = format!("已创建 {pid} 的副本（本地）");
                 }
                 let key = format!("agent:{pid}:enabled");
                 if toggle_switch(ui, cfg.toggle(&key, true)) { cfg.flip(&key, true); }

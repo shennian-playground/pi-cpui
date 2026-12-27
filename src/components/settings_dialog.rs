@@ -705,7 +705,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     .text_color(c(0x182234));
                             });
                         crate::geom::record("save", save.rect());
-                        if save.clicked() { shell.cfg.notice = "已保存（内存，未持久化）".to_string(); }
+                        if save.clicked() { shell.cfg.notice = "已保存（本地设置文件）".to_string(); }
                     } else if let Some(summary) = crate::components::settings_pages::footer_summary(section) {
                         let text = if shell.cfg.notice.is_empty() { summary } else { shell.cfg.notice.clone() };
                         ui.text(&text).text_size(11).truncate().text_color(c(theme::DIM()));

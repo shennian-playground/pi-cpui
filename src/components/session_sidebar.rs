@@ -134,10 +134,28 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     // = 322, sessions 394 (geom divider y430).
     let body_h = (ui.window_size().1 - theme::TOP_BAR_H as f32 - 1.0).max(0.0);
     let panel_h = (body_h - 48.0).max(0.0);
-    let files_h = (panel_h * shell.files_share.unwrap_or(FILES_SECTION_DEFAULT_SHARE as f32))
+    let open_h = (panel_h * shell.files_share.unwrap_or(FILES_SECTION_DEFAULT_SHARE as f32))
         .round()
         .max(FILES_SECTION_MIN_HEIGHT as f32)
         .min((panel_h - SESSIONS_SECTION_MIN_HEIGHT as f32).max(0.0));
+    // Folded, the section is its header row alone at the bottom
+    // (browser probe: files h29, sessions take the rest, no resize
+    // handle); the fold/unfold moves 180ms (SIDEBAR_MOTION_MS).
+    let target_h = if shell.files_collapsed { 29.0 } else { open_h };
+    let files_h = if let Some(start) = shell.files_fold_start {
+        let t = (start.elapsed().as_secs_f32() / 0.180).clamp(0.0, 1.0);
+        if t >= 1.0 {
+            shell.files_fold_start = None;
+            target_h
+        } else {
+            ui.request_repaint();
+            let ease = 1.0 - (1.0 - t).powi(3);
+            shell.files_fold_from + (target_h - shell.files_fold_from) * ease
+        }
+    } else {
+        target_h
+    };
+    shell.files_h_shown = files_h;
     let sessions_h = (panel_h - files_h).max(0.0);
 
     // Visible groups in pi-web order: groups with no live session are
@@ -493,20 +511,29 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.column().h(6).children(|_| {});
             });
             crate::geom::record("sessions_panel", sessions_resp.rect());
-            // panel-resize-handle (row): drag changes files share.
-            let (_, dresp) = ui.column().w_fill().h(6).mt(-6).children_with_response(|_| {});
-            if dresp.hovered() || dresp.pressed() || shell.dragging_files {
-                ui.set_cursor(cpui::CursorIcon::ResizeRow);
-            }
-            if !dresp.pressed() && shell.dragging_files {
-                shell.dragging_files = false;
-                shell.cfg.save();
-            }
-            if dresp.pressed() {
-                if let Some((_, py)) = ui.pointer() {
-                    let top = theme::TOP_BAR_H as f32 + 1.0;
-                    let share = 1.0 - ((py - top) / panel_h).clamp(0.15, 0.85);
-                    shell.files_share = Some(share); shell.cfg.values.insert("files-share", share); shell.dragging_files = true;
+            // panel-resize-handle.sidebar-files-resize-handle: 12px
+            // strip over the section's top edge, drag up/down changes
+            // the files height (growthDirection up, min 220, sessions
+            // keep 120); only while open and done unfolding.
+            if !shell.files_collapsed && shell.files_fold_start.is_none() {
+                let (_, dresp) = ui.column().w_fill().h(12).mt(-12).children_with_response(|_| {});
+                if dresp.hovered() || dresp.pressed() || shell.dragging_files {
+                    ui.set_cursor(cpui::CursorIcon::ResizeRow);
+                }
+                if !dresp.pressed() && shell.dragging_files {
+                    shell.dragging_files = false;
+                    shell.cfg.save();
+                }
+                if dresp.pressed() {
+                    if let Some((_, py)) = ui.pointer() {
+                        let top = theme::TOP_BAR_H as f32 + 1.0;
+                        let want_h = panel_h - (py - top);
+                        let clamped_h = want_h
+                            .max(FILES_SECTION_MIN_HEIGHT as f32)
+                            .min((panel_h - SESSIONS_SECTION_MIN_HEIGHT as f32).max(FILES_SECTION_MIN_HEIGHT as f32));
+                        let share = clamped_h / panel_h.max(1.0);
+                        shell.files_share = Some(share); shell.cfg.values.insert("files-share", share); shell.dragging_files = true;
+                    }
                 }
             }
 
@@ -556,7 +583,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             }
                         });
                     crate::components::settings_pages::ptr(ui, &toggle); if toggle.clicked() {
-                        shell.files_collapsed = !shell.files_collapsed;
+                        let next = !shell.files_collapsed;
+                        shell.set_files_collapsed(next);
                     }
                     ui.spacer();
                     // keys group 7*24 with no gap, right-aligned to the inset.
@@ -601,9 +629,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     // right panel yet, so the real system
                                     // terminal in the cwd stands in.
                                     crate::icons::WebIcon::Terminal => { let cwd=shell.files_cwd(); let _=std::process::Command::new("x-terminal-emulator").current_dir(cwd).spawn(); }
-                                    crate::icons::WebIcon::Upload => { shell.files_collapsed = false; }
+                                    crate::icons::WebIcon::Upload => { shell.set_files_collapsed(false); }
                                     crate::icons::WebIcon::FolderPlus => {
-                                        shell.files_collapsed = false;
+                                        shell.set_files_collapsed(false);
                                         shell.changes_open = false;
                                         shell.file_search.clear();
                                         shell.creating_folder = true;
@@ -620,7 +648,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     }
                                     crate::icons::WebIcon::Changes => {
                                         if shell.files_collapsed {
-                                            shell.files_collapsed = false;
+                                            shell.set_files_collapsed(false);
                                             shell.changes_open = true;
                                         } else {
                                             shell.changes_open = !shell.changes_open;
@@ -628,7 +656,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     }
                                     crate::icons::WebIcon::Search => {
                                         if shell.files_collapsed {
-                                            shell.files_collapsed = false;
+                                            shell.set_files_collapsed(false);
                                             shell.file_search_open = true;
                                         } else {
                                             shell.file_search_open = !shell.file_search_open;
@@ -665,7 +693,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // 模型/技能/设置 open the settings dialog; the sidebar
                 // keeps the file tree (pi-web), no duplicate panel lines.
                 // Folded: only the header row shows (filesCollapsed).
-                if !shell.files_collapsed {
+                if !shell.files_collapsed || shell.files_fold_start.is_some() {
                     // Path box (project-picker is-row): h26, px10, border,
                     // radius 7, bg hover, 11px mono muted; head pad 2/14/2/15.
                     let (_, fh_resp) = ui.row().w_fill().pl(15).pr(14).pt(2).pb(2).children_with_response(|ui| {

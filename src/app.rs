@@ -31,6 +31,10 @@ pub struct Shell {
     // Files section (SessionSidebar.tsx): fold, search field, changes
     // view, new-folder inline row, refresh check, upload notice.
     pub files_collapsed: bool, pub file_search_open: bool,
+    // Fold motion (useSidebarMotion SIDEBAR_MOTION_MS=180): shown
+    // height, where the current fold started, and when.
+    pub files_h_shown: f32, pub files_fold_from: f32,
+    pub files_fold_start: Option<Instant>,
     pub changes_open: bool, pub changes_tree: bool,
     pub creating_folder: bool, pub new_folder_name: String,
     pub refresh_done_until: Option<Instant>, pub file_notice: String,
@@ -105,7 +109,9 @@ impl Default for Shell {
             dragging_files: false, expanded_dirs: Vec::new(),
             show_ignored: cfg.values.get("show-ignored").map(|v| *v > 0.5).unwrap_or(false),
             file_search: String::new(),
-            files_collapsed: false, file_search_open: false,
+            files_collapsed: cfg.values.get("files-collapsed").map(|v| *v > 0.5).unwrap_or(false),
+            file_search_open: false,
+            files_h_shown: 0.0, files_fold_from: 0.0, files_fold_start: None,
             changes_open: false, changes_tree: false,
             creating_folder: false, new_folder_name: String::new(),
             refresh_done_until: None, file_notice: String::new(),
@@ -554,7 +560,7 @@ impl App for Shell {
                 // panel-resize-handle.sidebar-resize-handle: 6px drag
                 // strip, col-resize cursor, width clamped 180..480.
                 if self.sidebar_open {
-                    let (_, hresp) = ui.column().w(6).ml(-6).h_fill()
+                    let (_, hresp) = ui.column().w(12).ml(-12).h_fill()
                         .children_with_response(|_| {});
                     if hresp.hovered() || hresp.pressed() || self.dragging_sidebar {
                         ui.set_cursor(cpui::CursorIcon::ResizeColumn);
@@ -721,6 +727,17 @@ impl Shell {
 }
 
 impl Shell {
+    /// setFilesSectionCollapsed: every fold/unfold (toggle, the keys
+    /// that reveal the files) moves 180ms and persists.
+    pub fn set_files_collapsed(&mut self, collapsed: bool) {
+        if collapsed == self.files_collapsed { return; }
+        self.files_fold_from = self.files_h_shown;
+        self.files_fold_start = Some(Instant::now());
+        self.files_collapsed = collapsed;
+        self.cfg.values.insert("files-collapsed", if collapsed { 1.0 } else { 0.0 });
+        self.cfg.save();
+    }
+
     pub fn toggle_sidebar_panel(&mut self, name: &'static str) {
         // Settings entry restores the last section (web settings-navigation).
         let name = if name == "设置" { self.cfg.section } else { name };

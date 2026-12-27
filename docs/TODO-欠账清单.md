@@ -58,3 +58,10 @@
 - MCP 测试连接按钮无头点验：中心 (1034,150) 点击 diff=3288，状态行更新，坐标确认。
 - TODO(untranslated) 现 502 处/365 文件，多为浏览器专属或已在他处实现（不要类），逐个分类标注未做。
 - 仍剩：视觉待人验收、原生 select 菜单不可测、拖拽快速移动桌面实测、TODO 分类标注、behavior_test 补 select/滑块/输入框/拖拽/持久化项。
+
+## TODO(untranslated) 502 分类（2026-12-27，关键词规则自动分档）
+方法：grep 全量 502 条，按注释关键词分三档；规则分不出的标「分不出档」不动。关键词分档是粗分，单条结论以看上下文为准。
+- 能自动验 132：纯逻辑/文件读写（settings/config/session/model/mcp/skill 读写、parse/format/resolve 类），可单测或隔离目录验。例：api_models_default_route settings、getAllowedFileRoots、getRpcSession。
+- 只能人验 16：Windows 路径 9（本机 Linux 无环境）+ 真账号授权 7（OAuth/auth/token）。例：resolveBashOutputPath、resolveModelDiscoveryAuth、buildOAuthProviderList。
+- 不可测 254：浏览器/DOM 专属 176（JSX/DOM/React hook/localStorage，CPUI 无对应面）+ Node/服务端专属 78（fs/child_process/fetch/Next route，CPUI 走 pi-rust/本地文件）。例：layout JSX tree、api_files_path Node body、fetchCatalog。
+- 分不出档 100：注释太短或关键词不命中，待人工看上下文，例：AbortSignal itself、the whole edit、confirm the value。未动。

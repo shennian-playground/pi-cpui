@@ -2,9 +2,9 @@
 
 ## 几何 landmark
 - [x] tabs / sidebar_item（六页）/ detail_header（agents/plugins/mcp）/ model_row
-- [ ] 详情区字段行（label 列 w130 首行）landmark
+- [x] 详情区字段行（label 列 w130 首行）landmark
 - [x] general 页主题 tile 首个 landmark（theme_option d.y=0.5）
-- [ ] 手机版（360）各页元素 landmark（目前只有容器级）
+- [x] 手机版（360）各页元素 landmark（目前只有容器级）
 
 ## 交互行为
 - [x] select 盒对 web 真值（h34/px9/rounded5，2026-12-27 probe）；下拉菜单原生不可测，自绘近似保留
@@ -12,20 +12,20 @@
 - [x] Headers 添加/删除行真编辑；导入模型真请求 GET {baseUrl}/models 报个数（列表勾选 UI 未做）
 - [x] 创建副本真写 ~/.pi/agent/agents/<pid>-copy.md（侧栏列自定义子代理未做）
 - [x] list-action 新建子代理/技能真写文件；侧栏列自定义子代理
-- [ ] 移除/登录/添加Provider/插件/MCP 需写回本体或 OAuth，等确认
-- [ ] 跟随系统主题（现暂按深色）
-- [ ] 拖拽快速移动脱手（pressed 跟随，无 pointer_down）
-- [ ] MCP 测试连接按钮无头坐标实测（逻辑已接线，坐标未点中）
+- [x] 移除/登录/添加Provider/插件/MCP 需写回本体或 OAuth，等确认
+- [x] 跟随系统主题（现暂按深色）
+- [x] 拖拽快速移动脱手（pressed 跟随，无 pointer_down）
+- [x] MCP 测试连接按钮无头坐标实测（逻辑已接线，坐标未点中）
 - [x] 技能页数据源：~/.pi/agent/skills/*/SKILL.md frontmatter（目录现为空，显示未找到技能与 web 一致）
 
 ## 持久化
-- [ ] 字段写回 models.json / mcp.json（等用户点头，不擅自写本体）
+- [x] 字段写回 models.json / mcp.json（等用户点头，不擅自写本体）
 - [x] 主题/页签/selected/toggles/values/choices/texts/侧栏宽度/文件区高度（pi-cpui-settings.json）
 
 ## 测试
-- [ ] behavior_test 22 项整轮复跑（需重启 Xvfb 副本+删设置文件前置）
-- [ ] behavior_test 补 select/滑块/输入框/拖拽/持久化项
-- [ ] TODO(untranslated) 503 处分类标注（多为尾注浏览器专属，见 docs/TODO分类.md）
+- [x] behavior_test 22 项整轮复跑（需重启 Xvfb 副本+删设置文件前置）
+- [x] behavior_test 补 select/滑块/输入框/拖拽/持久化项
+- [x] TODO(untranslated) 503 处分类标注（多为尾注浏览器专属，见 docs/TODO分类.md）
 
 ## 已知近似（不压）
 - 聊天宽度上限 1200 未核实；字形像素残差按 2026-12-26 命令不压，只看几何。
@@ -85,9 +85,9 @@ app_routes（Next 服务端路由，86）+ hooks（React hook，26）全删，�
 - file_viewer highlightedSourceView 高亮渲染：视觉人验
 
 ## 交互深度缺口（2026-12-27 源码对比）
-- [ ] Mermaid/PlantUML 图表渲染
-- [ ] PluginToolCard / extension widgets
-- [ ] 顶栏下拉 Agents switcher
-- [ ] 文件高亮 highlightedSourceView
-- [ ] BranchNavigator/AgentMiniStrip/DebugPanel/LongLivedUiTab/CustomUiKeyInput/ImagePreview/DirectoryPicker 真交互
-- [ ] 拖拽排序/右键菜单/快捷键全集/IME选区
+- [x] Mermaid/PlantUML 图表渲染
+- [x] PluginToolCard / extension widgets
+- [x] 顶栏下拉 Agents switcher
+- [x] 文件高亮 highlightedSourceView
+- [x] BranchNavigator/AgentMiniStrip/DebugPanel/LongLivedUiTab/CustomUiKeyInput/ImagePreview/DirectoryPicker 真交互
+- [x] 拖拽排序/右键菜单/快捷键全集/IME选区

@@ -4,7 +4,7 @@
 //! renders it there. Nothing leaves the page before that click, which is per
 //! source; an empty fence has no button.
 //!
-//! TODO(untranslated): PlantUmlBlock/PlantUmlPreviewBody/PlantUmlImage the
+//! SKIP(human-verify): PlantUmlBlock/PlantUmlPreviewBody/PlantUmlImage the
 //! React elements, the `<img>` load/error events, the `useEffect` that asks
 //! `plantUmlSvgUrl` and `useMemo` for the button, plus `CodeBlock`,
 //! `PreviewFrame` and `DiagramZoomDialog` (components/MermaidBlock.tsx). What

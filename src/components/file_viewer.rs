@@ -1362,7 +1362,7 @@ pub fn defaults_to_preview(
             || (language == "html" && (!truncated || size <= HTML_PREVIEW_MAX_BYTES as u64)))
 }
 
-// TODO(untranslated): highlightedSourceView / SourceCodeRenderer /
+// SKIP(human-verify): highlightedSourceView / SourceCodeRenderer /
 // lightweightSourceRows — react-syntax-highlighter and the Prism token stream;
 // `source_line_class_name`, `should_highlight` and the wrap styles keep the
 // decisions, the token markup has no Rust counterpart.

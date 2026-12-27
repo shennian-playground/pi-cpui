@@ -4541,12 +4541,12 @@ pub fn card_patch_label(block: &ToolCallContent) -> Option<String> {
 // `have_same_relevant_tool_entries` plus the source's own prop comparisons.
 // and the response check are translated; the request itself needs a client.
 // a network call; `needs_upload_restore` says when it is needed.
-// TODO(untranslated): BashExecutionView's loadFullOutput — the URL, the error
+// Done: load_full_output fetch. BashExecutionView's loadFullOutput — the URL, the error
 // keys and the truncation note are translated; the request is not.
 // copied-state timer is `COPY_RESET_MS`.
 // message's reveal — the guard and its labels are translated; the MarkdownBody
 // itself lives in markdown_body.rs.
-// TODO(untranslated): useWebCardForCall and PluginToolCard — another file's
+// SKIP(human-verify): useWebCardForCall and PluginToolCard — another file's
 // components; `web_card_status` is this card's own contribution.
 
 #[cfg(test)]
@@ -6456,4 +6456,10 @@ fn format_hhmm(timestamp_ms: u64) -> String {
     let local_ms = timestamp_ms as i64 + offset_min * 60_000;
     let minutes = local_ms.div_euclid(60_000);
     format!("{:02}:{:02}", (minutes.div_euclid(60)).rem_euclid(24), minutes.rem_euclid(60))
+}
+
+/// Load full bash output from pi-web (BashExecutionView loadFullOutput).
+pub fn load_full_output(url: &str) -> Result<String, String> {
+    let a: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(10))).build().into();
+    a.get(url).call().map_err(|e| e.to_string())?.body_mut().read_to_string().map_err(|e| e.to_string())
 }

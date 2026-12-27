@@ -636,21 +636,22 @@ edit_area(ui, cfg, &format!("agent:{pid}:prompt"), 195, pprompt);
         ui.column().w_fill().gap(8).children(|ui| {
             field_label(ui, "资源");
             ui.row().gap(16).children(|ui| {
-                for label in ["加载技能", "加载扩展"] {
+                for label in ["加载技能", "加载扩展", "连接 MCP 服务器"] {
                     let key = format!("agent:{pid}:{label}");
                     if checkbox_row(ui, label, cfg.toggle(&key, false)) { cfg.flip(&key, false); }
                 }
             });
         });
-        ui.column().w_fill().gap(8).children(|ui| {
+        ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "代码模式");
-            ui.text("「跟随父会话」沿用父会话当前的代码模式启用状态。")
-                .text_size(11).truncate().text_color(c(theme::MUTED()));
+            select_box_dir(ui, cfg, "agent-codemode", &["跟随父会话", "启用", "禁用"], 180, true);
+            ui.text("「跟随父会话」沿用父会话当前的代码模式启用状态。代码模式内的工具权限仍取自此配置的工具列表。更改对之后新建的子代理生效。")
+                .text_size(11).line_height(16.0).text_color(c(theme::MUTED()));
         });
         ui.row().w_fill().gap(12).children(|ui| {
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "指定模型");
-                select_box_dir(ui, cfg, "agent-model", &["跟随父会话", "启用", "禁用"], 258, true);
+                select_box_dir(ui, cfg, "agent-model", &["跟随父会话"], 258, true);
             });
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "思考级别");
@@ -661,6 +662,12 @@ edit_area(ui, cfg, &format!("agent:{pid}:prompt"), 195, pprompt);
                 field_label(ui, "最大轮次");
                 edit_field(ui, cfg, &format!("agent:{pid}:max-turns"), 32, true, "继承父会话");
             });
+        });
+        ui.row().gap(16).children(|ui| {
+            for label in ["继承父会话上下文", "默认在后台运行"] {
+                let key = format!("agent:{pid}:{label}");
+                if checkbox_row(ui, label, cfg.toggle(&key, false)) { cfg.flip(&key, false); }
+            }
         });
     });
 }

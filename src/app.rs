@@ -122,7 +122,7 @@ impl Default for Shell {
             commands: Vec::new(),
             archived_ids: archived_ids_std(),
             pinned_ids: pinned_ids_std(),
-            cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| ".".to_string()),
+            cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| ".".into())),
             jump_row: None,
             more_shown: Default::default(),
             group_expansion: Default::default(),

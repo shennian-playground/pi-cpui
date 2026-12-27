@@ -177,9 +177,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             .items_center().justify_center().rounded(5)
                             .hover(|s| s.bg(c(theme::HOVER())))
                             .children_with_response(|ui| {
-                                ui.text("×").text_size(24).text_color(c(theme::MUTED()));
+                                ui.text("×").text_size(24).text_color(c(if crate::components::settings_pages::hover_is("close") { theme::TEXT() } else { theme::MUTED() }));
                             });
                         crate::geom::record("close", close.rect());
+                        crate::components::settings_pages::set_hover("close", close.hovered());
+                        crate::components::settings_pages::ptr(ui, &close);
                         if close.clicked() {
                             shell.sidebar_panel = Some("文件");
                         }

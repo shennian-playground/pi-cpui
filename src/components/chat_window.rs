@@ -1710,7 +1710,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     // web hero inner = min(820, chatW - 16 - 52) desktop, chatW - 32 mobile.
     let hero_w = if messages.is_empty() {
         (lay.width as i32 - lay.sidebar_w - if lay.mobile { 32 } else { 68 })
-            .min(820)
+            .min(lay.content_w)
             .max(280)
     } else {
         lay.content_w

@@ -135,7 +135,12 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
     let avail = width as i32 - sidebar_w
         - if minimap { theme::MINIMAP_W + 10 } else { 0 }
         - 32;
-    let content_w = theme::CONTENT_W.min(avail).max(280);
+    // Settings 聊天内容宽度 slider (cfg chat-width pct, web range
+    // 820..2000) drives the column; unset keeps the web 820 default.
+    let want = shell.cfg.values.get("chat-width")
+        .map(|pct| (820.0 + pct.clamp(0.0, 1.0) * 1180.0) as i32)
+        .unwrap_or(theme::CONTENT_W);
+    let content_w = want.min(avail).max(280);
     Layout { width, mobile, compact, sidebar_w, content_w, minimap }
 }
 

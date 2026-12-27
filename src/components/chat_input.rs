@@ -55,7 +55,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let scrollbar = if transcript_shown && !lay.mobile { 10 } else { 0 };
     let inner = (lay.width as i32 - lay.sidebar_w
         - if lay.mobile { 32 } else { 16 + 52 + scrollbar }).max(280);
-    let box_w = theme::CONTENT_W.min(inner);
+    let box_w = lay.content_w.min(inner);
     let pr = if lay.mobile { 16 } else { 52 + scrollbar - if minimap_col { 36 } else { 0 } };
     let (_, composer_resp) = ui.row().w_fill().justify_center().pl(16).pr(pr).pt(0).pb(8).children_with_response(|ui| {
         // web: composer_row bottom 752, controls y760 h32 (gap 8).

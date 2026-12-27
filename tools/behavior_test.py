@@ -54,7 +54,9 @@ d2=shot('31');check('drag-sidebar',diff(d1,d2,(240,36,380,800))>1000,diff(d1,d2,
 import json as _j,pathlib as _pl
 _cfg=_pl.Path.home()/'.pi/agent/pi-cpui-settings.json'
 _before=_cfg.read_text() if _cfg.exists() else ''
-subprocess.run(['pkill','-f','pi-cpui$'],env=ENV);time.sleep(1)
+# Kill only Xvfb instance by pid; never pkill by name (kills desktop :0).
+_pid=subprocess.run(['xdotool','search','--name','Pi','getwindowpid'],env=ENV,capture_output=True,text=True).stdout.strip().splitlines()
+[os.kill(int(x),15) for x in _pid if x.isdigit()];time.sleep(1)
 subprocess.Popen(['./target/debug/pi-cpui'],cwd='/mnt/shared/pi-cpui',env=dict(ENV,PI_CPUI_SESSIONS_DIR='/tmp/pi-cpui-demo-sessions',PI_CPUI_CWD='/tmp'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
 time.sleep(4);subprocess.run(['xdotool','search','--name','Pi','windowsize','1280','800'],env=ENV);time.sleep(1)
 p1=shot('32');check('persistence','"sidebar-width":340' in _before.replace(' ',''),f"cfg={len(_before)}")

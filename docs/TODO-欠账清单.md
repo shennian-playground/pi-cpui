@@ -42,3 +42,4 @@
 ## behavior_test 复跑 2026-12-27 14:12（只报不修）
 - 7/22 PASS：agents-tab/mcp-tab/model-tab/model-row/general-scroll/close/reopen。
 - FAIL 15：tab-hover/light-tile(1310)/dark-tile-back/zenburn-ring/agents-gp/agents-plan/sidebar-hover/switch-off/switch-on/mcp-context7/mcp-codemode/plugins-src/provider-switch/esc-close/backdrop-close(2257)，多为 diff=0 点击未落点，疑无头坐标/窗口状态问题，待查。
+- switch-on 定论 2026-12-27：web rect x1127 y209 w32 h18 中心 (1143,218) 与脚本点击一致，坐标没错；元素已渲染（截图该点像素 (164,194,244) 开关开态色）；HEAD 与 42f0a1a 父提交 fedec48 单用例均 diff=0，非最近 4 提交回归，属既有点击失效（元素在、点不动）。

@@ -487,9 +487,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     ui.column().gap(0).children(|ui| {
                                     let mut flat = 0usize;
                                     for (provider, ids) in &groups {
-                                        ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5)
+                                        let (_, presp) = ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5)
                                             .bg(c(theme::SELECTED()))
-                                            .children(|ui| {
+                                            .children_with_response(|ui| {
                                                 crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::DIM()));
                                                 ui.text(provider).text_size(row_fs).font_bold().truncate();
                                                 ui.spacer();
@@ -499,6 +499,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 ui.text(&format!("{}/{}", en, ids.len()))
                                                     .text_size(10).mono().text_color(c(theme::DIM()));
                                             });
+                                        crate::geom::record_first("cfg_sidebar_item", presp.rect());
                                         for (id, reasoning) in ids {
                                             let idx = flat; flat += 1;
                                             let sel = shell.cfg.selected.get("模型").copied() == Some(idx);

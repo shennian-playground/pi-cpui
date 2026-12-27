@@ -521,6 +521,7 @@ fn mcp_sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: u32, muted:
             ui.text(text).text_size(10).text_color(c(color));
         }
     });
+    crate::geom::record_first("cfg_sidebar_item", resp.rect());
     ptr(ui, &resp); resp.clicked()
 }
 

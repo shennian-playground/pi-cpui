@@ -34,6 +34,6 @@
 - [x] 加 serde/serde_json/ureq/pulldown-cmark（33 包，首次编译 +52s）
 - [x] fetch_models curl→ureq+serde_json
 - [x] CfgState 手写 JSON→serde_json
-- [ ] markdown.rs→pulldown-cmark
+- [x] markdown.rs→pulldown-cmark（272→165行，布局数值不变）
 - [ ] jsonc.rs→成熟 JSONC 库（serde_json 不支持注释）
 - [ ] svg_path 评估 resvg/lyon（渲染对齐类，慎换）

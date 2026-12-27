@@ -494,6 +494,7 @@ impl Shell {
                         self.conversation.rows =
                             crate::lib::pi_rpc_events::rows_from_get_messages(line);
                         changed = true;
+                        let _ = agent.send_command("get_session_stats", "");
                         continue;
                     }
                 }

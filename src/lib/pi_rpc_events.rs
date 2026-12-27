@@ -523,6 +523,20 @@ fn edit_diff(args: Option<&SettingsValue>) -> String {
 /// them as system messages with named sections; latest value wins,
 /// ordered as the prompt assembles them.
 pub fn system_sections_from_session_file(path: &str) -> Vec<(String, String)> {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(String, std::time::SystemTime, Vec<(String, String)>)>> = Mutex::new(None);
+    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((p, t, v)) = &*guard {
+            if p == path && *t == mtime { return v.clone(); }
+        }
+    }
+    let value = system_sections_uncached(path);
+    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, value.clone())); }
+    value
+}
+
+fn system_sections_uncached(path: &str) -> Vec<(String, String)> {
     const ORDER: [&str; 12] = [
         "preamble", "tools", "rules", "docs", "project_context", "skills",
         "model", "cwd", "codemode", "mcp_servers", "append", "custom",
@@ -554,6 +568,20 @@ pub fn system_sections_from_session_file(path: &str) -> Vec<(String, String)> {
 /// chains compress to their branching/leaf user entry, mirroring
 /// BranchNavigator compressChain.
 pub fn branch_rows_from_session_file(path: &str) -> Vec<(usize, String, bool)> {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(String, std::time::SystemTime, Vec<(usize, String, bool)>)>> = Mutex::new(None);
+    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((p, t, v)) = &*guard {
+            if p == path && *t == mtime { return v.clone(); }
+        }
+    }
+    let value = branch_rows_uncached(path);
+    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, value.clone())); }
+    value
+}
+
+fn branch_rows_uncached(path: &str) -> Vec<(usize, String, bool)> {
     let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
     // (id, parent, preview) for user entries; all ids for structure.
     let mut parent_of: std::collections::HashMap<String, Option<String>> = Default::default();

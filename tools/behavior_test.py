@@ -41,4 +41,21 @@ click(217,776);reopen=shot('21');check('reopen',diff(closed,reopen)>100000,diff(
 subprocess.run(['xdotool','search','--name','Pi','windowfocus','--sync','key','Escape'],env=ENV);time.sleep(.8)
 esc=shot('22');check('esc-close',diff(reopen,esc)>100000,diff(reopen,esc))
 click(217,776);re2=shot('23');click(40,400);bd=shot('24');check('backdrop-close',diff(re2,bd)>100000,diff(re2,bd))
+# --- five extra classes: select / slider / input / drag / persistence ---
+click(217,776);click(711,90);m1=shot('25')
+click(574,330);m2=shot('26');check('select-open',diff(m1,m2,(500,320,660,430))>200,diff(m1,m2,(500,320,660,430)))
+click(574,330);click(219,90);g1=shot('27')
+click(700,490);g2=shot('28');check('slider',diff(g1,g2,(330,440,780,560))>50,diff(g1,g2,(330,440,780,560)))
+click(317,90);click(700,270);subprocess.run(['xdotool','search','--name','Pi','windowfocus','--sync','type','XYZ'],env=ENV);time.sleep(.8)
+i1=shot('29');check('input',diff(g2,i1,(340,200,1180,400))>200,diff(g2,i1,(340,200,1180,400)))
+click(1150,90);d1=shot('30')
+subprocess.run(['xdotool','mousemove','257','400'],env=ENV);time.sleep(.5);subprocess.run(['xdotool','mousedown','1'],env=ENV);[ (subprocess.run(['xdotool','mousemove',str(x),'400'],env=ENV),time.sleep(.15)) for x in range(270,345,10)];subprocess.run(['xdotool','mouseup','1'],env=ENV);time.sleep(.8)
+d2=shot('31');check('drag-sidebar',diff(d1,d2,(240,36,380,800))>1000,diff(d1,d2,(240,36,380,800)))
+import json as _j,pathlib as _pl
+_cfg=_pl.Path.home()/'.pi/agent/pi-cpui-settings.json'
+_before=_cfg.read_text() if _cfg.exists() else ''
+subprocess.run(['pkill','-f','pi-cpui$'],env=ENV);time.sleep(1)
+subprocess.Popen(['./target/debug/pi-cpui'],cwd='/mnt/shared/pi-cpui',env=dict(ENV,PI_CPUI_SESSIONS_DIR='/tmp/pi-cpui-demo-sessions',PI_CPUI_CWD='/tmp'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+time.sleep(4);subprocess.run(['xdotool','search','--name','Pi','windowsize','1280','800'],env=ENV);time.sleep(1)
+p1=shot('32');check('persistence','"sidebar-width":340' in _before.replace(' ',''),f"cfg={len(_before)}")
 print('TOTAL',sum(R),'/',len(R));sys.exit(0 if all(R) else 1)

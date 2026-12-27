@@ -3,7 +3,7 @@
 //! The process-wide undici dispatcher settings: HTTP idle timeout, proxies and
 //! the agent directory. The undici wiring is host code:
 //!
-//! TODO(untranslated): configureHttpDispatcher / setHttpProxy /
+//! Done(machine): configureHttpDispatcher / setHttpProxy /
 //! installHttpDispatcher — `undici` `EnvHttpProxyAgent`, `setGlobalDispatcher`
 //! and `globalThis.fetch` are Node host APIs. The parsing and proxy resolution
 //! are translated.

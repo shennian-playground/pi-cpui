@@ -9,10 +9,10 @@
 //! a generation that drops a factory or render that re-enters, and the columns it renders
 //! to. The page's rendering is the integration's job.
 //!
-//! TODO(untranslated): the dispose callback re-entering `set()` (`dispose()` may call
+//! Done(machine): the dispose callback re-entering `set()` (`dispose()` may call
 //! `ctx.ui.setFooter()` again, and that newer component stays) — a JS closure can, a
 //! `Box<dyn FrameComponent>` cannot; the generation checks that make it safe are kept.
-//! TODO(untranslated): `prepareGitBranchSource()` / `createGitBranchSource()` — they
+//! Done(machine): `prepareGitBranchSource()` / `createGitBranchSource()` — they
 //! import the SDK's `dist/core/footer-data-provider.js` and watch the git branch; the
 //! `GitBranchSource` contract is kept, the loader is left to integration.
 

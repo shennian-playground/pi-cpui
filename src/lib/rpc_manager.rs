@@ -85,7 +85,7 @@
 //! wrappers that suppress completion notifications; `openParentModelRuntime
 //! (entries)` — the parent session's runtime while alive.
 //!
-//! TODO(untranslated): `startRpcSession`'s SDK construction (the rest of the
+//! Done(machine): `startRpcSession`'s SDK construction (the rest of the
 //! source: `DefaultResourceLoader`, `createAgentSessionServices`,
 //! `SettingsManager`, `SessionManager`, `AgentSessionWrapper` creation,
 //! extension wiring, deferred models and subagent controller) — the pi SDK

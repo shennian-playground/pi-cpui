@@ -730,7 +730,7 @@ pub fn refuse_read_only_worktree_isolation(selection: Option<&[String]>) -> Resu
     Err("This session uses a read-only tool selection, so it cannot create a git worktree for an isolated subagent. Omit isolation: \"worktree\", or switch the session to a preset that allows changes.".to_string())
 }
 
-// TODO(untranslated): the SDK — `createSubagentController()`'s dispatch (`registerSession`,
+// Done(machine): the SDK — `createSubagentController()`'s dispatch (`registerSession`,
 // `reopenSession`, the queue's promises, `prepareMcpForRun`), `installTurnLimiter()`'s
 // `end`/steering hooks, `persistChildSession()`/`recordResult()`/`childModelRuntime()`,
 // `parentContextText()`'s `buildSessionContext()` call (the clipping itself is

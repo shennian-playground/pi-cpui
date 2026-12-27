@@ -3,7 +3,7 @@
 //! Git status and one file's diff for the file explorer. Git children run
 //! synchronously here; the async batching of untracked-file reads is host work.
 //!
-//! TODO(untranslated): the AbortSignal cancellation and the async read
+//! Done(machine): the AbortSignal cancellation and the async read
 //! concurrency (`yieldToEventLoop`, `Promise.all` workers) — requests cannot
 //! be aborted through a Rust child from this module. The scan stops between
 //! files when `cancelled` returns true.

@@ -19,3 +19,14 @@ pub mod tokens;
 pub mod view;
 pub mod hooks;
 pub mod app_routes;
+
+
+/// Agent config dir: PI_CPUI_AGENT_DIR overrides ~/.pi/agent so tests
+/// run against an isolated copy and never touch the real config.
+pub fn agent_dir() -> String {
+    if let Ok(d) = std::env::var("PI_CPUI_AGENT_DIR") {
+        if !d.is_empty() { return d; }
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    format!("{home}/.pi/agent")
+}

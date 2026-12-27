@@ -71,9 +71,9 @@ impl Default for Shell {
             _ => (spawn_agent(PiBinary::Pi), Vec::new()),
         };
         let groups = if agent.is_some() {
-            let home = std::env::var("HOME").unwrap_or_default();
+            let agent = crate::agent_dir();
             let dir = std::env::var("PI_CPUI_SESSIONS_DIR")
-                .unwrap_or_else(|_| format!("{home}/.pi/agent/sessions"));
+                .unwrap_or_else(|_| format!("{agent}/sessions"));
             crate::lib::session_list_scanner::group_session_rows(
                 crate::lib::session_list_scanner::scan_session_list_std(&dir),
             )
@@ -391,9 +391,9 @@ impl Shell {
     fn advance_stream(&mut self) {
         if self.agent.is_some() && self.last_scan.elapsed().as_secs() >= 5 {
             self.last_scan = Instant::now();
-            let home = std::env::var("HOME").unwrap_or_default();
+            let agent = crate::agent_dir();
             let dir = std::env::var("PI_CPUI_SESSIONS_DIR")
-                .unwrap_or_else(|_| format!("{home}/.pi/agent/sessions"));
+                .unwrap_or_else(|_| format!("{agent}/sessions"));
             self.groups = crate::lib::session_list_scanner::group_session_rows(
                 crate::lib::session_list_scanner::scan_session_list_std(&dir),
             );
@@ -568,8 +568,8 @@ impl App for Shell {
 
 /// `projectOrder` from pi-web's state file: the sidebar's group order.
 fn project_order_std() -> Vec<String> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/pi-web-session-state.json");
     let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
     let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else {
         return Vec::new();
@@ -595,8 +595,8 @@ fn pinned_ids_std() -> std::collections::HashSet<String> {
 }
 
 fn archived_ids_std() -> std::collections::HashMap<String, f64> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/pi-web-session-state.json");
     let Ok(text) = std::fs::read_to_string(path) else { return Default::default() };
     let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else {
         return Default::default();
@@ -617,8 +617,8 @@ fn archived_ids_std() -> std::collections::HashMap<String, f64> {
 }
 
 fn session_state_ids_std(key: &str) -> std::collections::HashSet<String> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/pi-web-session-state.json");
     let Ok(text) = std::fs::read_to_string(path) else {
         return Default::default();
     };
@@ -645,8 +645,8 @@ fn session_state_ids_std(key: &str) -> std::collections::HashSet<String> {
 
 /// Archived sessions from pi-web's state file (`archivedAt` entries).
 fn archived_count_std() -> usize {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/pi-web-session-state.json");
     let Ok(text) = std::fs::read_to_string(path) else {
         return 0;
     };
@@ -787,8 +787,8 @@ impl Shell {
                 }
             }
             Some("设置") => {
-                let home = std::env::var("HOME").unwrap_or_default();
-                let path = format!("{home}/.pi/agent/settings.json");
+                let agent = crate::agent_dir();
+                let path = format!("{agent}/settings.json");
                 match std::fs::read_to_string(&path) {
                     Ok(text) => text.lines().take(12).map(str::to_string).collect(),
                     Err(error) => vec![format!("settings.json: {error}")],
@@ -814,8 +814,8 @@ impl Shell {
     }
 
     fn unmark_session(&mut self, session_id: &str, mark_key: &str) {
-        let home = std::env::var("HOME").unwrap_or_default();
-        let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+        let agent = crate::agent_dir();
+        let path = format!("{agent}/pi-web-session-state.json");
         let Ok(text) = std::fs::read_to_string(&path) else { return };
         let Ok(crate::lib::codemode_settings::SettingsValue::Object(mut root)) =
             crate::lib::global_settings_file::parse_json_value(&text) else { return };
@@ -828,8 +828,8 @@ impl Shell {
     }
     pub fn archive_session(&mut self, session_path: &str) { self.mark_session(session_path, "archivedAt"); }
     pub fn unarchive_session(&mut self, session_path: &str) {
-        let home = std::env::var("HOME").unwrap_or_default();
-        let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+        let agent = crate::agent_dir();
+        let path = format!("{agent}/pi-web-session-state.json");
         let session_id = session_path.rsplit('/').next().unwrap_or(session_path)
             .trim_end_matches(".jsonl").rsplit('_').next().unwrap_or(session_path).to_string();
         if let Ok(text) = std::fs::read_to_string(&path) {
@@ -849,8 +849,8 @@ impl Shell {
         // Read-modify-write pi-web's own state file, preserving every
         // top-level key (projects/projectOrder/readAt/revision) so the
         // two clients stay interoperable on the user's real data.
-        let home = std::env::var("HOME").unwrap_or_default();
-        let path = format!("{home}/.pi/agent/pi-web-session-state.json");
+        let agent = crate::agent_dir();
+        let path = format!("{agent}/pi-web-session-state.json");
         let text = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_string());
         let Ok(crate::lib::codemode_settings::SettingsValue::Object(mut root)) =
             crate::lib::global_settings_file::parse_json_value(&text)

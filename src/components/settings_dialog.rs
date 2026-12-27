@@ -47,9 +47,9 @@ pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool,
 /// enabledModels patterns from ~/.pi/agent/settings.json (pi-web
 /// EnabledModelsBanner: enabledTotal/availableTotal over runtime models;
 /// cpui's available set is the models.json providers it renders).
-fn enabled_patterns(home: &str) -> Vec<String> {
+fn enabled_patterns(agent: &str) -> Vec<String> {
     use crate::lib::codemode_settings::SettingsValue as SV;
-    let Ok(text) = std::fs::read_to_string(format!("{home}/.pi/agent/settings.json")) else {
+    let Ok(text) = std::fs::read_to_string(format!("{agent}/settings.json")) else {
         return Vec::new();
     };
     let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) else { return Vec::new() };
@@ -81,10 +81,10 @@ fn glob_match(pattern: &str, text: &str) -> bool {
     inner(pat.as_bytes(), text.as_bytes())
 }
 
-fn model_refs(home: &str) -> Vec<String> {
+fn model_refs(agent: &str) -> Vec<String> {
     use crate::lib::codemode_settings::SettingsValue as SV;
     let mut refs = Vec::new();
-    let Ok(text) = std::fs::read_to_string(format!("{home}/.pi/agent/models.json")) else {
+    let Ok(text) = std::fs::read_to_string(format!("{agent}/models.json")) else {
         return refs;
     };
     let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) else { return refs };
@@ -407,9 +407,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 // enabled-models-banner (EnabledModelsBanner.tsx): shown only
                 // while scoped (patterns non-empty); counts computed from
                 // settings.json patterns over models.json refs, not hardcoded.
-                let home = std::env::var("HOME").unwrap_or_default();
-                let patterns = enabled_patterns(&home);
-                let refs = model_refs(&home);
+                let agent = crate::agent_dir();
+                let patterns = enabled_patterns(&agent);
+                let refs = model_refs(&agent);
                 let enabled_n = refs.iter()
                     .filter(|r| patterns.iter().any(|p| glob_match(p, r))).count();
                 if !patterns.is_empty() {
@@ -442,10 +442,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     // mono 10 badge), 4px/8px divider, then
                                     // custom providers (chip 11 dim + text +
                                     // badge), 30px rows, models pl26.
-                                    let home = std::env::var("HOME").unwrap_or_default();
+                                    let agent = crate::agent_dir();
                                     let mut groups: Vec<(String, Vec<(String, bool)>)> = Vec::new();
                                     if let Ok(text) = std::fs::read_to_string(
-                                        format!("{home}/.pi/agent/models.json")) {
+                                        format!("{agent}/models.json")) {
                                         use crate::lib::codemode_settings::SettingsValue as SV;
                                         if let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) {
                                             if let Some(SV::Object(providers)) =
@@ -494,7 +494,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::DIM()));
                                                 ui.text(provider).text_size(row_fs).font_bold().truncate();
                                                 ui.spacer();
-                                                let pats = enabled_patterns(&home);
+                                                let pats = enabled_patterns(&agent);
                                                 let en = ids.iter().filter(|(id, _)| pats.is_empty()
                                                     || pats.iter().any(|p| glob_match(p, &format!("{provider}/{id}")))).count();
                                                 ui.text(&format!("{}/{}", en, ids.len()))
@@ -610,10 +610,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 });
                                 // Field values from models.json first provider;
                                 // apiKey masked, never shown raw.
-                                let home = std::env::var("HOME").unwrap_or_default();
+                                let agent = crate::agent_dir();
                                 let mut field_values: Vec<(String, String)> = Vec::new();
                                 if let Ok(text) = std::fs::read_to_string(
-                                    format!("{home}/.pi/agent/models.json")) {
+                                    format!("{agent}/models.json")) {
                                     use crate::lib::codemode_settings::SettingsValue as SV;
                                     if let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) {
                                         if let Some(SV::Object(providers)) =

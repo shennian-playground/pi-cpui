@@ -10,8 +10,8 @@ use crate::theme::{self, c};
 
 impl CfgState {
     fn path() -> String {
-        let home = std::env::var("HOME").unwrap_or_default();
-        format!("{home}/.pi/agent/pi-cpui-settings.json")
+        let agent = crate::agent_dir();
+        format!("{agent}/pi-cpui-settings.json")
     }
     fn esc(s: &str) -> String {
         s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
@@ -281,8 +281,8 @@ struct McpServerRow {
 }
 
 fn mcp_servers() -> Vec<McpServerRow> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let path = format!("{home}/.pi/agent/mcp.json");
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/mcp.json");
     let mut out = Vec::new();
     let Ok(text) = std::fs::read_to_string(&path) else { return out };
     use crate::lib::codemode_settings::SettingsValue as SV;
@@ -319,8 +319,8 @@ fn mcp_servers() -> Vec<McpServerRow> {
 fn skills_list() -> Vec<(String, String)> {
     // Web: DefaultResourceLoader.getSkills() over agentDir (skills-service.ts);
     // on disk that is ~/.pi/agent/skills/<name>/SKILL.md (frontmatter name/description).
-    let home = std::env::var("HOME").unwrap_or_default();
-    let dir = format!("{home}/.pi/agent/skills");
+    let agent = crate::agent_dir();
+    let dir = format!("{agent}/skills");
     let mut out = Vec::new();
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for e in entries.flatten() {
@@ -342,13 +342,13 @@ fn skills_list() -> Vec<(String, String)> {
 }
 
 fn extensions_list() -> Vec<(String, String)> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let dir = format!("{home}/.pi/agent/extensions");
+    let agent = crate::agent_dir();
+    let dir = format!("{agent}/extensions");
     let mut out = Vec::new();
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for e in entries.flatten() {
             let fname = e.file_name().to_string_lossy().into_owned();
-            let full = format!("{home}/.pi/agent/extensions/{fname}");
+            let full = format!("{agent}/extensions/{fname}");
             // Directory package: pi resolves package.json pi.extensions[0]
             // (e.g. ./src/index.ts) and web names it by the entry's parent
             // dir ("src"), not the package dir. Mirror that.
@@ -717,8 +717,8 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
 
 pub fn custom_agents() -> Vec<String> {
     // ~/.pi/agent/agents/*.md, name from frontmatter or file stem.
-    let home = std::env::var("HOME").unwrap_or_default();
-    let dir = format!("{home}/.pi/agent/agents");
+    let agent = crate::agent_dir();
+    let dir = format!("{agent}/agents");
     let mut out = Vec::new();
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for e in entries.flatten() {
@@ -739,10 +739,10 @@ pub fn custom_agents() -> Vec<String> {
 }
 
 pub fn list_action(section: &str) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let agent = crate::agent_dir();
     match section {
         "子代理" => {
-            let dir = format!("{home}/.pi/agent/agents");
+            let dir = format!("{agent}/agents");
             let mut n = 1;
             loop {
                 let path = format!("{dir}/agent-{n}.md");
@@ -757,7 +757,7 @@ pub fn list_action(section: &str) -> String {
             }
         }
         "技能" => {
-            let dir = format!("{home}/.pi/agent/skills");
+            let dir = format!("{agent}/skills");
             let mut n = 1;
             loop {
                 let path = format!("{dir}/skill-{n}/SKILL.md");
@@ -780,8 +780,8 @@ pub fn create_agent_copy(pid: &str, pname: &str, pdesc: &str, pprompt: &str, pto
     // Web 创建副本: writes ~/.pi/agent/agents/<pid>-copy.md (frontmatter+prompt),
     // detail switches to it. We write the same file; sidebar listing of custom
     // agents is still pending, so report the path.
-    let home = std::env::var("HOME").unwrap_or_default();
-    let dir = format!("{home}/.pi/agent/agents");
+    let agent = crate::agent_dir();
+    let dir = format!("{agent}/agents");
     let path = format!("{dir}/{pid}-copy.md");
     let tools = ptools.join(", ");
     let body = format!("---\nname: {pname} copy\ndescription: {pdesc}\ntools: [{tools}]\n---\n\n{pprompt}\n");

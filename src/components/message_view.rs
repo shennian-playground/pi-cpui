@@ -3943,7 +3943,7 @@ impl Json {
 
 /// One message row: the user's bubble, the assistant's header and blocks, a
 /// tool card. Returns whether the tool card was clicked to expand.
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32) -> bool {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str) -> bool {
     match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms, content_w);
@@ -3968,10 +3968,53 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                     });
                 }
                 toggled = tool_card(ui, text, expanded, tool_output);
+                if !image_b64.is_empty() {
+                    if let Some(bmp) = decode_image_cached(image_b64) {
+                        let (bw, bh) = (bmp.size().0 as i32, bmp.size().1 as i32);
+                        let w = bw.min(content_w);
+                        let h = if bw > 0 { bh * w / bw } else { 0 };
+                        ui.image(bmp).size(w, h).response();
+                    }
+                }
             });
             toggled
         }
     }
+}
+
+
+fn decode_image_cached(b64: &str) -> Option<&'static cpui::Bitmap> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<u64, &'static cpui::Bitmap>>> = OnceLock::new();
+    let mut hash: u64 = 1469598103934665603;
+    for b in b64.bytes() { hash ^= b as u64; hash = hash.wrapping_mul(1099511628211); }
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(bmp) = cache.lock().unwrap().get(&hash) { return Some(bmp); }
+    let bytes = base64_decode(b64)?;
+    let bmp = cpui::Bitmap::from_jpeg(&bytes).or_else(|_| cpui::Bitmap::from_png(&bytes)).ok()?;
+    let leaked: &'static cpui::Bitmap = Box::leak(Box::new(bmp));
+    cache.lock().unwrap().insert(hash, leaked);
+    Some(leaked)
+}
+
+fn base64_decode(s: &str) -> Option<Vec<u8>> {
+    let mut table = [255u8; 256];
+    for (i, c) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".iter().enumerate() {
+        table[*c as usize] = i as u8;
+    }
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let mut acc: u32 = 0;
+    let mut nbits = 0;
+    for b in s.bytes() {
+        if b == b'=' || b == b'\n' || b == b'\r' { continue; }
+        let v = table[b as usize];
+        if v == 255 { return None; }
+        acc = (acc << 6) | v as u32;
+        nbits += 6;
+        if nbits >= 8 { nbits -= 8; out.push((acc >> nbits) as u8); }
+    }
+    Some(out)
 }
 
 /// The user's bubble: its text, `\r\n` normalized, in the user's own box.

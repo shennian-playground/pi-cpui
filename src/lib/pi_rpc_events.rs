@@ -16,6 +16,7 @@ pub enum ConversationRow {
     User { text: String, timestamp_ms: u64 },
     Assistant { text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
     Tool {
+        image: String,
         model: String,
         tool_call_id: String,
         name: String,
@@ -190,7 +191,7 @@ impl ConversationState {
                 }
             }
             "tool_execution_start" => {
-                self.rows.push(ConversationRow::Tool { model: String::new(),
+                self.rows.push(ConversationRow::Tool { image: String::new(), model: String::new(),
                     tool_call_id: text_of(field(&event, "toolCallId")),
                     name: text_of(field(&event, "toolName")),
                     detail: tool_detail(field(&event, "args")),
@@ -323,7 +324,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                     for block in blocks {
                         if text_of(field(block, "type")) == "toolCall" {
                             let args = field(block, "arguments");
-                            rows.push(ConversationRow::Tool { model: text_of(field(message, "model")),
+                            rows.push(ConversationRow::Tool { image: String::new(), model: text_of(field(message, "model")),
                                 tool_call_id: text_of(field(block, "id")),
                                 name: text_of(field(block, "name")),
                                 detail: tool_detail(args),
@@ -339,12 +340,19 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
             }
             "toolResult" => {
                 let id = text_of(field(message, "toolCallId"));
-                if let Some(ConversationRow::Tool { output, is_error, duration_ms, started_ms, .. }) = rows
+                if let Some(ConversationRow::Tool { output, is_error, duration_ms, started_ms, image, .. }) = rows
                     .iter_mut()
                     .rev()
                     .find(|row| matches!(row, ConversationRow::Tool { tool_call_id, .. } if *tool_call_id == id))
                 {
                     *output = message_text(message);
+                    if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
+                        for block in blocks {
+                            if text_of(field(block, "type")) == "image" {
+                                *image = text_of(field(block, "data"));
+                            }
+                        }
+                    }
                     *is_error = matches!(field(message, "isError"), Some(SettingsValue::Bool(true)));
                     let end = timestamp_ms(message);
                     if *started_ms > 0 && end > *started_ms {

@@ -676,14 +676,37 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 }
                                 ui.column().w_fill().gap(5).children(|ui| {
                                     ui.text("Headers").text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
+                                    let nheaders = shell.cfg.values.get("model:headers").copied().unwrap_or(0.0) as usize;
+                                    for hi in 0..nheaders {
+                                        ui.row().w_fill().gap(6).items_center().children(|ui| {
+                                            for part in ["key", "value"] {
+                                                let hk = format!("model:header:{hi}:{part}");
+                                                let val = shell.cfg.texts.entry(hk).or_default();
+                                                ui.row().w_fill().h(28).px(8).rounded(5).border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_center().children(|ui| {
+                                                    ui.text_input(val).unframed().w_fill().mono();
+                                                });
+                                            }
+                                            let (_, xresp) = ui.row().w(28).h(28).items_center().justify_center().rounded(5).hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
+                                                ui.text("✕").text_size(11).text_color(c(theme::MUTED()));
+                                            });
+                                            crate::components::settings_pages::ptr(ui, &xresp);
+                                            if xresp.clicked() {
+                                                shell.cfg.values.insert("model:headers", (nheaders - 1) as f32);
+                                            }
+                                        });
+                                    }
                                     ui.row().w_fill().gap(6).children(|ui| {
-                                        ui.row().h(28).px(9).gap(5).rounded(5)
+                                        let (_, hresp) = ui.row().h(28).px(9).gap(5).rounded(5)
                                             .border(1, c(theme::BORDER()))
                                             .items_center().justify_center()
                                             .hover(|s| s.bg(c(theme::HOVER())))
-                                            .children(|ui| {
+                                            .children_with_response(|ui| {
                                                 ui.text("+ 添加 Header").text_size(11).text_color(c(theme::MUTED()));
                                             });
+                                        crate::components::settings_pages::ptr(ui, &hresp);
+                                        if hresp.clicked() {
+                                            shell.cfg.values.insert("model:headers", (nheaders + 1) as f32);
+                                        }
                                     });
                                 });
                                 // import-model section: one stack child,
@@ -692,13 +715,18 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 ui.column().w_fill().gap(0).children(|ui| {
                                     ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
                                     ui.row().w_fill().pt(14).children(|ui| {
-                                        ui.row().h(30).px(12).rounded(5)
+                                        let (_, iresp) = ui.row().h(30).px(12).rounded(5)
                                             .border(1, c(theme::BORDER()))
                                             .items_center().justify_center()
                                             .hover(|s| s.bg(c(theme::HOVER())))
-                                            .children(|ui| {
+                                            .children_with_response(|ui| {
                                                 ui.text("导入模型…").text_size(11).text_color(c(theme::MUTED()));
                                             });
+                                        crate::components::settings_pages::ptr(ui, &iresp);
+                                        if iresp.clicked() {
+                                            let base = shell.cfg.texts.get("model:provider:Base URL").cloned().unwrap_or_default();
+                                            shell.cfg.notice = crate::components::settings_pages::fetch_models(&base);
+                                        }
                                     });
                                 });
                             });

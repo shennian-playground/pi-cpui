@@ -703,6 +703,25 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
     });
 }
 
+
+pub fn fetch_models(base_url: &str) -> String {
+    // Web import: GET {baseUrl}/models, list ids with 已添加 marks.
+    // No HTTP client dep: shell out to curl (present on the target).
+    let base = base_url.trim_end_matches('/');
+    if base.is_empty() { return "导入失败：Base URL 为空".to_string(); }
+    let url = format!("{base}/models");
+    match std::process::Command::new("curl").args(["-s", "--max-time", "8", &url]).output() {
+        Ok(out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let n = text.matches("\"id\"").count();
+            if n > 0 { format!("已获取 {n} 个模型（{url}）") }
+            else { format!("导入失败：响应无模型（{url}）") }
+        }
+        Ok(out) => format!("导入失败：curl {}", out.status),
+        Err(e) => format!("导入失败：{e}"),
+    }
+}
+
 fn probe_url(url: &str) -> String {
     // Real reachability probe (web status lives in server memory;
     // cpui has no host, so Test does an actual TCP connect).

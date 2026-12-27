@@ -28,6 +28,12 @@ pub struct Shell {
     pub sidebar_width: Option<f64>,
     pub dragging_sidebar: bool,
     pub dragging_files: bool, pub expanded_dirs: Vec<String>, pub show_ignored: bool, pub file_search: String,
+    // Files section (SessionSidebar.tsx): fold, search field, changes
+    // view, new-folder inline row, refresh check, upload notice.
+    pub files_collapsed: bool, pub file_search_open: bool,
+    pub changes_open: bool, pub changes_tree: bool,
+    pub creating_folder: bool, pub new_folder_name: String,
+    pub refresh_done_until: Option<Instant>, pub file_notice: String,
     pub files_share: Option<f32>,
     /// pi-web lib/sidebar-open.ts: mobile sheet state separate
     /// from desktop, defaults closed.
@@ -96,7 +102,13 @@ impl Default for Shell {
             sidebar_open: true,
             sidebar_width,
             dragging_sidebar: false,
-            dragging_files: false, expanded_dirs: Vec::new(), show_ignored: false, file_search: String::new(),
+            dragging_files: false, expanded_dirs: Vec::new(),
+            show_ignored: cfg.values.get("show-ignored").map(|v| *v > 0.5).unwrap_or(false),
+            file_search: String::new(),
+            files_collapsed: false, file_search_open: false,
+            changes_open: false, changes_tree: false,
+            creating_folder: false, new_folder_name: String::new(),
+            refresh_done_until: None, file_notice: String::new(),
             files_share,
             sidebar_open_mobile: false,
             expanded_tools: std::collections::HashSet::new(),

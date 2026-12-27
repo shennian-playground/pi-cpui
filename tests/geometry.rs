@@ -75,7 +75,7 @@ fn mobile_hides_sidebar_column() {
     let left = pixel(&px, w, 2, h / 2);
     assert_ne!(
         left,
-        pi_cpui::theme::PANEL,
+        pi_cpui::theme::PANEL(),
         "mobile left edge is panel color, sidebar column still present"
     );
 }

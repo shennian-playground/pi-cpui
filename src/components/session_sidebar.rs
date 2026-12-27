@@ -9,6 +9,118 @@ use crate::lib::panel_layout::layout;
 use crate::lib::lib_i18n_messages_en::message;
 use crate::lib::session_tree::{row_height, SidebarLayout, SidebarRowKind, GROUP_VISIBLE_LIMIT};
 
+/// pi-web lib/file-tree-visibility.ts HIDDEN_NAMES (+ .pyc suffix);
+/// .git/.DS_Store are never listed, the rest only with the eye on.
+pub fn is_hidden_entry(name: &str) -> bool {
+    matches!(name, "node_modules" | ".next" | "dist" | "build" | "__pycache__"
+        | ".turbo" | ".cache" | "coverage" | ".pytest_cache" | ".mypy_cache"
+        | "target" | "vendor") || name.ends_with(".pyc")
+}
+
+/// Real git changes of the files cwd (FileExplorer fetchGitStatus):
+/// (relative path, porcelain code) rows plus +/- line stats, cached
+/// 2s so a frame never spawns git; refresh busts the cache.
+pub fn git_changes(cwd: &str) -> (Vec<(String, String)>, i64, i64) {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(String, std::time::Instant, Vec<(String, String)>, i64, i64)>> = Mutex::new(None);
+    static BUST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if BUST.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        *CACHE.lock().unwrap() = None;
+    }
+    if let Some((c, t, rows, add, del)) = CACHE.lock().unwrap().as_ref() {
+        if c == cwd && t.elapsed() < std::time::Duration::from_secs(2) {
+            return (rows.clone(), *add, *del);
+        }
+    }
+    let git = |args: &[&str]| -> String {
+        std::process::Command::new("git")
+            .arg("-C").arg(cwd).args(args)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default()
+    };
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for line in git(&["status", "--porcelain=v1", "-z", "--untracked-files=normal"]).split('\0') {
+        if line.len() < 4 { continue; }
+        let code = line[..2].trim().to_string();
+        let path = line[3..].to_string();
+        // Rename/copy records carry a second NUL path; the split above
+        // leaves it as its own short record, dropped by the len check
+        // only when short -- guard by requiring a code column shape.
+        if !line[..2].chars().all(|ch| " MADRCU?!".contains(ch)) { continue; }
+        rows.push((path, if code.is_empty() { "M".into() } else { code }));
+    }
+    let (mut add, mut del) = (0i64, 0i64);
+    for args in [&["diff", "--numstat"][..], &["diff", "--cached", "--numstat"][..]] {
+        for line in git(args).lines() {
+            let mut it = line.split('\t');
+            if let (Some(a), Some(d)) = (it.next(), it.next()) {
+                add += a.parse::<i64>().unwrap_or(0);
+                del += d.parse::<i64>().unwrap_or(0);
+            }
+        }
+    }
+    *CACHE.lock().unwrap() = Some((cwd.to_string(), std::time::Instant::now(), rows.clone(), add, del));
+    (rows, add, del)
+}
+
+pub fn bust_git_changes() {
+    // Next git_changes call re-runs git (the refresh key).
+    let _ = git_changes("\u{0}bust");
+}
+
+/// Recursive filename search under cwd (sidebar.searchFiles), hidden
+/// entries out unless the eye is on, .git always out, capped.
+pub fn search_files(cwd: &str, query: &str, show_ignored: bool) -> Vec<String> {
+    let q = query.to_lowercase();
+    let mut out: Vec<String> = Vec::new();
+    fn walk(dir: &std::path::Path, base: &std::path::Path, q: &str, show: bool, depth: usize, out: &mut Vec<String>) {
+        if depth > 12 || out.len() >= 200 { return; }
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let mut es: Vec<_> = entries.flatten().collect();
+        es.sort_by_key(|e| e.file_name());
+        for e in es {
+            if out.len() >= 200 { return; }
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name == ".git" || name == ".DS_Store" { continue; }
+            if !show && is_hidden_entry(&name) { continue; }
+            let path = e.path();
+            let is_dir = path.is_dir();
+            if name.to_lowercase().contains(q) {
+                if let Ok(rel) = path.strip_prefix(base) {
+                    out.push(rel.to_string_lossy().into_owned());
+                }
+            }
+            if is_dir { walk(&path, base, q, show, depth + 1, out); }
+        }
+    }
+    walk(std::path::Path::new(cwd), std::path::Path::new(cwd), &q, show_ignored, 0, &mut out);
+    out
+}
+
+/// Upload copy: a picked file/folder into the project root
+/// (sidebar.uploadFilesTitle). Existing names are skipped, never
+/// overwritten silently; returns (copied, skipped).
+pub fn copy_uploads(paths: &[std::path::PathBuf], dest_dir: &str) -> (usize, usize) {
+    fn copy_rec(src: &std::path::Path, dst: &std::path::Path) -> bool {
+        if src.is_dir() {
+            if std::fs::create_dir_all(dst).is_err() { return false; }
+            let Ok(entries) = std::fs::read_dir(src) else { return false };
+            entries.flatten().all(|e| copy_rec(&e.path(), &dst.join(e.file_name())))
+        } else {
+            std::fs::copy(src, dst).is_ok()
+        }
+    }
+    let (mut copied, mut skipped) = (0usize, 0usize);
+    for p in paths {
+        let Some(name) = p.file_name() else { skipped += 1; continue };
+        let dst = std::path::Path::new(dest_dir).join(name);
+        if dst.exists() { skipped += 1; continue; }
+        if copy_rec(p, &dst) { copied += 1; } else { skipped += 1; }
+    }
+    (copied, skipped)
+}
+
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     if lay.sidebar_w == 0 {
@@ -399,11 +511,31 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
 
             // Files section: toggle row + path box + tree, own scroll.
+            // Upload picker results land here (FileDialog outcome frame).
+            for key in ["upload-files", "upload-folder"] {
+                if let Some(paths) = ui.file_dialog_result(key).map(|p| p.to_vec()) {
+                    let cwd = shell.files_cwd();
+                    let (copied, skipped) = copy_uploads(&paths, &cwd);
+                    shell.file_notice = if skipped > 0 {
+                        format!("已上传 {copied} 项，{skipped} 项已存在跳过")
+                    } else {
+                        format!("已上传 {copied} 项")
+                    };
+                    bust_git_changes();
+                }
+            }
+            let (change_rows, change_add, change_del) = git_changes(&shell.files_cwd());
+            let changes_count = change_rows.len();
+            if changes_count == 0 { shell.changes_open = false; }
+            let mut upload_key: Option<cpui::Response> = None;
             let (_, files_panel_resp) = ui.column().w_fill().h(files_h).children_with_response(|ui| {
                 ui.separator();
                 // Section toggle takes the row's remainder, then the seven
                 // keys (terminal/upload/new folder/refresh/eye/changes/
                 // search), 24 wide each with no gap (sidebar.css:1474).
+                // Titles/pressed/disabled per SessionSidebar.tsx keys and
+                // the 30141 browser probe: 打开工作区终端/上传到项目根目录/
+                // 新建文件夹/刷新文件列表/显示被忽略的文件/N 个变更文件/搜索文件.
                 let (_, fs_resp) = ui.row().w_fill().h(28).pl(6).pr(14).gap(2).items_center().children_with_response(|ui| {
                     let (_, toggle) = ui
                         .row()
@@ -412,14 +544,19 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .gap(3)
                         .items_center()
                         .children_with_response(|ui| {
-                            crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
+                            crate::icons::draw(ui, if shell.files_collapsed { crate::icons::WebIcon::ChevronRight } else { crate::icons::WebIcon::ChevronDown }, 12.0, c(theme::DIM()));
                             ui.text("文件")
                                 .text_size(11)
                                 .font_semibold()
                                 .text_color(c(theme::MUTED()));
+                            if changes_count > 0 {
+                                ui.text(&format!("· {changes_count}"))
+                                    .text_size(11)
+                                    .text_color(c(theme::DIM()));
+                            }
                         });
                     crate::components::settings_pages::ptr(ui, &toggle); if toggle.clicked() {
-                        shell.toggle_sidebar_panel("文件");
+                        shell.files_collapsed = !shell.files_collapsed;
                     }
                     ui.spacer();
                     // keys group 7*24 with no gap, right-aligned to the inset.
@@ -433,33 +570,102 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::WebIcon::Changes,
                             crate::icons::WebIcon::Search,
                         ] {
-                            let (_, key) = ui
+                            let pressed = match icon {
+                                crate::icons::WebIcon::Eye => shell.show_ignored,
+                                crate::icons::WebIcon::Changes => shell.changes_open,
+                                crate::icons::WebIcon::Search => shell.file_search_open,
+                                _ => false,
+                            };
+                            let disabled = icon == crate::icons::WebIcon::Changes && changes_count == 0;
+                            let shown = if icon == crate::icons::WebIcon::Refresh
+                                && shell.refresh_done_until.map(|t| std::time::Instant::now() < t).unwrap_or(false)
+                            { crate::icons::WebIcon::Check } else { icon };
+                            let mut key_row = ui
                                 .row()
                                 .w(24)
                                 .h(24)
                                 .items_center()
                                 .justify_center()
                                 .rounded(6)
-                                .hover(|s| s.bg(c(theme::SELECTED())))
-                                .children_with_response(|ui| {
-                                    crate::icons::draw(ui, icon, 13.0, c(theme::DIM()));
-                                });
-                            crate::components::settings_pages::ptr(ui, &key); if key.clicked() {
+                                .hover(|s| s.bg(c(theme::SELECTED())));
+                            if pressed { key_row = key_row.bg(c(theme::SELECTED())); }
+                            let (_, key) = key_row.children_with_response(|ui| {
+                                crate::icons::draw(ui, shown, 13.0, c(if disabled { theme::BORDER() } else { theme::DIM() }));
+                            });
+                            if icon == crate::icons::WebIcon::Upload { upload_key = Some(key); }
+                            if !disabled { crate::components::settings_pages::ptr(ui, &key); }
+                            if key.clicked() && !disabled {
                                 match icon {
-                                    crate::icons::WebIcon::FolderPlus => { let base=shell.files_cwd(); let mut n=1; loop { let d=format!("{base}/新建文件夹{}", if n==1 { String::new() } else { n.to_string() }); if !std::path::Path::new(&d).exists() { let _=std::fs::create_dir(&d); break; } n+=1; } }
-                                    crate::icons::WebIcon::Eye => { shell.show_ignored = !shell.show_ignored; }
-                                    crate::icons::WebIcon::Refresh => { shell.expanded_dirs.clear(); }
+                                    // Web opens a right-panel terminal tab
+                                    // (AppShell handleOpenTerminal); no
+                                    // right panel yet, so the real system
+                                    // terminal in the cwd stands in.
                                     crate::icons::WebIcon::Terminal => { let cwd=shell.files_cwd(); let _=std::process::Command::new("x-terminal-emulator").current_dir(cwd).spawn(); }
+                                    crate::icons::WebIcon::Upload => { shell.files_collapsed = false; }
+                                    crate::icons::WebIcon::FolderPlus => {
+                                        shell.files_collapsed = false;
+                                        shell.changes_open = false;
+                                        shell.file_search.clear();
+                                        shell.creating_folder = true;
+                                        shell.new_folder_name.clear();
+                                    }
+                                    crate::icons::WebIcon::Refresh => {
+                                        bust_git_changes();
+                                        shell.refresh_done_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
+                                    }
+                                    crate::icons::WebIcon::Eye => {
+                                        shell.show_ignored = !shell.show_ignored;
+                                        shell.cfg.values.insert("show-ignored", if shell.show_ignored { 1.0 } else { 0.0 });
+                                        shell.cfg.save();
+                                    }
+                                    crate::icons::WebIcon::Changes => {
+                                        if shell.files_collapsed {
+                                            shell.files_collapsed = false;
+                                            shell.changes_open = true;
+                                        } else {
+                                            shell.changes_open = !shell.changes_open;
+                                        }
+                                    }
+                                    crate::icons::WebIcon::Search => {
+                                        if shell.files_collapsed {
+                                            shell.files_collapsed = false;
+                                            shell.file_search_open = true;
+                                        } else {
+                                            shell.file_search_open = !shell.file_search_open;
+                                        }
+                                    }
                                     _ => {}
                                 }
                             }
                         }
                     });
                 });
+                // Upload menu (uploadMenuItems): 上传文件 / 上传文件夹.
+                if let Some(trigger) = upload_key {
+                    ui.dropdown_menu(&trigger).children(|ui| {
+                        if ui.menu_item("上传文件").clicked() {
+                            ui.show_file_dialog("upload-files", cpui::FileDialog::open_files());
+                        }
+                        if ui.menu_item("上传文件夹").clicked() {
+                            ui.show_file_dialog("upload-folder", cpui::FileDialog::open_folder());
+                        }
+                    });
+                }
+                if !shell.file_notice.is_empty() {
+                    let notice = shell.file_notice.clone();
+                    let (_, nresp) = ui.row().w_fill().px(10).py(4).gap(6).items_center().children_with_response(|ui| {
+                        ui.text(&notice).text_size(11).truncate().text_color(c(theme::MUTED()));
+                        ui.spacer();
+                        ui.text("×").text_size(12).text_color(c(theme::DIM()));
+                    });
+                    crate::components::settings_pages::ptr(ui, &nresp);
+                    if nresp.clicked() { shell.file_notice.clear(); }
+                }
                 crate::geom::record("files_section", fs_resp.rect());
                 // 模型/技能/设置 open the settings dialog; the sidebar
                 // keeps the file tree (pi-web), no duplicate panel lines.
-                if true {
+                // Folded: only the header row shows (filesCollapsed).
+                if !shell.files_collapsed {
                     // Path box (project-picker is-row): h26, px10, border,
                     // radius 7, bg hover, 11px mono muted; head pad 2/14/2/15.
                     let (_, fh_resp) = ui.row().w_fill().pl(15).pr(14).pt(2).pb(2).children_with_response(|ui| {
@@ -480,7 +686,31 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             });
                     });
                     crate::geom::record("files_head", fh_resp.rect());
-                    let entries = shell.file_entries();
+                    // Search field (FileExplorer fileSearchOpen): padding
+                    // 2px 8px 6px, input 6px 24px radius 8 mono 11,
+                    // placeholder 搜索文件…, clear ×, Escape closes.
+                    if shell.file_search_open {
+                        if ui.key_pressed(cpui::Key::Escape) && !shell.creating_folder {
+                            shell.file_search_open = false;
+                        }
+                        ui.row().w_fill().pl(8).pr(8).pt(2).pb(6).children(|ui| {
+                            ui.row().w_fill().h(26).px(8).gap(6).items_center().rounded(8)
+                                .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+                                .children(|ui| {
+                                    crate::icons::draw(ui, crate::icons::WebIcon::Search, 12.0, c(theme::DIM()));
+                                    ui.text_input(&mut shell.file_search).unframed().w_fill().mono().placeholder("搜索文件…");
+                                    if !shell.file_search.is_empty() {
+                                        let (_, xresp) = ui.row().w(18).h(18).items_center().justify_center().rounded(4)
+                                            .hover(|s| s.bg(c(theme::HOVER())))
+                                            .children_with_response(|ui| {
+                                                ui.text("×").text_size(12).text_color(c(theme::DIM()));
+                                            });
+                                        crate::components::settings_pages::ptr(ui, &xresp);
+                                        if xresp.clicked() { shell.file_search.clear(); }
+                                    }
+                                });
+                        });
+                    }
                     ui.scroll().h_fill().children(|ui| {
                         // sidebar.css: .sidebar-files-scroll padding-top 2;
                         // FileExplorer outer div padding 2px 4px, inner
@@ -488,19 +718,112 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // (FileExplorer.tsx:1964).
                         ui.column().w_fill().pt(2).children(|ui| {
                         ui.column().w_fill().pt(2).px(4).children(|ui| {
-                        if entries.is_empty() {
-                            ui.row().w_fill().px(12).py(8).children(|ui| {
-                                ui.text("未找到文件").text_size(11).text_color(c(theme::DIM()));
+                        // Changes view replaces the tree (changesCollapsed
+                        // false): stats row + list/tree rows, real git.
+                        if shell.changes_open && changes_count > 0 {
+                            ui.row().w_fill().h(24).pl(10).pr(8).gap(6).items_center().children(|ui| {
+                                ui.text(&format!("{changes_count} 个变更")).text_size(12).text_color(c(theme::DIM()));
+                                ui.text(&format!("+{change_add}")).text_size(12).mono().text_color(c(theme::SUCCESS()));
+                                ui.text(&format!("-{change_del}")).text_size(12).mono().text_color(c(theme::DANGER()));
+                                ui.spacer();
+                                let (_, tresp) = ui.row().h(20).px(6).items_center().rounded(4)
+                                    .hover(|s| s.bg(c(theme::HOVER())))
+                                    .children_with_response(|ui| {
+                                        ui.text(if shell.changes_tree { "列表" } else { "树" }).text_size(11).text_color(c(theme::DIM()));
+                                    });
+                                crate::components::settings_pages::ptr(ui, &tresp);
+                                if tresp.clicked() { shell.changes_tree = !shell.changes_tree; }
                             });
+                            for (rel, code) in change_rows.iter() {
+                                let depth = if shell.changes_tree { rel.matches('/').count() as i32 } else { 0 };
+                                let label = if shell.changes_tree { rel.rsplit('/').next().unwrap_or(rel) } else { rel.as_str() };
+                                let code_color = if code.contains('D') { theme::DANGER() }
+                                    else if code.contains('?') || code.contains('A') { theme::SUCCESS() }
+                                    else { theme::AMBER() };
+                                ui.row().h(24).ml(6).mr(6).pl(8 + depth * 14).pr(8).gap(4).items_center().rounded(4)
+                                    .hover(|s| s.bg(c(theme::HOVER())))
+                                    .children(|ui| {
+                                        crate::icons::draw(ui, crate::icons::WebIcon::File, 14.0, c(theme::DIM()));
+                                        ui.text(label).text_size(12).truncate().text_color(c(theme::TEXT()));
+                                        ui.spacer();
+                                        ui.text(code).text_size(11).mono().text_color(c(code_color));
+                                    });
+                            }
+                        }
+                        // Search results replace the tree while a query is
+                        // in (hasSearchQuery); click reveals in the tree.
+                        let searching = shell.file_search_open && !shell.file_search.trim().is_empty() && !shell.changes_open;
+                        if searching {
+                            let results = search_files(&shell.files_cwd(), shell.file_search.trim(), shell.show_ignored);
+                            if results.is_empty() {
+                                ui.row().w_fill().px(10).py(6).children(|ui| {
+                                    ui.text("没有匹配的文件").text_size(10).text_color(c(theme::DIM()));
+                                });
+                            }
+                            for rel in &results {
+                                let (_, rresp) = ui.row().h(24).ml(6).mr(6).pl(8).pr(8).gap(4).items_center().rounded(4)
+                                    .hover(|s| s.bg(c(theme::HOVER())))
+                                    .children_with_response(|ui| {
+                                        crate::icons::draw(ui, crate::icons::WebIcon::File, 14.0, c(theme::DIM()));
+                                        ui.text(rel).text_size(12).truncate().text_color(c(theme::TEXT()));
+                                    });
+                                crate::components::settings_pages::ptr(ui, &rresp);
+                                if rresp.clicked() {
+                                    let cwd = shell.files_cwd();
+                                    let mut acc = cwd.clone();
+                                    let parts: Vec<&str> = rel.split('/').collect();
+                                    for part in &parts[..parts.len().saturating_sub(1)] {
+                                        acc = format!("{acc}/{part}");
+                                        if !shell.expanded_dirs.contains(&acc) { shell.expanded_dirs.push(acc.clone()); }
+                                    }
+                                    shell.file_search.clear();
+                                    shell.file_search_open = false;
+                                }
+                            }
                         }
                         let mut flat: Vec<(String,bool,String,i32)> = Vec::new();
                         fn walk(shell: &crate::app::Shell, dir: &str, depth: i32, out: &mut Vec<(String,bool,String,i32)>) {
                             let mut es: Vec<(String,bool)> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.file_type().map(|t| t.is_dir()).unwrap_or(false))).collect()).unwrap_or_default();
+                            es.retain(|(n, _)| n != ".git" && n != ".DS_Store" && (shell.show_ignored || !is_hidden_entry(n)));
                             es.sort_by(|a,b| b.1.cmp(&a.1).then(a.0.to_lowercase().cmp(&b.0.to_lowercase())));
                             if es.is_empty() && depth > 0 { out.push(("empty".into(), false, format!("{dir}/__empty"), depth)); }
                             for (n,d) in es { let full=format!("{dir}/{n}"); out.push((n.clone(),d,full.clone(),depth)); if d && shell.expanded_dirs.contains(&full) { walk(shell,&full,depth+1,out); } }
                         }
-                        walk(shell, &shell.files_cwd(), 0, &mut flat);
+                        if !shell.changes_open && !searching {
+                            // New-folder inline row at the tree top
+                            // (NewFolderRow + InlineNameInput): Enter or
+                            // blur submits a trimmed non-empty name,
+                            // Escape cancels.
+                            if shell.creating_folder {
+                                if ui.key_pressed(cpui::Key::Escape) {
+                                    shell.creating_folder = false;
+                                    shell.new_folder_name.clear();
+                                }
+                                ui.row().h(24).ml(6).mr(6).pl(8).pr(8).gap(4).items_center().children(|ui| {
+                                    ui.column().w(10).children(|_| {});
+                                    crate::icons::draw(ui, crate::icons::WebIcon::Folder, 14.0, c(theme::MUTED()));
+                                    let submitted = ui.text_input(&mut shell.new_folder_name).unframed().w_fill().submitted();
+                                    if submitted {
+                                        let name = shell.new_folder_name.trim().to_string();
+                                        shell.creating_folder = false;
+                                        shell.new_folder_name.clear();
+                                        if !name.is_empty() {
+                                            let dir = format!("{}/{name}", shell.files_cwd());
+                                            match std::fs::create_dir(&dir) {
+                                                Ok(()) => { shell.file_notice = format!("已新建文件夹 {name}"); bust_git_changes(); }
+                                                Err(e) => { shell.file_notice = format!("新建文件夹失败：{e}"); }
+                                            }
+                                        }
+                                    }
+                                });
+                            }
+                            walk(shell, &shell.files_cwd(), 0, &mut flat);
+                            if flat.is_empty() && !shell.creating_folder {
+                                ui.row().w_fill().px(12).py(8).children(|ui| {
+                                    ui.text("未找到文件").text_size(11).text_color(c(theme::DIM()));
+                                });
+                            }
+                        }
                         for (name, is_dir, full, depth) in &flat {
                             // File row: h24, pl 8, gap 4, chevron 10,
                             // icon 14, name 12px.
@@ -535,17 +858,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                         });
                         });
-                    });
-                } else {
-                    ui.scroll().h_fill().children(|ui| {
-                        for line in shell.sidebar_panel_lines() {
-                            ui.row().pl(15).pr(10).children(|ui| {
-                                ui.text(&line)
-                                    .text_size(11)
-                                    .truncate()
-                                    .text_color(c(theme::DIM()));
-                            });
-                        }
                     });
                 }
             });

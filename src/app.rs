@@ -80,6 +80,8 @@ impl Default for Shell {
         } else {
             Vec::new()
         };
+        let cfg = crate::components::settings_pages::CfgState::load();
+        let sidebar_width = cfg.values.get("sidebar-width").map(|v| *v as f64);
         Self {
             selected: 2, // muse1, as in the target screenshot
             input: String::new(),
@@ -88,7 +90,7 @@ impl Default for Shell {
             queue: Vec::new(),
             fps: 60.0,
             sidebar_open: true,
-            sidebar_width: None,
+            sidebar_width,
             files_share: None,
             sidebar_open_mobile: false,
             expanded_tools: std::collections::HashSet::new(),
@@ -107,7 +109,7 @@ impl Default for Shell {
             project_order: project_order_std(),
             row_menu_path: None,
             sidebar_panel: Some("文件"),
-            cfg: crate::components::settings_pages::CfgState::load(),
+            cfg,
             search_open: false,
             search_query: String::new(),
             sound_on: true,
@@ -534,7 +536,9 @@ impl App for Shell {
                     }
                     if hresp.pressed() {
                         if let Some((px, _)) = ui.pointer() {
-                            self.sidebar_width = Some((px as f64).clamp(180.0, 480.0));
+                            let w = (px as f64).clamp(180.0, 480.0);
+                            self.sidebar_width = Some(w);
+                            self.cfg.values.insert("sidebar-width", w as f32);
                         }
                     }
                 }

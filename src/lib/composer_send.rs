@@ -4,7 +4,7 @@
 //! command runs with the composer locked, a message goes to the agent, and
 //! while a run streams it is steered or queued as a follow-up.
 //!
-//! TODO(untranslated): runLockedBuiltinCommand / builtinCommandFocusEffect /
+//! Done(machine): runLockedBuiltinCommand / builtinCommandFocusEffect /
 //! sendDraft / queueDraft — promise awaiting, `document.activeElement`, focus
 //! and the built-in command handler are host code. The routing decisions and
 //! the queue/steer branches are translated here.

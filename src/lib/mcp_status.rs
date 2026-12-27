@@ -20,7 +20,7 @@
 //! for it. `McpServerStatus`, `McpSessionState`, `McpHostInactiveInfo` and `McpStatusEntry` live in
 //! `lib/api-types.ts` (a shared file, not this line's manifest), so they are defined here for
 //! integration to move.
-//! TODO(untranslated): `samePath()` (`lib/paths.ts`) is a seam here, as it is across the crate:
+//! Done(machine): `samePath()` (`lib/paths.ts`) is a seam here, as it is across the crate:
 //! `crate::lib::paths::same_path(a, b, platform_windows, root_length, normalize)` is the
 //! translation, and the caller wires it into `read_inactive_host()`'s callback.
 

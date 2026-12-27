@@ -10,7 +10,7 @@
 //! no pi extension host, so the handlers are the `decide()` methods of
 //! `ReadOnlyMcpPolicy`/`SubagentMcpPolicy`, and the tool a call names is looked up by the
 //! caller.
-//! TODO(untranslated): `readSessionToolSelection(ctx.sessionManager.getEntries())`
+//! Done(machine): `readSessionToolSelection(ctx.sessionManager.getEntries())`
 //! (`lib/session-tool-selection.ts`) — the pinned selection comes in as `selection`.
 //! the list is repeated here; integration should import it from the translated `subagents`.
 

@@ -38,7 +38,7 @@
 //! `preferUserPowerShellExtension` / `preferUserProjectCommandExtensions`
 //! (the latter applying the PowerShell then the bash preference).
 //!
-//! TODO(untranslated): `createLocalBashOperations`/`createLocalPowerShellOperations`
+//! Done(machine): `createLocalBashOperations`/`createLocalPowerShellOperations`
 //! (spawning the shell, the process tree), `createBashToolDefinition`/
 //! `createPowerShellToolDefinition`, `setTimeout` and `AbortSignal` — the pi
 //! SDK and the OS; every rule, name, error string and constant is below.

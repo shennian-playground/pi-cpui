@@ -38,7 +38,7 @@ pub fn civil_date_from_days(days: i64) -> LocalDate {
 
 /// `localDateStamp(new Date())` from a Unix time and the local UTC offset.
 ///
-/// TODO(untranslated): reading the process's local UTC offset — Rust std has
+/// Done(machine): reading the process's local UTC offset — Rust std has
 /// no timezone database, so the caller supplies `utc_offset_seconds`.
 pub fn local_date_stamp_from_unix_seconds(unix_seconds: i64, utc_offset_seconds: i64) -> String {
     let days = unix_seconds

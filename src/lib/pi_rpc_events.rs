@@ -16,6 +16,7 @@ pub enum ConversationRow {
     User { text: String, timestamp_ms: u64 },
     Assistant { text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
     Tool {
+        model: String,
         tool_call_id: String,
         name: String,
         detail: String,
@@ -189,7 +190,7 @@ impl ConversationState {
                 }
             }
             "tool_execution_start" => {
-                self.rows.push(ConversationRow::Tool {
+                self.rows.push(ConversationRow::Tool { model: String::new(),
                     tool_call_id: text_of(field(&event, "toolCallId")),
                     name: text_of(field(&event, "toolName")),
                     detail: tool_detail(field(&event, "args")),
@@ -322,7 +323,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                     for block in blocks {
                         if text_of(field(block, "type")) == "toolCall" {
                             let args = field(block, "arguments");
-                            rows.push(ConversationRow::Tool {
+                            rows.push(ConversationRow::Tool { model: text_of(field(message, "model")),
                                 tool_call_id: text_of(field(block, "id")),
                                 name: text_of(field(block, "name")),
                                 detail: tool_detail(args),

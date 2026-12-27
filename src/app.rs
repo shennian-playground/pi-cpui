@@ -180,6 +180,7 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
             ConversationRow::User { text, timestamp_ms } => Message { role: Role::User, text: text.clone(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: String::new(), model: String::new() },
             ConversationRow::Assistant { text, model, output_tokens, input_tokens, cache_read, timestamp_ms, thinking, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, input_tokens: *input_tokens, cache_read: *cache_read, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: thinking.clone(), model: model.clone() },
             ConversationRow::Tool {
+                model,
                 name,
                 detail,
                 running,
@@ -201,7 +202,7 @@ fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 cache_read: 0,
                 timestamp_ms: 0,
                 tool_output: output.clone(),
-                thinking: String::new(), model: String::new(),
+                thinking: String::new(), model: model.clone(),
             },
         })
         .collect()

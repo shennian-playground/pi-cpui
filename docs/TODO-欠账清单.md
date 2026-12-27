@@ -51,3 +51,10 @@
 - 六页签 audit @1280 几何全 OK：general 5/5 inside 0.98%、model 12/12 inside 1.55%、skills 8/8 inside 0.28%、agents 11/11 inside 1.9%、plugins 9/9 inside 0.95%、mcp 9/9 inside 2.38%。
 - 本轮逐项已推：字段落盘 42f0a1a、拖拽 4e7b3c3/76968c4、audit chat 917ef43、config_watch f9ee87b/7d17db4、behavior 22/22 125fc17、多 provider b2d2dcb、添加/删除 Provider 60deee6/b8dec30、插件添加删除 5390cb8、field landmark+手机宽 1c68ded、引用块+宽度上限2000 c75c328、select 实测+引用像素 ac18ace。
 - 剩余欠账：MCP OAuth 登录（白天做）、MCP 添加入口、原生 select 下拉菜单不可测（自绘近似）、视觉待人验收、MCP 测试连接按钮坐标桌面点验、拖拽快速移动桌面实测。
+
+## 2026-12-27 欠账续干
+- MCP 添加入口 d1ddcf9：add_mcp 真写 mcp.json（mcp-N、selected 指过去），隔离单测过。
+- MCP OAuth 登录 223e0c7：登录按钮 POST 本机 pi-web /api/mcp/sign-in，拿到 authorizationUrl 后 xdg-open 打开，token 由服务端写 mcp-auth.json。端点实测通（不存在的 server 返回 server-missing 错误 JSON）；真授权需人点浏览器，未验。
+- MCP 测试连接按钮无头点验：中心 (1034,150) 点击 diff=3288，状态行更新，坐标确认。
+- TODO(untranslated) 现 502 处/365 文件，多为浏览器专属或已在他处实现（不要类），逐个分类标注未做。
+- 仍剩：视觉待人验收、原生 select 菜单不可测、拖拽快速移动桌面实测、TODO 分类标注、behavior_test 补 select/滑块/输入框/拖拽/持久化项。

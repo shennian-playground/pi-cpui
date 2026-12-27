@@ -1264,7 +1264,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             // (mono 15/700, margin-left 7, padding 2 4), spacer, then
             // New/search/sort cells divided by 1px lines.
             ui.row().w(lay.sidebar_w.max(0)).h(bar_h).items_center().children(|ui| {
-                ui.row().ml(7).px(4).items_center().children(|ui| {
+                ui.row().ml(7).px(4).layout_priority(5.0).items_center().children(|ui| {
                     ui.text("Pi Web").truncate().text_size(15).font_bold().mono();
                 });
                 ui.spacer();
@@ -1272,7 +1272,8 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // content 66); search 36 borderless; list-mode 36 incl
                 // border-left. No line after the last cell.
                 vsep(ui);
-                if top_cell_web(ui, "新建", crate::icons::WebIcon::Plus, false, 66, 12.0) {
+                let (new_label, new_w) = if lay.sidebar_w < 230 { ("", 36) } else { ("新建", 66) };
+                if top_cell_web(ui, new_label, crate::icons::WebIcon::Plus, false, new_w, 12.0) {
                     shell.new_session();
                 }
                 vsep(ui);

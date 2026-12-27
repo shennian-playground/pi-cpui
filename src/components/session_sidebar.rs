@@ -575,9 +575,14 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // Titles/pressed/disabled per SessionSidebar.tsx keys and
                 // the 30141 browser probe: 打开工作区终端/上传到项目根目录/
                 // 新建文件夹/刷新文件列表/显示被忽略的文件/N 个变更文件/搜索文件.
+                // At the 180 minimum the web keys flex-shrink to 18
+                // (browser probe); CPUI rows keep their floor, so the
+                // key width is computed from the sidebar width.
+                let key_w = (((lay.sidebar_w - 6 - 14 - 2 - 40) / 7).clamp(14, 24)) as i32;
                 let (_, fs_resp) = ui.row().w_fill().h(28).pl(6).pr(14).gap(2).items_center().children_with_response(|ui| {
                     let (_, toggle) = ui
                         .row()
+                        .layout_priority(5.0)
                         .h(28)
                         .px(5)
                         .gap(3)
@@ -623,7 +628,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             { crate::icons::WebIcon::Check } else { icon };
                             let mut key_row = ui
                                 .row()
-                                .w(24)
+                                .w(key_w)
                                 .h(24)
                                 .items_center()
                                 .justify_center()

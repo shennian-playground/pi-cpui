@@ -22,7 +22,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     // = 322, sessions 394 (geom divider y430).
     let body_h = (ui.window_size().1 - theme::TOP_BAR_H as f32 - 1.0).max(0.0);
     let panel_h = (body_h - 48.0).max(0.0);
-    let files_h = (panel_h * FILES_SECTION_DEFAULT_SHARE as f32)
+    let files_h = (panel_h * shell.files_share.unwrap_or(FILES_SECTION_DEFAULT_SHARE as f32))
         .round()
         .max(FILES_SECTION_MIN_HEIGHT as f32)
         .min((panel_h - SESSIONS_SECTION_MIN_HEIGHT as f32).max(0.0));
@@ -381,6 +381,18 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.column().h(6).children(|_| {});
             });
             crate::geom::record("sessions_panel", sessions_resp.rect());
+            // panel-resize-handle (row): drag changes files share.
+            let (_, dresp) = ui.column().w_fill().h(6).children_with_response(|_| {});
+            if dresp.hovered() || dresp.pressed() {
+                ui.set_cursor(cpui::CursorIcon::ResizeRow);
+            }
+            if dresp.pressed() {
+                if let Some((_, py)) = ui.pointer() {
+                    let top = theme::TOP_BAR_H as f32 + 1.0;
+                    let share = 1.0 - ((py - top) / panel_h).clamp(0.15, 0.85);
+                    shell.files_share = Some(share);
+                }
+            }
 
             // Files section: toggle row + path box + tree, own scroll.
             let (_, files_panel_resp) = ui.column().w_fill().h(files_h).children_with_response(|ui| {

@@ -26,6 +26,7 @@ pub struct Shell {
     pub fps: f32,
     pub sidebar_open: bool,
     pub sidebar_width: Option<f64>,
+    pub files_share: Option<f32>,
     /// pi-web lib/sidebar-open.ts: mobile sheet state separate
     /// from desktop, defaults closed.
     pub sidebar_open_mobile: bool,
@@ -88,6 +89,7 @@ impl Default for Shell {
             fps: 60.0,
             sidebar_open: true,
             sidebar_width: None,
+            files_share: None,
             sidebar_open_mobile: false,
             expanded_tools: std::collections::HashSet::new(),
             last: Instant::now(),

@@ -11,13 +11,7 @@
 //! What it shows and whether it is open come from the parent; the menu keeps
 //! only its filter field's text.
 //!
-//! TODO(untranslated): SidebarMenu/SidebarMenuSurface/MenuItemButton/
-//! SidebarMenuQuestion the React trees, `createPortal`, `useBackToClose`, the
-//! `ResizeObserver`/`visualViewport` placement effect, focus management,
-//! `swallowNextClickOn`'s capture listener and the `document` keydown handler.
-//! What is translated: the placement, the shortcut lookup, the filter rules,
-//! the text-entry/leaves-surface decisions, the item and body markup contract,
-//! the key state machine and the activation rule.
+//! Done: CPUI row menu in session_sidebar (row_menu_path), placement/filter/key rules here.
 
 /// Distance the menu keeps from the edges of the visible viewport.
 pub const MENU_MARGIN: f32 = 8.0;

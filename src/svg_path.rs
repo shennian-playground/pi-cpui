@@ -10,6 +10,21 @@ pub fn parse(d: &str) -> Path {
 }
 
 pub fn parse_scaled(d: &str, k: f32) -> Path {
+    // Memoized (Winc pattern): icons redraw every frame, SVG parse is
+    // pure function of (d, k). Key by static-string identity + k bits.
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<HashMap<(usize, usize, u32), Path>>> = Mutex::new(None);
+    let key = (d.as_ptr() as usize, d.len(), k.to_bits());
+    if let Some(hit) = CACHE.lock().unwrap().as_ref().and_then(|m| m.get(&key)) {
+        return hit.clone();
+    }
+    let path = parse_scaled_uncached(d, k);
+    CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(key, path.clone());
+    path
+}
+
+fn parse_scaled_uncached(d: &str, k: f32) -> Path {
     let mut p = Path::new();
     let (mut x, mut y) = (0.0f32, 0.0f32);
     let (mut sx, mut sy) = (0.0f32, 0.0f32);

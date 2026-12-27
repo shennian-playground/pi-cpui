@@ -513,8 +513,10 @@ impl Shell {
 impl App for Shell {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         let now = Instant::now();
-        let dt = now.duration_since(self.last).as_secs_f32();
+        let dt_dur = now.duration_since(self.last);
+        let dt = dt_dur.as_secs_f32();
         self.last = now;
+        crate::frame_log::record(dt_dur);
         if dt > 0.0 && dt < 1.0 {
             self.fps = self.fps * 0.9 + 0.1 / dt;
         }

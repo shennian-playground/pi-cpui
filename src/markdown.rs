@@ -21,6 +21,8 @@ fn inline_runs(ui: &mut Ui<'_>, runs: &[Run], muted: bool) {
                     t.code(chunk.clone())
                         .bg(Color::hex(0xffffff).alpha(0.07));
                 }
+                3 => { t.text(chunk.clone()).text_color(c(theme::MUTED())); }
+                4 => { t.text(chunk.clone()).text_color(c(theme::ACCENT())); }
                 _ => {
                     let run = t.text(chunk.clone());
                     if muted { run.text_color(c(theme::MUTED())); }
@@ -38,9 +40,14 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
     opts.insert(Options::ENABLE_STRIKETHROUGH);
+    opts.insert(Options::ENABLE_TASKLISTS);
+    opts.insert(Options::ENABLE_GFM);
     let parser = Parser::new_ext(text, opts);
     let mut runs: Vec<Run> = Vec::new();
     let mut bold = 0usize;
+    let mut strike = 0usize;
+    let mut link = 0usize;
+    let mut task: Option<bool> = None;
     let mut heading: Option<HeadingLevel> = None;
     let mut in_code_block = false;
     let mut code_text = String::new();
@@ -111,7 +118,10 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 in_item = false;
                 let nest = ((list_depth.saturating_sub(1)).min(3) as i32) * 22;
                 let is_ordered = ordered.last().copied().flatten().is_some();
-                let body = std::mem::take(&mut runs);
+                let mut body = std::mem::take(&mut runs);
+                if let Some(checked) = task.take() {
+                    body.insert(0, (0, if checked { "☑ ".to_string() } else { "☐ ".to_string() }));
+                }
                 if is_ordered {
                     let n = item_no.last_mut().map(|v| { let cur = *v; *v += 1; cur }).unwrap_or(1);
                     let marker = format!("{n}.");
@@ -144,11 +154,16 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
             Event::Start(Tag::TableCell) => { in_cell = true; cell_text.clear(); }
             Event::End(TagEnd::TableCell) => { in_cell = false; table_cells.push(std::mem::take(&mut cell_text)); }
             Event::Start(Tag::Strong) => { bold += 1; }
+            Event::Start(Tag::Strikethrough) => { strike += 1; }
+            Event::End(TagEnd::Strikethrough) => { strike = strike.saturating_sub(1); }
+            Event::Start(Tag::Link { .. }) => { link += 1; }
+            Event::End(TagEnd::Link) => { link = link.saturating_sub(1); }
+            Event::TaskListMarker(checked) => { task = Some(checked); }
             Event::End(TagEnd::Strong) => { bold = bold.saturating_sub(1); }
             Event::Text(t) => {
                 if in_code_block { code_text.push_str(&t); }
                 else if in_cell { cell_text.push_str(&t); }
-                else { runs.push((if bold > 0 { 1 } else { 0 }, t.into_string())); }
+                else { runs.push((if link > 0 { 4 } else if strike > 0 { 3 } else if bold > 0 { 1 } else { 0 }, t.into_string())); }
             }
             Event::Code(t) => {
                 if in_cell { cell_text.push_str(&t); }

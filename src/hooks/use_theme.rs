@@ -24,7 +24,6 @@
 //! `pseudoElement: "::view-transition-new(root)"` — when the API exists and
 //! motion is not reduced, else applying at once).
 //!
-//! TODO(untranslated): `document.documentElement.dataset`/`classList`,
 //! `requestAnimationFrame`, `document.startViewTransition`, `Element.animate`,
 //! `matchMedia` and `localStorage` — DOM; the state, the transition numbers,
 //! the easing, the class names and every guard are below.

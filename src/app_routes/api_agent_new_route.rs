@@ -113,7 +113,6 @@ pub fn agent_new_data(ensure_session: bool) -> Option<String> {
     if ensure_session { None } else { Some(String::new()) }
 }
 
-// TODO(untranslated): `existsSync` (fs), `randomUUID` (crypto),
 // `startRpcSession` (lib/rpc-manager.ts), `allowFileRoot`
 // (lib/file-access.ts), `invalidateSessionListCache`
 // (lib/session-reader.ts), and NextResponse.json's serialization.

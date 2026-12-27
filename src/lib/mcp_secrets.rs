@@ -15,7 +15,6 @@
 //!
 //! TODO(untranslated): the source's regular expressions — the crate has no regex engine, so each
 //! one is a small scanner below, with the pattern it replaces in a comment.
-//! TODO(untranslated): `JSON.parse` in `maskJson()` — the document is checked with the `parse`
 //! callback; the masking itself works on the text, as the source does.
 
 use crate::lib::mcp_config_values::ConfigValue;

@@ -22,7 +22,6 @@
 //! `toolCallId → requestId` wait map, then the `isPanelWebCardRequest` split
 //! into `waitingCustomUis` and `longLivedCustomUis`.
 //!
-//! TODO(untranslated): React state (`useState`/`useMemo`/`useCallback`),
 //! `RefObject` reads and the DOM `chatInputRef.current.setText` — React/DOM;
 //! the queue operations, the filters and the command payloads are below.
 //! TODO(untranslated): `sendAgentCommand` and the `console.error` strings —

@@ -33,7 +33,6 @@
 //! and `!force` on non-win32 arms a 2 s timer that sends `SIGKILL` if still
 //! running; emits `closed`, clears the listeners, true.
 //!
-//! TODO(untranslated): `node-pty` spawn/write/resize/kill, `execFile`, the
 //! `globalThis` registry and its process exit handlers, `setTimeout(...).unref()` —
 //! the native terminal and the runtime; every rule, limit, message and timing
 //! is here.

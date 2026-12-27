@@ -32,7 +32,6 @@
 //! `compressedEntryIds` with the first preview met, and the chain's first kept
 //! node becomes a projected child at `depth + 1`.
 //!
-//! TODO(untranslated): none of the algorithm is DOM-bound; the two helpers
 //! `withoutMessageSignatures` (lib/message-signatures.ts), `isRecord`
 //! (lib/is-record.ts) and `sliceText` (lib/text-cut.ts) are other lines'
 //! files and are parameters here.

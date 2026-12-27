@@ -1429,18 +1429,13 @@ pub fn dirty_callback_value(dirty: bool, unmounting: bool) -> bool {
     }
 }
 
-// TODO(untranslated): AgentsConfig <div className="agents-feature-setting"> and
 // the Config* layout (ConfigPanelShell, ConfigSplitView, ConfigSidebar,
 // ConfigDetail, ConfigField, ConfigFooter) — React markup with no body to
 // translate; every value it shows is one of the functions above.
-// TODO(untranslated): Toggle — a <label><input type="checkbox"> wrapper, whose
 // only decision (disabled → cursor default, dim text) is a CSS value.
-// TODO(untranslated): ModelSelector — the popover's positioning and keyboard
 // handling live in components/ModelSelector.tsx, another file of this line.
-// TODO(untranslated): useEffect bodies — fetch with AbortController and the
 // setState calls they make; the decisions they carry (choose_profile_index,
 // apply_profiles, the reload key) are translated above.
-// TODO(untranslated): window.confirm(t("settings.discardChanges")) and
 // window.confirm(t("agents.deleteConfirm")) — a browser dialog; the rule around
 // them is `!dirty || confirm`, kept in `is_dirty`.
 

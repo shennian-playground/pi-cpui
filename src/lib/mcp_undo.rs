@@ -6,7 +6,6 @@
 //! random token, and only the token reaches the browser. A server restart drops the store, which
 //! only ends the undo early.
 //!
-//! TODO(untranslated): `randomUUID()` (`node:crypto`) — the token is the caller's, passed to
 //! `hold_removed_entry()`, so the crate needs no UUID generator; the source's `hold()` is the rest.
 //! TODO(untranslated): `setTimeout()`/`clearTimeout()` — the host's timers. Their work is the state
 //! machine: `expire(now)` is the timer's `forget(token, record)` at the deadline, `take()` drops a

@@ -6,7 +6,6 @@
 //! default (`aria-hidden`); pass `label` when the icon is the only thing that
 //! says what it means (the running spinner in a row's status slot).
 //!
-//! TODO(untranslated): the React components themselves (`<svg>`/`<path>`/
 //! `<circle>` elements) — the Rust view layer draws from this table. Every
 //! icon's geometry, default size, stroke width and accessible-name rule is
 //! translated.

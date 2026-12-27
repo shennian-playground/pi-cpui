@@ -229,7 +229,6 @@ pub const TERMINAL_EXTRA_KEYS_ROLE: &str = "toolbar";
 pub const TERMINAL_EXTRA_KEYS_WIDE_CLASS: &str = "terminal-extra-keys-wide";
 pub const TERMINAL_EXTRA_KEYS_ROTATED_CLASS: &str = "is-rotated";
 
-// TODO(untranslated): the JSX tree, `useSyncExternalStore`, `matchMedia`,
 // `window.screen.orientation`, the pointer handlers and `window.setTimeout`
 // repeat loop — DOM events and React rendering are not translated here.
 

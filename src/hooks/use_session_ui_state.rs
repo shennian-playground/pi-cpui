@@ -27,7 +27,6 @@
 //! TODO(untranslated): `fetch`, `BroadcastChannel`, `JSON` and the promise
 //! chain (`writeChainRef`) — network/IPC; the guards, the ordering, the
 //! optimistic replay and the revision rules are below.
-//! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useMemo` — React; the
 //! state machine is `SessionUiStateStore`.
 //! Integration: `applySessionUiStateRequest`, `emptySessionUiState`,
 //! `normalizeSessionUiState`, `snapshotSessionUiFlags` and the `SessionUiState`

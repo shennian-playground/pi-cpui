@@ -22,7 +22,6 @@
 //! cwd, storage)` — no storage or an empty value → return; no key → return;
 //! read, spread the selections and set the key, store the JSON.
 //!
-//! TODO(untranslated): `localStorage`/`getBrowserStorage` — the browser; the
 //! key, the JSON state shape and every fallback are here.
 
 pub const MODULE: &str = "lib/settings-navigation.ts";

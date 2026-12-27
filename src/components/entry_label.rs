@@ -2,7 +2,6 @@
 //! `EntryLabelMark`'s layout, the pill's border and background, and the title
 //! the mark gives each label.
 //!
-//! TODO(untranslated): the `<svg>` and `<span>` bodies (a renderer's job).
 
 pub const MODULE: &str = "components/EntryLabel.tsx";
 

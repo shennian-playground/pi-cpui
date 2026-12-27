@@ -2,7 +2,6 @@
 //! card makes (`loadWebCardModule({ session, cwd, tool: tool.name })`) and the
 //! `WebCardFrame` it hands that to.
 //!
-//! TODO(untranslated): the `useCallback`/`WebCardFrame` React body — the frame
 //! is a sandboxed `srcDoc` iframe driven by `postMessage` (`components/
 //! WebCardFrame.tsx`, another line's file); the request's parameters are below.
 //!

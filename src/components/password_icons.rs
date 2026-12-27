@@ -4,7 +4,6 @@
 //! stroked with `currentColor`, so the button's color decides how they look.
 //! Decorative: the reveal button owns the accessible name.
 //!
-//! TODO(untranslated): PasswordIcon/EyeIcon/EyeOffIcon React components — the
 //! Rust tree has no svg nodes. The geometry (paths, circles, view box, stroke)
 //! and the size default are translated; drawing is left to the view layer.
 

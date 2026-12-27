@@ -3,7 +3,6 @@
 //! The card a markdown file's front matter renders as: a title line, the tag
 //! row and the key/value rows.
 //!
-//! TODO(untranslated): FrontmatterCard the React markup (`div`/`dl`/`span`
 //! tree, keys for React's reconciliation). The selection rules (which tag key
 //! wins, which rows survive, which values become links) are translated.
 

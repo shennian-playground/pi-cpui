@@ -19,10 +19,8 @@
 //! other value stores `String(next[key])`, a throw still leaving the value
 //! applied in memory; notify).
 //!
-//! TODO(untranslated): `useSyncExternalStore`, the `storage` window event and
 //! `document.documentElement.style.setProperty`/`removeProperty` — React/DOM;
 //! the property names, the default-removal rule and the store are below.
-//! TODO(untranslated): `localStorage` get/set/remove — DOM; the removal rule
 //! for a default value is the part worth restating and is below.
 //! Integration: `FONT_STORAGE_KEYS`, `DEFAULT_FONT_PREFERENCES`,
 //! `FONT_WEIGHT_DEFAULT`, `fontFamilyOverride`, `readFontPreference`,

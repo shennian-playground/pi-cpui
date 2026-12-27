@@ -134,7 +134,6 @@ pub const BROWSE_GET_ERROR_STATUS: u16 = 500;
 /// The query parameter name.
 pub const BROWSE_QUERY_PARAMS: [&str; 1] = ["path"];
 
-// TODO(untranslated): `stat`/`createDirectory`/`listWindowsDrives`/
 // `resolveDirectory`/`listDirectories`/`getParentDirectory`/
 // `getBrowseStartDirectory`/`shouldShowWindowsDrivePicker`
 // (lib/directory-browser.ts) and Node's fs, plus

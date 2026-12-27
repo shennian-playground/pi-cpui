@@ -546,7 +546,6 @@ pub fn picker_menu_title(
     }
 }
 
-// TODO(untranslated): the JSX tree, `useState`/`useEffect`/`useRef`/
 // `useImperativeHandle`/`useId`, `SidebarMenu` and `SidebarIcons`,
 // `ActivitySummary` (components/SessionTree), `WorktreeCreateForm`,
 // `currentWorktreeOf`/`describeProjectChoices`/`projectChoices`

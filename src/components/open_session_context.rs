@@ -6,7 +6,6 @@
 //! is left to the browser. A link in the transcript (a quoted session's title)
 //! reads it: a plain click must not reload the whole app.
 //!
-//! TODO(untranslated): `createContext` itself — React context and its provider
 //! subscription have no Rust equivalent. The contract (the handler's signature,
 //! its `null` default and what its answer means for the click) is translated.
 

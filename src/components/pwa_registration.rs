@@ -94,7 +94,6 @@ pub fn pwa_registration_renders() -> Option<()> {
     None
 }
 
-// TODO(untranslated): the `useEffect`, `navigator.serviceWorker.register` and
 // `window.addEventListener("load", …)` — service workers and React effects are
 // not translated here.
 

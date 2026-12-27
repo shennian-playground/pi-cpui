@@ -36,7 +36,6 @@
 //! and the streaming store; their request shapes and guards belong with the
 //! integration of `useSessionEventStream`, `useSessionModels` and
 //! `useTranscriptScroll`.
-//! TODO(untranslated): `ChatInputHandle`, `AttachedImage`, `useState`/`useRef`/
 //! `useCallback`/`useEffect` and the `translate` callbacks — React/DOM; the
 //! state machine and every timing constant are below.
 //! Integration: `agentStatusUrl`/`sendAgentCommand` (lib/agent-client.ts),

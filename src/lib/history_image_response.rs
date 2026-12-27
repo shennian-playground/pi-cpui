@@ -3,7 +3,6 @@
 //! `GET /api/…/user-image`: serve one base64 image block from a session entry,
 //! with bounded decoding and immutable caching.
 //!
-//! TODO(untranslated): historyImageResponse — `NextResponse`, `Request` URL
 //! parsing and `readSessionEntryById` are host APIs. The block/index/mime/size
 //! decisions and the base64 decoder are translated.
 

@@ -124,7 +124,6 @@ pub const PROVIDER_ICON_BADGE_LINE_HEIGHT: u32 = 1;
 /// The svg's colour: `color: "var(--text-muted)"`.
 pub const PROVIDER_ICON_SVG_COLOR: &str = "var(--text-muted)";
 
-// TODO(untranslated): the JSX tree — React rendering is not translated here.
 
 #[cfg(test)]
 mod tests {

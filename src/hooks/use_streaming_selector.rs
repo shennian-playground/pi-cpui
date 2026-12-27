@@ -11,7 +11,6 @@
 //! (`Boolean(state.streamingMessage?.content.length)`) and
 //! `selectStreamingMessage` (`state.streamingMessage`).
 //!
-//! TODO(untranslated): `useState`/`useLayoutEffect` and the `store.subscribe`
 //! callback plumbing — React; the batching rationale, the immediate `update()`
 //! and the selector rules are below.
 //! Integration: `StreamingState`/`StreamingStore` live in

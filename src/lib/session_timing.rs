@@ -27,7 +27,6 @@ pub fn is_timing_entry(entry_type: &str) -> bool {
 /// `Date.parse()` for the ISO-8601 timestamps session files carry:
 /// `YYYY-MM-DDTHH:MM:SS[.fff][Z|±HH:MM]` and `YYYY-MM-DD`. `None` where
 /// `Date.parse()` answers `NaN`.
-// TODO(untranslated): Date.parse — the browser/Node parser also accepts other
 // formats; session files only ever hold `toISOString()` values, which this reads.
 pub fn parse_timestamp(value: &str) -> Option<f64> {
     let value = value.trim();

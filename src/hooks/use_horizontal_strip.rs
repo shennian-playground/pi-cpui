@@ -16,7 +16,6 @@
 //! TODO(untranslated): `WheelEvent`, `getBoundingClientRect`, `querySelector`,
 //! `scrollLeft`/`scrollWidth`/`clientWidth` and `addEventListener` — DOM; the
 //! decision rules, the wheel factor and the reveal arithmetic are below.
-//! TODO(untranslated): `useRef`/`useEffect` — React; the returned ref is the
 //! element handle the caller owns.
 
 pub const MODULE: &str = "hooks/useHorizontalStrip.ts";

@@ -23,7 +23,6 @@
 //! the document) and the cleanup that removes them, cancels the frame and the
 //! timers and clears all three values.
 //!
-//! TODO(untranslated): `window.visualViewport`, `document.activeElement`,
 //! `requestAnimationFrame`, `setTimeout`, `window.scrollTo` and
 //! `document.documentElement.style`/`dataset` — DOM; the thresholds, the three
 //! CSS names, the settle delays and every guard are below.

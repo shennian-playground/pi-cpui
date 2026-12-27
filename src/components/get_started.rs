@@ -6,7 +6,6 @@
 //! left out, so a user with a model sees only the folders, and one whose key
 //! stopped working sees only the providers under the folder in use.
 //!
-//! TODO(untranslated): GetStarted/Step/ProjectChoices/Choice React trees and the
 //! click callbacks (`onStarterProject`, `onEmptyProject`, `onOpenFolder`,
 //! `onOpenModelsSettings`). The step numbering, states, ids, class names, i18n
 //! keys and folder paths are translated.

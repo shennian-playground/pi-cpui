@@ -93,7 +93,6 @@ pub fn skip_version_check_env(env_flag: Option<&str>) -> bool {
     env_flag == Some("1")
 }
 
-// TODO(untranslated): `fetch(NPM_LATEST_URL)` with AbortSignal.timeout,
 // createRefreshingCache (lib/refreshing-cache.ts), getPiWebReleaseUrl and
 // isNewerStableVersion (lib/app-update.ts), isPiOffline (lib/pi-offline.ts),
 // and NextResponse.json's serialization.

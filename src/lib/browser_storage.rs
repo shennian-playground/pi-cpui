@@ -5,7 +5,6 @@
 //! storage); the caller passes the already-obtained storage and whether that
 //! access threw, because Rust has no `window`.
 //!
-//! TODO(untranslated): getBrowserStorage — the `window.localStorage ?? null`
 //! access and its try/catch are browser-host concerns. The decision is below.
 
 pub const BROWSER_STORAGE_MODULE: &str = "browser-storage";

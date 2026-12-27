@@ -4,7 +4,6 @@
 //! a message being edited. Attached images go to pi as they are; pi resizes
 //! prompt images itself.
 //!
-//! TODO(untranslated): readImageFile — `FileReader.readAsDataURL` is a browser
 //! host API. `image_data_from_data_url` performs the same split/validation.
 //! TODO(untranslated): restoreHistoryUploads — `fetch`, response headers and
 //! `blob()` are host APIs; `restore_upload_request` is the pure validation.

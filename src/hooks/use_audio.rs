@@ -23,10 +23,8 @@
 //! `linearRampToValueAtTime` / `exponentialRampToValueAtTime`, `osc.start` /
 //! `osc.stop`) — no audio backend in the Rust port; the schedule and every
 //! number it uses are below.
-//! TODO(untranslated): `useRef`/`useCallback`/`useEffect` wiring and the
 //! `window.addEventListener` registration — React/DOM; the state it drives is
 //! `AudioState`.
-//! TODO(untranslated): `localStorage.getItem`/`setItem` — DOM; the parse and
 //! the `String(next)` encoding are `audio_enabled_from_storage` and
 //! `audio_storage_value`.
 

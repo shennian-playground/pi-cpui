@@ -173,7 +173,6 @@ pub fn login_toggle_visibility(show_password: bool) -> bool {
     !show_password
 }
 
-// TODO(untranslated): the JSX tree, `useI18n`, `fetch`, `window.location`,
 // and the React state itself — DOM rendering is not translated here.
 
 #[cfg(test)]

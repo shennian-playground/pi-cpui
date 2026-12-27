@@ -7,7 +7,6 @@
 //! `loaded` is true the original list is returned, and markdown without a
 //! formula never loads KaTeX or renders twice.
 //!
-//! TODO(untranslated): `useState`/`useMemo` and `ReactMarkdown`'s rehype
 //! pipeline — React; the swap rule and the "render again once loaded" latch
 //! are below.
 

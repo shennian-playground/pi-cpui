@@ -461,7 +461,6 @@ fn encode_uri_component(value: &str) -> String {
     encoded
 }
 
-// TODO(untranslated): the JSX trees (`SkillsConfig`, `SkillDetail`,
 // `AddSkillPanel`), `useState`/`useEffect`/`useCallback`, `MarkdownBody`, the
 // `SettingsUi` split view, `readJsonOrThrow` (lib/fetch-json),
 // `errorMessage` (lib/errors), `getLastSettingsSelection`/

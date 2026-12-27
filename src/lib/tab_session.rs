@@ -220,7 +220,6 @@ pub fn clear_tab_open_session(storage: Option<&mut dyn StorageLike>, session_id:
     storage.remove_item(STORAGE_KEY);
 }
 
-// TODO(untranslated): `getBrowserStorage()` — `window.sessionStorage` and its
 // `typeof window === "undefined"` guard are the browser's; the page passes its
 // storage in.
 

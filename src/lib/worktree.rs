@@ -65,7 +65,6 @@
 //! `/contains modified or untracked files|is dirty/i`; `extractGitError` — the
 //! trimmed `stderr` when non-empty, else `errorMessage(error)`.
 //!
-//! TODO(untranslated): `execFile("git", …)`, `fs.promises.realpath`/`lstat`,
 //! `globalThis` caches and `allowFileRoot` — the subprocess, the filesystem and
 //! the process state; every parse, rule, message and timing is here.
 //! Integration: `samePath`/`toNativePath` (lib/paths.ts), `errorMessage`

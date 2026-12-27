@@ -19,11 +19,9 @@
 //! handles Windows case and separator differences without teaching the browser
 //! OS path semantics".
 //!
-//! TODO(untranslated): `fetch`, `encodeURIComponent`, `localStorage`
 //! (`loadNonGitCwds`/`rememberCwdGitStatus`) and `useLayoutEffect` — network/
 //! DOM/React; the URL, the guards, the fallback order and the `/api/worktrees`
 //! body's field handling are below.
-//! TODO(untranslated): `useState`/`useRef`/`useCallback` — React; the state is
 //! `WorktreeListingState`.
 //! Integration: `missingCwdFromBody` (lib/missing-cwd.ts), `WorktreeChoice`
 //! (lib/new-session-context.ts), `loadNonGitCwds`/`rememberCwdGitStatus`

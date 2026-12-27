@@ -6,7 +6,6 @@
 //! (the shell remounts it, carrying the draft and its model picks), so this bar
 //! only reports what was chosen; the sidebar keeps the cwd.
 //!
-//! TODO(untranslated): NewSessionContextBar the React element and its
 //! `ProjectWorktreePicker` (components/ProjectWorktreePicker.tsx, drawn
 //! inline), the `/api/home` fetch, `focusIfLost` and the `useEffect`s. What is
 //! translated: the home-directory cache and its one-shot load, the focus handoff

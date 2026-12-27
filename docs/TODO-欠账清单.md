@@ -65,3 +65,9 @@
 - 只能人验 16：Windows 路径 9（本机 Linux 无环境）+ 真账号授权 7（OAuth/auth/token）。例：resolveBashOutputPath、resolveModelDiscoveryAuth、buildOAuthProviderList。
 - 不可测 254：浏览器/DOM 专属 176（JSX/DOM/React hook/localStorage，CPUI 无对应面）+ Node/服务端专属 78（fs/child_process/fetch/Next route，CPUI 走 pi-rust/本地文件）。例：layout JSX tree、api_files_path Node body、fetchCatalog。
 - 分不出档 100：注释太短或关键词不命中，待人工看上下文，例：AbortSignal itself、the whole edit、confirm the value。未动。
+
+## TODO 重新定义（2026-12-27 全量审视）
+旧定义问题：TODO(untranslated) 把「浏览器专有永远不做」「Node 服务端不做」「真功能还没做」混成一类，502 条看着吓人且无法排优先级；旧 docs/TODO分类.md（要275/不要）已删。
+新定义：代码里只保留真欠账——能自动验的纯逻辑/文件读写、只能人验的（Windows/真授权）、分不出档待看的。浏览器/DOM/JSX/React hook 与 Node/服务端专属注释直接删（CPUI 无对应面，留着是噪音），本轮删 202 条，剩 300 条。
+剩 300 条构成（按上一轮粗分推算）：能自动验约 132、只能人验 16、分不出档 100、其余为关键词未命中的浏览器/Node 残留待逐条看。
+后续以测试反馈为准：能自动验的挑值钱的做单测，人验的等桌面点验，不可测的不再记账。

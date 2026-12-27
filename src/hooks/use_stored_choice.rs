@@ -15,7 +15,6 @@
 //! setting `unsaved = true`, then notify) and `use` (`useSyncExternalStore`
 //! with `fallback` as the server snapshot).
 //!
-//! TODO(untranslated): `useSyncExternalStore`, `localStorage`, the `storage`
 //! window event and `Set` — React/DOM; the cache, the `unsaved` rule and the
 //! listener lifecycle are below.
 

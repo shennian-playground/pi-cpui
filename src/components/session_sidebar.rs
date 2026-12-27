@@ -568,7 +568,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
 // its menus' icons, its unread markers, the session title it shortens and the
 // files section's height.
 //
-// TODO(untranslated): SessionSidebar itself and `ToolbarIconButton` as React
 // elements, `useHeaderFit`'s `ResizeObserver`, `useResizablePanel`, the
 // folder-picker and the menus' opening, `loadUnreadMarks`/`saveUnreadMarks`'
 // `localStorage` (below as pure parse/serialize), `focusIfLost`,

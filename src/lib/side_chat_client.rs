@@ -96,7 +96,6 @@ pub fn delete_family_member_outcome(ok: bool, status: u16, error: Option<&str>) 
     )
 }
 
-// TODO(untranslated): createSideChat / deleteFamilyMember — `fetch()` with its
 // method, `Content-Type`, `cache: "no-store"` and the `res.json().catch(() => null)`
 // fallback are browser/network APIs. The host sends `side_chat_body()` to
 // `side_chat_fork_url()` and reports `res.ok`/the parsed body, which

@@ -16,7 +16,6 @@
 //! Windows path variants and all worktrees of one repo share one memory slot;
 //! transient and legacy session objects fall back to projectRoot/cwd).
 //!
-//! TODO(untranslated): `localStorage`/`getBrowserStorage` (lib/browser-storage.ts)
 //! — the browser; the key, the JSON map shape and all the fallbacks are here.
 
 pub const MODULE: &str = "lib/workspace-memory.ts";

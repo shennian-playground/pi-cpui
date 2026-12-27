@@ -4,7 +4,6 @@
 //! (`Notification`, `navigator.serviceWorker`) are browser host objects and
 //! are represented by small traits so the fallback order stays testable.
 //!
-//! TODO(untranslated): getBrowserEnvironment — constructing
 //! `new Notification(...)` and reading `"serviceWorker" in navigator` is DOM
 //! host code. The environment is injected into `show_browser_notification`.
 

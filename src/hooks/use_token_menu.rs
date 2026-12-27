@@ -10,7 +10,6 @@
 //! index on the previous state, and `close()` sets `open: false` until the
 //! token changes again.
 //!
-//! TODO(untranslated): `useState`/`useCallback` and the render-phase
 //! `setStored(state)` pattern — React; the derivation, the clamp and the two
 //! actions are below.
 

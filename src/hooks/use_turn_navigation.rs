@@ -34,7 +34,6 @@
 //! TODO(untranslated): `getBoundingClientRect`, `scrollTo`, `querySelectorAll`,
 //! `ResizeObserver`, `Element` handles and `setTimeout` — DOM; the measure,
 //! the anchor arithmetic, the lock and all four jump targets are below.
-//! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useLayoutEffect` —
 //! React; the state is `TurnNavigationState`.
 //! Integration: `hasTurnRef`, `isHiddenMessage`, `splitFinalAssistantBlocks`
 //! (lib/message-display.ts) and the message types (lib/types.ts) are other

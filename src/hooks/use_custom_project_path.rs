@@ -23,7 +23,6 @@
 //! TODO(untranslated): `fetch`, `AbortController`-less awaited responses and
 //! `focusAfterCommit` DOM focus — no network or DOM in the Rust port; the
 //! request shape, the response guards and the state machine are below.
-//! TODO(untranslated): `useState`/`useCallback`/`useRef` — React; the state
 //! transitions they carry are `CustomPathState`.
 
 pub const MODULE: &str = "hooks/useCustomProjectPath.ts";

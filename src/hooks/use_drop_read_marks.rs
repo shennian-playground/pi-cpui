@@ -7,7 +7,6 @@
 //! that comes in already covered stays hidden through `unreadIdsOf()` until
 //! the next read drops it.
 //!
-//! TODO(untranslated): `useEffect` and the React state updater
 //! (`setMarks((prev) => …)`) — React; the effect key and the update are
 //! `marks_effect_key` / `apply_drop_read_marks`.
 //! Integration: `withoutReadMarks` lives in lib/unread-markers.ts, which is

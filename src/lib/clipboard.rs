@@ -5,7 +5,6 @@
 //! honoured: a rejected copy must not report success. The DOM operations are
 //! host code, so the decision flow is exposed with injected operations.
 //!
-//! TODO(untranslated): copyText — `navigator.clipboard`, `document.createElement`,
 //! `execCommand`, `select`, `remove` and focus restoration are DOM host calls.
 //! The integration supplies them through `copy_text_with`.
 

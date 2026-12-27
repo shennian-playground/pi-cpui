@@ -2,7 +2,6 @@
 //!
 //! The preview's storage shim, injected before the document's own scripts.
 //!
-//! TODO(untranslated): SANDBOX_STORAGE_POLYFILL_SCRIPT — the shim is DOM
 //! JavaScript (a Proxy-based memory Storage). The injection positions and the
 //! prologue/html/head scanning are translated; the caller supplies the script.
 

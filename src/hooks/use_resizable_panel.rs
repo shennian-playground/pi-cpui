@@ -39,7 +39,6 @@
 //! `document.body.style`, `style.setProperty`/`setAttribute`,
 //! `sessionStorage`/`localStorage`, `window.resize`/`blur`,
 //! `visibilitychange` — DOM; every decision, bound and attribute is below.
-//! TODO(untranslated): `useState`/`useRef`/`useCallback`/`useEffect` — React;
 //! the width/commit machine is `ResizablePanelState`.
 //! Integration: `clampPanelWidth` lives in lib/panel-layout.ts (another line);
 //! it is `min(max(min, candidate), max)` and is restated here as

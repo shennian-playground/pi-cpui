@@ -2,7 +2,6 @@
 //! the icon's size and stroke, and the hover colours its two mouse handlers
 //! swap in.
 //!
-//! TODO(untranslated): the `<button>`/`<svg>` body itself (a renderer's job).
 
 pub const MODULE: &str = "components/DismissButton.tsx";
 pub const DISMISS_BUTTON_COMPONENT: &str = "DismissButton";

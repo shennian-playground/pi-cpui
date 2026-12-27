@@ -30,7 +30,6 @@
 //! `focusIfLost` with the control when it is connected and not disabled, else
 //! the fallback.
 //!
-//! TODO(untranslated): the DOM (`addEventListener`, `document`, `Element`,
 //! `focus({ preventScroll: true })`) — the browser; every decision and the
 //! listener phases are here, over a small `DocumentState` stand-in.
 

@@ -38,7 +38,6 @@
 //! `requestAnimationFrame`, `getBoundingClientRect`, `scrollTop`,
 //! `getClientRects`, `window.addEventListener(..., true)` capture listeners —
 //! DOM; the machine, its guards, the numbers and the arithmetic are below.
-//! TODO(untranslated): `useState`/`useRef`/`useMemo`/`useLayoutEffect`/
 //! `useEffect` — React; the machine is `GroupDragMachine`.
 //! Integration: `groupBlocks`, `groupDropAt`, `autoScrollDelta`, `ghostTopFor`
 //! (lib/session-tree.ts) and `ProjectMovePosition`

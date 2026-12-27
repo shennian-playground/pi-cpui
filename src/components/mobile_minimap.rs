@@ -3,7 +3,6 @@
 //! A phone's full-screen minimap. The desktop minimap is a hover/drag rail; a
 //! finger gets the same preview list in a screen-sized panel.
 //!
-//! TODO(untranslated): MobileMinimap the React tree, `createPortal`,
 //! `useLayoutEffect` focus handling (`focusModalPanel`,
 //! `listenForStackedDialogEscape`, `useBackToClose`) and the DOM scroll calls.
 //! What is translated: the panel's markup contract (ids, classes, roles, the

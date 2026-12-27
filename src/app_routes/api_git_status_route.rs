@@ -19,7 +19,6 @@ pub const GIT_STATUS_QUERY_PARAMS: [&str; 1] = ["cwd"];
 pub const GIT_STATUS_ERROR_STATUS: u16 = 500;
 
 /// `!cwd || (!cwd.startsWith("/") && !isWindowsAbsolutePath(cwd))`
-/// — TODO(untranslated): `isWindowsAbsolutePath` from
 /// lib/paths.ts (another line's file).
 pub fn cwd_rejected(cwd: &str, windows_absolute: bool) -> bool {
     cwd.is_empty() || (!cwd.starts_with('/') && !windows_absolute)

@@ -12,7 +12,6 @@
 //! desktop (false) on the server and on the first client paint, then the real
 //! viewport after hydration.
 //!
-//! TODO(untranslated): `useSyncExternalStore`, `window.matchMedia` and the
 //! `"change"` listener — React/DOM; the query strings, the server snapshot and
 //! the invalidation rule are below.
 

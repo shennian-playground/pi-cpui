@@ -558,7 +558,6 @@ pub fn mcp_server_line_key(line: McpServerLine) -> &'static str {
     }
 }
 
-// TODO(untranslated): the JSX tree, the fetch with `AbortController`,
 // `openStackedDialog`/`useBackToClose` (lib/stacked-dialog,
 // hooks/useBackToClose), `errorMessage` (lib/errors), and
 // `mcpFieldLabel`/`mcpFileProblemDetail`/`mcpOverrideNotice`/

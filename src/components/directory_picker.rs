@@ -6,7 +6,6 @@
 //! `handleSelect`), the Escape/backdrop rules, and every style object the
 //! panel renders.
 //!
-//! TODO(untranslated): the React tree (`useState`/`useEffect`/`useRef`,
 //! `createPortal(document.body)`, the two `<svg>` icons, the focus calls
 //! `pathInputRef.current?.focus()` and `useBackToClose`) — a browser API and
 //! elements; the state machine and the decisions are below. `fetch` is a

@@ -12,7 +12,6 @@
 //! long-lived UI tab opens and closes, the right panel's replacement tab, the
 //! window title, `showsProjectPlaceholder` inputs, and the top bar itself.
 //!
-//! TODO(untranslated): the React tree (`useState`/`useMemo`/`useEffect`/
 //! `useSyncExternalStore`, `next/dynamic`, `useRouter`/`useSearchParams`, the
 //! `style` objects and `<svg>` bodies), the `fetch` calls (`/api/cwd/validate`,
 //! `/api/sessions`, `/api/project-trust`, `/api/sessions/{id}/auto-name`,

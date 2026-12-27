@@ -129,7 +129,6 @@ pub const SELECTOR_ROW_GAP: u32 = 8;
 /// The wrapper's class.
 pub const SELECTOR_ROW_CLASS: &str = "hover-fade";
 
-// TODO(untranslated): the JSX tree, `useState`, `useIsMobile` and the SVG
 // elements — React rendering is not translated here.
 
 #[cfg(test)]

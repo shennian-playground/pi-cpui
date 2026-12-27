@@ -11,7 +11,6 @@
 //! — the letter alone, never typed into a field, so it follows the keyboard
 //! layout, as in DeepWiki #2073).
 //!
-//! TODO(untranslated): `event.target.closest(...)` and the DOM `EventTarget` —
 //! DOM; the selector string, the key rule and the two separators are below.
 
 pub const MODULE: &str = "lib/quoted-selection.ts";

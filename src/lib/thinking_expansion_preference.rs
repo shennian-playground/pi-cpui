@@ -9,7 +9,6 @@
 //! is no change to announce"); otherwise dispatches `new Event(
 //! THINKING_EXPANDED_EVENT)`.
 //!
-//! TODO(untranslated): `window.localStorage` and `window.dispatchEvent(new
 //! Event(...))` — the browser; the storage key, the exact `=== "true"` test,
 //! the write-failure rule and the event name are here.
 

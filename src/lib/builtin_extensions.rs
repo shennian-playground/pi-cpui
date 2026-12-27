@@ -3,7 +3,6 @@
 //! extensions a normal session, a subagent and a side chat load, and whether the
 //! `extensions` settings leave each built-in on.
 //!
-//! TODO(untranslated): `createPiWebBuiltinExtensions`, `createSubagentMcpExtensions`,
 //! `createSubagentCodemodeExtension` and `createSideChatBuiltinExtensions` wrap the
 //! SDK's `createCodemodeExtension()` / `createMcpExtension()` factories and an
 //! `McpHost`; there is no pi extension runtime here, so this file keeps the decisions

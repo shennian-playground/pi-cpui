@@ -3,7 +3,6 @@
 //! the arrow's rotation and its two keys, the two style objects, and the
 //! collapsed/expanded layout.
 //!
-//! TODO(untranslated): the `<div>`/`<button>`/`<svg>` bodies and `useState` —
 //! the decisions and numbers they render are below; the elements need a
 //! renderer.
 //!

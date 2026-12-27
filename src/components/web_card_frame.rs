@@ -228,7 +228,6 @@ pub const WEB_CARD_ZERO_HEIGHT: u32 = 0;
 pub const WEB_CARD_BORDER: &str = "none";
 pub const WEB_CARD_BACKGROUND: &str = "transparent";
 
-// TODO(untranslated): the JSX tree, the `iframe` element, `postMessage`,
 // `getComputedStyle`, `MutationObserver`, `matchMedia`, `useMemo`/`useState`
 // and `webCardShellHtml` (lib/web-card-shell.ts, translated separately) — DOM
 // measurement and React rendering are not translated here.

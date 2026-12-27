@@ -104,7 +104,6 @@ pub const SESSION_CHAT_PLACEHOLDER_COLOR: &str = "var(--text-dim)";
 pub const SESSION_CHAT_PLACEHOLDER_FONT_SIZE: u32 = 12;
 pub const SESSION_CHAT_PLACEHOLDER_ALIGN: &str = "center";
 
-// TODO(untranslated): the JSX tree, `useEffect`/`AbortController` and
 // `<ChatWindow>` — React rendering is not translated here.
 
 #[cfg(test)]

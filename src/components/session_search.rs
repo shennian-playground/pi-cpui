@@ -163,7 +163,6 @@ pub fn session_search_side_line(parent_title: Option<&str>) -> (&'static str, Op
 pub const SESSION_SEARCH_LIST_CLASS: &str = "min-h-20 flex-1 overflow-y-auto";
 pub const SESSION_SEARCH_STATUS_CLASS: &str = "px-3 py-2 text-xs text-text-muted";
 
-// TODO(untranslated): the JSX tree, `useEffect`/`AbortController`,
 // `formatRelativeTime` (lib/i18n/format.ts), `projectNameOf`
 // (lib/session-tree.ts), `sideChatHit` (lib/session-search-hit.ts) and
 // `workspaceKeyOf` (lib/workspace-memory.ts) — React rendering and those

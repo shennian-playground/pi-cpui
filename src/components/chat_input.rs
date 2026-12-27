@@ -5,7 +5,6 @@
 //! it. Below are the parts that are not DOM: the presets, the stray-click
 //! guard, the stacking rule, the image-input check and the palette geometry.
 //!
-//! TODO(untranslated): ChatInput the React component (its refs, the palette
 //! state, the paste and image handling, the draft store), `QueuedMessageRow`,
 //! `ModelNoticeBanner`, `MissingCwdBanner` and the palette components, all of
 //! which need a DOM. `composer` below is this crate's own drawing, not the

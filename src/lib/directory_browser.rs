@@ -6,7 +6,6 @@
 //!
 //! TODO(untranslated): runtimeHome — `os.homedir()` is host code; the caller
 //! passes the home directory (the tests use a fixed one).
-//! TODO(untranslated): listWindowsDrives — probing drive letters is a Windows
 //! host operation; the candidate list is translated.
 
 use std::path::{Component, Path, PathBuf};

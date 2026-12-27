@@ -31,7 +31,6 @@
 //! TODO(untranslated): `scrollTo`, `getBoundingClientRect`, `scrollHeight`/
 //! `clientHeight`/`scrollTop`, `requestAnimationFrame` and the scroll listener
 //! — DOM; the arithmetic, the tolerances and every guard are below.
-//! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useLayoutEffect` —
 //! React; the state machine is `TranscriptScrollState`.
 //! Integration: `CHAT_SCROLL_REATTACH_TOLERANCE`, `CHAT_SCROLL_TAIL_TOLERANCE`,
 //! `getLiveFollowAttached` and `shouldShowScrollToLatest` live in

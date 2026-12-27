@@ -21,7 +21,6 @@
 //! TODO(untranslated): `EventSource`, `fetch`, `setTimeout`, `requestIdle*`
 //! and the DOM — no network or streams in the Rust port; the URL shape, the
 //! backoff, the staleness timer and every guard are below.
-//! TODO(untranslated): `useState`/`useRef`/`useEffect` — React; the state
 //! machine is `FileWatchState`.
 //! Integration: `encodeFilePathForApi` (lib/file-paths.ts),
 //! `FILE_WATCH_HEARTBEAT_MS`, `fileVersion`, `fileVersionChanged`

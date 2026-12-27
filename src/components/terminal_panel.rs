@@ -384,7 +384,6 @@ pub const TERMINAL_RESTART_ICON_POLYLINE: &str = "20 4 20 11 13 11";
 pub const TERMINAL_ICON_SIZE: f64 = 14.0;
 pub const TERMINAL_ICON_STROKE_WIDTH: f64 = 2.0;
 
-// TODO(untranslated): the JSX tree, xterm's `Terminal`/`FitAddon`,
 // `EventSource`, `ResizeObserver`, `navigator.clipboard`,
 // `createTerminalWriter`/`terminalRequest` (lib/terminal-client),
 // `attachTouchPaste`/`keepPasteOutOfTextarea` (lib/terminal-touch-paste),

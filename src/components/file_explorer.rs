@@ -1412,7 +1412,6 @@ pub fn is_hidden_entry(name: &str) -> bool {
     is_hidden_entry_name(name)
 }
 
-// TODO(untranslated): TreeNode — the React row and its DOM drag handlers
 // (onDragStart/onDragOver/onDrop writing FILE_ENTRY_DRAG_MIME), the context-menu
 // anchor (pointer position, or the element's rect when the keyboard key reports
 // none) and the `useEffect` bodies that fetch listings. Their decisions are
@@ -1428,7 +1427,6 @@ pub fn is_hidden_entry(name: &str) -> bool {
 // TODO(untranslated): collectDroppedItems()/readDroppedFolder() — the File and
 // Directory Entries API; pi-cpui has no browser handle. `prepare_upload_notes`
 // keeps the message those results produce.
-// TODO(untranslated): copyText() and the `<a download>` click — browser APIs.
 
 /// `InlineNameInput`'s initial selection: from 0 to the last dot of a file's
 /// name, so a rename keeps the extension.

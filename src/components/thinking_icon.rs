@@ -53,7 +53,6 @@ pub fn thinking_icon_filter(active: bool) -> &'static str {
     }
 }
 
-// TODO(untranslated): the JSX tree — React rendering is not translated here.
 
 #[cfg(test)]
 mod tests {

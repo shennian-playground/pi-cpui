@@ -68,7 +68,6 @@ pub fn terminal_id_valid(id: &str) -> bool {
 /// `Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
 /// byte.toString(16).padStart(2, "0")).join("")`.
 ///
-/// TODO(untranslated): `crypto.getRandomValues` — the browser's CSPRNG is not
 /// translated here; the id is passed in.
 pub fn new_terminal_tab(id: &str, cwd: &str, n: u32) -> TerminalTab {
     TerminalTab::new(id, cwd, n)
@@ -159,7 +158,6 @@ pub fn terminal_tabs_restore_failed() -> TerminalTabsState {
     }
 }
 
-// TODO(untranslated): JSON.parse and localStorage — the browser's storage API is
 // not translated here; `restore_terminal_tabs` takes the parsed value.
 
 #[cfg(test)]

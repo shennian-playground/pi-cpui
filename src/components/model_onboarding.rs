@@ -4,7 +4,6 @@
 //! available: each provider opens its own sign-in or API-key pane in
 //! Settings › Models, where every sign-in already runs.
 //!
-//! TODO(untranslated): ModelOnboarding the React list (`ProviderIcon`, the
 //! buttons) and the `useEffect` that fetches `/api/auth/providers`. The fetch
 //! decisions, the row shapes and `useNoModelsAvailable`'s state machine are
 //! translated.

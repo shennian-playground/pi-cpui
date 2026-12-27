@@ -5,7 +5,6 @@
 //! answers with `done`/`cancel` and sends the extension messages; a card that
 //! fails hands the request back to the TUI lines.
 //!
-//! TODO(untranslated): PluginUiCard the React element and `useCallback`
 //! wrappers, and `WebCardFrame` (components/WebCardFrame.tsx) itself, which
 //! loads and draws the extension's module — there is no module loader or DOM
 //! in this crate. The request shapes, which card is drawn, its props and the

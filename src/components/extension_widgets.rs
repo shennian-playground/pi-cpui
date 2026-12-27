@@ -5,7 +5,6 @@
 //! `getNextExpandedWidgetKey`, and the `useEffect` body's update bookkeeping
 //! (which keys are updating, which timers clear them).
 //!
-//! TODO(untranslated): `ExtensionWidgets`' React tree (`useId`, the `<section>`
 //! / `<pre>` / `<button>` bodies, the placement triangle's `path`) — the state
 //! machine it drives is `ExtensionWidgetsState` below; the elements need a
 //! renderer.

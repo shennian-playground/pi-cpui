@@ -3,7 +3,6 @@
 //! Like custom-model fields, this edits the Models panel's draft, not the file.
 //! Blank means no override; the placeholder is the window pi resolves now.
 //!
-//! TODO(untranslated): ModelContextWindow the `<input>` element — React form
 //! element and DOM events have no Rust equivalent. The draft/override
 //! decision (`invalid`, displayed value, placeholder, change value) is
 //! translated below.

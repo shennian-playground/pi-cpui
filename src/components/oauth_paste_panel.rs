@@ -5,7 +5,6 @@
 //! one box for the redirected address or code. The box is always shown, since a
 //! remote or phone browser cannot reach the server's own callback listener.
 //!
-//! TODO(untranslated): OAuthPastePanel the React markup (`<input>`, `<button>`,
 //! `inputRef`, `ReactNode` messages). The keydown decision, the link check and
 //! the submit gate are translated.
 

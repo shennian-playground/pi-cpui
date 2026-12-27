@@ -54,7 +54,6 @@ pub fn token_matches_provider(token: &str, provider: &str) -> bool {
 /// `${provider}-${randomUUID()}` — crypto randomness so a
 /// pending OAuth manual flow cannot be hijacked by
 /// predicting Math.random().
-/// TODO(untranslated): randomUUID itself (node:crypto).
 pub fn login_token(provider: &str, uuid: &str) -> String {
     format!("{}{}{}", provider, LOGIN_TOKEN_SEPARATOR, uuid)
 }

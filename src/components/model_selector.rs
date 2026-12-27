@@ -5,7 +5,6 @@
 //! filter. Options arrive in pi's `/model` order and are never re-sorted, or a
 //! models.json provider loses the order its file gives it (#783).
 //!
-//! TODO(untranslated): ModelSelector and `OptionLabel` the React tree,
 //! `SelectorRow` (components/SelectorRow.tsx), the outside-click and viewport
 //! effects, `MutationObserver`, `window.visualViewport` and the inline styles.
 //! What is translated: the filter, the grouping, the pick decision, the current

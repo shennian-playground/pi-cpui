@@ -1366,20 +1366,15 @@ pub fn defaults_to_preview(
 // lightweightSourceRows — react-syntax-highlighter and the Prism token stream;
 // `source_line_class_name`, `should_highlight` and the wrap styles keep the
 // decisions, the token markup has no Rust counterpart.
-// TODO(untranslated): scrollToSourceLines / getSelectedSourceLineRange — DOM
 // range and getBoundingClientRect measurements; the arithmetic and the boundary
 // rule are `scroll_to_source_lines` and `selection_needs_boundary_fix`.
-// TODO(untranslated): useDiffLayout — a ResizeObserver on the viewer's box;
 // `diff_layout` and `layout_update` are its decision.
-// TODO(untranslated): the <img>/<audio>/<video>/<iframe> elements, the
 // `<a download>` link and the EventSource watch — browser APIs. The watch's
 // reconnect decision (compare the shown version, else re-read) is
 // `file_version_changed` in `lib/file_version.rs` plus `target_line_loaded`.
-// TODO(untranslated): the markdown renderer (ReactMarkdown, MermaidBlock,
 // PlantUmlBlock, CodeBlock) — the components live in their own files of this
 // line; `markdown_block_lang`, `markdown_code_is_block` and
 // `markdown_block_code` are the branch decisions the `code` renderer makes.
-// TODO(untranslated): the pick protocol's postMessage plumbing and the
 // `message`/`keydown` listeners; `html_pick_available`, `parse_picked_lines` and
 // `keeps_picking` are its decisions.
 // TODO(untranslated): useFileDraft / saveTextFile / rebaseFileDraft — the draft

@@ -9,7 +9,6 @@
 //! assembly of the whole pane (scope retry, error precedence) remains built
 //! from these decisions and the `mcp_add_request` helpers.
 //!
-//! TODO(untranslated): `mcpAddAnalysis`'s browser state object is not turned
 //! into one Rust struct: its pieces (`parseMcpImport`, `fillMcpImportFields`,
 //! `validationProblem`, `mcpAddFieldValues`, `mcpAddSecretPaths`,
 //! `mcpAddPreview`, `mcpAddProjectMode`) are available individually.

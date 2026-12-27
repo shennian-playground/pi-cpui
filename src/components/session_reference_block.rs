@@ -94,7 +94,6 @@ pub fn session_reference_opens_here(plain_activation: bool) -> bool {
     plain_activation
 }
 
-// TODO(untranslated): the JSX tree, `useI18n`, `formatShortRelativeTime`
 // (lib/i18n/format.ts), `sessionDeepLink`/`isPlainActivation`
 // (lib/session-links.ts) and `ExpandableBlock` — React rendering is not
 // translated here.

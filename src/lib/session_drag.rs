@@ -56,7 +56,6 @@ impl SessionDragPayload {
 
 /// `readSessionDrag()`: the dragged session, or `None` when this drag is not one
 /// of ours.
-// TODO(untranslated): readSessionDrag — `dataTransfer.types.includes(...)`,
 // `dataTransfer.getData()` and `JSON.parse()`/`isRecord()` are DOM and JSON
 // plumbing. The host passes whether the MIME type is present and the decoded
 // payload; the decision below is the source's.

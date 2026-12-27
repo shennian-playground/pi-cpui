@@ -5,7 +5,6 @@
 //! header line, the weight slider under it. The name field is drawn in the font
 //! it names, so it doubles as the preview.
 //!
-//! TODO(untranslated): FontSettings the React tree (ConfigButton, `<output>`,
 //! range/text inputs and the `useFontPreferences` hook wiring). The row
 //! constants, ids, class names and slider/label decisions are translated.
 

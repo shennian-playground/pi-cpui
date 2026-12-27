@@ -418,7 +418,6 @@ impl Default for StreamingStore {
     }
 }
 
-// TODO(untranslated): `useSyncExternalStore`, the React subscription the page uses
 // for this store: `subscribe`/`state` are the store's side of it.
 
 #[cfg(test)]

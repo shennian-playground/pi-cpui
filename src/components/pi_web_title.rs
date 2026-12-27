@@ -5,7 +5,6 @@
 //! a "p", pi's) in the accent; they scramble back after `VERSION_SHOWN_MS`, or
 //! at once on a second click.
 //!
-//! TODO(untranslated): PiWebTitle the React `<button>`, `useScramble`'s
 //! `requestAnimationFrame` loop, the revert timer, `useLayoutEffect` and the
 //! `prefers-reduced-motion` media query. What is translated: the brand and
 //! version texts, the scramble frames (with an injectable random source), the

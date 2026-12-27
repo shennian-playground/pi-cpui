@@ -23,7 +23,6 @@
 //! cursor once something is typed or pasted or it loses focus. xtermjs/xterm.js
 //! issue 3727 and pull request 5961 (open) fix this inside xterm.
 //!
-//! TODO(untranslated): the DOM (`HTMLElement.classList`, `style.setProperty`,
 //! event listeners, `getBoundingClientRect`, `ClipboardEvent`,
 //! `navigator.clipboard`) — the browser; the classes, the position arithmetic,
 //! the touch-count decision and the secure-context check are here.

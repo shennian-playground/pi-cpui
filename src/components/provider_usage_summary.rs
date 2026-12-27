@@ -233,7 +233,6 @@ pub const USAGE_REFRESH_PATH: &str =
 /// The grid's columns.
 pub const USAGE_GRID_COLUMNS: &str = "180px minmax(0, 1fr)";
 
-// TODO(untranslated): the JSX tree, `useEffect`/`useCallback`/`useRef`,
 // `isProviderUsageId` (lib/provider-usage-ids.ts), `formatUpdatedTime`
 // (lib/i18n/format.ts) and `toLocaleString` — React rendering and locale date
 // formatting are not translated here.

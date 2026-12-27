@@ -8,7 +8,6 @@
 //! rejects; the cleanup sets `active = false` so a late settle cannot re-render
 //! a gone highlighter. The hook returns `ready`.
 //!
-//! TODO(untranslated): `useReducer`/`useEffect` and the dynamic
 //! `loadPrismLanguage` import — React/Prism; the load-once-per-mount latch, the
 //! `active` guard and the ready rule are below.
 //! Integration: `loadPrismLanguage` and `prismLanguageReady` live in

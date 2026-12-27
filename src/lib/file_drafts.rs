@@ -4,7 +4,6 @@
 //! of the page. Nothing is persisted: a reload asks first while a draft holds
 //! changes, then drops it.
 //!
-//! TODO(untranslated): useFileDraft / the `beforeunload` listener — React's
 //! `useSyncExternalStore` and `window` are host APIs. The draft store and its
 //! notify-when-dirty-changes rule are translated.
 

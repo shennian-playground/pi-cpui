@@ -77,7 +77,6 @@ pub fn worktree_shows_cancel(show_cancel: bool) -> bool {
     show_cancel
 }
 
-// TODO(untranslated): the JSX tree, `useState`, `useI18n` — React rendering is
 // not translated here.
 
 #[cfg(test)]

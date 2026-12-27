@@ -302,7 +302,6 @@ pub const QUOTE_SIDE_CHAT_PATH: &str = "M21 12a8 8 0 0 1-8 8H5.5a2 2 0 0 1-1.4-3
 /// The close button's icon path.
 pub const QUOTE_CLOSE_PATH: &str = "m6 6 12 12M18 6 6 18";
 
-// TODO(untranslated): the JSX tree, `createPortal`, `useState`/`useEffect`/
 // `useLayoutEffect`/`ResizeObserver`/`getBoundingClientRect`, `ChatInput` and
 // `errorMessage` (lib/errors.ts) — DOM measurement and React rendering are not
 // translated here.

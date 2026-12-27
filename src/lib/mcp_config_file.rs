@@ -18,7 +18,6 @@
 //! TODO(untranslated): `proper-lockfile`, `writeFileExactModeAtomicSync()`, `mkdirSync()` and
 //! the in-process queue — the lock, the atomic write, the folder creation and the ordering of
 //! writes come in as the `EditIo` callbacks; the crate runs no async runtime.
-//! TODO(untranslated): `JSON.stringify(document, null, indent)` — the crate has no JSON
 //! serializer, so `serialize_mcp_config` takes the stringify.
 
 use crate::lib::mcp_config_read::{

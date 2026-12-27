@@ -516,7 +516,6 @@ pub const SETTINGS_CHEVRON_PATH: &str = "m9 18 6-6-6-6";
 pub const SETTINGS_BACK_ICON_SIZE: f64 = 20.0;
 pub const SETTINGS_CHEVRON_SIZE: f64 = 16.0;
 
-// TODO(untranslated): the JSX tree, `useEffect`/`useLayoutEffect`/`useState`/
 // `useCallback`/`useMemo`, the panels it hosts (`ModelsConfig`, `SkillsConfig`,
 // `AgentsConfig`, `PluginsConfig`, `McpConfig`, `FontSettings`,
 // `HttpProxyForm`), `useBackToClose`/`focusModalPanel`/`listenForPanelEscape`/

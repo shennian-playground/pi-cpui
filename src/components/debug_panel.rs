@@ -12,7 +12,6 @@
 //! `RunIcon`, `CardSubagents`, `CardMcp`, `SessionRow`'s class list and
 //! `SessionRowCells`.
 //!
-//! TODO(untranslated): the React tree (`useState`/`useEffect`/`useRef`/
 //! `useMemo`, `<svg>`/`<div>`/`<span>` elements, `Fragment`, `useId`) and the
 //! DOM reads (`document.visibilityState`, `closest("[title]")`,
 //! `getBoundingClientRect`, `copyText`/`navigator.clipboard`) — browser APIs;

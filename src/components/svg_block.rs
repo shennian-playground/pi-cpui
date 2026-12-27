@@ -290,7 +290,6 @@ pub fn svg_download_shown(ready: bool, has_source: bool) -> bool {
     ready && has_source
 }
 
-// TODO(untranslated): the JSX tree, `DOMParser` (modelled here by
 // `svg_root_tag`), `useMemo`/`useState`, `CodeBlock`, `PreviewFrame`,
 // `DiagramZoomDialog`, `downloadSvgFile` and `URL` — React rendering and file
 // download are not translated here.

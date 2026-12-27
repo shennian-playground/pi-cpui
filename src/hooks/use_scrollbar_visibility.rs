@@ -14,7 +14,6 @@
 //! TODO(untranslated): `classList`, `addEventListener`/`removeEventListener`,
 //! `requestAnimationFrame`/`cancelAnimationFrame` and the `setTimeout` — DOM/
 //! timers; the timer/dispose rules, the class name and the delay are below.
-//! TODO(untranslated): `useEffect` and `RefObject` — React; the state is
 //! `ScrollbarVisibilityState`.
 
 pub const MODULE: &str = "hooks/useScrollbarVisibility.ts";

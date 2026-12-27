@@ -3,7 +3,6 @@
 //! each chip's label/title/kind, and the `Chip` component's class list and
 //! geometry.
 //!
-//! TODO(untranslated): the React tree (`useRef`/`useState`,
 //! `useHorizontalStrip`, `<button>`/`<svg>` bodies, `LockToggle`) — the
 //! decisions and numbers they render are below; the elements need a renderer.
 

@@ -7,7 +7,6 @@
 //! `EnabledModelsSection`'s provider fallback, shown rows, bulk routing,
 //! `editable`/`busy`/note decisions, filter threshold and the empty row.
 //!
-//! TODO(untranslated): the React tree (`useState`/`useEffect`/`useCallback`,
 //! `useId`, `ConfigButton`/`ConfigSwitch`/`ModelContextWindow`/`ConfigSwitch`
 //! elements, the `<input>`/`<code>` markup) — elements and hooks; the decisions
 //! they render are the functions below. `fetch`/`AbortController` are browser

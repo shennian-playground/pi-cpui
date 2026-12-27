@@ -15,7 +15,6 @@
 //! TODO(untranslated): `fetch`, `AbortController`/`AbortSignal` and the
 //! `setTimeout` timer — no network or timers in the Rust port; the request
 //! shape, the abort rule and the flagged state are below.
-//! TODO(untranslated): `useState`/`useEffect` — React; the transitions are
 //! `DebouncedQueryState`.
 
 pub const MODULE: &str = "hooks/useDebouncedQuery.ts";

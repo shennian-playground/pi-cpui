@@ -41,7 +41,6 @@
 //! — one shared fetcher per URL: a request for a URL already in flight is
 //! reused, and each caller gets a clone.
 //!
-//! TODO(untranslated): `fetch`, `execFile("git", …)`, `mkdtemp`/`rm` — the
 //! network, git and the filesystem; the URLs, the argument lists, the error
 //! rules and every message are here.
 //! Integration: `SkillInstallInfo`/`SkillUpdateResult` (`lib/api-types.ts`) are

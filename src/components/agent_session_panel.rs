@@ -7,7 +7,6 @@
 //! `AgentSessionPanel`'s sorting, filtering, running count, family usage total
 //! and search reset.
 //!
-//! TODO(untranslated): the React tree (`useState`/`useMemo`, `<svg>` icon
 //! bodies, `DeleteConfirm`, `TrashIcon`, the `<div role="listbox">` layout) and
 //! `fetch`/`AbortController`/`setInterval` — the browser APIs; their decisions
 //! are `AgentUsagePoll` below. `Intl.RelativeTimeFormat` is a browser API too:
@@ -241,7 +240,6 @@ pub fn read_stats_body(
 /// `useAgentUsage`'s state machine: read on open and whenever a run starts or
 /// ends; polled while one runs, on a visible page, one request at a time.
 ///
-/// TODO(untranslated): the `useEffect`/`setInterval`/`AbortController` wiring —
 /// the decisions (when to load, when a load is skipped) are below.
 #[derive(Clone, Debug, Default)]
 pub struct AgentUsagePoll {

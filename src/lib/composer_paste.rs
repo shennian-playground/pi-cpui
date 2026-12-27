@@ -4,7 +4,6 @@
 //! Markdown links, and plain text stays the browser's own insertion unless the
 //! browser drops it (#1513).
 //!
-//! TODO(untranslated): pasteIntoComposer — `ClipboardEvent`, `DOMParser`,
 //! `Range`, `setTimeout` and textarea focus/selection are browser host APIs.
 //! The item classification, pending-paste fallback and Markdown application
 //! are translated here.

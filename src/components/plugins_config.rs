@@ -403,7 +403,6 @@ fn encode_uri_component(value: &str) -> String {
     encoded
 }
 
-// TODO(untranslated): the JSX trees (`PluginsConfig`, `PackageDetail`,
 // `AddPluginPanel`, `StandaloneExtensionDetail`, `ResourceList`), the action
 // handlers, `SettingsUi`'s split view, `useI18n`, `readJsonOrThrow`
 // (lib/fetch-json), `errorMessage` (lib/errors),

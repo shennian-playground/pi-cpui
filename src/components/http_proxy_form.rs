@@ -3,7 +3,6 @@
 //! The Network proxy row of Settings › General: a switch, the address field it
 //! opens, and a note naming the environment variables in use.
 //!
-//! TODO(untranslated): HttpProxyForm the React form (`ConfigButton`,
 //! `ConfigSwitch`, `<input>`, focus) and the `fetch` round trip. The form's
 //! state machine, its derived values and the save/toggle/error decisions are
 //! translated below.

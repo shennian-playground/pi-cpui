@@ -229,7 +229,6 @@ pub const TAB_EXTENSION_ICON_PATH: &str =
     "M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3h7z";
 pub const TAB_ICON_STROKE_WIDTH: f32 = 2.0;
 
-// TODO(untranslated): the JSX tree, `useHorizontalStrip`
 // (hooks/useHorizontalStrip), the drag and drop handlers, `getFileIcon`
 // (components/FileIcons) and `useState`/`useRef` — DOM events and React
 // rendering are not translated here.

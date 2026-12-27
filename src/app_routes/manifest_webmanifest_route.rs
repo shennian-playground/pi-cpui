@@ -99,7 +99,6 @@ pub fn manifest_headers() -> Vec<(String, String)> {
     vec![("content-type".to_string(), MANIFEST_CONTENT_TYPE.to_string())]
 }
 
-// TODO(untranslated): the Next `MetadataRoute.Manifest` type and Response.json's
 // serialization.
 
 #[cfg(test)]

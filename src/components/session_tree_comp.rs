@@ -253,7 +253,6 @@ pub fn overscan_bounds(scroll_top: f64, viewport_height: f64) -> (f64, f64) {
     )
 }
 
-// TODO(untranslated): the JSX trees (`SessionTree`, `SessionRowView`,
 // `GroupRowView`, `PlainRowView`, `ArchiveGroupRowView`), `memo`, the
 // virtualiser's measurement, `SidebarMenu`/`SidebarIcons`, the reveal and drag
 // handlers, `sessionDisplayTitle`/`shortenToCodePoints`

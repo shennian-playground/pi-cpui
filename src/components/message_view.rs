@@ -4529,7 +4529,6 @@ pub fn card_patch_label(block: &ToolCallContent) -> Option<String> {
     }
 }
 
-// TODO(untranslated): the React components themselves — UserMessageView,
 // AssistantMessageView, AssistantMessageHeader, BlockView, TextBlock,
 // ThinkingBlock, ToolCallBlock, ToolClockTime, SplitDiffCellView,
 // SplitDiffHeader, PatchTextView, DiffGapRow, StackedDiffLineView,
@@ -4540,13 +4539,11 @@ pub fn card_patch_label(block: &ToolCallContent) -> Option<String> {
 // BashExecutionView — markup with no body of its own; every value they show is
 // one of the functions above. The `memo()` comparator is
 // `have_same_relevant_tool_entries` plus the source's own prop comparisons.
-// TODO(untranslated): loadThinkingContent's fetch — the cache, the key, the URL
 // and the response check are translated; the request itself needs a client.
 // TODO(untranslated): UserMessageView's withUploads — restoreHistoryUploads is
 // a network call; `needs_upload_restore` says when it is needed.
 // TODO(untranslated): BashExecutionView's loadFullOutput — the URL, the error
 // keys and the truncation note are translated; the request is not.
-// TODO(untranslated): MessageCopyButton's copyText — a clipboard call; the
 // copied-state timer is `COPY_RESET_MS`.
 // TODO(untranslated): SafeMarkdownBody's useI18n copy and the oversized
 // message's reveal — the guard and its labels are translated; the MarkdownBody

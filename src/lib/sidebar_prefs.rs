@@ -38,7 +38,6 @@
 //! as the newest 50; `forgetRetiredSidebarKeys(storage)` — remove each retired
 //! key best-effort.
 //!
-//! TODO(untranslated): `localStorage`/`getBrowserStorage` — the browser; the
 //! keys, the JSON shapes, the caps and every fallback are here.
 //! Integration: `RECENT_SECTIONS`/`RecentSection`/`SidebarListMode`
 //! (lib/session-tree.ts) are modelled here.

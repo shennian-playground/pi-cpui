@@ -13,7 +13,6 @@
 //! dark)")`, then set `document.documentElement.dataset.theme = t` and toggle
 //! the `dark` class by whether `t` is in `DARK_THEMES`.
 //!
-//! TODO(untranslated): the browser (localStorage, matchMedia, the DOM) the
 //! init script drives; the script text, the storage key `pi-theme`, the id
 //! list and the class name are exact.
 

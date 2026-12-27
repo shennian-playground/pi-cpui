@@ -1,7 +1,6 @@
 //! Translated from pi-web components/TurnWrittenFiles.tsx: the empty check, the
 //! file name each button shows, and the button's layout.
 //!
-//! TODO(untranslated): the `<div>`/`<button>` bodies and `getFileIcon(name, 12)`
 //! (an SVG icon tree) — the list's data and geometry are below; the elements
 //! need a renderer.
 

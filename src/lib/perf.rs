@@ -17,7 +17,6 @@
 //! `{ perf: true, route, requestId, totalMs, phases }` before returning the
 //! response.
 //!
-//! TODO(untranslated): `crypto.randomUUID`, `performance.now`, the response
 //! `Headers` object and `console.log` — the platform, timers and logging; the
 //! enable switch, the accumulation, the header format and the log shape are
 //! below.

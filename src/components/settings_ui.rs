@@ -314,7 +314,6 @@ pub fn detail_title_reported(active: bool, has_ref: bool) -> bool {
     active && has_ref
 }
 
-// TODO(untranslated): the JSX of every control, `createContext`/
 // `useContext`/`useId`/`useRef`, `ConfigDetailNavigationContext`,
 // `useConfigDetailNavigation`, `useReportDetailTitle` and the ref forwarding —
 // React rendering and hooks are not translated here.

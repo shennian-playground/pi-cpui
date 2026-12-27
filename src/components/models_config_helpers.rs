@@ -8,7 +8,6 @@
 //! whose "missing" is `undefined`; here the same shapes are `Vec<(String, _)>`
 //! (ordered, first-wins on duplicate names) and `Option`.
 //!
-//! TODO(untranslated): nothing of this file is React — every export is a pure
 //! function. The one approximation is `Intl.Collator({ numeric: true,
 //! sensitivity: "base" })` in `sortModelEntries`, replaced by
 //! `compare_natural_case_insensitive` (same ordering for ASCII, no locale

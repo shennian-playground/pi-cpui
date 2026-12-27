@@ -3,7 +3,6 @@
 //! The browser tab's favicon mirrors the sidebar's activity state: a persistent
 //! badge after the completion sound fades. Colors match the sidebar status dots.
 //!
-//! TODO(untranslated): syncFaviconBadge / drawBadgedIcon — `document`,
 //! `Image`, `canvas`, `toDataURL` and `requestAnimationFrame` are DOM host
 //! APIs. The badge computation, key and unread count are translated.
 

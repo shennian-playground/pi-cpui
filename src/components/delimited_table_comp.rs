@@ -9,7 +9,6 @@
 //! line. Integration should move them there and keep this file to the view's
 //! own constants and layout.
 //!
-//! TODO(untranslated): the React tree (`useMemo`/`useEffect`, the passive scroll
 //! listener, `requestAnimationFrame`, `ResizeObserver`, the `role="table"`
 //! elements) — the decisions they make (which rows to render, each cell's
 //! width and title) are the functions below. `scrollRef.current.scrollTop`

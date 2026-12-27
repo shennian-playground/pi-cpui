@@ -4,7 +4,6 @@
 //! while on (`aria-pressed`). The minimap's hover-preview lock and the Agents
 //! strip's lock share it; `className` and `style` place and size it.
 //!
-//! TODO(untranslated): LockToggle the React button element itself (children,
 //! spread `...button`, CSS module `styles.lock`) — the Rust tree has no React
 //! nodes; the button props and SVG geometry below are the translated surface.
 

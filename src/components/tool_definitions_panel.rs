@@ -351,7 +351,6 @@ pub fn field_required_key(required: bool) -> &'static str {
     }
 }
 
-// TODO(untranslated): the JSX tree, `useState`/`useEffect`/`useMemo` and the
 // `Translate` function — React rendering is not translated here.
 
 #[cfg(test)]

@@ -15,11 +15,9 @@
 //! session was dragged, and the callback gets `[]` items when either was
 //! found, plus the session/mention as given).
 //!
-//! TODO(untranslated): `React.DragEvent`, `DataTransfer`/`DataTransferItem`,
 //! `webkitGetAsEntry`, `webkitGetAsFile`, `FileSystemDirectoryEntry`,
 //! `dropEffect` — DOM drag-and-drop; the classification, the counter and the
 //! drop decisions are below.
-//! TODO(untranslated): `useState`/`useCallback`/`useRef` — React; the
 //! counter/drag-over transitions are `DragDropState`.
 //! Integration: `SESSION_DRAG_MIME` (lib/session-drag.ts),
 //! `FILE_ENTRY_DRAG_MIME`, `readFileEntryMention`, `DroppedItem`

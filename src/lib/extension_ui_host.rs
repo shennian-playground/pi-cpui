@@ -19,7 +19,6 @@
 //! `stop_reason`; a caller's own signal arrives as `signal_aborted`.
 //! TODO(untranslated): `setTimeout`/`clearTimeout` — the timer is modelled by
 //! `dialog_timer_delay_ms` (a deadline past 2^31-1 ms is waited in steps), not armed.
-//! TODO(untranslated): `randomUUID()` — ids come from `next_id`, which is a counter, not a UUID.
 //! TODO(untranslated): the web card module resolution (`resolveWebCards`,
 //! `resolveWebCardModule`, `rememberWebCards`) lives in `lib/web-plugins.ts`; this file keeps
 //! the claim rules and the 64 KiB props/message bound.

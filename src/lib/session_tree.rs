@@ -2117,7 +2117,6 @@ pub fn reveal_step(
     (next, action)
 }
 
-// TODO(untranslated): React/DOM — the tree component itself (components/SessionTree.tsx),
 // the virtualizer's mounting and the drag hook's pointer events. Everything the component
 // decides from data is above.
 

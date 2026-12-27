@@ -18,7 +18,6 @@ pub const GIT_DIFF_QUERY_PARAMS: [&str; 2] = ["cwd", "path"];
 pub const GIT_DIFF_ERROR_STATUS: u16 = 500;
 
 /// `!cwd || (!cwd.startsWith("/") && !isWindowsAbsolutePath(cwd))`
-/// — TODO(untranslated): `isWindowsAbsolutePath`
 /// from lib/paths.ts (another line's file).
 pub fn path_rejected(value: &str, windows_absolute: bool) -> bool {
     value.is_empty() || (!value.starts_with('/') && !windows_absolute)

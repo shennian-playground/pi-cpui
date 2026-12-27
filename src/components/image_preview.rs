@@ -4,7 +4,6 @@
 //! thumbnail, the dialog shows the image full size and restores focus to the
 //! trigger when it closes.
 //!
-//! TODO(untranslated): ImagePreview the React `<dialog>`/`<button>`/`<img>`
 //! tree, `useRef` handles, `useEffect` and `showModal()`/`focus({preventScroll})`
 //! — DOM and focus management have no Rust equivalent. The open/close state
 //! machine, the trigger label and the event decisions are translated.

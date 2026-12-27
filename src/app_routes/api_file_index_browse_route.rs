@@ -94,7 +94,6 @@ pub fn path_too_long(raw: &str) -> bool {
 }
 
 /// `cwd.startsWith("/") || isWindowsAbsolutePath(cwd)` —
-/// TODO(untranslated): `isWindowsAbsolutePath` from
 /// lib/paths.ts (another line's file).
 pub fn cwd_is_absolute(cwd: &str, windows_absolute: bool) -> bool {
     cwd.starts_with('/') || windows_absolute

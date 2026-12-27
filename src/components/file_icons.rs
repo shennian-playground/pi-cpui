@@ -2,7 +2,6 @@
 //! `CATPPUCCIN_ICONS_ROOT`, `CatppuccinIcon`'s CSS variables, `FolderIcon`,
 //! `GenericFileIcon`, `EXTENSION_ICONS`, `getSpecialFileIcon`, `getFileIcon`.
 //!
-//! TODO(untranslated): the `<span className="catppuccin-file-icon">` element
 //! itself — it draws a Catppuccin SVG through two CSS variables, which is a
 //! renderer's job. Everything the element is given (the icon name, the size,
 //! the light and dark URLs) is below.

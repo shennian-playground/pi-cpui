@@ -15,7 +15,6 @@
 //!
 //! TODO(untranslated): `node:fs` (`openSync`/`fstatSync`/`readSync`/`realpathSync`/`lstatSync`)
 //! — the file system arrives as metadata and callbacks (`FileMeta`, `FileSystem`).
-//! TODO(untranslated): `JSON.parse` — the crate has no JSON parser, so the parsed document is
 //! passed in (`parse_config_text` takes the parse).
 //! TODO(untranslated): `lib/codemode-settings.ts`, `lib/mcp-status.ts`, `lib/mcp-sign-out.ts`
 //! and `lib/mcp-secrets.ts` — the Code mode block of the overview, the recorded statuses, the

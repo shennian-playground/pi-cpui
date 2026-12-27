@@ -18,7 +18,6 @@
 //! `RIGHT_PANEL_MAX_WIDTH`; otherwise `min(1200, viewportWidth -
 //! DESKTOP_CHAT_MIN_WIDTH - visibleSidebarWidth)`).
 //!
-//! TODO(untranslated): none — the module is arithmetic; the DOM panels it
 //! sizes are in components/ (other lines).
 
 pub const MODULE: &str = "lib/panel-layout.ts";

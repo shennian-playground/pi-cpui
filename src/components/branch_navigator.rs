@@ -8,7 +8,6 @@
 //! marker, the label list and its tooltip), and the panel's inline/dropdown
 //! geometry, the locked notice, the three no-branch reasons and the chevron.
 //!
-//! TODO(untranslated): the React tree (`useState`/`useMemo`/`useCallback`,
 //! `useEffect` with `ResizeObserver`, the inline `<button>` and the two `<svg>`
 //! icons, the `onMouseEnter`/`onMouseLeave` colour swap) — DOM and elements;
 //! the geometry, decisions and text they carry are below.

@@ -38,7 +38,6 @@
 //! `setInterval`, `document.visibilityState`/`visibilitychange` and the
 //! `AgentEventConnection` object — network, timers and DOM; the guards, the
 //! grace machine, the lease sharing and every constant are below.
-//! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useCallback` — React;
 //! the state is `EventStreamState`.
 //! Integration: `AgentEventConnection`, `canReleaseHiddenEventStream`,
 //! `SESSION_LEASE_TIMEOUT_MS`, `sessionLeaseShowsActivity`, `SessionLeaseReply`

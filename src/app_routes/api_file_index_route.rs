@@ -70,7 +70,6 @@ pub struct CacheEntry {
 }
 
 /// `!cwd || (!cwd.startsWith("/") && !isWindowsAbsolutePath(cwd))`
-/// — TODO(untranslated): `isWindowsAbsolutePath` from
 /// lib/paths.ts (another line's file).
 pub fn cwd_rejected(cwd: &str, windows_absolute: bool) -> bool {
     cwd.is_empty() || (!cwd.starts_with('/') && !windows_absolute)
@@ -194,7 +193,6 @@ pub fn listed_files(files: Vec<String>) -> (Vec<String>, bool) {
 /// status 500.
 pub const FILE_INDEX_ERROR_STATUS: u16 = 500;
 
-// TODO(untranslated): `execFile` (child_process),
 // `fs.readdirSync`/`fs.statSync`, the per-cwd
 // `__piFileIndexCache` on globalThis, and
 // NextResponse.json's serialization.

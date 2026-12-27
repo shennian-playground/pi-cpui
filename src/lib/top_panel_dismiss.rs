@@ -18,7 +18,6 @@
 //! caller then gives focus back to the panel's button); focus anywhere else
 //! stays where it is.
 //!
-//! TODO(untranslated): the DOM (`document`, `composedPath()`,
 //! `querySelector('[aria-modal="true"]')`, `activeElement`, `contains`) — the
 //! browser; the rules and the focus decision are here.
 

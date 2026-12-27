@@ -168,7 +168,6 @@ pub fn resolve_agent_command<T>(
     }
 }
 
-// TODO(untranslated): sendAgentCommand — the `fetch()` POST, its
 // `Content-Type: application/json` header, the `AbortSignal` and the
 // `res.json().catch(() => ({}))` fallback are browser/network APIs. Everything
 // it decides is `resolve_agent_command()` above; the host supplies the status

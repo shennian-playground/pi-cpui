@@ -3,7 +3,6 @@
 //! The transcript's grouping rules, the notice shelf's geometry, the extension
 //! dialog and custom-panel state machines, and the page-load focus and update
 //! checks are translated function by function; the React render bodies are
-//! marked `TODO(untranslated)` where a DOM measurement or an effect has no
 //! CPUI equivalent.
 
 use cpui::Ui;
@@ -1884,31 +1883,25 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
 
 // ── TODO ─────────────────────────────────────────────────────────────────────
 //
-// TODO(untranslated): ChatWindow's render body — the transcript's grouping loop
 //   (renderMessage, ProcessDetailsGroup's children, the leading-segment grouping)
 //   needs React nodes; only its decisions are translated above
 //   (find_final_assistant_index, is_live_tail, assistant_shows_timestamp,
 //   process_details_header).
-// TODO(untranslated): useAgentSession — the session hook lives in hooks/, owned
 //   by another line.
 // TODO(untranslated): useTranscriptScroll / useSkipOffscreenRows /
 //   useScrollbarVisibility / useMessageRefs — DOM scroll and IntersectionObserver
 //   machinery with no CPUI equivalent; the numeric parts are translated above
 //   (transcript_window, transcript_has_more, transcript_prompt_anchor_height).
-// TODO(untranslated): checkAppUpdate's fetch of /api/app-update — no HTTP in the
 //   front-end shell; AppUpdateCache.start/accept/finish/fail hold the state
 //   machine.
 // TODO(untranslated): composerFocusedOnPageLoad's requestAnimationFrame focus
 //   call — ComposerFocusState decides; there is no DOM focus to place.
 // TODO(untranslated): holdAudio / unlockAudio / playDoneSound — the Web Audio
 //   path (lib/done-chime.ts plus an AudioContext) has no CPUI equivalent.
-// TODO(untranslated): useDragDrop's drag events and dropIntoChat's upload path —
 //   DOM drag targets; lib/chat_drop.rs holds the upload plan.
 // TODO(untranslated): the search-target scrolling (scrollToMessage, the 2500ms
 //   highlight animation) — DOM measurements.
-// TODO(untranslated): QuoteSelectionPopover, MobileMinimap, DirectoryPicker's
 //   fork picker wiring, WebCardContext.Provider — each is its own component.
-// TODO(untranslated): useTerminalColumns' canvas text measurement — DOM metrics.
 
 #[cfg(test)]
 mod tests {

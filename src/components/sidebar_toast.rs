@@ -6,7 +6,6 @@
 //! `position: relative`), not portaled: it belongs to the sidebar and closes
 //! with the mobile drawer.
 //!
-//! TODO(untranslated): SidebarToast/SidebarToastCard the React tree, the
 //! `setTimeout` countdown, the `pointerenter`/`focus` handlers, the `:hover`
 //! probe and `onBlur`'s related-target check. The toast's data, the pause rule,
 //! the countdown's restart conditions, the action ordering and the markup

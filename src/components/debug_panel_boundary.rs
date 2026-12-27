@@ -2,7 +2,6 @@
 //! boundary's state machine (`failed` starts false, an error sets it, the
 //! fallback is drawn once it is set) and the fallback's layout.
 //!
-//! TODO(untranslated): the React `Component` itself (`getDerivedStateFromError`,
 //! `componentDidCatch`'s `console.error("Debug panel failed:", error)`, and the
 //! fallback `<div>`) — the state machine and the numbers it draws are below;
 //! the element needs a renderer.

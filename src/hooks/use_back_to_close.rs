@@ -10,11 +10,9 @@
 //! next effect run makes a fresh one — and calls `onCloseRef.current()`), and
 //! `watcher.destroy()`s it in the cleanup.
 //!
-//! TODO(untranslated): the `CloseWatcher` DOM object itself
 //! (`EventTarget`, `addEventListener("close")`, `destroy()`) —
 //! `window.CloseWatcher` has no Rust counterpart; the arm/spend lifecycle it
 //! drives is `BackToCloseState` below.
-//! TODO(untranslated): `window.matchMedia`, `useRef`, `useState`, `useEffect` —
 //! DOM/React; the `(pointer: coarse)` query string and the state transition
 //! are below.
 

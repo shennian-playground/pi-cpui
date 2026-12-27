@@ -48,7 +48,6 @@ pub fn system_prompt_empty_key(loading: bool, prompt_is_empty: bool) -> &'static
     }
 }
 
-// TODO(untranslated): the JSX tree and `translate()` — React rendering is not
 // translated here.
 
 #[cfg(test)]

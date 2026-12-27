@@ -4,7 +4,6 @@
 //! deepest allowed root holding the HTML file, with dot entries below the root
 //! excluded and the page's own folder exempt.
 //!
-//! TODO(untranslated): grantHtmlPreview's `crypto.randomBytes` token — random
 //! token generation is host code; `grant_html_preview_with_token` takes one.
 //! TODO(untranslated): declaredCharset — parse5 finds the `<meta>`; this scan
 //! looks for it in the first 1,024 bytes without building a tree.

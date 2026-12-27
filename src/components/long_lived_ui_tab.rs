@@ -6,7 +6,6 @@
 //! when the tab opens or is clicked, and on a phone get the terminal's extra
 //! keys (arrows, Esc). The tab goes when the UI does.
 //!
-//! TODO(untranslated): LongLivedUiTab/LongLivedUiLines the React tree, the
 //! `useSyncExternalStore` subscriptions, the canvas text measurement in
 //! `useFitTerminalFont` and the `<pre>`/`<textarea>` focus handling. What is
 //! translated: which of the card and the lines shows, the line normalization

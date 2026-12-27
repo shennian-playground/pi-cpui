@@ -25,11 +25,9 @@
 //! the cleanup that clears the width timer, disconnects all five observers,
 //! unsubscribes and unskips everything left.
 //!
-//! TODO(untranslated): `IntersectionObserver`, `ResizeObserver`,
 //! `MutationObserver`, `CSS.supports`, `getComputedStyle`,
 //! `document.fonts` and `style.*` — DOM observers and style; the two margins,
 //! the settle delay, the set bookkeeping and every guard are below.
-//! TODO(untranslated): `useCallback`'s ref plumbing — React; the callback ref's
 //! cleanup contract is `skip_offscreen_rows_plan`.
 //! Integration: `subscribeChatAppearance` (useChatAppearance.ts) and
 //! `subscribeFontPreferences` (useFontPreferences.ts) are in this same line.

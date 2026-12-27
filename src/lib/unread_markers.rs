@@ -29,7 +29,6 @@
 //! sets `offset = serverNow - (sentAt + receivedAt) / 2`; `toServer(clientMs)`
 //! is `clientMs + offset` (before any poll the two clocks are taken as one).
 //!
-//! TODO(untranslated): `localStorage` and the `storage` event — the browser;
 //! every rule, the JSON shapes and the clock arithmetic are here.
 
 pub const MODULE: &str = "lib/unread-markers.ts";

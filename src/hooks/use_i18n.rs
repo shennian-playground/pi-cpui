@@ -19,10 +19,8 @@
 //! `supportedLocales` is `localeOptions`) and `useI18n`, which throws
 //! `useI18n must be used inside I18nProvider` outside the provider.
 //!
-//! TODO(untranslated): the React context, `useMemo`/`useCallback`/`useEffect`
 //! and rendering `children` or `null` while `ready` is false — React; the
 //! state machine, the race guard and the strings are below.
-//! TODO(untranslated): `document.documentElement.lang` and
 //! `localStorage` — DOM; the values are `locale_lang_attr` and the storage key.
 //! Integration: `isLocale`, `loadLocale`, `localeOptions`, `resolveBrowserLocale`
 //! (lib/i18n/locales.ts), `enLocale` (lib/i18n/messages/en.ts),

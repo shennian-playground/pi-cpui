@@ -1390,7 +1390,6 @@ pub fn refusal_failure(body: Option<&RefusalBody>, status: u16) -> McpActionFail
 /// `requestMcpJson`'s answer: the accepted body when the response was ok,
 /// else the refusal it carries, else the HTTP status.
 ///
-/// TODO(untranslated): the `fetch(..., { cache: "no-store" })` call and reading
 /// the body as JSON (a parse failure answers `HTTP <status>` too).
 pub fn mcp_json_answer<T>(
     ok: bool,

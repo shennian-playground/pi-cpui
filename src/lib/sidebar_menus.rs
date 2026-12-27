@@ -35,7 +35,6 @@
 //! `sidebar.deleteAllArchivedHeading`; headingTitle the project's root; notes
 //! `sidebar.deleteArchivedMessage`; count.
 //!
-//! TODO(untranslated): React (`SessionSidebar`, `SidebarMenu`, the
 //! `onSelect` callbacks) — the components; the item shapes, labels, icons,
 //! disabled rules, counts and order are here.
 //! Integration: `Translate`/`MessageKey` (lib/i18n/types.ts),

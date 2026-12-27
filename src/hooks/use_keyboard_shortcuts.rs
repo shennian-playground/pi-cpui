@@ -16,10 +16,8 @@
 //! shortcut needs `activeCwd` and `onNewSession`, and then calls
 //! `preventDefault` and `onNewSession(activeCwd)`.
 //!
-//! TODO(untranslated): `window.addEventListener("keydown", …)`, `KeyboardEvent`
 //! targets and `tagName` — DOM; the guards, the tag names and the shortcut
 //! rule are below.
-//! TODO(untranslated): `useEffect` — React; the listener registration is the
 //! caller's.
 
 pub const MODULE: &str = "hooks/useKeyboardShortcuts.ts";

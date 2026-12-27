@@ -10,7 +10,6 @@
 //! soon as the page is visible again and otherwise sets a `graceMs` timer to
 //! turn it true, and the hook returns `hidden && graceOver`.
 //!
-//! TODO(untranslated): `useSyncExternalStore`, `useState`, `useEffect`, the
 //! `visibilitychange` listener and the `setTimeout` — DOM/React; the grace
 //! state machine, the event name and the snapshot rule are below.
 

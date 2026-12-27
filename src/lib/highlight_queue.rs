@@ -175,7 +175,6 @@ impl HighlightQueue {
     }
 }
 
-// TODO(untranslated): whenIdle — `window.requestIdleCallback(run, { timeout: 500 })`
 // with a `setTimeout(run, 50)` fallback is browser scheduling. The host picks the
 // delay with `idle_slice_delay_ms()` and calls `release_newest()` once per slice.
 

@@ -101,7 +101,6 @@ pub const GOOGLE_META_CONTENT: &str = "notranslate";
 pub const BODY_TRANSLATE: &str = "no";
 pub const BODY_CLASS: &str = "notranslate";
 
-// TODO(untranslated): the JSX tree itself, the Noto_Sans_Mono font loader, and
 // THEME_INIT_SCRIPT (lib/theme.ts) — React rendering is not translated here.
 
 #[cfg(test)]

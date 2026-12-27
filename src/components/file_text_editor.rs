@@ -2,7 +2,6 @@
 //! `applyTextareaEdit`'s decision (which edit it inserts), `handleKeyDown`'s
 //! key map (save, Escape, Tab, Shift+Tab), and the textarea's own attributes.
 //!
-//! TODO(untranslated): the `<textarea>` element, `useRef`/`useEffect` focus,
 //! `document.execCommand` and `setRangeText` — the editing command is a browser
 //! API; the edit it applies is below. The element itself needs a renderer.
 //!

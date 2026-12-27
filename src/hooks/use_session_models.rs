@@ -32,7 +32,6 @@
 //! TODO(untranslated): `fetch`, `AbortController`, `setTimeout`,
 //! `console.error` — network, timers and logging; the URLs, the guards, the
 //! chains, the retry delays and every notice string are below.
-//! TODO(untranslated): `useState`/`useRef`/`useEffect`/`useCallback` — React;
 //! the state is `SessionModelsState`.
 //! Integration: `agentStatusUrl`/`sendAgentCommand` (lib/agent-client.ts),
 //! `missingCwdFromBody` (lib/missing-cwd.ts), `clampThinkingLevel`

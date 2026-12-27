@@ -89,7 +89,6 @@ pub fn settings_section_icon_shapes(icon: SettingsSectionIcon) -> &'static [Icon
     }
 }
 
-// TODO(untranslated): the JSX tree — React rendering is not translated here.
 
 #[cfg(test)]
 mod tests {

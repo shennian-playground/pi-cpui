@@ -4,7 +4,6 @@
 //! `ol` marker-digit count, the `div`/`a`/`img` decisions, and the component
 //! body's block splitting and class list.
 //!
-//! TODO(untranslated): the React tree itself (`ReactMarkdown`, the
 //! `MarkdownLinkContext` provider, `memo`/`useMemo`, `<audio>`/`<video>`/
 //! `<img>`, `ImagePreview`, `PreviewFrame` and the `<ol>`/`<table>` elements),
 //! and `copyText`'s clipboard write — those are a browser renderer's and the

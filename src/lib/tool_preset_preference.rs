@@ -16,7 +16,6 @@
 //! `JSON.stringify(map)`; a throw is swallowed ("browser storage is
 //! best-effort").
 //!
-//! TODO(untranslated): `localStorage`/`getBrowserStorage` — the browser; the
 //! key, the stored JSON map shape and both fallback rules are here.
 //! Integration: `CONFIGURED_TOOL_PRESET`/`isToolPreset` (lib/tool-presets.ts),
 //! `getBrowserStorage` (lib/browser-storage.ts) and `readWorkspaceMap`

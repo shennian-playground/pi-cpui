@@ -5,7 +5,6 @@
 //! `FOOTER_RESIZE_DELAY_MS`, and `ExtensionStatusBar`'s own decisions (the
 //! footer's blank check, the plain status line, the shelf's classes).
 //!
-//! TODO(untranslated): the React tree (`ExtensionFooter`'s `<pre>`,
 //! `useTerminalColumns`, the `window` focus listener, the status `<span>` and
 //! command `<button>` bodies) — the data they draw is below; the elements need
 //! a renderer.

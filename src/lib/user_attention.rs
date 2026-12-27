@@ -24,7 +24,6 @@
 //! remover (idempotent) removes the listener and detaches when the last one
 //! leaves.
 //!
-//! TODO(untranslated): `document.visibilityState`/`document.hasFocus()`,
 //! `window.addEventListener`, `performance.now()` — the browser; the tracker,
 //! the window rule, the event list and the subscription count are here.
 

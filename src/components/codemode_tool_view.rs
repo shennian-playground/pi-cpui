@@ -2,7 +2,6 @@
 //! function: `STATUS_STYLE`, `CODEMODE_VISIBLE_CALLS`, `CallRow`'s decisions,
 //! `CodemodeCallList`'s state and layout.
 //!
-//! TODO(untranslated): `CallRow` and `CodemodeCallList` React/DOM bodies (the
 //! `<li>`/`<span>` tree, `useState(showAll)`, `useI18n`) — the row data and
 //! layout numbers the bodies render are below; the elements themselves need a
 //! renderer, which pi-cpui does not have for this card.

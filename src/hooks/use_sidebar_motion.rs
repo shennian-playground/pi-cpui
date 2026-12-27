@@ -19,10 +19,8 @@
 //! shown, archive mounted and inert, class `is-leaving`; still → main hidden
 //! iff open, archive mounted iff open, no class).
 //!
-//! TODO(untranslated): `window.matchMedia`, `transitionend`/`animationend`,
 //! the class names and `setTimeout` — DOM/timers; the phase rules, the two
 //! states and every class name are below.
-//! TODO(untranslated): `useState`/`useRef`/`useEffect` — React; the phase
 //! machine is `SidebarMotionState`.
 
 pub const MODULE: &str = "hooks/useSidebarMotion.ts";

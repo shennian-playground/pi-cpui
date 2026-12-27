@@ -2,7 +2,6 @@
 //! function: `TRANSCRIPT_NOTICE_WARNING_COLOR`, `costSuffix`,
 //! `transcriptNoticeText`, `cacheMissSummaryText`, `TranscriptNoticeLines`.
 //!
-//! TODO(untranslated): `TranscriptNoticeLines`' React body (`memo`, the `<div>`
 //! tree, the warning `<svg>` path) — the lines it draws and their order, tone
 //! and geometry are below; the elements need a renderer.
 //!

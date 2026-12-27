@@ -19,7 +19,6 @@
 //! typed input; removing one can join the text around it into another), then
 //! wraps it in the two markers.
 //!
-//! TODO(untranslated): the DOM `KeyboardEvent`/`ClipboardEvent` — the caller
 //! supplies the fields in `TerminalKeyEventLike`.
 
 pub const MODULE: &str = "lib/terminal-input.ts";

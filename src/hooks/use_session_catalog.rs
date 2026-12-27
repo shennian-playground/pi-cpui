@@ -23,7 +23,6 @@
 //! `document.visibilityState` — network, timers and DOM; the URLs, the id and
 //! version guards, the poll state machine and all four time constants are
 //! below.
-//! TODO(untranslated): `useState`/`useRef`/`useEffect` — React; the state is
 //! `SessionCatalogState`.
 //! Integration: `noteRunningPoll` (lib/page-debug.ts), `createServerClock`
 //! (lib/unread-markers.ts) and `SessionInfo` (lib/types.ts) are other lines'

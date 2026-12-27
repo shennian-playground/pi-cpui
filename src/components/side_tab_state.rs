@@ -196,7 +196,6 @@ fn json_string(value: &str) -> String {
     out
 }
 
-// TODO(untranslated): JSON.parse and localStorage — the browser's storage API is
 // not translated here; `restore_side_tabs` takes the parsed value.
 
 #[cfg(test)]

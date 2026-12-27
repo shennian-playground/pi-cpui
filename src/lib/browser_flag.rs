@@ -4,7 +4,6 @@
 //! unless saved on. Best-effort: privacy mode or quota errors fall back to off
 //! and never throw.
 //!
-//! TODO(untranslated): getBrowserStorage — `window.localStorage` access and its
 //! try/catch are browser-host concerns; callers pass a storage implementation.
 
 pub const BROWSER_FLAG_MODULE: &str = "browser-flag";

@@ -19,7 +19,6 @@ pub fn home_page_layers() -> &'static [&'static str] {
 /// renders, so the first paint is already translated.
 pub const I18N_WAIT_FOR_LOCALE: bool = true;
 
-// TODO(untranslated): the JSX tree — React rendering is not translated here.
 
 #[cfg(test)]
 mod tests {

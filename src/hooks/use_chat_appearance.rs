@@ -16,7 +16,6 @@
 //! TODO(untranslated): `useSyncExternalStore`, the `listeners` `Set` and
 //! `document.documentElement.style.setProperty` — React/DOM; the store state
 //! machine, the clamping and the exact property names and values are below.
-//! TODO(untranslated): `window.localStorage` read/write — DOM; the keys and
 //! the `String(value)` encoding are `read_stored_preference` /
 //! `appearance_storage_value`.
 

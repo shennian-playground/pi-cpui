@@ -2,7 +2,6 @@
 //! guards, what a key, a typed run, an IME commit and a paste each hand the
 //! component, and the field's hidden layout.
 //!
-//! TODO(untranslated): the `<textarea>` element, its React `ref`, the
 //! `queueMicrotask` on composition end and the `onFocus`/`onBlur` callbacks —
 //! the decisions they carry (below) are translated; the element itself needs a
 //! renderer.

@@ -6,7 +6,6 @@
 //! statuses too, and the reader already imports the host's module chain, so both live here
 //! rather than in either of them.
 //!
-//! TODO(untranslated): `createHmac("sha256", randomBytes(32))` — the crate has no crypto
 //! dependency and no per-process secret store, so the digest is produced by `sign`, which
 //! integration supplies (HMAC-SHA256 of the canonical JSON under a process-random key,
 //! base64url). `canonical_json` and the entry-key rule are the source's.

@@ -289,7 +289,6 @@ pub fn watch_unchanged(mtime: u64, ctime: u64, ino: u64, size: u64,
         && size == last_size
 }
 
-// TODO(untranslated): the whole Node body — fs
 // (statSync/readdirSync/lstatSync/realpathSync/
 // watch/writeFile), mammoth's DOCX conversion,
 // ReadableStream SSE frames, FormData parsing,

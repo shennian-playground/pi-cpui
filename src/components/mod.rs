@@ -11,6 +11,7 @@ pub mod minimap;
 pub mod session_sidebar;
 pub mod settings_dialog;
 pub mod settings_pages;
+pub mod settings_save;
 pub mod entry_label;
 pub mod dismiss_button;
 pub mod lock_toggle;

@@ -315,6 +315,32 @@ fn mcp_servers() -> Vec<McpServerRow> {
     out
 }
 
+
+fn skills_list() -> Vec<(String, String)> {
+    // Web: DefaultResourceLoader.getSkills() over agentDir (skills-service.ts);
+    // on disk that is ~/.pi/agent/skills/<name>/SKILL.md (frontmatter name/description).
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dir = format!("{home}/.pi/agent/skills");
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let fname = e.file_name().to_string_lossy().into_owned();
+            let md = format!("{dir}/{fname}/SKILL.md");
+            let mut name = fname.clone();
+            let mut desc = String::new();
+            if let Ok(text) = std::fs::read_to_string(&md) {
+                for line in text.lines().take(20) {
+                    if let Some(v) = line.strip_prefix("name:") { name = v.trim().trim_matches('"').to_string(); }
+                    if let Some(v) = line.strip_prefix("description:") { desc = v.trim().trim_matches('"').to_string(); }
+                }
+            } else if !e.path().is_dir() { continue; }
+            out.push((name, desc));
+        }
+    }
+    out.sort();
+    out
+}
+
 fn extensions_list() -> Vec<(String, String)> {
     let home = std::env::var("HOME").unwrap_or_default();
     let dir = format!("{home}/.pi/agent/extensions");
@@ -429,9 +455,18 @@ pub fn select_box_dir(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
 pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32, cfg: &mut CfgState) -> bool {
     match section {
         "技能" => {
-            ui.row().h(38).px(8).py(10).items_center().children(|ui| {
-                ui.text("未找到技能").text_size(12).text_color(c(theme::DIM()));
-            });
+            let skills = skills_list();
+            if skills.is_empty() {
+                ui.row().h(38).px(8).py(10).items_center().children(|ui| {
+                    ui.text("未找到技能").text_size(12).text_color(c(theme::DIM()));
+                });
+            } else {
+                for (i, (name, _)) in skills.iter().enumerate() {
+                    if sidebar_item(ui, inner_w, name, Some(true), false, cfg.sel(section) == i) {
+                        cfg.selected.insert(section, i);
+                    }
+                }
+            }
         }
         "子代理" => {
             group_label(ui, "内置");

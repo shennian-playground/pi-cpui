@@ -14,7 +14,7 @@
 - [ ] 跟随系统主题（现暂按深色）
 - [ ] 拖拽快速移动脱手（pressed 跟随，无 pointer_down）
 - [ ] MCP 测试连接按钮无头坐标实测（逻辑已接线，坐标未点中）
-- [ ] 技能页无条目（未找到技能数据源）
+- [x] 技能页数据源：~/.pi/agent/skills/*/SKILL.md frontmatter（目录现为空，显示未找到技能与 web 一致）
 
 ## 持久化
 - [ ] 字段写回 models.json / mcp.json（等用户点头，不擅自写本体）

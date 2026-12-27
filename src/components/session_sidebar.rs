@@ -255,7 +255,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .children(|_| {});
                                 }
                             });
-                        crate::components::settings_pages::ptr(ui, &response); if response.clicked() && !row.path.is_empty() {
+                        crate::geom::record_first("session_row", response.rect()); crate::components::settings_pages::ptr(ui, &response); if response.clicked() && !row.path.is_empty() {
                             let path = row.path.clone();
                             shell.select_session(&path);
                         }
@@ -275,7 +275,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .text_size(12)
                                     .text_color(c(theme::DIM()));
                             });
-                        crate::components::settings_pages::ptr(ui, &more); if more.clicked() {
+                        crate::geom::record_first("show_more", more.rect()); crate::components::settings_pages::ptr(ui, &more); if more.clicked() {
                             *shell.more_shown.entry(group.name.clone()).or_default() += 20;
                         }
                     }
@@ -298,7 +298,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         crate::icons::draw(ui, crate::icons::WebIcon::FolderOpen, 12.0, c(theme::DIM()));
                         ui.text("打开其他项目…").text_size(12).text_color(c(theme::DIM()));
                     });
-                crate::components::settings_pages::ptr(ui, &open); if open.clicked() {
+                crate::geom::record_first("open_project", open.rect()); crate::components::settings_pages::ptr(ui, &open); if open.clicked() {
                     shell.toggle_sidebar_panel("项目");
                 }
                 if shell.sidebar_panel == Some("项目") {
@@ -345,7 +345,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.spacer();
                             crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 10.0, c(theme::DIM()));
                         });
-                    crate::components::settings_pages::ptr(ui, &archived); if archived.clicked() {
+                    crate::geom::record_first("archived_row", archived.rect()); crate::components::settings_pages::ptr(ui, &archived); if archived.clicked() {
                         shell.toggle_sidebar_panel("归档");
                     }
                     if shell.sidebar_panel == Some("归档") {

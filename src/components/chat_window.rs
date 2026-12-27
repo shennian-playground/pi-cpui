@@ -1808,6 +1808,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             let list_h = (ui.window_size().1 as i32 - 37 - 13 - 103).max(120);
             let list = if messages.is_empty() { None } else { Some(ui.list(messages.len())
                 .estimated_row_height(36)
+                .stick_to_end()
                 .h(list_h)
                 .show(|ui, index| {
                     let msg = &messages[index];
@@ -1839,6 +1840,10 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 })) };
             if let Some(list) = &list { crate::geom::record("chat_list", list.rect()); }
+            if shell.scroll_tail && !shell.pending_switch && !messages.is_empty() {
+                shell.scroll_tail = false;
+                shell.jump_row = Some(messages.len() - 1);
+            }
             if let Some(row) = shell.jump_row.take() {
                 if let Some(list) = &list {
                     ui.scroll_to_row(list, row);

@@ -47,7 +47,7 @@ pub struct Shell {
     /// The real agent, when `PI_CPUI_AGENT` names one.
     agent: Option<PiRpcClient>,
     pub groups: Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>,
-    pending_switch: bool,
+    pub pending_switch: bool,
     pub model_label: String,
     pub stats: Option<(f64, u64, u64, u64, u64, f64)>, // percent, window, input, output, cache_read, cost
     pub thinking_level: String,
@@ -68,6 +68,9 @@ pub struct Shell {
     pub pinned_ids: std::collections::HashSet<String>,
     pub cwd: String,
     pub jump_row: Option<usize>,
+    /// pi-web useTranscriptScroll: first paint of a session lands
+    /// at the tail (latest rows), not the oldest.
+    pub scroll_tail: bool,
     pub more_shown: std::collections::HashMap<String, usize>,
     pub group_expansion: std::collections::HashMap<String, bool>,
     last_scan: Instant,
@@ -142,6 +145,7 @@ impl Default for Shell {
             pinned_ids: pinned_ids_std(),
             cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| ".".into())),
             jump_row: None,
+            scroll_tail: true,
             more_shown: Default::default(),
             group_expansion: Default::default(),
             last_scan: Instant::now(),
@@ -346,6 +350,8 @@ impl Shell {
         );
         let _ = agent.send_command("switch_session", &fields);
         self.pending_switch = true;
+        self.scroll_tail = true;
+        self.messages.clear();
     }
 
     pub fn set_model(&mut self, provider: &str, model_id: &str) {

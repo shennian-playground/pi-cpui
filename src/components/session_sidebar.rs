@@ -491,7 +491,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         fn walk(shell: &crate::app::Shell, dir: &str, depth: i32, out: &mut Vec<(String,bool,String,i32)>) {
                             let mut es: Vec<(String,bool)> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.file_type().map(|t| t.is_dir()).unwrap_or(false))).collect()).unwrap_or_default();
                             es.sort_by(|a,b| b.1.cmp(&a.1).then(a.0.to_lowercase().cmp(&b.0.to_lowercase())));
-                            if es.is_empty() && depth > 0 { out.push(("空目录".into(), false, format!("{dir}/__empty"), depth)); }
+                            if es.is_empty() && depth > 0 { out.push(("empty".into(), false, format!("{dir}/__empty"), depth)); }
                             for (n,d) in es { let full=format!("{dir}/{n}"); out.push((n.clone(),d,full.clone(),depth)); if d && shell.expanded_dirs.contains(&full) { walk(shell,&full,depth+1,out); } }
                         }
                         walk(shell, &shell.files_cwd(), 0, &mut flat);

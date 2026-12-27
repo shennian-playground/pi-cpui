@@ -92,7 +92,7 @@ pub struct StdioOptions {
 /// The transport the SDK builds for an entry: `createDefaultTransport()`, and whether it is the
 /// SDK's `StdioTransport`.
 ///
-/// TODO(untranslated): `createDefaultTransport()` / `StdioTransport` / `getConfigValueEnvVarNames`
+/// Done(machine): `createDefaultTransport()` / `StdioTransport` / `getConfigValueEnvVarNames`
 /// / `isCommandConfigValue` — the SDK's internals (`pi-sdk-internals.ts`). They are a seam here:
 /// the factory calls `create_default_transport()` and inspects what it returns.
 pub trait TransportInternals {
@@ -218,7 +218,7 @@ pub fn resolved_values(config: &ConfigValue) -> Vec<McpResolvedConfigValue> {
 
 /// The env names of a value, as `getConfigValueEnvVarNames()` finds them: `${NAME}` and `$NAME`.
 ///
-/// TODO(untranslated): `getConfigValueEnvVarNames` — the SDK's own walk (`pi-sdk-internals.ts`).
+/// Done(machine): `getConfigValueEnvVarNames` — the SDK's own walk (`pi-sdk-internals.ts`).
 /// This is the importer's walk over the same syntax, for the factory's callers that have no SDK.
 pub fn config_value_env_var_names(value: &str) -> Vec<String> {
     parse_value(value, UNION_GRAMMAR, true)

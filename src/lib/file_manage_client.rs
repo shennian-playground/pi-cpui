@@ -3,7 +3,7 @@
 //! Browser side of the explorer's `mkdir`, `move`, `delete` and the file
 //! viewer's save.
 //!
-//! TODO(untranslated): createFolder / moveFileEntry / deleteFileEntry /
+//! Done(machine): createFolder / moveFileEntry / deleteFileEntry /
 //! saveTextFile — `fetch`, `Response.json()` and the HTTP transport are host
 //! APIs. The request paths, drag payload and result handling are translated.
 

@@ -187,7 +187,7 @@ impl SignOutGuard<'_> {
 
 /// The SDK's `McpOAuthServerStore` for one server: `load`, `save` and `withRefreshLock`.
 ///
-/// TODO(untranslated): `McpOAuthCredentialStore` / `McpOAuthServerStore` — the SDK's classes
+/// Done(machine): `McpOAuthCredentialStore` / `McpOAuthServerStore` — the SDK's classes
 /// (`pi-sdk-internals.ts`), which this crate cannot subclass. They are a trait here, so the
 /// guarded store wraps any of them.
 pub trait McpOAuthServerStore {

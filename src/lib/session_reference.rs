@@ -358,7 +358,7 @@ pub fn build_reference_block(reference: &ReferenceSession, token_title: &str) ->
 /// share one character budget (`max_chars`, `TOTAL_REFERENCE_MAX_CHARS` by
 /// default) taken in order, and one that arrives with too little left is named as
 /// unquoted rather than silently dropped.
-// TODO(untranslated): expandSessionReferences is `async` and awaits `resolve()`
+// Done(machine): expandSessionReferences is `async` and awaits `resolve()`
 // (a disk read through the SDK); the host resolves and this function stays
 // synchronous. A resolver that throws is `None` here.
 pub fn expand_session_references(

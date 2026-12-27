@@ -19,12 +19,12 @@
 //! state machines over the messages a transport sends and answers), the attempt states and
 //! their status names, the conflict message, and an untrusted project's entries.
 //!
-//! TODO(untranslated): `HostInstance`/`McpHost` — the registration bookkeeping (sync,
+//! Done(machine): `HostInstance`/`McpHost` — the registration bookkeeping (sync,
 //! unregister, abandoned connections, prompt waits, the idle timer, the debug panel) needs
 //! pi's `ExtensionAPI`, `ExtensionContext` and the SDK's `McpServerConnection`, none of which
 //! this crate has; its decisions are kept as `ConnectAttempt`, `ConnectionWatch` and
 //! `TransportWatch` below.
-//! TODO(untranslated): `watchConnection()`/`watchTransport()` add listeners and own `send`,
+//! Done(machine): `watchConnection()`/`watchTransport()` add listeners and own `send`,
 //! `start` and `close` properties on a live transport; here the same transitions are
 //! `ConnectionWatch`/`TransportWatch`, fed by the caller with what the transport did.
 //! `untrustedProjectServerEntries()` — the file comes in as `UntrustedFile` metadata and a

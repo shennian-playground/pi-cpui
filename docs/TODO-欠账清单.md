@@ -7,8 +7,8 @@
 - [ ] 手机版（360）各页元素 landmark（目前只有容器级）
 
 ## 交互行为
-- [ ] select 菜单样式对 web 真值（现近似：行 h30/p4/rounded7）
-- [ ] 思考级别选项表对 web 核实
+- [x] select 盒对 web 真值（h34/px9/rounded5，2026-12-27 probe）；下拉菜单原生不可测，自绘近似保留
+- [x] 思考级别选项表对 web 核实（跟随父会话/off/minimal/low/medium/high/xhigh/max）；指定模型实为代码模式三态
 - [ ] Headers「+ 添加 Header」/「导入模型…」接动作（现静态 hover 行）
 - [ ] list-action / 创建副本 / 移除 / 登录 notice 占位接真动作
 - [ ] 跟随系统主题（现暂按深色）

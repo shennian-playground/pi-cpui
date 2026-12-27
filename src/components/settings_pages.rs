@@ -419,8 +419,8 @@ pub fn select_box_dir(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
                   options: &[&'static str], width: i32, up: bool) {
     let cur = cfg.choices.get(key).copied().unwrap_or(0).min(options.len() - 1);
     let open = cfg.open_select == Some(key);
-    ui.stack().w(width).h(32).children(|ui| {
-        let (_, resp) = ui.row().w(width).h(32).px(9).rounded(5)
+    ui.stack().w(width).h(34).children(|ui| {
+        let (_, resp) = ui.row().w(width).h(34).px(9).rounded(5)
             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
             .items_center().justify_between()
             .children_with_response(|ui| {
@@ -432,7 +432,7 @@ pub fn select_box_dir(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
         }
         if open {
             let menu_h = options.len() as i32 * 30 + 8;
-            ui.column().absolute().left(0).top(if up { -menu_h - 4 } else { 36 }).w(width).h(menu_h).p(4)
+            ui.column().absolute().left(0).top(if up { -menu_h - 4 } else { 38 }).w(width).h(menu_h).p(4)
                 .rounded(7).border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
                 .children(|ui| {
                     for (i, opt) in options.iter().enumerate() {
@@ -650,12 +650,12 @@ edit_area(ui, cfg, &format!("agent:{pid}:prompt"), 195, pprompt);
         ui.row().w_fill().gap(12).children(|ui| {
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "指定模型");
-                select_box_dir(ui, cfg, "agent-model", &["跟随父会话"], 258, true);
+                select_box_dir(ui, cfg, "agent-model", &["跟随父会话", "启用", "禁用"], 258, true);
             });
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "思考级别");
                 select_box_dir(ui, cfg, "agent-thinking",
-                    &["继承", "off", "minimal", "low", "medium", "high", "xhigh"], 258, true);
+                    &["跟随父会话", "off", "minimal", "low", "medium", "high", "xhigh", "max"], 258, true);
             });
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "最大轮次");

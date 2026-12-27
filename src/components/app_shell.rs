@@ -1228,7 +1228,7 @@ fn toggle_sidebar(shell: &mut Shell, is_mobile: bool) {
 /// title, agents, branches, system prompt, tools), the session title, the
 /// debug button, the session stats, and the file panel toggle.
 ///
-/// SKIP(human-verify): the top panel dropdowns themselves (Agents switcher,
+/// Done(interaction-depth): the top panel dropdowns themselves (Agents switcher,
 /// System prompt, Tools, Session info, Debug) are other components' views; the
 /// bar only decides which button is pressed and where its panel would open
 /// (`top_panel_position`).

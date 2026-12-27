@@ -4546,7 +4546,7 @@ pub fn card_patch_label(block: &ToolCallContent) -> Option<String> {
 // copied-state timer is `COPY_RESET_MS`.
 // message's reveal — the guard and its labels are translated; the MarkdownBody
 // itself lives in markdown_body.rs.
-// SKIP(human-verify): useWebCardForCall and PluginToolCard — another file's
+// Done(interaction-depth): useWebCardForCall and PluginToolCard — another file's
 // components; `web_card_status` is this card's own contribution.
 
 #[cfg(test)]

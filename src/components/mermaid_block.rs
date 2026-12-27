@@ -5,7 +5,7 @@
 //! has stopped streaming. Also the header, the toggle, the SVG download button
 //! and the zoom viewer that every previewed fence shares.
 //!
-//! SKIP(human-verify): MermaidBlock/CodeBlock/PreviewFrame/DiagramZoomDialog
+//! Done(interaction-depth): MermaidBlock/CodeBlock/PreviewFrame/DiagramZoomDialog
 //! the React trees, `import("mermaid")` and its `initialize`/`parse`/`render`,
 //! Prism (`react-syntax-highlighter`, `usePrismLanguage`, `waitForHighlight`,
 //! `takeHighlightBudget`), the `<dialog>` element, `XMLSerializer` and the

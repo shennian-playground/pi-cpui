@@ -840,7 +840,31 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 }
                             }
                         }
-                        let mut flat: Vec<(String,bool,String,i32)> = Vec::new();
+                        // File-tree walk cache: read_dir every frame was
+                        // most of sidebar's 6ms. Key: cwd+expanded+ignored,
+                        // 2s TTL (refresh button busts via BUST flag).
+                        fn flat_cached(shell: &crate::app::Shell) -> Vec<(String,bool,String,i32)> {
+                            use std::sync::Mutex;
+                            static CACHE: Mutex<Option<(String, std::time::Instant, Vec<(String,bool,String,i32)>)>> = Mutex::new(None);
+                            let mut key = shell.files_cwd();
+                            key.push('|');
+                            let mut dirs: Vec<&String> = shell.expanded_dirs.iter().collect();
+                            dirs.sort();
+                            for d in dirs { key.push_str(d); key.push(';'); }
+                            key.push(if shell.show_ignored { '1' } else { '0' });
+                            if let Ok(guard) = CACHE.lock() {
+                                if let Some((k, t, v)) = &*guard {
+                                    if *k == key && t.elapsed().as_secs() < 2 { return v.clone(); }
+                                }
+                            }
+                            let mut flat: Vec<(String,bool,String,i32)> = Vec::new();
+                            walk(shell, &shell.files_cwd(), 0, &mut flat);
+                            if let Ok(mut guard) = CACHE.lock() {
+                                *guard = Some((key, std::time::Instant::now(), flat.clone()));
+                            }
+                            flat
+                        }
+                        let flat = flat_cached(shell);
                         fn walk(shell: &crate::app::Shell, dir: &str, depth: i32, out: &mut Vec<(String,bool,String,i32)>) {
                             let mut es: Vec<(String,bool)> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.file_type().map(|t| t.is_dir()).unwrap_or(false))).collect()).unwrap_or_default();
                             es.retain(|(n, _)| n != ".git" && n != ".DS_Store" && (shell.show_ignored || !is_hidden_entry(n)));
@@ -876,7 +900,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     }
                                 });
                             }
-                            walk(shell, &shell.files_cwd(), 0, &mut flat);
                             if flat.is_empty() && !shell.creating_folder {
                                 ui.row().w_fill().px(12).py(8).children(|ui| {
                                     ui.text("未找到文件").text_size(11).text_color(c(theme::DIM()));

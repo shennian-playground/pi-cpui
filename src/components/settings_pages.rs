@@ -27,7 +27,9 @@ impl CfgState {
         v.to_string()
     }
     pub fn save(&self) {
-        let _ = std::fs::write(Self::path(), self.to_json());
+        let json = self.to_json();
+        crate::config_watch::note_saved(&json);
+        let _ = std::fs::write(Self::path(), json);
     }
     pub fn load() -> Self {
         let mut cfg = Self::default();

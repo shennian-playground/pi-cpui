@@ -13,38 +13,18 @@ impl CfgState {
         let agent = crate::agent_dir();
         format!("{agent}/pi-cpui-settings.json")
     }
-    fn esc(s: &str) -> String {
-        s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
-    }
     pub fn to_json(&self) -> String {
-        let mut out = String::from("{");
-        out += &format!("\"theme\":\"{}\",\"section\":\"{}\"", Self::esc(self.theme_name), Self::esc(self.section));
-        out += ",\"toggles\":{";
-        let mut first = true;
-        for (k, v) in &self.toggles {
-            if !first { out += ","; } first = false;
-            out += &format!("\"{}\":{}", Self::esc(k), v);
-        }
-        out += "},\"values\":{";
-        first = true;
-        for (k, v) in &self.values {
-            if !first { out += ","; } first = false;
-            out += &format!("\"{}\":{}", Self::esc(k), v);
-        }
-        out += "},\"choices\":{";
-        first = true;
-        for (k, v) in &self.choices {
-            if !first { out += ","; } first = false;
-            out += &format!("\"{}\":{}", Self::esc(k), v);
-        }
-        out += "},\"texts\":{";
-        first = true;
-        for (k, v) in &self.texts {
-            if !first { out += ","; } first = false;
-            out += &format!("\"{}\":\"{}\"", Self::esc(k), Self::esc(v));
-        }
-        out += "},\"selected\":{"; first = true; for (k, v) in &self.selected { if !first { out += ","; } first = false; out += &format!("\"{}\":{}", Self::esc(k), v); } out += "}}";
-        out
+        // serde_json replaces the hand-rolled esc/format serializer.
+        let v = serde_json::json!({
+            "theme": self.theme_name,
+            "section": self.section,
+            "toggles": self.toggles,
+            "values": self.values,
+            "choices": self.choices,
+            "texts": self.texts,
+            "selected": self.selected,
+        });
+        v.to_string()
     }
     pub fn save(&self) {
         let _ = std::fs::write(Self::path(), self.to_json());
@@ -52,36 +32,32 @@ impl CfgState {
     pub fn load() -> Self {
         let mut cfg = Self::default();
         let Ok(text) = std::fs::read_to_string(Self::path()) else { return cfg };
-        let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) else { return cfg };
-        use crate::lib::codemode_settings::SettingsValue as SV;
-        let Some(root) = v.as_object() else { return cfg };
-        if let Some(SV::String(t)) = root.get("theme") {
-            cfg.theme_name = match t.as_str() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return cfg };
+        if let Some(t) = v.get("theme").and_then(|x| x.as_str()) {
+            cfg.theme_name = match t {
                 "浅色" => "浅色", "跟随系统" => "跟随系统",
                 "高对比浅色" => "高对比浅色", "高对比深色" => "高对比深色",
                 "Zenburn" => "Zenburn", _ => "深色",
             };
             crate::theme::set_dark(cfg.theme_name != "浅色" && cfg.theme_name != "高对比浅色");
         }
-        if let Some(SV::String(sec)) = root.get("section") { cfg.section = match sec.as_str() { "模型"=>"模型","技能"=>"技能","子代理"=>"子代理","插件"=>"插件","MCP"=>"MCP",_=>"设置" }; }
-        if let Some(SV::Object(m)) = root.get("selected") { for (k, val) in m { if let SV::Number(n) = val { cfg.selected.insert(leak_key(k), *n as usize); } } }
-        if let Some(SV::Object(m)) = root.get("toggles") {
-            for (k, val) in m { if let SV::Bool(b) = val { cfg.toggles.insert(k.clone(), *b); } }
+        if let Some(sec) = v.get("section").and_then(|x| x.as_str()) {
+            cfg.section = match sec { "模型"=>"模型","技能"=>"技能","子代理"=>"子代理","插件"=>"插件","MCP"=>"MCP",_=>"设置" };
         }
-        if let Some(SV::Object(m)) = root.get("values") {
-            for (k, val) in m {
-                let f = match val { SV::Number(n) => Some(*n as f32), _ => None };
-                if let Some(f) = f { cfg.values.insert(leak_key(k), f); }
-            }
+        if let Some(m) = v.get("selected").and_then(|x| x.as_object()) {
+            for (k, val) in m { if let Some(n) = val.as_u64() { cfg.selected.insert(leak_key(k), n as usize); } }
         }
-        if let Some(SV::Object(m)) = root.get("choices") {
-            for (k, val) in m {
-                let n = match val { SV::Number(n) => Some(*n as usize), _ => None };
-                if let Some(n) = n { cfg.choices.insert(leak_key(k), n); }
-            }
+        if let Some(m) = v.get("toggles").and_then(|x| x.as_object()) {
+            for (k, val) in m { if let Some(b) = val.as_bool() { cfg.toggles.insert(k.clone(), b); } }
         }
-        if let Some(SV::Object(m)) = root.get("texts") {
-            for (k, val) in m { if let SV::String(s) = val { cfg.texts.insert(k.clone(), s.clone()); } }
+        if let Some(m) = v.get("values").and_then(|x| x.as_object()) {
+            for (k, val) in m { if let Some(f) = val.as_f64() { cfg.values.insert(leak_key(k), f as f32); } }
+        }
+        if let Some(m) = v.get("choices").and_then(|x| x.as_object()) {
+            for (k, val) in m { if let Some(n) = val.as_u64() { cfg.choices.insert(leak_key(k), n as usize); } }
+        }
+        if let Some(m) = v.get("texts").and_then(|x| x.as_object()) {
+            for (k, val) in m { if let Some(t) = val.as_str() { cfg.texts.insert(k.clone(), t.to_string()); } }
         }
         cfg
     }

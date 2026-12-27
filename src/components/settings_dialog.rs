@@ -197,7 +197,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             ] {
                                 let active = tab == section || (section == "设置" && tab == "常规");
                                 // Web tab hover: color MUTED->TEXT, no bg (probe).
-                                let lit = active || crate::components::settings_pages::hover_is(tab);
+                                let lit = active || crate::components::settings_pages::hover_is(&format!("tab:{tab}"));
                                 let (_, tab_resp) = ui.stack().w(96).h(50).children_with_response(|ui| {
                                     ui.row().w(96).h(50).gap(5).items_center().justify_center()
                                         .children(|ui| {
@@ -211,7 +211,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             .bg(c(theme::ACCENT())).children(|_| {});
                                     }
                                 });
-                                crate::components::settings_pages::set_hover(tab, tab_resp.hovered());
+                                if tab_resp.hovered() != lit && !active { ui.request_repaint(); } crate::components::settings_pages::set_hover(&format!("tab:{tab}"), tab_resp.hovered());
                                 crate::components::settings_pages::ptr(ui, &tab_resp);
                                 if tab_resp.clicked() {
                                     shell.sidebar_panel = Some(match tab {

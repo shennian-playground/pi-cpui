@@ -16,7 +16,7 @@ def diff(a,b,box=None):
 R=[]
 def check(name,cond,detail=''): R.append(bool(cond));print(('PASS' if cond else 'FAIL'),name,detail)
 base=shot('00')
-move(317,90);hov=shot('01');check('tab-hover',diff(base,hov,(270,65,365,115))>20,diff(base,hov,(270,65,365,115)))
+move(317,90);hov=shot('01');bright=lambda im:max(sum(px)/3 for px in im.crop((285,80,350,100)).getdata());check('tab-hover',bright(hov)>bright(base)+20,f'{bright(base):.0f}->{bright(hov):.0f}')
 move(640,400);click(382,241);light=shot('02');check('light-tile',diff(base,light)>200000,diff(base,light))
 click(382,291);dark=shot('03');check('dark-tile-back',diff(light,dark)>200000 and diff(base,dark)<6000,f'{diff(light,dark)}/{diff(base,dark)}')
 click(695,341);zen=shot('04');check('zenburn-ring',diff(dark,zen,(330,260,770,370))>100,diff(dark,zen,(330,260,770,370)))

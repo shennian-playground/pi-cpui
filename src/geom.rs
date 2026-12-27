@@ -29,6 +29,19 @@ pub fn tag<T>(name: &str, out: (T, Response)) -> T {
     out.0
 }
 
+pub fn record_first(name: &str, r: Rect) {
+    RECTS.with(|m| {
+        let mut m = m.borrow_mut();
+        // Keep the topmost non-zero rect (first frame rects are 0).
+        if r.w <= 0.0 { return; }
+        if let Some(slot) = m.iter_mut().find(|(n, _)| n == name) {
+            if slot.1[2] <= 0.0 || r.y < slot.1[1] { slot.1 = [r.x, r.y, r.w, r.h]; }
+        } else {
+            m.push((name.to_string(), [r.x, r.y, r.w, r.h]));
+        }
+    });
+}
+
 pub fn clear() {
     RECTS.with(|m| m.borrow_mut().clear());
 }

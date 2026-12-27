@@ -268,6 +268,7 @@ fn sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: Option<bool>, m
             ui.text(label).text_size(12).truncate().text_color(c(col));
         }
     });
+    crate::geom::record_first("cfg_sidebar_item", resp.rect());
     ptr(ui, &resp); resp.clicked()
 }
 

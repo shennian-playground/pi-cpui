@@ -96,6 +96,19 @@ pub struct Layout {
     pub minimap: bool,
 }
 
+/// Desktop sidebar width at a viewport: the saved/dragged width
+/// clamped 180..480 and by the web max, and never so wide the chat
+/// is squeezed under 320 (the row would flex-shrink the sidebar
+/// itself instead, squashing its rows at narrow windows).
+pub fn sidebar_width_for(viewport_width: f64, saved: Option<f64>) -> i32 {
+    let room = (viewport_width - 320.0).max(SIDEBAR_MIN_WIDTH);
+    clamp_panel_width(
+        saved.unwrap_or(SIDEBAR_DEFAULT_WIDTH),
+        SIDEBAR_MIN_WIDTH,
+        get_sidebar_max_width(viewport_width, false, 0.0).min(room),
+    ) as i32
+}
+
 pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
     let width = ui.window_size().0;
     let width_f64 = width as f64;
@@ -103,18 +116,16 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
     let compact = width_f64 < SPLIT_PANEL_MIN_WIDTH;
     let sidebar_w = if mobile {
         if shell.sidebar_open_mobile {
-            ((width as i32 - 40).min(SIDEBAR_MAX_WIDTH as i32)).max(SIDEBAR_DEFAULT_WIDTH as i32)
+            ((width as i32 - 40).min(SIDEBAR_MAX_WIDTH as i32))
+                .max(SIDEBAR_DEFAULT_WIDTH as i32)
+                .min((width as i32 - 40).max(0))
         } else {
             0
         }
     } else if !shell.sidebar_open {
         0
     } else {
-        clamp_panel_width(
-            shell.sidebar_width.unwrap_or(SIDEBAR_DEFAULT_WIDTH),
-            SIDEBAR_MIN_WIDTH,
-            get_sidebar_max_width(width_f64, false, 0.0),
-        ) as i32
+        sidebar_width_for(width_f64, shell.sidebar_width)
     };
     // ChatWindow: minimap room kept while it hides (desktop always),
     // composer 52px = 16 + 36 rail.
@@ -157,6 +168,22 @@ mod tests {
         assert_eq!(clamp_panel_width(300.0, 180.0, 100.0), 180.0);
         // A fractional min rounds up with the rest.
         assert_eq!(clamp_panel_width(10.0, 180.4, 400.0), 180.0);
+    }
+
+    #[test]
+    fn sidebar_width_never_squeezes_the_chat() {
+        // Dragged to the max, then the window narrows: the sidebar
+        // yields so the chat keeps its 320 minimum.
+        assert_eq!(sidebar_width_for(1280.0, Some(480.0)), 480);
+        assert_eq!(sidebar_width_for(800.0, Some(480.0)), 480);
+        assert_eq!(sidebar_width_for(700.0, Some(480.0)), 380);
+        assert_eq!(sidebar_width_for(641.0, Some(480.0)), 321);
+        assert_eq!(sidebar_width_for(500.0, Some(480.0)), 180);
+        // Corrupt saved widths land inside the bounds.
+        assert_eq!(sidebar_width_for(1280.0, Some(2000.0)), 480);
+        assert_eq!(sidebar_width_for(1280.0, Some(-50.0)), 180);
+        assert_eq!(sidebar_width_for(1280.0, Some(f64::NAN)), 180);
+        assert_eq!(sidebar_width_for(1280.0, None), 260);
     }
 
     #[test]

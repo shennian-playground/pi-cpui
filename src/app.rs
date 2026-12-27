@@ -567,7 +567,8 @@ impl App for Shell {
                     }
                     if hresp.pressed() {
                         if let Some((px, _)) = ui.pointer() {
-                            let w = (px as f64).clamp(180.0, 480.0);
+                            let room = (ui.window_size().0 as f64 - 320.0).max(180.0);
+                            let w = (px as f64).clamp(180.0, 480.0f64.min(room));
                             self.sidebar_width = Some(w);
                             self.cfg.values.insert("sidebar-width", w as f32);
                             self.dragging_sidebar = true;

@@ -274,7 +274,9 @@ def shot_cpui(scene, w, h, base, session=""):
     d = base / scene / str(w)
     d.mkdir(parents=True, exist_ok=True)
     ppm, geo = d / "cpui.ppm", d / "geom.json"
-    env = dict(os.environ, PI_CPUI_SHOT_GEOM=str(geo), PI_CPUI_CWD="/tmp", **cfg.get("env", {}))
+    agent_dir = base / "agent"
+    agent_dir.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, PI_CPUI_SHOT_GEOM=str(geo), PI_CPUI_CWD="/tmp", PI_CPUI_AGENT_DIR=str(agent_dir), **cfg.get("env", {}))
     if cfg["panel"]:
         env["PI_CPUI_SHOT_PANEL"] = cfg["panel"]
     if scene == "chat" and session:

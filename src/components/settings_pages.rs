@@ -1144,9 +1144,13 @@ fn segmented(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, options: &[(&str, b
 /// Segmented keys are &'static literals at call sites; leak is a no-op
 /// guard for the HashMap key type.
 fn leak_key(key: &str) -> &'static str {
+    // Every persisted key keeps its own name: mapping unknown keys to
+    // one bucket silently ate sidebar-width/files-share/show-ignored/
+    // files-collapsed on load (they all landed on "segmented").
     match key {
         "发送按键" => "发送按键", "引导消息" => "引导消息", "后续消息" => "后续消息",
-        "文件浏览器" => "文件浏览器", "语言" => "语言", _ => "segmented",
+        "文件浏览器" => "文件浏览器", "语言" => "语言",
+        _ => Box::leak(key.to_string().into_boxed_str()),
     }
 }
 

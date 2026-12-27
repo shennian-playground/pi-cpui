@@ -134,14 +134,24 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     // = 322, sessions 394 (geom divider y430).
     let body_h = (ui.window_size().1 - theme::TOP_BAR_H as f32 - 1.0).max(0.0);
     let panel_h = (body_h - 48.0).max(0.0);
-    let open_h = (panel_h * shell.files_share.unwrap_or(FILES_SECTION_DEFAULT_SHARE as f32))
+    // A saved share can be stale or corrupt (window shrank since the
+    // drag, hand-edited cfg): sanitize before it reaches layout.
+    let share = shell.files_share
+        .filter(|s| s.is_finite())
+        .unwrap_or(FILES_SECTION_DEFAULT_SHARE as f32)
+        .clamp(0.0, 1.0);
+    let open_h = (panel_h * share)
         .round()
         .max(FILES_SECTION_MIN_HEIGHT as f32)
-        .min((panel_h - SESSIONS_SECTION_MIN_HEIGHT as f32).max(0.0));
+        .min((panel_h - SESSIONS_SECTION_MIN_HEIGHT as f32).max(0.0))
+        // Too short for both minimums the files section shrinks
+        // (sidebar.css), but its header row never vanishes.
+        .max(29.0f32.min(panel_h))
+        .min(panel_h);
     // Folded, the section is its header row alone at the bottom
     // (browser probe: files h29, sessions take the rest, no resize
     // handle); the fold/unfold moves 180ms (SIDEBAR_MOTION_MS).
-    let target_h = if shell.files_collapsed { 29.0 } else { open_h };
+    let target_h = if shell.files_collapsed { 29.0f32.min(panel_h) } else { open_h };
     let files_h = if let Some(start) = shell.files_fold_start {
         let t = (start.elapsed().as_secs_f32() / 0.180).clamp(0.0, 1.0);
         if t >= 1.0 {
@@ -155,6 +165,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     } else {
         target_h
     };
+    let files_h = files_h.clamp(0.0, panel_h);
     shell.files_h_shown = files_h;
     let sessions_h = (panel_h - files_h).max(0.0);
 
@@ -240,12 +251,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
 
     let (_, sidebar_resp) = ui.column()
         .w(lay.sidebar_w)
+        .layout_priority(10.0)
         .h_fill()
         .bg(c(theme::PANEL()))
         .children_with_response(|ui| {
             // Sessions (app/sidebar.css .session-tree-scroll: inset 6,
             // padding-bottom 6; rows 28, spacer 8, more 24).
-            let (_, sessions_resp) = ui.scroll().h(sessions_h).children_with_response(|ui| {
+            let (_, sessions_resp) = ui.scroll().w_fill().h(sessions_h).children_with_response(|ui| {
                 ui.column().h(8).children(|_| {});
                 for (gi, group) in groups.iter().enumerate() {
                     if gi > 0 {
@@ -611,6 +623,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let mut key_row = ui
                                 .row()
                                 .w(24)
+                                .layout_priority(5.0)
                                 .h(24)
                                 .items_center()
                                 .justify_center()
@@ -739,7 +752,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 });
                         });
                     }
-                    ui.scroll().h_fill().children(|ui| {
+                    ui.scroll().w_fill().h_fill().children(|ui| {
                         // sidebar.css: .sidebar-files-scroll padding-top 2;
                         // FileExplorer outer div padding 2px 4px, inner
                         // empty state div padding 8px 12px 11px dim

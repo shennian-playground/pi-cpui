@@ -1415,7 +1415,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             let actions_w = if is_mobile { 0 } else { 383 };
             let debug_w = if shows_debug_button(true) { 36 } else { 0 };
             let stats_w = ((lay.width as i32) - lay.sidebar_w - 36 - actions_w - debug_w - 36)
-                .clamp(24, 159);
+                .max(24);
             if show_stats {
             ui.row().w(stats_w).h_fill().px(12).gap(10).items_center().justify_end().children(|ui| {
             if !is_mobile {

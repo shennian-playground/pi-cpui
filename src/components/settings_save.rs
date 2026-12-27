@@ -18,7 +18,7 @@ fn write_json_value(path: &str, v: &serde_json::Value) -> Result<(), String> {
     std::fs::write(path, text + "\n").map_err(|e| e.to_string())
 }
 
-/// Save model provider fields back to models.json (first provider).
+/// Save selected provider fields back to models.json.
 /// Preserves all other fields/models; masked apiKey is left untouched.
 pub fn save_models(cfg: &CfgState) -> String {
     let agent = crate::agent_dir();
@@ -30,25 +30,26 @@ pub fn save_models(cfg: &CfgState) -> String {
     let Some(providers) = v.get_mut("providers").and_then(|p| p.as_object_mut()) else {
         return "保存失败：models.json 无 providers".to_string();
     };
-    let old_name = providers.keys().next().cloned().unwrap_or_default();
-    let Some((_name, prov)) = providers.iter_mut().next() else {
+    let sel = cfg.selected.get("provider").copied().unwrap_or(0);
+    let old_name = providers.keys().nth(sel).cloned().unwrap_or_default();
+    let Some((_name, prov)) = providers.iter_mut().nth(sel) else {
         return "保存失败：无 provider".to_string();
     };
     let Some(obj) = prov.as_object_mut() else {
         return "保存失败：provider 不是对象".to_string();
     };
-    if let Some(api) = cfg.texts.get("model:provider:API") {
+    if let Some(api) = cfg.texts.get(&format!("model:provider:{old_name}:API")) {
         if !api.is_empty() { obj.insert("api".into(), serde_json::Value::String(api.clone())); }
     }
-    if let Some(disp) = cfg.texts.get("model:provider:显示名称") {
+    if let Some(disp) = cfg.texts.get(&format!("model:provider:{old_name}:显示名称")) {
         if !disp.is_empty() && *disp != old_name {
             obj.insert("name".into(), serde_json::Value::String(disp.clone()));
         }
     }
-    if let Some(base) = cfg.texts.get("model:provider:Base URL") {
+    if let Some(base) = cfg.texts.get(&format!("model:provider:{old_name}:Base URL")) {
         if !base.is_empty() { obj.insert("baseUrl".into(), serde_json::Value::String(base.clone())); }
     }
-    if let Some(key) = cfg.texts.get("model:provider:API Key") {
+    if let Some(key) = cfg.texts.get(&format!("model:provider:{old_name}:API Key")) {
         if !key.is_empty() && !key.chars().all(|c| c == '•') {
             obj.insert("apiKey".into(), serde_json::Value::String(key.clone()));
         }
@@ -64,7 +65,7 @@ pub fn save_models(cfg: &CfgState) -> String {
         obj.insert("headers".into(), serde_json::Value::Object(headers));
     }
     // Provider ID rename: move first provider under new key.
-    if let Some(new_id) = cfg.texts.get("model:provider:Provider ID") {
+    if let Some(new_id) = cfg.texts.get(&format!("model:provider:{old_name}:Provider ID")) {
         if !new_id.is_empty() && *new_id != old_name {
             if let Some(providers) = v.get_mut("providers").and_then(|p| p.as_object_mut()) {
                 if let Some(prov) = providers.remove(&old_name) {
@@ -159,12 +160,13 @@ pub fn fetch_models_into(cfg: &mut CfgState, base_url: &str) -> String {
 }
 
 /// Existing model ids of first provider (for 已添加 marking).
-pub fn existing_model_ids() -> Vec<String> {
+pub fn existing_model_ids(cfg: &CfgState) -> Vec<String> {
+    let sel = cfg.selected.get("provider").copied().unwrap_or(0);
     let agent = crate::agent_dir();
     let path = format!("{agent}/models.json");
     let Ok(v) = read_jsonc_value(&path) else { return Vec::new() };
     let Some(providers) = v.get("providers").and_then(|p| p.as_object()) else { return Vec::new() };
-    let Some((_n, prov)) = providers.iter().next() else { return Vec::new() };
+    let Some((_n, prov)) = providers.iter().nth(sel) else { return Vec::new() };
     prov.get("models").and_then(|m| m.as_array()).map(|a| a.iter()
         .filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(|s| s.to_string())).collect())
         .unwrap_or_default()
@@ -172,6 +174,7 @@ pub fn existing_model_ids() -> Vec<String> {
 
 /// Append checked import models to first provider's models array.
 pub fn add_selected_models(cfg: &CfgState) -> String {
+    let sel = cfg.selected.get("provider").copied().unwrap_or(0);
     let list = cfg.texts.get("model:import:list").cloned().unwrap_or_default();
     let picked: Vec<String> = list.lines()
         .filter(|id| cfg.toggles.get(&format!("import:{id}")).copied().unwrap_or(false))
@@ -183,7 +186,7 @@ pub fn add_selected_models(cfg: &CfgState) -> String {
     let Some(providers) = v.get_mut("providers").and_then(|p| p.as_object_mut()) else {
         return "添加失败：无 providers".to_string();
     };
-    let Some((_n, prov)) = providers.iter_mut().next() else { return "添加失败：无 provider".to_string() };
+    let Some((_n, prov)) = providers.iter_mut().nth(sel) else { return "添加失败：无 provider".to_string() };
     let Some(obj) = prov.as_object_mut() else { return "添加失败：provider 不是对象".to_string() };
     let models = obj.entry("models".to_string())
         .or_insert_with(|| serde_json::Value::Array(Vec::new()));
@@ -212,13 +215,13 @@ mod save_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("models.json"),
-            r#"{"providers":{"iso":{"baseUrl":"http://old/v1","apiKey":"keep-me","api":"openai-completions","models":[{"id":"m1"}]}}}"#).unwrap();
+            r#"{"providers":{"iso":{"baseUrl":"http://old/v1","apiKey":"keep-me","api":"openai-completions","models":[{"id":"m1"}]},"zeta":{"baseUrl":"http://z/v1","apiKey":"zkey","models":[{"id":"z1"}]}}}"#).unwrap();
         std::fs::write(dir.join("mcp.json"),
             r#"{"mcpServers":{"iso-mcp":{"url":"http://old/mcp","enabled":true},"gone":{"url":"http://x"}}}"#).unwrap();
         std::env::set_var("PI_CPUI_AGENT_DIR", &dir);
         let mut cfg = CfgState::default();
-        cfg.texts.insert("model:provider:Base URL".into(), "http://new/v1".into());
-        cfg.texts.insert("model:provider:API Key".into(), "••••••".into());
+        cfg.texts.insert("model:provider:iso:Base URL".into(), "http://new/v1".into());
+        cfg.texts.insert("model:provider:iso:API Key".into(), "••••••".into());
         cfg.values.insert("model:headers", 1.0);
         cfg.texts.insert("model:header:0:key".into(), "X-Test".into());
         cfg.texts.insert("model:header:0:value".into(), "1".into());
@@ -241,7 +244,17 @@ mod save_tests {
         cfg.toggles.insert("import:m1".into(), true);
         cfg.toggles.insert("import:m2".into(), true);
         assert_eq!(add_selected_models(&cfg), "已添加 1 个模型");
-        assert_eq!(existing_model_ids(), vec!["m1".to_string(), "m2".to_string()]);
+        assert_eq!(existing_model_ids(&cfg), vec!["m1".to_string(), "m2".to_string()]);
+        // Second provider: select index 1, edit only zeta.
+        cfg.selected.insert("provider", 1);
+        cfg.texts.insert("model:provider:zeta:Base URL".into(), "http://z2/v1".into());
+        cfg.texts.insert("model:provider:zeta:API Key".into(), "zkey2".into());
+        assert_eq!(save_models(&cfg), "已保存到 models.json");
+        let v = read_jsonc_value(dir.join("models.json").to_str().unwrap()).unwrap();
+        assert_eq!(v["providers"]["zeta"]["baseUrl"], "http://z2/v1");
+        assert_eq!(v["providers"]["zeta"]["apiKey"], "zkey2");
+        assert_eq!(v["providers"]["iso"]["baseUrl"], "http://new/v1");
+        assert_eq!(existing_model_ids(&cfg), vec!["z1".to_string()]);
         std::env::remove_var("PI_CPUI_AGENT_DIR");
     }
 }

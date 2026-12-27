@@ -484,9 +484,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     // auth the sidebar starts at the custom group.
                                     ui.column().gap(0).children(|ui| {
                                     let mut flat = 0usize;
-                                    for (provider, ids) in &groups {
-                                        let (_, presp) = ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5)
-                                            .bg(c(theme::SELECTED()))
+                                    for (pidx, (provider, ids)) in groups.iter().enumerate() {
+                                        let psel = shell.cfg.selected.get("provider").copied().unwrap_or(0) == pidx;
+                                        let prow = ui.row().w_fill().h(row_h).px(8).gap(8).items_center().rounded(5);
+                                        let prow = if psel { prow.bg(c(theme::SELECTED())) } else { prow.hover(|s| s.bg(c(theme::HOVER()))) };
+                                        let (_, presp) = prow
                                             .children_with_response(|ui| {
                                                 crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::DIM()));
                                                 ui.text(provider).text_size(row_fs).font_bold().truncate();
@@ -498,6 +500,8 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                     .text_size(10).mono().text_color(c(theme::DIM()));
                                             });
                                         crate::geom::record_first("cfg_sidebar_item", presp.rect());
+                                        crate::components::settings_pages::ptr(ui, &presp);
+                                        if presp.clicked() { shell.cfg.selected.insert("provider", pidx); }
                                         for (id, reasoning) in ids {
                                             let idx = flat; flat += 1;
                                             let sel = shell.cfg.selected.get("模型").copied() == Some(idx);
@@ -523,6 +527,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             crate::geom::record_first("cfg_model_row", mresp.rect());
                                             if mresp.clicked() {
                                                 shell.cfg.selected.insert("模型", idx);
+                                                shell.cfg.selected.insert("provider", pidx);
                                             }
                                         }
                                         // models-sidebar-model-footer: + 模型 (flex1
@@ -615,7 +620,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     if let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) {
                                         if let Some(SV::Object(providers)) =
                                             v.as_object().and_then(|o| o.get("providers")) {
-                                            if let Some((name, cfg)) = providers.iter().next() {
+                                            if let Some((name, cfg)) = providers.iter().nth(shell.cfg.selected.get("provider").copied().unwrap_or(0)) {
                                                 let get = |k: &str| match cfg.as_object()
                                                     .and_then(|o| o.get(k)) {
                                                     Some(SV::String(s)) => s.clone(),
@@ -654,11 +659,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         let input = if is_api { input.gap(4).justify_between() } else { input };
                                         input.children(|ui| {
                                             if is_api {
-                                                let fkey = format!("model:provider:{label}");
+                                                let fkey = format!("model:provider:{}:{label}", field_values[0].1);
                                                 let val = shell.cfg.texts.entry(fkey).or_insert_with(|| value.clone());
                                                 ui.text_input(val).unframed().w_fill().mono();
                                             } else {
-                                                let fkey = format!("model:provider:{label}");
+                                                let fkey = format!("model:provider:{}:{label}", field_values[0].1);
                                                 let val = shell.cfg.texts.entry(fkey).or_insert_with(|| value.clone());
                                                 let ti = ui.text_input(val).unframed().w_fill();
                                                 let ti = if mono { ti.mono() } else { ti };
@@ -723,7 +728,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             });
                                         crate::components::settings_pages::ptr(ui, &iresp);
                                         if iresp.clicked() {
-                                            let base = shell.cfg.texts.get("model:provider:Base URL").cloned().unwrap_or_default();
+                                            let base = shell.cfg.texts.get(&format!("model:provider:{}:Base URL", field_values[0].1)).cloned().unwrap_or_default();
                                             shell.cfg.notice = crate::components::settings_pages::fetch_models_into(&mut shell.cfg, &base);
                                         }
                                     });
@@ -731,7 +736,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 // Import checklist (web: 已获取 N 个模型 / 已添加 / 添加所选模型).
                                 let import_list = shell.cfg.texts.get("model:import:list").cloned().unwrap_or_default();
                                 if !import_list.is_empty() {
-                                    let existing = crate::components::settings_pages::existing_model_ids();
+                                    let existing = crate::components::settings_pages::existing_model_ids(&shell.cfg);
                                     ui.column().w_fill().gap(4).children(|ui| {
                                         for id in import_list.lines() {
                                             let added = existing.iter().any(|e| e == id);

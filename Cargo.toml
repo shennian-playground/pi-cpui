@@ -40,5 +40,14 @@ incremental = true
 lto = false
 codegen-units = 16
 
+# Winc-style: deps optimized even in dev (their measured target 1.4->0.9GB,
+# test build 29->24s); own crate stays opt0 for fastest iteration.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[lints.rust]
+unsafe_code = "deny"
+
 [lib]
 path = "src/root.rs"

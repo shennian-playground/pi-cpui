@@ -445,7 +445,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     crate::icons::draw(ui, icon, 13.0, c(theme::DIM()));
                                 });
                             crate::components::settings_pages::ptr(ui, &key); if key.clicked() {
-                                shell.toggle_sidebar_panel("文件");
+                                match icon {
+                                    crate::icons::WebIcon::FolderPlus => { let base=shell.files_cwd(); let mut n=1; loop { let d=format!("{base}/新建文件夹{}", if n==1 { String::new() } else { n.to_string() }); if !std::path::Path::new(&d).exists() { let _=std::fs::create_dir(&d); break; } n+=1; } }
+                                    crate::icons::WebIcon::Eye => { shell.show_ignored = !shell.show_ignored; }
+                                    crate::icons::WebIcon::Refresh => { shell.expanded_dirs.clear(); }
+                                    crate::icons::WebIcon::Terminal => { let cwd=shell.files_cwd(); let _=std::process::Command::new("x-terminal-emulator").current_dir(cwd).spawn(); }
+                                    _ => {}
+                                }
                             }
                         }
                     });

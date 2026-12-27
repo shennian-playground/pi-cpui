@@ -45,3 +45,9 @@
 - switch-on 定论 2026-12-27：web rect x1127 y209 w32 h18 中心 (1143,218) 与脚本点击一致，坐标没错；元素已渲染（截图该点像素 (164,194,244) 开关开态色）；HEAD 与 42f0a1a 父提交 fedec48 单用例均 diff=0，非最近 4 提交回归，属既有点击失效（元素在、点不动）。
 - switch 命中实验 2026-12-27：连点 3 次 diff 全 0，排除聚焦吃点击；临时 eprintln（已回滚）实测 rect=(1127,209,32,18) hovered=true pointer=(1143,218)，每次点击 clicked=true 一帧。命中对、clicked 触发，但状态/渲染不翻转——问题在 clicked 之后（flip 后被覆盖或未重绘），不在命中路径。
 - esc/tab-hover 归属 2026-12-27：TAB_HOVER 模型 rect=(269,65,96,50) 事件到达，tab-hover 是 hover 字色 diff 太小/时序问题非事件丢失；ESC 未到达 dialog（无打印），脚本发键没聚焦窗口，已修 behavior_test.py windowfocus 后发 Escape。backdrop-close diff=2257 未二分。
+
+## 2026-12-27 收尾全量（HEAD ac18ace）
+- behavior_test 整轮 22/22 PASS。
+- 六页签 audit @1280 几何全 OK：general 5/5 inside 0.98%、model 12/12 inside 1.55%、skills 8/8 inside 0.28%、agents 11/11 inside 1.9%、plugins 9/9 inside 0.95%、mcp 9/9 inside 2.38%。
+- 本轮逐项已推：字段落盘 42f0a1a、拖拽 4e7b3c3/76968c4、audit chat 917ef43、config_watch f9ee87b/7d17db4、behavior 22/22 125fc17、多 provider b2d2dcb、添加/删除 Provider 60deee6/b8dec30、插件添加删除 5390cb8、field landmark+手机宽 1c68ded、引用块+宽度上限2000 c75c328、select 实测+引用像素 ac18ace。
+- 剩余欠账：MCP OAuth 登录（白天做）、MCP 添加入口、原生 select 下拉菜单不可测（自绘近似）、视觉待人验收、MCP 测试连接按钮坐标桌面点验、拖拽快速移动桌面实测。

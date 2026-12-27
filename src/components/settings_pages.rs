@@ -761,6 +761,7 @@ pub fn list_action(section: &str, cfg: &mut CfgState) -> String {
         }
         "模型" => super::settings_save::add_provider(cfg),
         "插件" => add_plugin(cfg),
+        "MCP" => super::settings_save::add_mcp(cfg),
         _ => format!("{section}：需写回本体文件，等确认"),
     }
 }

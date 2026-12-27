@@ -163,6 +163,26 @@ pub fn save_mcp(cfg: &CfgState) -> String {
 }
 
 /// Remove one MCP server from mcp.json.
+
+pub fn add_mcp(cfg: &mut CfgState) -> String {
+    let path = format!("{}/mcp.json", crate::agent_dir());
+    let mut v = read_jsonc_value(&path).unwrap_or_else(|_| serde_json::json!({"mcpServers": {}}));
+    let servers = v.get_mut("mcpServers").and_then(|x| x.as_object_mut());
+    let Some(servers) = servers else { return "添加失败：mcp.json 无 mcpServers".to_string(); };
+    let mut n = 1;
+    let name = loop {
+        let cand = format!("mcp-{n}");
+        if !servers.contains_key(&cand) { break cand; }
+        n += 1;
+    };
+    servers.insert(name.clone(), serde_json::json!({"url": "", "enabled": true}));
+    let idx = servers.keys().position(|k| k == &name).unwrap_or(0);
+    match write_json_value(&path, &v) {
+        Ok(_) => { cfg.selected.insert("MCP", idx + 1); crate::file_cache::invalidate(&path); format!("已添加 MCP {name}") }
+        Err(e) => format!("添加失败：{e}"),
+    }
+}
+
 pub fn remove_mcp(name: &str) -> String {
     let agent = crate::agent_dir();
     let path = format!("{agent}/mcp.json");
@@ -327,6 +347,11 @@ mod save_tests {
         assert_eq!(crate::components::settings_pages::delete_plugin(&mut cfg), "已删除插件 plugin-2");
         assert_eq!(cfg.selected.get("插件"), Some(&0));
         assert!(dir.join("extensions/plugin-1.ts").exists());
+        let note = add_mcp(&mut cfg);
+        assert!(note.contains("mcp-1"), "{note}");
+        let mcp2 = read_jsonc_value(dir.join("mcp.json").to_str().unwrap()).unwrap();
+        assert!(mcp2["mcpServers"].get("mcp-1").is_some());
+        assert_eq!(cfg.selected.get("MCP").copied(), Some(2));
         std::env::remove_var("PI_CPUI_AGENT_DIR");
     }
 }

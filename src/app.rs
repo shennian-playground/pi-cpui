@@ -450,6 +450,9 @@ impl Shell {
                 let _ = agent.send_command("get_available_models", "");
                 self.model_label = "…".to_string();
             }
+            if self.stats.is_none() && self.last_scan.elapsed().as_secs() >= 2 {
+                let _ = agent.send_command("get_session_stats", "");
+            }
             let mut changed = false;
             while let Some(record) = agent.try_next_record() {
                 if let crate::lib::pi_rpc_client::PiRpcRecord::Response { line, .. } = &record {

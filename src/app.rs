@@ -80,6 +80,7 @@ impl Default for Shell {
         } else {
             Vec::new()
         };
+        crate::config_watch::start();
         let cfg = crate::components::settings_pages::CfgState::load();
         let sidebar_width = cfg.values.get("sidebar-width").map(|v| *v as f64);
         let files_share = cfg.values.get("files-share").copied();
@@ -517,6 +518,11 @@ impl App for Shell {
         let dt = dt_dur.as_secs_f32();
         self.last = now;
         crate::frame_log::record(dt_dur);
+        if crate::config_watch::take_changed() {
+            let section = self.cfg.section;
+            self.cfg = crate::components::settings_pages::CfgState::load();
+            self.cfg.section = section;
+        }
         if dt > 0.0 && dt < 1.0 {
             self.fps = self.fps * 0.9 + 0.1 / dt;
         }

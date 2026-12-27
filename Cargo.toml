@@ -14,6 +14,7 @@ glob = "0.3.4"
 # JSONC 去注释/尾逗号；注意含 // 字符串的 pretty JSON 会被弄坏，
 # 调用方先 serde_json 直解析、失败才走它（2026-12-27 实测）。
 jsonc-to-json = "0.1.1"
+notify = "9.0.1"
 # Markdown 解析（CommonMark+表格+删除线），布局数值仍按 pi-web 源码；
 # Winc 同选此库。
 pulldown-cmark = "0.13.6"

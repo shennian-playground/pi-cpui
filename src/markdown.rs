@@ -145,11 +145,19 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
             Event::Start(Tag::Table(_)) => { in_table = true; }
             Event::End(TagEnd::Table) => { in_table = false; }
             Event::Start(Tag::TableHead) | Event::Start(Tag::TableRow) => { table_cells.clear(); }
-            Event::End(TagEnd::TableHead) | Event::End(TagEnd::TableRow) => {
+            Event::End(TagEnd::TableHead) => {
                 let cells = std::mem::take(&mut table_cells);
-                ui.row().w_fill().gap(12).children(|ui| {
+                ui.row().w_fill().gap(12).py(4).children(|ui| {
+                    for cell in cells { ui.text(cell).text_size(13).font_semibold().truncate(); }
+                });
+                ui.separator();
+            }
+            Event::End(TagEnd::TableRow) => {
+                let cells = std::mem::take(&mut table_cells);
+                ui.row().w_fill().gap(12).py(3).children(|ui| {
                     for cell in cells { ui.text(cell).text_size(13).truncate(); }
                 });
+                ui.separator();
             }
             Event::Start(Tag::TableCell) => { in_cell = true; cell_text.clear(); }
             Event::End(TagEnd::TableCell) => { in_cell = false; table_cells.push(std::mem::take(&mut cell_text)); }

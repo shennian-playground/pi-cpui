@@ -317,6 +317,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         let selected = !row.path.is_empty() && shell.selected_path == row.path;
                         // Session row: inset 6, padding 0 4 0 20, radius 7;
                         // selected bg + accent bar 3x14 at the left edge.
+                        let mut row_response: Option<cpui::Response> = None;
                         let (_, response) = ui
                             .stack()
                             .h(28)
@@ -324,7 +325,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .ml(6)
                             .mr(10)
                             .children_with_response(|ui| {
-                                ui.row()
+                                let (_, inner) = ui.row()
                                     .h(28)
                                     .w((lay.sidebar_w - 16).max(0))
                                     .pl(20)
@@ -338,7 +339,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         theme::PANEL()
                                     }))
                                     .hover(|s| s.bg(c(theme::HOVER())))
-                                    .children(|ui| {
+                                    .children_with_response(|ui| {
                                         {
                                             let title = ui
                                                 .text(&row.title)
@@ -386,6 +387,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             }
                                         }
                                     });
+                                row_response = Some(inner);
                                 if selected {
                                     ui.column()
                                         .absolute()
@@ -398,7 +400,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .children(|_| {});
                                 }
                             });
-                        crate::geom::record_first("session_row", response.rect()); crate::components::settings_pages::ptr(ui, &response); if response.clicked() && !row.path.is_empty() {
+                        crate::geom::record_first("session_row", response.rect()); crate::components::settings_pages::ptr(ui, &response); if (response.clicked() || row_response.map(|r| r.clicked()).unwrap_or(false)) && !row.path.is_empty() {
                             let path = row.path.clone();
                             shell.select_session(&path);
                         }

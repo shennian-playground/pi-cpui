@@ -601,7 +601,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 ui, shell.cfg.toggle(key, true)) {
                                                 shell.cfg.flip(key, true);
                                             }
-                                            config_button(ui, "删除", 1, true, 44);
+                                            if config_button(ui, "删除", 1, true, 44) { shell.cfg.notice = crate::components::settings_pages::delete_provider(&mut shell.cfg); }
                                         });
                                     });
                                     ui.row().w_fill().justify_end().children(|ui| {

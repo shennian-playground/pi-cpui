@@ -108,6 +108,30 @@ pub fn add_provider(cfg: &mut CfgState) -> String {
     }
 }
 
+/// Delete selected provider from models.json; selected clamps to
+/// the neighbouring valid index. Last provider is kept (web note:
+/// at least one enabled model must remain).
+pub fn delete_provider(cfg: &mut CfgState) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let mut v = match read_jsonc_value(&path) {
+        Ok(v) => v, Err(e) => return format!("删除失败：{e}"),
+    };
+    let Some(providers) = v.get_mut("providers").and_then(|p| p.as_object_mut()) else {
+        return "删除失败：无 providers".to_string();
+    };
+    if providers.len() <= 1 { return "至少需要保留一个 Provider".to_string(); }
+    let sel = cfg.selected.get("provider").copied().unwrap_or(0).min(providers.len() - 1);
+    let name = providers.keys().nth(sel).cloned().unwrap_or_default();
+    providers.remove(&name);
+    let new_sel = sel.min(providers.len() - 1);
+    crate::file_cache::invalidate(&path);
+    match write_json_value(&path, &v) {
+        Ok(()) => { cfg.selected.insert("provider", new_sel); format!("已删除 Provider {name}") }
+        Err(e) => format!("删除失败：{e}"),
+    }
+}
+
 /// Save MCP server url/enabled back to mcp.json; preserves other fields.
 pub fn save_mcp(cfg: &CfgState) -> String {
     let agent = crate::agent_dir();
@@ -286,6 +310,15 @@ mod save_tests {
         let v = read_jsonc_value(dir.join("models.json").to_str().unwrap()).unwrap();
         assert_eq!(v["providers"]["provider-1"]["api"], "openai-completions");
         assert_eq!(cfg.selected.get("provider"), Some(&1));
+        // Delete selected (provider-1 at idx1): key gone, sel clamps.
+        assert_eq!(delete_provider(&mut cfg), "已删除 Provider provider-1");
+        let v = read_jsonc_value(dir.join("models.json").to_str().unwrap()).unwrap();
+        assert!(v["providers"].get("provider-1").is_none());
+        assert_eq!(cfg.selected.get("provider"), Some(&1));
+        cfg.selected.insert("provider", 1);
+        assert_eq!(delete_provider(&mut cfg), "已删除 Provider zeta");
+        assert_eq!(cfg.selected.get("provider"), Some(&0));
+        assert_eq!(delete_provider(&mut cfg), "至少需要保留一个 Provider");
         std::env::remove_var("PI_CPUI_AGENT_DIR");
     }
 }

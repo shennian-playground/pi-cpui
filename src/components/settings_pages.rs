@@ -1065,8 +1065,8 @@ pub fn general_typography(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, phone
             let value = if key == "chat-font-size" {
                 format!("{}px", (12.0 + cfg.values.get(key).copied().unwrap_or(pct) * 12.0).round() as i32)
             } else {
-                // 820 = min; max unverified, assume 1200.
-                format!("{}px", (820.0 + cfg.values.get(key).copied().unwrap_or(pct) * 380.0).round() as i32)
+                // Web probe: range min 820 max 2000.
+                format!("{}px", (820.0 + cfg.values.get(key).copied().unwrap_or(pct) * 1180.0).round() as i32)
             };
             ui.column().w(opt_w).gap(2).children(|ui| {
                 ui.row().w(opt_w).h(28).gap(8).items_center().children(|ui| {

@@ -194,7 +194,17 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 ui.column().h(5).children(|_| {});
             }
             Block::Para(runs, muted) => {
-                inline_runs(ui, runs, *muted);
+                if *muted {
+                    // Web blockquote: border-left 3, padding 6x11, muted.
+                    ui.row().w_fill().children(|ui| {
+                        ui.column().w(3).h_fill().bg(c(theme::BORDER())).children(|_| {});
+                        ui.column().w_fill().pl(11).pr(11).pt(6).pb(6).children(|ui| {
+                            inline_runs(ui, runs, true);
+                        });
+                    });
+                } else {
+                    inline_runs(ui, runs, false);
+                }
                 ui.column().h(8).children(|_| {});
             }
             Block::Code(lines) => {

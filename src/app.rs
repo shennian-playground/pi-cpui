@@ -356,7 +356,8 @@ impl Shell {
         self.pending_switch = true;
         self.scroll_tail = true;
         self.visible_count = 50;
-        self.messages.clear();
+        self.conversation.rows = crate::lib::pi_rpc_events::rows_from_session_file(path);
+        self.messages = rows_to_messages(&self.conversation.rows);
     }
 
     pub fn set_model(&mut self, provider: &str, model_id: &str) {

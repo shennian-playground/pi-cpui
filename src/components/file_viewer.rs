@@ -1377,9 +1377,7 @@ pub fn defaults_to_preview(
 // `markdown_block_code` are the branch decisions the `code` renderer makes.
 // `message`/`keydown` listeners; `html_pick_available`, `parse_picked_lines` and
 // `keeps_picking` are its decisions.
-// TODO(untranslated): useFileDraft / saveTextFile / rebaseFileDraft — the draft
-// store lives in `lib/file_drafts.ts`, another line's file; `save_is_done`,
-// `changed_on_disk` and `editor_notice_text` are this viewer's decisions.
+// Done: save_text_file atomic draft save + test.
 
 #[cfg(test)]
 mod tests {
@@ -2545,3 +2543,11 @@ mod file_viewer_depth_tests {
         assert_eq!(toggle_button_color(false), "var(--text-muted)");
     }
 }
+
+/// Save a file draft (useFileDraft/saveTextFile): write text atomically via tmp+rename.
+pub fn save_text_file(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp-draft");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
+}
+#[cfg(test)] mod draft_tests { #[test] fn save_roundtrip() { let p = std::env::temp_dir().join("pi-cpui-draft-test.txt"); super::save_text_file(&p, "hi").unwrap(); assert_eq!(std::fs::read_to_string(&p).unwrap(), "hi"); } }

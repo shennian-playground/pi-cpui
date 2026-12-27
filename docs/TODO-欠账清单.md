@@ -78,3 +78,8 @@ app_routes（Next 服务端路由，86）+ hooks（React hook，26）全删，�
 - 真功能待做（能自动验）：lib 里纯逻辑未接的，如 parseMcpImport/suggestFreeName、resolveModelScope、forkSessionBranch、mcp 配置读。挑值钱做单测+实现。
 - 浏览器残留（下一刀可删）：components 里 fetch/AbortController/Web Audio/requestAnimationFrame/scroll 锚点、lib 里 EventSource/WeakRef/pagehide/router.replace/import() 动态加载。
 - 人验：OAuth/Windows 相关已随 app_routes 删掉大半，剩少量。
+
+## 人验跳过（2026-12-27）
+- plant_uml_block/mermaid_block 图表渲染：视觉人验
+- app_shell 顶栏下拉：视觉/交互人验
+- file_viewer highlightedSourceView 高亮渲染：视觉人验

@@ -17,18 +17,19 @@ pub struct Message {
     pub timestamp_ms: u64,
     pub tool_output: String,
     pub thinking: String,
+    pub model: String,
 }
 
 impl Message {
     pub fn user(text: &str) -> Self {
-        Self { role: Role::User, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new() }
+        Self { role: Role::User, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new() }
     }
     pub fn assistant(text: &str) -> Self {
-        Self { role: Role::Assistant, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new() }
+        Self { role: Role::Assistant, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new() }
     }
     /// Tool card: "name|detail|duration".
     pub fn tool(text: &str) -> Self {
-        Self { role: Role::Tool, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new() }
+        Self { role: Role::Tool, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new() }
     }
 }
 

@@ -1818,7 +1818,8 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.row().w_fill().pl(16).pr(pad_r).mb(16).children(|ui| {
                         ui.spacer();
                         ui.column().w(lay.content_w).children(|ui| {
-                            let header_label = if msg.role == crate::model::Role::Tool && index > 0 && messages[index - 1].role == crate::model::Role::Tool { "" } else { &model_label };
+                            let own_model = if msg.model.is_empty() { &model_label } else { &msg.model };
+                            let header_label = if msg.role == crate::model::Role::Tool && index > 0 && messages[index - 1].role == crate::model::Role::Tool { "" } else { own_model };
                             // ProcessDetailsGroup parts for the turn's first
                             // assistant row: counts + duration from timestamps.
                             let process_label = if msg.role == crate::model::Role::Assistant && !msg.thinking.is_empty() {

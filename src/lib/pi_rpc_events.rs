@@ -14,7 +14,7 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
     User { text: String, timestamp_ms: u64 },
-    Assistant { text: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
+    Assistant { text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
     Tool {
         tool_call_id: String,
         name: String,
@@ -102,7 +102,7 @@ impl ConversationState {
                 self.settled = false;
             }
             "compaction_start" => {
-                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), streaming: true, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() });
+                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), model: String::new(), streaming: true, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() });
             }
             "compaction_end" => {
                 if let Some(ConversationRow::Assistant { text, streaming, .. }) = self.rows.last_mut() {
@@ -136,7 +136,7 @@ impl ConversationState {
                             input_tokens,
                             cache_read,
                             timestamp_ms,
-                            thinking,
+                            thinking, ..
                         }) = self.rows.last_mut()
                         {
                             if *streaming {
@@ -151,7 +151,7 @@ impl ConversationState {
                             }
                         }
                         if !text.is_empty() {
-                            self.rows.push(ConversationRow::Assistant {
+                            self.rows.push(ConversationRow::Assistant { model: String::new(),
                                 text,
                                 streaming: false,
                                 output_tokens: usage_output(message), input_tokens: usage_field(message, "input"), cache_read: usage_field(message, "cacheRead"), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message),
@@ -177,7 +177,7 @@ impl ConversationState {
                     }) if *streaming => {
                         *current = text;
                     }
-                    _ => self.rows.push(ConversationRow::Assistant {
+                    _ => self.rows.push(ConversationRow::Assistant { model: String::new(),
                         text,
                         streaming: true,
                         output_tokens: 0,
@@ -269,7 +269,7 @@ mod pi_rpc_events_tests {
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
-            ConversationRow::Assistant { text: "mock reply done".into(), streaming: false, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() }
+            ConversationRow::Assistant { text: "mock reply done".into(), model: String::new(), streaming: false, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() }
         );
     }
 }
@@ -316,7 +316,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
             "assistant" => {
                 let text = message_text(message);
                 if !text.is_empty() {
-                    rows.push(ConversationRow::Assistant { text, streaming: false, output_tokens: usage_output(message), input_tokens: usage_field(message, "input"), cache_read: usage_field(message, "cacheRead"), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
+                    rows.push(ConversationRow::Assistant { text, model: text_of(field(message, "model")), streaming: false, output_tokens: usage_output(message), input_tokens: usage_field(message, "input"), cache_read: usage_field(message, "cacheRead"), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
                 }
                 if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
                     for block in blocks {

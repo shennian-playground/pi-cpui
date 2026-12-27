@@ -13,6 +13,7 @@ pub mod components;
 #[allow(special_module_name)]
 pub mod lib;
 pub mod config_watch;
+pub mod file_cache;
 pub mod frame_log;
 pub mod markdown;
 pub mod model;

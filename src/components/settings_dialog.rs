@@ -49,7 +49,7 @@ pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool,
 /// cpui's available set is the models.json providers it renders).
 fn enabled_patterns(agent: &str) -> Vec<String> {
     use crate::lib::codemode_settings::SettingsValue as SV;
-    let Ok(text) = std::fs::read_to_string(format!("{agent}/settings.json")) else {
+    let Some(text) = crate::file_cache::cached_read(&format!("{agent}/settings.json")) else {
         return Vec::new();
     };
     let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) else { return Vec::new() };
@@ -81,7 +81,7 @@ fn glob_match(pattern: &str, text: &str) -> bool {
 fn model_refs(agent: &str) -> Vec<String> {
     use crate::lib::codemode_settings::SettingsValue as SV;
     let mut refs = Vec::new();
-    let Ok(text) = std::fs::read_to_string(format!("{agent}/models.json")) else {
+    let Some(text) = crate::file_cache::cached_read(&format!("{agent}/models.json")) else {
         return refs;
     };
     let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) else { return refs };
@@ -441,8 +441,8 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     // badge), 30px rows, models pl26.
                                     let agent = crate::agent_dir();
                                     let mut groups: Vec<(String, Vec<(String, bool)>)> = Vec::new();
-                                    if let Ok(text) = std::fs::read_to_string(
-                                        format!("{agent}/models.json")) {
+                                    if let Some(text) = crate::file_cache::cached_read(
+                                        &format!("{agent}/models.json")) {
                                         use crate::lib::codemode_settings::SettingsValue as SV;
                                         if let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) {
                                             if let Some(SV::Object(providers)) =
@@ -609,8 +609,8 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 // apiKey masked, never shown raw.
                                 let agent = crate::agent_dir();
                                 let mut field_values: Vec<(String, String)> = Vec::new();
-                                if let Ok(text) = std::fs::read_to_string(
-                                    format!("{agent}/models.json")) {
+                                if let Some(text) = crate::file_cache::cached_read(
+                                    &format!("{agent}/models.json")) {
                                     use crate::lib::codemode_settings::SettingsValue as SV;
                                     if let Ok(v) = crate::lib::jsonc::parse_jsonc(&text) {
                                         if let Some(SV::Object(providers)) =

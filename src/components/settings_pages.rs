@@ -879,7 +879,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                         let r = probe_url(&url); cfg.texts.insert(format!("mcp:{name}:status"), r.clone()); cfg.notice = format!("连接测试：{r}");
                     }
                     if config_button(ui, "移除", 1, true, 44) {
-                        cfg.notice = format!("移除 {name} 需写回 mcp.json，等确认");
+                        cfg.notice = remove_mcp(&name);
                     }
                     let key = format!("mcp:{name}:enabled");
                     if toggle_switch(ui, cfg.toggle(&key, enabled)) { cfg.flip(&key, enabled); }
@@ -1220,4 +1220,142 @@ pub fn general_lang(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
             ptr(ui, &resp); if resp.clicked() { cfg.selected.insert("语言", i); }
         }
     });
+}
+
+/// Read a JSONC config file as serde_json::Value (comments/trailing commas ok).
+fn read_jsonc_value(path: &str) -> Result<serde_json::Value, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let json = jsonc_to_json::jsonc_to_json(&text);
+    serde_json::from_str(&json).map_err(|e| e.to_string())
+}
+
+fn write_json_value(path: &str, v: &serde_json::Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
+    std::fs::write(path, text + "\n").map_err(|e| e.to_string())
+}
+
+/// Save model provider fields back to models.json (first provider).
+/// Preserves all other fields/models; masked apiKey is left untouched.
+pub fn save_models(cfg: &CfgState) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let mut v = match read_jsonc_value(&path) {
+        Ok(v) => v,
+        Err(e) => return format!("保存失败：{e}"),
+    };
+    let Some(providers) = v.get_mut("providers").and_then(|p| p.as_object_mut()) else {
+        return "保存失败：models.json 无 providers".to_string();
+    };
+    let Some((_name, prov)) = providers.iter_mut().next() else {
+        return "保存失败：无 provider".to_string();
+    };
+    let Some(obj) = prov.as_object_mut() else {
+        return "保存失败：provider 不是对象".to_string();
+    };
+    if let Some(base) = cfg.texts.get("model:provider:Base URL") {
+        if !base.is_empty() { obj.insert("baseUrl".into(), serde_json::Value::String(base.clone())); }
+    }
+    if let Some(key) = cfg.texts.get("model:provider:API Key") {
+        if !key.is_empty() && !key.chars().all(|c| c == '•') {
+            obj.insert("apiKey".into(), serde_json::Value::String(key.clone()));
+        }
+    }
+    let nheaders = cfg.values.get("model:headers").copied().unwrap_or(0.0) as usize;
+    if nheaders > 0 {
+        let mut headers = serde_json::Map::new();
+        for hi in 0..nheaders {
+            let k = cfg.texts.get(&format!("model:header:{hi}:key")).cloned().unwrap_or_default();
+            let val = cfg.texts.get(&format!("model:header:{hi}:value")).cloned().unwrap_or_default();
+            if !k.is_empty() { headers.insert(k, serde_json::Value::String(val)); }
+        }
+        obj.insert("headers".into(), serde_json::Value::Object(headers));
+    }
+    match write_json_value(&path, &v) {
+        Ok(()) => "已保存到 models.json".to_string(),
+        Err(e) => format!("保存失败：{e}"),
+    }
+}
+
+/// Save MCP server url/enabled back to mcp.json; preserves other fields.
+pub fn save_mcp(cfg: &CfgState) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/mcp.json");
+    let mut v = match read_jsonc_value(&path) {
+        Ok(v) => v,
+        Err(e) => return format!("保存失败：{e}"),
+    };
+    let Some(servers) = v.get_mut("mcpServers").and_then(|p| p.as_object_mut()) else {
+        return "保存失败：mcp.json 无 mcpServers".to_string();
+    };
+    for (name, srv) in servers.iter_mut() {
+        let Some(obj) = srv.as_object_mut() else { continue };
+        if let Some(url) = cfg.texts.get(&format!("mcp:{name}:url")) {
+            if !url.is_empty() { obj.insert("url".into(), serde_json::Value::String(url.clone())); }
+        }
+        if let Some(on) = cfg.toggles.get(&format!("mcp:{name}:enabled")) {
+            obj.insert("enabled".into(), serde_json::Value::Bool(*on));
+        }
+    }
+    match write_json_value(&path, &v) {
+        Ok(()) => "已保存到 mcp.json".to_string(),
+        Err(e) => format!("保存失败：{e}"),
+    }
+}
+
+/// Remove one MCP server from mcp.json.
+pub fn remove_mcp(name: &str) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/mcp.json");
+    let mut v = match read_jsonc_value(&path) {
+        Ok(v) => v,
+        Err(e) => return format!("移除失败：{e}"),
+    };
+    let Some(servers) = v.get_mut("mcpServers").and_then(|p| p.as_object_mut()) else {
+        return "移除失败：mcp.json 无 mcpServers".to_string();
+    };
+    if servers.remove(name).is_none() {
+        return format!("移除失败：无 {name}");
+    }
+    match write_json_value(&path, &v) {
+        Ok(()) => format!("已移除 {name}"),
+        Err(e) => format!("移除失败：{e}"),
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+    #[test]
+    fn save_models_and_mcp_isolated() {
+        let dir = std::env::temp_dir().join("pi-cpui-save-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("models.json"),
+            r#"{"providers":{"iso":{"baseUrl":"http://old/v1","apiKey":"keep-me","api":"openai-completions","models":[{"id":"m1"}]}}}"#).unwrap();
+        std::fs::write(dir.join("mcp.json"),
+            r#"{"mcpServers":{"iso-mcp":{"url":"http://old/mcp","enabled":true},"gone":{"url":"http://x"}}}"#).unwrap();
+        std::env::set_var("PI_CPUI_AGENT_DIR", &dir);
+        let mut cfg = CfgState::default();
+        cfg.texts.insert("model:provider:Base URL".into(), "http://new/v1".into());
+        cfg.texts.insert("model:provider:API Key".into(), "••••••".into());
+        cfg.values.insert("model:headers", 1.0);
+        cfg.texts.insert("model:header:0:key".into(), "X-Test".into());
+        cfg.texts.insert("model:header:0:value".into(), "1".into());
+        assert_eq!(save_models(&cfg), "已保存到 models.json");
+        let v = read_jsonc_value(dir.join("models.json").to_str().unwrap()).unwrap();
+        let p = &v["providers"]["iso"];
+        assert_eq!(p["baseUrl"], "http://new/v1");
+        assert_eq!(p["apiKey"], "keep-me");
+        assert_eq!(p["headers"]["X-Test"], "1");
+        assert_eq!(p["models"][0]["id"], "m1");
+        cfg.texts.insert("mcp:iso-mcp:url".into(), "http://new/mcp".into());
+        cfg.toggles.insert("mcp:iso-mcp:enabled".into(), false);
+        assert_eq!(save_mcp(&cfg), "已保存到 mcp.json");
+        assert_eq!(remove_mcp("gone"), "已移除 gone");
+        let v = read_jsonc_value(dir.join("mcp.json").to_str().unwrap()).unwrap();
+        assert_eq!(v["mcpServers"]["iso-mcp"]["url"], "http://new/mcp");
+        assert_eq!(v["mcpServers"]["iso-mcp"]["enabled"], false);
+        assert!(v["mcpServers"].get("gone").is_none());
+        std::env::remove_var("PI_CPUI_AGENT_DIR");
+    }
 }

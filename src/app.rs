@@ -602,12 +602,14 @@ impl App for Shell {
                     }
                 }
                 let __t = std::time::Instant::now(); view::chat(self, ui); crate::frame_log::section("chat", __t.elapsed());
+                let win_start = self.messages.len().saturating_sub(self.visible_count.max(50));
                 let turns: Vec<usize> = self
                     .messages
                     .iter()
                     .enumerate()
+                    .skip(win_start)
                     .filter(|(_, message)| message.role == Role::User)
-                    .map(|(index, _)| index)
+                    .map(|(index, _)| index - win_start)
                     .collect();
                 if let Some(turn) = view::minimap(ui, turns.len()) {
                     self.jump_row = turns.get(turn).copied();

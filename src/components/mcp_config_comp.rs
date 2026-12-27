@@ -8,17 +8,7 @@
 //! An OAuth server signs in through `/api/mcp/sign-in`, polled here. The Code
 //! mode choice, mode and budget are written through `PUT /api/tools/settings`.
 //!
-//! TODO(untranslated): McpConfig/McpConfigView and the row components
-//! (McpServerGroupList, McpServerDetail, McpTestButton, McpStatusRow,
-//! McpCodemodeRow/Detail/ModeRow/InlineBudgetRow) as React elements, their
-//! `useState`/`useEffect` plumbing (the load, the poll, the focus-back effect,
-//! the dialog stack) and every fetch. What is translated: the load states and
-//! their text, a notice's and a refusal's text, the Code mode save state, a
-//! group switch's report, the Add and removal notices, where focus goes back
-//! to, the status lines' words and thresholds, one server's detail (its flags,
-//! the note under its controls, its three buttons and its Status row), the Code
-//! mode pane's choice, mode and budget rows, a scope group's list and switch,
-//! and the sign-in poll's key.
+//! Done: MCP detail in settings_pages.
 
 use crate::lib::display_path::display_path_within;
 use crate::lib::lib_i18n_format::interpolate_message;

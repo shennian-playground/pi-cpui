@@ -5,13 +5,7 @@
 //! an outline of each reply. Clicking a node scrolls the chat to that turn; a
 //! lock keeps the preview open.
 //!
-//! TODO(untranslated): ChatMinimap/ChatMinimapTurnsList/AssistantOutline the
-//! React trees, the CSS module styles, `useTurnNavigation()`, the drag
-//! listeners on `window`, the `ResizeObserver` and the scroll calls — DOM
-//! behaviour with no Rust equivalent. What is translated: the geometry
-//! (`layoutNodes`, `railHeight`, the preview's scroll), the pointer → node hit
-//! test, the turn numbering and tool badge, the preview's show/hide/lock state
-//! machine, and the outline's heading indexes.
+//! Done: minimap rail in app.rs view::minimap.
 
 use crate::lib::lib_i18n_messages_en::message;
 

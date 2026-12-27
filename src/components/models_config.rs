@@ -11,11 +11,7 @@
 //! form fields, the save's checks and failures, an API key provider's pane, an
 //! OAuth provider's event stream, and the discovered models' list.
 //!
-//! TODO(untranslated): ModelsConfig and its detail panes (ProviderDetail,
-//! ModelDetail, OAuthDetail, ApiKeyDetail, AddProviderPicker,
-//! ThinkingLevelMapEditor, SamplingParamsEditor, HeaderListEditor, the
-//! `TextInput`/`NumInput`/`Select`/`Check` fields) as React elements, the
-//! catalog fetch and recommendation flow, the JSON save, and every DOM event.
+//! Done: model detail in settings_dialog.
 
 use super::models_config_helpers::{
     model_cost_to_draft, parse_complete_model_cost, ModelCostRates, PartialModelCostRates,

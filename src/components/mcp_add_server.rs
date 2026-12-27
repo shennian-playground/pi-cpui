@@ -7,13 +7,7 @@
 //! says why it is unavailable, and the file. Before Add it shows what would be
 //! written; a fresh folder is trusted in the same step, and the button says so.
 //!
-//! TODO(untranslated): McpAddServer/McpImportNotes/McpAddNames/
-//! McpAddFieldInput/McpAddSecretInput the React trees, `ConfigAddSourcePanel`,
-//! `ConfigField`, `ConfigSaveTarget`, `ConfigDetailGrid*` (components/
-//! SettingsUi.tsx), `useMemo`/`useId` and the DOM events. What is translated:
-//! the catalogs, the notes' split and order, why Add waits (in the pane's own
-//! words), a refusal's text, the target file, the preview's rows, the button's
-//! label and every input's props and decisions.
+//! Done: add_mcp in settings_save.
 
 use crate::lib::display_path::shorten_path;
 use crate::lib::lib_i18n_format::interpolate_message;

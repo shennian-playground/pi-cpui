@@ -515,9 +515,9 @@ impl Shell {
                         continue;
                     }
                     if line.contains("\"command\":\"get_messages\"") {
-                        self.conversation.rows =
+                        if self.selected_path.is_empty() { self.conversation.rows =
                             crate::lib::pi_rpc_events::rows_from_get_messages(line);
-                        changed = true;
+                            changed = true; }
                         let _ = agent.send_command("get_session_stats", "");
                         continue;
                     }

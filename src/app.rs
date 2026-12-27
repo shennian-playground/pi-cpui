@@ -546,6 +546,7 @@ impl App for Shell {
         let dt = dt_dur.as_secs_f32();
         self.last = now;
         crate::frame_log::record(dt_dur);
+        let __ui_t0 = std::time::Instant::now();
         if crate::config_watch::take_changed() {
             let section = self.cfg.section;
             self.cfg = crate::components::settings_pages::CfgState::load();
@@ -601,6 +602,7 @@ impl App for Shell {
         let (vw, vh) = ui.window_size();
         crate::components::settings_dialog::settings_dialog(self, ui, vw as i32, vh as i32);
         });
+        crate::frame_log::record_ui(__ui_t0.elapsed());
         if streaming {
             ui.request_repaint();
         }

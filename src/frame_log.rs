@@ -37,3 +37,11 @@ pub fn record(dur: Duration) {
         st.slow = 0;
     }
 }
+
+
+pub fn record_ui(dur: Duration) {
+    if std::env::var_os("PI_CPUI_FRAME_LOG").is_none() { return; }
+    if dur > Duration::from_millis(16) {
+        eprintln!("frame_log: ui_build={dur:?}");
+    }
+}

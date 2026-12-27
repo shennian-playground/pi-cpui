@@ -521,6 +521,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                             });
                                                     }
                                                 });
+                                            crate::geom::record_first("cfg_model_row", mresp.rect());
                                             if mresp.clicked() {
                                                 shell.cfg.selected.insert("模型", idx);
                                             }

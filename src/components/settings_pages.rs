@@ -634,11 +634,12 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
     let (name, path) = exts.get(cfg.sel("插件")).or_else(|| exts.first()).cloned()
         .unwrap_or_else(|| ("（没有插件）".to_string(), String::new()));
     ui.column().w_fill().gap(16).children(|ui| {
-        ui.row().w_fill().h(28).gap(12).items_center().children(|ui| {
+        let (_, dh) = ui.row().w_fill().h(28).gap(12).items_center().children_with_response(|ui| {
             scope_tag(ui, "全局", false);
             ui.text(name.clone()).text_size(14).font_semibold().truncate()
                 .text_color(c(theme::TEXT()));
         });
+        crate::geom::record("cfg_detail_header", dh.rect());
         for (label, value, mono) in [
             ("状态", "已加载".to_string(), false),
             ("安装路径", path, true),
@@ -736,7 +737,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     ui.column().w_fill().gap(16).children(|ui| {
         ui.column().w_fill().gap(9).children(|ui| {
             // Header to first grid row gap 16 (rows gap 9): mb7 + gap9.
-            ui.row().w_fill().h(28).mb(7).gap(12).items_center().children(|ui| {
+            let (_, dh) = ui.row().w_fill().h(28).mb(7).gap(12).items_center().children_with_response(|ui| {
                 ui.row().gap(7).items_center().children(|ui| {
                     scope_tag(ui, "全局", false);
                     ui.text(name.clone()).text_size(14).font_semibold().truncate()
@@ -754,6 +755,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     if toggle_switch(ui, cfg.toggle(&key, enabled)) { cfg.flip(&key, enabled); }
                 });
             });
+            crate::geom::record("cfg_detail_header", dh.rect());
             ui.row().w_fill().gap(14).items_start().children(|ui| {
                 ui.column().w(130).children(|ui| {
                     ui.text("状态").text_size(12).line_height(17.4).text_color(c(theme::DIM()));

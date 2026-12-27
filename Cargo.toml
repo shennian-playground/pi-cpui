@@ -52,3 +52,7 @@ unsafe_code = "deny"
 
 [lib]
 path = "src/root.rs"
+
+# Local fork: multiline textarea scrollbar Never (web hides it); one-word change in text_input.rs.
+[patch.crates-io]
+cpui = { path = "vendor/cpui" }

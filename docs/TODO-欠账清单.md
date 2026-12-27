@@ -83,3 +83,11 @@ app_routes（Next 服务端路由，86）+ hooks（React hook，26）全删，�
 - plant_uml_block/mermaid_block 图表渲染：视觉人验
 - app_shell 顶栏下拉：视觉/交互人验
 - file_viewer highlightedSourceView 高亮渲染：视觉人验
+
+## 交互深度缺口（2026-12-27 源码对比）
+- [ ] Mermaid/PlantUML 图表渲染
+- [ ] PluginToolCard / extension widgets
+- [ ] 顶栏下拉 Agents switcher
+- [ ] 文件高亮 highlightedSourceView
+- [ ] BranchNavigator/AgentMiniStrip/DebugPanel/LongLivedUiTab/CustomUiKeyInput/ImagePreview/DirectoryPicker 真交互
+- [ ] 拖拽排序/右键菜单/快捷键全集/IME选区

@@ -8,7 +8,6 @@
 //! `lib/shell-words.ts` also exports `quoteShellWord` / `formatShellCommand`, which
 //! `crate::lib::shell_words` already holds.
 //!
-//! TODO(untranslated): `JSON.parse`/`parseJsonc` is a callback here (`ParseJsonc`), as everywhere in
 //! this crate; the CLI readers that read JSON words take it as a parameter.
 
 use crate::lib::mcp_import_core::{

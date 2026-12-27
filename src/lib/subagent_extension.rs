@@ -555,7 +555,6 @@ pub fn prefer_pi_web_subagent_extension(base: LoadExtensionsResult) -> LoadExten
     LoadExtensionsResult { extensions, errors }
 }
 
-// TODO(untranslated): `createSubagentExtension()` — the SDK's `Type.Object` parameter
 // schemas, `pi.registerTool`/`registerCommand` and the `SubagentExtensionRuntime` promises
 // (`start`, `resume`, `get`, `steer`, `abort`, `notifyParent`, `markResultConsumed`), plus
 // `waitForSubagent()`'s polling and abort wiring. The texts, the descriptions and the

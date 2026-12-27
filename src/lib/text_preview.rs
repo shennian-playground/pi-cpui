@@ -21,7 +21,6 @@
 //! `{ editable: false, reason: "size" }`, else `textEditInfo(buffer[0..end])`;
 //! the content decodes UTF-16 (skipping the mark when `offset === 0`) or UTF-8.
 //!
-//! TODO(untranslated): `fs.openSync`/`readSync`/`closeSync` and `TextDecoder`
 //! — the filesystem and the decoder; the byte decisions are implemented here
 //! over a `&[u8]` buffer, and the UTF-16LE/BE and UTF-8 decoding is done in
 //! the port with the same mark rules.

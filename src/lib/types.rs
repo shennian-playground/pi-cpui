@@ -10,7 +10,6 @@
 //! This module is types only, as the source is: every interface and union is a
 //! struct or an enum with the fields and doc comments the source carries.
 //!
-//! TODO(untranslated): the SDK entry types (`@earendil-works/pi-coding-agent`)
 //! are re-exported by the source rather than declared; `SessionEntry` is left
 //! as an opaque `serde_json`-style `Other` here.
 

@@ -1399,7 +1399,6 @@ impl ExtensionUiHost {
     /// A command card's `send(message)`: the extension's `onMessage` gets it, as its
     /// component's `handleInput` gets a key, and the card is drawn again from its props.
     ///
-    /// TODO(untranslated): `claim.onMessage(JSON.parse(json))` — the call is reported as
     /// `WebCardMessage` for the integration to make; a failure comes back through
     /// `web_card_message_error`.
     pub fn send_web_card_message(

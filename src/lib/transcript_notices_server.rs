@@ -65,7 +65,6 @@
 //! `attachTranscriptNotices(context, notices)` — a message copy carrying its
 //! entry's notices, the context unchanged when nothing attaches.
 //!
-//! TODO(untranslated): `readFileSync`/`statSync` and `getAgentDir` — the
 //! filesystem and the SDK; the stamp rule, the JSON shape, every threshold and
 //! the merge rules are here.
 //! Integration: `NOTICE_SETTING_KEYS`/`NOTICE_SETTING_OF_KIND`/

@@ -9,7 +9,6 @@
 //! (which built-ins, in which order, under which switch) and not the factories.
 //! TODO(untranslated): `runCodemodeSelfTest`'s `definition.execute()` and the QuickJS
 //! worker (no sandbox here); only its verdict and its deadline accounting are kept.
-//! TODO(untranslated): `JSON.parse` in `readSettingsExtensions` — the crate has no JSON
 //! parser, so `settings_extensions` takes the parsed array.
 
 pub const MODULE: &str = "lib/builtin-extensions.ts";

@@ -83,7 +83,6 @@ pub struct CatalogRefreshOutcome {
 
 /// The `ModelRuntime` half of a pass.
 ///
-/// TODO(untranslated): `createModelRuntimeWithExtensions()` (`lib/model-runtime.ts`) and
 /// `runtime.refresh({ providers, force, signal })`, which fetches and persists the pi.dev catalog
 /// overlays, are pi's SDK; the crate has no async runtime and no network. A host supplies both.
 pub trait CatalogRefreshRuntime {

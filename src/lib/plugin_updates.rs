@@ -253,7 +253,6 @@ pub fn read_latest_version(
 
 /// The pieces of the host `checkPluginUpdates()` needs.
 ///
-/// TODO(untranslated): `getAgentDir()`, `getProjectTrustStatus()`, `SettingsManager.create()` and
 /// `DefaultPackageManager.listConfiguredPackages()` are pi's SDK and its trust store, and
 /// `process.env` is the host's. A caller lists the packages, its npm command and its environment.
 pub struct PluginUpdateContext<'a> {

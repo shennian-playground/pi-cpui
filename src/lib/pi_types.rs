@@ -21,14 +21,12 @@
 //! `getActiveToolNames`, `setActiveToolsByName`, `abortCompaction`,
 //! `getContextUsage`, `refreshContext`).
 //!
-//! TODO(untranslated): the `@earendil-works/pi-coding-agent`,
 //! `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai` imports
 //! (`AgentSessionEvent`, `BashOperations`, `SessionManager`,
 //! `SettingsManager`, `SlashCommandInfo`, `Theme`, `AgentMessage`,
 //! `ImageContent`, `TextContent`) — those are the pi SDK's own types and
 //! classes, which this port does not vendor; the shapes above refer to them by
 //! name.
-//! TODO(untranslated): the session handle's methods — they are the pi SDK
 //! object's runtime API, not logic pi-web owns; only the shapes and the
 //! documented contracts (the `"handled" | "queued"` answers, the two optional
 //! fields whose absence the comments explain) are restated.

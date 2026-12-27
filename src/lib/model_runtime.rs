@@ -53,7 +53,6 @@ pub fn has_project_extension_overrides(
 /// loading extensions or scanning skills/prompts/themes. Trusted by the folder's decision, as a
 /// session's settings are (`startRpcSession()`).
 ///
-/// TODO(untranslated): `SettingsManager.create(cwd, agentDir, { projectTrusted })` is pi's SDK and
 /// needs the settings store on disk; the crate has none. `getProjectTrustStatus(cwd, agentDir)` is
 /// `crate::lib::project_trust::project_trust_status()` once the caller has read the trust store
 /// (`StoreRead`), which is the file-system half. The caller supplies the resulting `trusted`.
@@ -237,7 +236,6 @@ static SHARED_MODEL_RUNTIME: std::sync::Mutex<SharedModelRuntimeState> =
 /// The source awaits `entry.runtime` outside the queue: a build stuck in an extension factory (the SDK
 /// awaits each one with no timeout) would otherwise hold every later call, even after invalidation.
 ///
-/// TODO(untranslated): `createAgentSessionServices()`, `createModelRuntimeWithExtensions()`,
 /// `rememberProviderModels()`, `runtime.refresh({ allowNetwork: false })` and `randomUUID()` are pi's
 /// SDK and `node:crypto`; the crate has no async runtime, no extension host and no file system here.
 /// The caller builds the runtime and reports back with `build_finished()` / `build_failed()`; which

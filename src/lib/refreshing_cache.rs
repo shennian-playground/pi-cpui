@@ -10,7 +10,6 @@
 //! whether it settled or rejected. Awaiting that promise: a rejection answers
 //! with the last value when there is one, else rethrows.
 //!
-//! TODO(untranslated): `globalThis`, `Symbol.for`, `Date.now()` and the
 //! promise chain — the platform and timers; the TTL rule, the sharing, the
 //! clearing on settle and the fallback-to-last-value policy are below.
 

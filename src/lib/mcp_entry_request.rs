@@ -10,7 +10,6 @@
 //! TODO(untranslated): `Request`/`Response.json` — the route's HTTP answer is `McpEntryRefusal`
 //! (status + body), and the JSON body a request arrives as is a `ConfigValue`; no HTTP layer
 //! here.
-//! TODO(untranslated): `statSync`/`realpath`/`homedir()`/`getAgentDir()` — the file system and
 //! the SDK's agent folder come in as `McpEntryChecks` callbacks and values.
 
 use crate::lib::builtin_extensions::{is_mcp_disabled_by_operator, MCP_DISABLE_VARIABLE};

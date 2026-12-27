@@ -7,13 +7,11 @@
 //! "Safety → Read-only"). The hint comes from the server: the policy keeps the model from
 //! writing through a tool by mistake, it does not defend against a malicious server.
 //!
-//! TODO(untranslated): `InlineExtension`/`pi.on("tool_call")`/`pi.getAllTools()` — the crate has
 //! no pi extension host, so the handlers are the `decide()` methods of
 //! `ReadOnlyMcpPolicy`/`SubagentMcpPolicy`, and the tool a call names is looked up by the
 //! caller.
 //! TODO(untranslated): `readSessionToolSelection(ctx.sessionManager.getEntries())`
 //! (`lib/session-tool-selection.ts`) — the pinned selection comes in as `selection`.
-//! TODO(untranslated): `SDK_BUILTIN_TOOLS` (`lib/subagents.ts`, not in this line's manifest) —
 //! the list is repeated here; integration should import it from the translated `subagents`.
 
 use crate::lib::mcp_command::MCP_EXTENSION_PATH;

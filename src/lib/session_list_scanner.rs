@@ -630,7 +630,6 @@ pub fn membership_changed(known: &[String], files: &[String]) -> bool {
     files.iter().any(|file| !known.iter().any(|known| known == file))
 }
 
-// TODO(untranslated): the file system — `open`/`read`/`stat`/`createReadStream`, the
 // `readSessionHeaderSummary()` 4 KB-then-64 KB window, `readResumeSample()`,
 // `sampleCheck()`'s SHA-1 digest (no std hash in scope; the host computes it and passes the
 // string), `enumerateSessionFiles()`, `runPool()`, `loadPersistedIndex()`/`persistIndex()`

@@ -31,7 +31,6 @@
 //! (`AbortController`, `setTimeout`, `Promise`); none of which this crate has. What they decide is
 //! translated: `write_guard_holds()`, `expiry_action()`, `show_authorization_url()`,
 //! `read_pasted_redirect()` and the registry below.
-//! TODO(untranslated): the registry lives on `globalThis` under `Symbol.for("pi-web:mcp-sign-in")`;
 //! here one `McpSignInRegistry` is that process state, and a flow's id comes from a counter where the
 //! source takes `randomUUID()`.
 

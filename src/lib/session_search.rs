@@ -439,7 +439,6 @@ pub fn text_size(messages: &[SearchMessage]) -> usize {
         .sum()
 }
 
-// TODO(untranslated): the scan itself — `createReadStream`/`open`/`stat`, the resume
 // sample comparison, `readOn()`'s chunk loop and deadline, the `CachedSession` maps and
 // `rememberScan()`'s eviction, and `searchSessionContents()`'s order of reads, abort
 // signal and `truncated` flag. Every rule those apply (the terms, the matchers, the

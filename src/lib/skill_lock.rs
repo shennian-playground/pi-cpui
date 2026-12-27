@@ -32,7 +32,6 @@
 //! project root the project entries, else no install info; the annotator adds
 //! `install` only when it is defined.
 //!
-//! TODO(untranslated): `existsSync`/`readFileSync` — the filesystem; the path
 //! arithmetic (posix separators) and every lookup rule are here.
 //! Integration: `SkillInfo`/`SkillInstallInfo`/`SkillInstallScope`
 //! (`lib/api-types.ts`) are modelled as the structures below.

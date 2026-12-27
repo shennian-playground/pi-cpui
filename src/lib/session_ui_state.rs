@@ -346,7 +346,6 @@ pub fn update_sessions(
     apply_session_ui_state_request(state, request, now)
 }
 
-// TODO(untranslated): `loadState()`'s `statSync`/`readRegularFileText`, the
 // `console.warn` paths, `backUpCorruptFile()`'s `renameSync`, `editState()`'s
 // `serializeByKey`, `proper-lockfile` and `writePrivateFileAtomicSync`, and
 // `updateSessionUiState()`/`forgetSessionUiState()`'s promise plumbing. The fingerprint

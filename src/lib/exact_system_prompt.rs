@@ -4,7 +4,6 @@
 //! `getPrompt` returns, through a `before_agent_start` handler. Used for
 //! Chat-only sessions and subagent profiles whose prompt mode replaces Pi's.
 //!
-//! TODO(untranslated): createExactSystemPromptExtension — the returned value is
 //! an SDK `InlineExtension` whose `factory` registers `pi.on(...)`. The SDK
 //! host object is unavailable; the hook's decision is translated.
 

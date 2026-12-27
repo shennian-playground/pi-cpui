@@ -269,7 +269,6 @@ pub fn write_subagent_max_concurrent(
     ))
 }
 
-// TODO(untranslated): `readStoredSettings()`'s `readFileSync` and `JSON.parse`,
 // `mkdirSync`, `writePrivateFileAtomicSync` and `getAgentDir()` — the file system and
 // the agent directory. What the file may hold, what a read gives and what each write
 // stores are above.

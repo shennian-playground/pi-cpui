@@ -2,7 +2,6 @@
 //!
 //! What the model and reasoning selectors' "save as default" action writes.
 //!
-//! TODO(untranslated): writeDefaultPreferences — `SettingsManager`
 //! (`drainErrors`, `setDefaultModelAndProvider`, `setDefaultThinkingLevel`,
 //! `flush`) is the pi SDK host dependency. The shadowing checks and the write
 //! ordering are translated as pure decisions.

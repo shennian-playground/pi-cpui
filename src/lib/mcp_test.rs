@@ -27,7 +27,6 @@
 //! and the event loop (`Promise.race`, `setTimeout().unref()`, `AbortController`), none of which this
 //! crate has. What they decide is translated: `entry_timeout()`, `connection_state()`, `not_run()`,
 //! `flight_key()`, `FlightCallers` and `CommandQueue`.
-//! TODO(untranslated): `globalThis` registries (`Symbol.for("pi-web:mcp-test-flights")`, `…-command-queue`)
 //! are process state here; the integration keeps them.
 
 use crate::lib::mcp_config_values::{resolved_config_values, ConfigValue};

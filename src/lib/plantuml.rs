@@ -16,7 +16,6 @@
 //! and `plantUmlSvgUrl` (the server plus the encoding, or `null` when the URL
 //! is longer than `PLANTUML_MAX_URL_LENGTH`).
 //!
-//! TODO(untranslated): `CompressionStream`, `Blob`/`Response`, `TextEncoder`
 //! — the browser's compression and text APIs; the encodings themselves, the
 //! alphabet and every number are below, and deflate is a parameter
 //! (`deflate: Option<Vec<u8>>`) so the choice is testable without it.

@@ -15,7 +15,6 @@
 //! mode, 0644 when new), and a typed refusal that leaves a file it cannot parse untouched.
 //! The pi CLI writes without a lock, so the lock serializes Pi Web's writers only.
 //!
-//! TODO(untranslated): `proper-lockfile`, `writeFileExactModeAtomicSync()`, `mkdirSync()` and
 //! the in-process queue — the lock, the atomic write, the folder creation and the ordering of
 //! writes come in as the `EditIo` callbacks; the crate runs no async runtime.
 //! serializer, so `serialize_mcp_config` takes the stringify.

@@ -335,7 +335,6 @@ pub struct AgentEventStreamInfo {
     pub queued_bytes: usize,
 }
 
-// TODO(untranslated): the transport — `ReadableStream`/`TextEncoder`, the heartbeat and
 // coalescing timers, `globalThis`'s closer and info registries (`closeAllAgentEventStreams()`,
 // `listAgentEventStreams()`, `countAgentEventStreams()`), the request's abort signal, and the
 // `ToolOutputEncoder` the updates go through when the page asked for deltas.

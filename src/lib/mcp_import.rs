@@ -23,7 +23,6 @@
 //!   `takenNames`; a name the source chose that is already taken is kept and noted (`name-taken`).
 //! - Notes are `{ code, params }`, rendered by the panel through i18n.
 //!
-//! TODO(untranslated): `parseJsonc` is a callback (`ParseJsonc`), as everywhere in this crate;
 //! `parse_mcp_import` and the two functions that look for literal secrets take it as a parameter.
 
 use crate::lib::mcp_add::McpImportFieldValue;

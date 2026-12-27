@@ -39,7 +39,6 @@ pub enum FileFingerprint {
 
 /// `fileFingerprint()`: the fingerprint as text, `"missing"` when it could not be
 /// read.
-// TODO(untranslated): fileFingerprint — `statSync()` supplies size, mtime and
 // ctime. Rust's `std::fs::Metadata` has no ctime, so the host reads the three
 // numbers and passes a `FileFingerprint`.
 pub fn file_fingerprint(fingerprint: FileFingerprint) -> String {

@@ -12,7 +12,6 @@
 //! and opens as it is"); any other mkdir error propagates; else each file is
 //! written with `flag: "wx"` (exclusive).
 //!
-//! TODO(untranslated): `mkdirSync`/`writeFileSync` and `path.join` — the
 //! filesystem; the texts, the folder names and the exclusive-create rule are
 //! here.
 

@@ -11,7 +11,6 @@
 //! `{ running: 0, unread: 0 }`, a running id increments `running`, an unread
 //! id increments `unread`; a key with neither still gets an entry).
 //!
-//! TODO(untranslated): none — the module is grouping and sorting; the
 //! `workspaceKeyOf` and `SessionInfo` shapes from lib/workspace-memory.ts and
 //! lib/types.ts are other lines' files and are parameters here.
 

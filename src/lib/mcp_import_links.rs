@@ -27,7 +27,6 @@ pub enum LinkServers {
 
 /// `parseJsonc()` of `lib/jsonc.ts`: the JSON a link carries, comments and all.
 ///
-/// TODO(untranslated): `parseJsonc` — a JSON parser, which this crate has no dependency for.
 /// `lib/jsonc.rs` strips the comments; the parse is a callback.
 pub type ParseJsonc<'a> = &'a dyn Fn(&str) -> Result<ConfigValue, String>;
 

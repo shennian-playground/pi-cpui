@@ -40,7 +40,6 @@ pub fn dispatch_session_row_context_menu(
     prevented
 }
 
-// TODO(untranslated): dispatchSessionRowContextMenu — `new CustomEvent(name,
 // { cancelable: true, detail })` and `target.dispatchEvent(event)` on `window`
 // are DOM APIs. The host builds the event from `detail`, hands it to its listener
 // list and reports whether any listener prevented the default, which

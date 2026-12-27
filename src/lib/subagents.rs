@@ -1744,7 +1744,6 @@ pub fn list_subagent_profiles(
     profiles
 }
 
-// TODO(untranslated): the file system and YAML — `readFileSync`/`parseFrontmatter()` in
 // `readStoredFrontmatter()`/`parseProfileFile()` (`parse_profile_data()` takes the parsed
 // frontmatter), `readdirSync()` in `readProfileDirectory()`, `writePrivateFileAtomicSync()` and
 // `js-yaml`'s `dump()` in `saveSubagentProfile()` (`compose_profile_frontmatter()` builds the

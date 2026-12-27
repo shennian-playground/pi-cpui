@@ -19,7 +19,6 @@
 //! (another process only) throwing the conflict error; answer `{ sha256:
 //! sha256Hex(bytes) }`.
 //!
-//! TODO(untranslated): `withFileMutationQueue` (pi SDK), `fs.readFileSync`,
 //! `replaceFileContentsSync` and the rename — the filesystem and the SDK; the
 //! guards, the two error messages, the hash checks in order and the sizes are
 //! here.

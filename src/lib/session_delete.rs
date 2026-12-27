@@ -180,7 +180,6 @@ pub fn needs_reparent(
 /// `SUBAGENT_META_TYPE`, whose home is `subagents.rs`.
 pub use crate::lib::subagents::SUBAGENT_META_TYPE;
 
-// TODO(untranslated): the file work of `deleteSessions()` — `readdirSync`,
 // `readFileSync`, `JSON.parse` of a header and of each entry, the header's
 // `parentSession` rewrite, the subagent meta entry's `parentSessionId`/
 // `parentSessionPath` rewrite, `writeSessionFileAtomicSync` and `unlinkSync`, plus

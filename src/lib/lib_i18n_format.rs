@@ -5,7 +5,6 @@
 //!
 //! a JS host API; `relative_time_unit` and the compact unit tables are
 //! translated, and English wording stands in for the full formatter.
-//! TODO(untranslated): translateMessage's console.warn in development.
 
 use std::collections::HashMap;
 

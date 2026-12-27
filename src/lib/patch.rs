@@ -31,7 +31,6 @@
 //! (`split("\t")[0].trim()`, `/dev/null` is `undefined`, the `a/` or `b/`
 //! git prefix is stripped when present).
 //!
-//! TODO(untranslated): none — the module is string parsing and row building;
 //! the `Translate` callback's messages are parameters here.
 
 pub const MODULE: &str = "lib/patch.ts";

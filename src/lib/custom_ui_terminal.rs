@@ -4,7 +4,6 @@
 //! but the page draws the component from its lines: raw terminal writes are
 //! dropped, and `stop()`/`start()` cannot hand a real terminal over.
 //!
-//! TODO(untranslated): the JS property-descriptor shape (`enumerable`,
 //! `writable`, getters) is object-model host behaviour; the equivalent fixed
 //! methods live on the structs below.
 

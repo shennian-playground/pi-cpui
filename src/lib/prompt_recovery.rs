@@ -19,7 +19,6 @@
 //! the byte count tell its images apart. Comparing base64 strings of several
 //! MiB, or hashing them, would cost the send that much."
 //!
-//! TODO(untranslated): none — the module is pure string work; the
 //! `base64DecodedBytes` helper is restated below from the base64 length rule.
 
 pub const MODULE: &str = "lib/prompt-recovery.ts";

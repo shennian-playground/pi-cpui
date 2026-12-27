@@ -374,7 +374,6 @@ pub fn snapshot_covers_loaded_entries(
     })
 }
 
-// TODO(untranslated): `globalThis.__piSessionViewCache` and
 // `resetSessionViewCacheForTests()` — the module-level Map is the page's; here the
 // page owns a `SessionViewCache`, and dropping it is the reset.
 

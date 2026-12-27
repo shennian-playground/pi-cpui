@@ -46,7 +46,6 @@ pub fn side_tool_call_decision(tool_name: &str, runnable: &[String]) -> SideTool
     SideToolCallDecision::Block(side_tool_block_reason(tool_name, runnable))
 }
 
-// TODO(untranslated): createSideChatToolPolicyExtension — the `InlineExtension`
 // object (`{ name, hidden: true, factory: (pi) => pi.on("tool_call", …) }`) is the
 // SDK's extension registry. The policy itself is
 // `side_tool_call_decision()` above.

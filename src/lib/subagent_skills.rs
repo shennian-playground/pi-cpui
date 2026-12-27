@@ -176,7 +176,6 @@ pub fn skills_system_prompt(
     })
 }
 
-// TODO(untranslated): `createSubagentSkillsBinding()` — `InlineExtension`'s
 // `pi.on("before_agent_start", …)`, `DefaultResourceLoader`'s constructor options and
 // `readFileSync`. `formatSkillsForPrompt()` is the SDK's; the reader it is called with,
 // the named skills' bodies, the override and the prompt are above.

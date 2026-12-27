@@ -10,7 +10,6 @@
 //! TODO(untranslated): `resolveModelScopeWithDiagnostics()` — the SDK's minimatch/fuzzy
 //! resolver; every function here takes the resolution as a callback (`resolve`) so the
 //! matching rules stay the SDK's.
-//! TODO(untranslated): `SettingsManager` — `createEnabledModelsSettingsManager`,
 //! `getProjectSettings`, `getEnabledModels`, `setEnabledModels`, `flush` and
 //! `drainErrors` have no counterpart here; the read/write helpers take the values.
 

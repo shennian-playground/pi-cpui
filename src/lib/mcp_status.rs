@@ -16,7 +16,6 @@
 //! drop or a reconnect of that old content. That report must not replace a Test of the entry as
 //! it is now, which the next read would then drop as stale, leaving the row untested.
 //!
-//! TODO(untranslated): `globalThis` — the source's store is process state, one `StatusStore` per
 //! process, shared by the routes and the hosts; the crate passes the store in instead of reaching
 //! for it. `McpServerStatus`, `McpSessionState`, `McpHostInactiveInfo` and `McpStatusEntry` live in
 //! `lib/api-types.ts` (a shared file, not this line's manifest), so they are defined here for

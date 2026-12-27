@@ -35,7 +35,6 @@
 //! `folder-not-fresh` with an optional `status`; `trust-unreadable`;
 //! `write` throwing after trust with a possible `rollbackError`).
 //!
-//! TODO(untranslated): `lstatSync`/`readdirSync`/`realpathSync` and the SDK's
 //! `ProjectTrustStore`/`hasTrustRequiringProjectResources` — the filesystem
 //! and the pi SDK; the decision rules, the entry list, the scan limits and the
 //! refusal order are below.

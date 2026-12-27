@@ -186,6 +186,7 @@ SCENES = {
             ("header", "settings-dialog-header", "header"),
             ("close", "settings-dialog-close", "close"),
             ("tabs", "settings-section-tabs", "cfg_tabs"),
+            ("theme_option", "settings-theme-swatch", "cfg_theme_option"),
         ],
         "zones": {"header": (0, 0, 1, 116), "body": (0, 116, 1, 800)},
         "env": {},

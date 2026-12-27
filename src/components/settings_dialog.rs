@@ -308,6 +308,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 });
                                                 ui.text("跟随系统").text_size(12);
                                             });
+                                        crate::geom::record_first("cfg_theme_option", sys_resp.rect());
                                         if sys_resp.clicked() {
                                             shell.cfg.theme_name = "跟随系统";
                                             theme::set_dark(true);

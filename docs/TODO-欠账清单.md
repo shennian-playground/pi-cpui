@@ -1,0 +1,29 @@
+# pi-cpui 欠账清单（2026-12-27 盘点）
+
+## 几何 landmark
+- [x] tabs / sidebar_item（六页）/ detail_header（agents/plugins/mcp）/ model_row
+- [ ] 详情区字段行（label 列 w130 首行）landmark
+- [x] general 页主题 tile 首个 landmark（theme_option d.y=0.5）
+- [ ] 手机版（360）各页元素 landmark（目前只有容器级）
+
+## 交互行为
+- [ ] select 菜单样式对 web 真值（现近似：行 h30/p4/rounded7）
+- [ ] 思考级别选项表对 web 核实
+- [ ] Headers「+ 添加 Header」/「导入模型…」接动作（现静态 hover 行）
+- [ ] list-action / 创建副本 / 移除 / 登录 notice 占位接真动作
+- [ ] 跟随系统主题（现暂按深色）
+- [ ] 拖拽快速移动脱手（pressed 跟随，无 pointer_down）
+- [ ] MCP 测试连接按钮无头坐标实测（逻辑已接线，坐标未点中）
+- [ ] 技能页无条目（未找到技能数据源）
+
+## 持久化
+- [ ] 字段写回 models.json / mcp.json（等用户点头，不擅自写本体）
+- [x] 主题/页签/selected/toggles/values/choices/texts/侧栏宽度/文件区高度（pi-cpui-settings.json）
+
+## 测试
+- [ ] behavior_test 22 项整轮复跑（需重启 Xvfb 副本+删设置文件前置）
+- [ ] behavior_test 补 select/滑块/输入框/拖拽/持久化项
+- [ ] TODO(untranslated) 503 处分类标注（多为尾注浏览器专属，见 docs/TODO分类.md）
+
+## 已知近似（不压）
+- 聊天宽度上限 1200 未核实；字形像素残差按 2026-12-26 命令不压，只看几何。

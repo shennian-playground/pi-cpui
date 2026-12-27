@@ -81,6 +81,33 @@ pub fn save_models(cfg: &CfgState) -> String {
     }
 }
 
+/// Add a new provider (provider-N, first free N) to models.json,
+/// select it, return notice. Empty baseUrl/apiKey/api defaults.
+pub fn add_provider(cfg: &mut CfgState) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let mut v = match read_jsonc_value(&path) {
+        Ok(v) => v,
+        Err(_) => serde_json::json!({"providers": {}}),
+    };
+    if v.get("providers").and_then(|p| p.as_object()).is_none() {
+        v["providers"] = serde_json::json!({});
+    }
+    let providers = v["providers"].as_object_mut().unwrap();
+    let mut n = 1;
+    while providers.contains_key(&format!("provider-{n}")) { n += 1; }
+    let name = format!("provider-{n}");
+    providers.insert(name.clone(), serde_json::json!({
+        "baseUrl": "", "apiKey": "", "api": "openai-completions", "models": []
+    }));
+    let idx = providers.keys().position(|k| k == &name).unwrap_or(0);
+    crate::file_cache::invalidate(&path);
+    match write_json_value(&path, &v) {
+        Ok(()) => { cfg.selected.insert("provider", idx); format!("已添加 Provider {name}") }
+        Err(e) => format!("添加失败：{e}"),
+    }
+}
+
 /// Save MCP server url/enabled back to mcp.json; preserves other fields.
 pub fn save_mcp(cfg: &CfgState) -> String {
     let agent = crate::agent_dir();
@@ -255,6 +282,10 @@ mod save_tests {
         assert_eq!(v["providers"]["zeta"]["apiKey"], "zkey2");
         assert_eq!(v["providers"]["iso"]["baseUrl"], "http://new/v1");
         assert_eq!(existing_model_ids(&cfg), vec!["z1".to_string()]);
+        assert_eq!(add_provider(&mut cfg), "已添加 Provider provider-1");
+        let v = read_jsonc_value(dir.join("models.json").to_str().unwrap()).unwrap();
+        assert_eq!(v["providers"]["provider-1"]["api"], "openai-completions");
+        assert_eq!(cfg.selected.get("provider"), Some(&1));
         std::env::remove_var("PI_CPUI_AGENT_DIR");
     }
 }

@@ -716,7 +716,7 @@ pub fn custom_agents() -> Vec<String> {
     out
 }
 
-pub fn list_action(section: &str) -> String {
+pub fn list_action(section: &str, cfg: &mut CfgState) -> String {
     let agent = crate::agent_dir();
     match section {
         "子代理" => {
@@ -750,6 +750,7 @@ pub fn list_action(section: &str) -> String {
                 n += 1;
             }
         }
+        "模型" => super::settings_save::add_provider(cfg),
         _ => format!("{section}：需写回本体文件，等确认"),
     }
 }

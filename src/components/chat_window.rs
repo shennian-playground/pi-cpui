@@ -1873,7 +1873,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .text_size(12)
                     .text_color(c(theme::DIM()));
             }
-            composer(shell, ui);
+            { let __t = std::time::Instant::now(); composer(shell, ui); crate::frame_log::section("composer", __t.elapsed()); }
             if messages.is_empty() {
                 // ChatWindow.tsx:1707: a flex-1 spacer under the composer
                 // centres hero+composer in the empty new-session page.

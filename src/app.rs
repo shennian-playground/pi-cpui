@@ -42,7 +42,7 @@ pub struct Shell {
     /// pi-web lib/sidebar-open.ts: mobile sheet state separate
     /// from desktop, defaults closed.
     pub sidebar_open_mobile: bool,
-    pub expanded_tools: std::collections::HashSet<usize>,
+    pub expanded_tools: std::collections::HashSet<usize>, pub expanded_turns: std::collections::HashSet<usize>,
     last: Instant,
     /// The real agent, when `PI_CPUI_AGENT` names one.
     agent: Option<PiRpcClient>,
@@ -122,7 +122,7 @@ impl Default for Shell {
             refresh_done_until: None, file_notice: String::new(),
             files_share,
             sidebar_open_mobile: false,
-            expanded_tools: std::collections::HashSet::new(),
+            expanded_tools: std::collections::HashSet::new(), expanded_turns: std::collections::HashSet::new(),
             last: Instant::now(),
             agent,
             groups,

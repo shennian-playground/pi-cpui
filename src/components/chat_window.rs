@@ -1807,13 +1807,71 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             // CPUI column, so it rendered only half the transcript.
             let list_h = (ui.window_size().1 as i32 - 37 - 13 - 103).max(120);
             let win_start = messages.len().saturating_sub(shell.visible_count.max(50));
-            let win_len = messages.len() - win_start;
+            // ProcessDetailsGroup (ChatWindow.tsx): a finished turn folds
+            // its process rows behind one header; final answer stays out.
+            #[derive(Clone)]
+            enum DRow { Msg(usize), Fold(usize, String, bool) }
+            let mut drows: Vec<DRow> = Vec::new();
+            {
+                let mut i = win_start;
+                while i < messages.len() {
+                    if messages[i].role != crate::model::Role::User {
+                        drows.push(DRow::Msg(i)); i += 1; continue;
+                    }
+                    let user_idx = i;
+                    let mut end = i + 1;
+                    while end < messages.len() && messages[end].role != crate::model::Role::User { end += 1; }
+                    let final_idx = (user_idx + 1..end).rev().find(|j| messages[*j].role == crate::model::Role::Assistant && !messages[*j].text.trim().is_empty());
+                    let live = end == messages.len() && (waiting || streaming);
+                    match final_idx {
+                        Some(f) if !live && f > user_idx + 1 => {
+                            drows.push(DRow::Msg(user_idx));
+                            let turn = &messages[user_idx + 1..f];
+                            let msg_count = turn.iter().filter(|m| m.role != crate::model::Role::User).count();
+                            let tool_count = turn.iter().filter(|m| m.role == crate::model::Role::Tool).count();
+                            let mut parts = vec![format!("{msg_count} 条消息")];
+                            if tool_count > 0 { parts.push(format!("{tool_count} 次工具调用")); }
+                            let user_ts = messages[user_idx].timestamp_ms;
+                            let final_ts = messages[f].timestamp_ms;
+                            if user_ts > 0 && final_ts >= user_ts {
+                                let secs = (final_ts - user_ts) / 1000;
+                                parts.push(if secs >= 60 { format!("耗时 {}m{}s", secs / 60, secs % 60) } else { format!("耗时 {secs}s") });
+                            }
+                            let open = shell.expanded_turns.contains(&user_idx);
+                            drows.push(DRow::Fold(user_idx, parts.join(" · "), open));
+                            if open {
+                                for j in user_idx + 1..f { drows.push(DRow::Msg(j)); }
+                            }
+                            for j in f..end { drows.push(DRow::Msg(j)); }
+                        }
+                        _ => { for j in user_idx..end { drows.push(DRow::Msg(j)); } }
+                    }
+                    i = end;
+                }
+            }
+            let win_len = drows.len();
+            let fold_toggled_cell = std::cell::RefCell::new(Vec::new());
             let list = if messages.is_empty() { None } else { Some(ui.list(win_len)
                 .estimated_row_height(36)
                 .stick_to_end()
                 .h(list_h)
                 .show(|ui, row| {
-                    let index = win_start + row;
+                    let (index, fold_label) = match &drows[row] {
+                        DRow::Msg(j) => (*j, None),
+                        DRow::Fold(u, label, open) => (*u, Some((label.clone(), *open))),
+                    };
+                    if let Some((label, open)) = fold_label {
+                        ui.row().w_fill().pl(16).pr(pad_r).mb(14).children(|ui| {
+                            ui.spacer();
+                            let (_, resp) = ui.row().w(lay.content_w).gap(8).items_center().children_with_response(|ui| {
+                                ui.text(if open { "\u{2304}" } else { "\u{203a}" }).text_size(12).text_color(c(theme::MUTED()));
+                                ui.text(label).text_size(12).text_color(c(theme::MUTED()));
+                            });
+                            if resp.clicked() { fold_toggled_cell.borrow_mut().push(index); }
+                            ui.spacer();
+                        });
+                        return;
+                    }
                     let msg = &messages[index];
                     ui.row().w_fill().pl(16).pr(pad_r).mb(16).children(|ui| {
                         ui.spacer();
@@ -1861,6 +1919,11 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
             }
             toggled.extend(toggled_cell.into_inner());
+            for user_idx in fold_toggled_cell.into_inner() {
+                if !shell.expanded_turns.remove(&user_idx) {
+                    shell.expanded_turns.insert(user_idx);
+                }
+            }
             if waiting || streaming {
                 ui.row().gap(8).items_center().children(|ui| {
                     ui.spinner();

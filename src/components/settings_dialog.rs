@@ -570,7 +570,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 crate::components::settings_pages::set_hover("list-action", aresp.hovered());
                                 crate::components::settings_pages::ptr(ui, &aresp);
                                 if aresp.clicked() {
-                                    shell.cfg.notice = format!("{act_label}：未接入");
+                                    shell.cfg.notice = crate::components::settings_pages::list_action(section);
                                 }
                             });
                         }

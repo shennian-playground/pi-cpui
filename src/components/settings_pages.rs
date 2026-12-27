@@ -475,6 +475,15 @@ pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32, cfg: &m
                     cfg.selected.insert(section, i);
                 }
             }
+            let customs = custom_agents();
+            if !customs.is_empty() {
+                group_label(ui, "全局");
+                for (j, name) in customs.iter().enumerate() {
+                    if sidebar_item(ui, inner_w, name, Some(true), false, cfg.sel(section) == 3 + j) {
+                        cfg.selected.insert(section, 3 + j);
+                    }
+                }
+            }
         }
         "插件" => {
             mcp_group_label(ui, inner_w, "扩展");
@@ -705,6 +714,68 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
 
 
 
+
+pub fn custom_agents() -> Vec<String> {
+    // ~/.pi/agent/agents/*.md, name from frontmatter or file stem.
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dir = format!("{home}/.pi/agent/agents");
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let fname = e.file_name().to_string_lossy().into_owned();
+            if let Some(stem) = fname.strip_suffix(".md") {
+                let mut name = stem.to_string();
+                if let Ok(text) = std::fs::read_to_string(e.path()) {
+                    for line in text.lines().take(20) {
+                        if let Some(v) = line.strip_prefix("name:") { name = v.trim().trim_matches('"').to_string(); }
+                    }
+                }
+                out.push(name);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+pub fn list_action(section: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    match section {
+        "子代理" => {
+            let dir = format!("{home}/.pi/agent/agents");
+            let mut n = 1;
+            loop {
+                let path = format!("{dir}/agent-{n}.md");
+                if !std::path::Path::new(&path).exists() {
+                    let body = format!("---\nname: agent-{n}\ndescription: \ntools: [read, bash]\n---\n\n");
+                    return match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, body)) {
+                        Ok(_) => format!("已新建 ~/.pi/agent/agents/agent-{n}.md"),
+                        Err(e) => format!("新建失败：{e}"),
+                    };
+                }
+                n += 1;
+            }
+        }
+        "技能" => {
+            let dir = format!("{home}/.pi/agent/skills");
+            let mut n = 1;
+            loop {
+                let path = format!("{dir}/skill-{n}/SKILL.md");
+                if !std::path::Path::new(&path).exists() {
+                    let body = format!("---\nname: skill-{n}\ndescription: \n---\n\n");
+                    let d = format!("{dir}/skill-{n}");
+                    return match std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&path, body)) {
+                        Ok(_) => format!("已新建 ~/.pi/agent/skills/skill-{n}/SKILL.md"),
+                        Err(e) => format!("新建失败：{e}"),
+                    };
+                }
+                n += 1;
+            }
+        }
+        _ => format!("{section}：需写回本体文件，等确认"),
+    }
+}
+
 pub fn create_agent_copy(pid: &str, pname: &str, pdesc: &str, pprompt: &str, ptools: &[&str]) -> String {
     // Web 创建副本: writes ~/.pi/agent/agents/<pid>-copy.md (frontmatter+prompt),
     // detail switches to it. We write the same file; sidebar listing of custom
@@ -827,7 +898,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                         let r = probe_url(&url); cfg.texts.insert(format!("mcp:{name}:status"), r.clone()); cfg.notice = format!("连接测试：{r}");
                     }
                     if config_button(ui, "移除", 1, true, 44) {
-                        cfg.notice = "移除需确认（未执行）".to_string();
+                        cfg.notice = format!("移除 {name} 需写回 mcp.json，等确认");
                     }
                     let key = format!("mcp:{name}:enabled");
                     if toggle_switch(ui, cfg.toggle(&key, enabled)) { cfg.flip(&key, enabled); }
@@ -864,7 +935,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                 ui.column().w_fill().gap(4).children(|ui| {
                     ui.text("未登录。").text_size(12).line_height(18.0).text_color(c(theme::TEXT()));
                     if config_button(ui, "登录", 2, true, 44) {
-                        cfg.notice = "登录流程未接入".to_string();
+                        cfg.notice = format!("登录 {name} 需 OAuth 流程，未接入");
                     }
                 });
             });

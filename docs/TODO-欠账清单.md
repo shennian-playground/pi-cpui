@@ -36,4 +36,5 @@
 - [x] CfgState 手写 JSON→serde_json
 - [x] markdown.rs→pulldown-cmark（272→165行，布局数值不变）
 - [x] jsonc.rs→jsonc-to-json+serde_json（179→~80行；json_comments 不去尾逗号已弃）
-- [ ] svg_path 评估 resvg/lyon（渲染对齐类，慎换）
+- [x] svg_path 解析换 svgtypes（309→174行，弧线转cubic保留）；glob_match 换 glob crate
+- [ ] frontmatter.rs 416行评估（pi-web 翻译件，含测试）

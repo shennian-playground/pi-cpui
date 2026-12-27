@@ -1,7 +1,9 @@
-//! Minimal SVG path-data parser to CPUI `Path`, for icons lifted verbatim
-//! from pi-web's SVG markup. Supports M/m L/l H/h V/v C/c S/s Q/q T/t A/a Z/z.
+//! SVG path-data to CPUI `Path`, for icons lifted verbatim from
+//! pi-web's SVG markup. Parsing by svgtypes (resvg's parser);
+//! segment-to-Path conversion incl. arc-to-cubic stays here.
 
 use cpui::Path;
+use svgtypes::{PathParser, PathSegment};
 
 pub fn parse(d: &str) -> Path {
     parse_scaled(d, 1.0)
@@ -9,215 +11,78 @@ pub fn parse(d: &str) -> Path {
 
 pub fn parse_scaled(d: &str, k: f32) -> Path {
     let mut p = Path::new();
-    let bytes = d.as_bytes();
-    let mut i = 0usize;
-    let mut cmd = b' ';
     let (mut x, mut y) = (0.0f32, 0.0f32);
     let (mut sx, mut sy) = (0.0f32, 0.0f32);
-    let (mut cp1x, mut cp1y, mut cp2x, mut cp2y) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-    let mut prev_cmd = b' ';
-    let mut first = true;
-
-    // skip whitespace/commas
-    let skip = |i: &mut usize, b: &[u8]| {
-        while *i < b.len() && (b[*i] == b' ' || b[*i] == b',' || b[*i] == b'\n' || b[*i] == b'\t' || b[*i] == b'\r') {
-            *i += 1;
-        }
-    };
-    let number = |i: &mut usize, b: &[u8]| -> f32 {
-        skip(i, b);
-        let start = *i;
-        if *i < b.len() && (b[*i] == b'-' || b[*i] == b'+') {
-            *i += 1;
-        }
-        let before = *i;
-        while *i < b.len() && (b[*i].is_ascii_digit() || b[*i] == b'.') {
-            *i += 1;
-        }
-        let has_digits = *i > before;
-        if *i < b.len() && (b[*i] == b'e' || b[*i] == b'E') {
-            let save = *i;
-            *i += 1;
-            if *i < b.len() && (b[*i] == b'-' || b[*i] == b'+') {
-                *i += 1;
+    let (mut cp2x, mut cp2y) = (0.0f32, 0.0f32);
+    let (mut qx, mut qy) = (0.0f32, 0.0f32);
+    let mut prev_curve = false;
+    let mut prev_quad = false;
+    for seg in PathParser::from(d) {
+        let Ok(seg) = seg else { break };
+        let abs = seg.is_abs();
+        let rel = |v: f64, cur: f32| if abs { v as f32 } else { cur + v as f32 };
+        match seg {
+            PathSegment::MoveTo { x: nx, y: ny, .. } => {
+                x = rel(nx, x); y = rel(ny, y); sx = x; sy = y;
+                p.move_to(x * k, y * k);
+                prev_curve = false; prev_quad = false;
             }
-            let exp_start = *i;
-            while *i < b.len() && b[*i].is_ascii_digit() {
-                *i += 1;
-            }
-            if *i == exp_start {
-                *i = save;
-            }
-        }
-        if !has_digits || start >= b.len() {
-            return 0.0;
-        }
-        let s = std::str::from_utf8(&b[start..*i]).unwrap_or("0");
-        s.parse().unwrap_or(0.0)
-    };
-    let flag = |i: &mut usize, b: &[u8]| -> bool {
-        skip(i, b);
-        let v = *i < b.len() && b[*i] == b'1';
-        if *i < b.len() {
-            *i += 1;
-        }
-        v
-    };
-    let is_cmd = |c: u8| c.is_ascii_alphabetic() && c != b'e' && c != b'E';
-
-    skip(&mut i, bytes);
-    while i < bytes.len() {
-        skip(&mut i, bytes);
-        if i < bytes.len() && is_cmd(bytes[i]) {
-            cmd = bytes[i];
-            i += 1;
-        }
-        skip(&mut i, bytes);
-        if i >= bytes.len() {
-            break;
-        }
-        let rel = cmd.is_ascii_lowercase();
-        let up = cmd.to_ascii_uppercase();
-        match up {
-            b'M' => {
-                let nx = number(&mut i, bytes);
-                let ny = number(&mut i, bytes);
-                x = if rel { x + nx } else { nx };
-                y = if rel { y + ny } else { ny };
-                sx = x;
-                sy = y;
-                if first {
-                    p.move_to(x * k, y * k);
-                    first = false;
-                } else {
-                    p.line_to(x * k, y * k);
-                }
-                prev_cmd = b'M';
-                cmd = if rel { b'l' } else { b'L' };
-            }
-            b'L' => {
-                let nx = number(&mut i, bytes);
-                let ny = number(&mut i, bytes);
-                x = if rel { x + nx } else { nx };
-                y = if rel { y + ny } else { ny };
+            PathSegment::LineTo { x: nx, y: ny, .. } => {
+                x = rel(nx, x); y = rel(ny, y);
                 p.line_to(x * k, y * k);
-                prev_cmd = b'L';
+                prev_curve = false; prev_quad = false;
             }
-            b'H' => {
-                let nx = number(&mut i, bytes);
-                x = if rel { x + nx } else { nx };
+            PathSegment::HorizontalLineTo { x: nx, .. } => {
+                x = rel(nx, x);
                 p.line_to(x * k, y * k);
-                prev_cmd = b'H';
+                prev_curve = false; prev_quad = false;
             }
-            b'V' => {
-                let ny = number(&mut i, bytes);
-                y = if rel { y + ny } else { ny };
+            PathSegment::VerticalLineTo { y: ny, .. } => {
+                y = rel(ny, y);
                 p.line_to(x * k, y * k);
-                prev_cmd = b'V';
+                prev_curve = false; prev_quad = false;
             }
-            b'C' => {
-                let (x1, y1, x2, y2, nx, ny) = (
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                );
-                let (a, b, c, d, e, f) = if rel {
-                    (x + x1, y + y1, x + x2, y + y2, x + nx, y + ny)
-                } else {
-                    (x1, y1, x2, y2, nx, ny)
-                };
-                p.cubic_to(a * k, b * k, c * k, d * k, e * k, f * k);
-                cp2x = c;
-                cp2y = d;
-                x = e;
-                y = f;
-                prev_cmd = b'C';
+            PathSegment::CurveTo { x1, y1, x2, y2, x: nx, y: ny, .. } => {
+                let (a, b) = (rel(x1, x), rel(y1, y));
+                let (c, dd) = (rel(x2, x), rel(y2, y));
+                let (e, f) = (rel(nx, x), rel(ny, y));
+                p.cubic_to(a * k, b * k, c * k, dd * k, e * k, f * k);
+                cp2x = c; cp2y = dd; x = e; y = f;
+                prev_curve = true; prev_quad = false;
             }
-            b'S' => {
-                let (x2, y2, nx, ny) = (
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                );
-                let (x1, y1) = if matches!(prev_cmd, b'C' | b'S') {
-                    (2.0 * x - cp2x, 2.0 * y - cp2y)
-                } else {
-                    (x, y)
-                };
-                let (c, d, e, f) = if rel {
-                    (x + x2, y + y2, x + nx, y + ny)
-                } else {
-                    (x2, y2, nx, ny)
-                };
-                p.cubic_to(x1 * k, y1 * k, c * k, d * k, e * k, f * k);
-                cp2x = c;
-                cp2y = d;
-                x = e;
-                y = f;
-                prev_cmd = b'S';
+            PathSegment::SmoothCurveTo { x2, y2, x: nx, y: ny, .. } => {
+                let (x1, y1) = if prev_curve { (2.0 * x - cp2x, 2.0 * y - cp2y) } else { (x, y) };
+                let (c, dd) = (rel(x2, x), rel(y2, y));
+                let (e, f) = (rel(nx, x), rel(ny, y));
+                p.cubic_to(x1 * k, y1 * k, c * k, dd * k, e * k, f * k);
+                cp2x = c; cp2y = dd; x = e; y = f;
+                prev_curve = true; prev_quad = false;
             }
-            b'Q' => {
-                let (x1, y1, nx, ny) = (
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                    number(&mut i, bytes),
-                );
-                let (a, b, e, f) = if rel {
-                    (x + x1, y + y1, x + nx, y + ny)
-                } else {
-                    (x1, y1, nx, ny)
-                };
+            PathSegment::Quadratic { x1, y1, x: nx, y: ny, .. } => {
+                let (a, b) = (rel(x1, x), rel(y1, y));
+                let (e, f) = (rel(nx, x), rel(ny, y));
                 p.quad_to(a * k, b * k, e * k, f * k);
-                cp1x = a;
-                cp1y = b;
-                x = e;
-                y = f;
-                prev_cmd = b'Q';
+                qx = a; qy = b; x = e; y = f;
+                prev_curve = false; prev_quad = true;
             }
-            b'T' => {
-                let (nx, ny) = (number(&mut i, bytes), number(&mut i, bytes));
-                let (cx, cy) = if matches!(prev_cmd, b'Q' | b'T') {
-                    (2.0 * x - cp1x, 2.0 * y - cp1y)
-                } else {
-                    (x, y)
-                };
-                let (e, f) = if rel { (x + nx, y + ny) } else { (nx, ny) };
+            PathSegment::SmoothQuadratic { x: nx, y: ny, .. } => {
+                let (cx, cy) = if prev_quad { (2.0 * x - qx, 2.0 * y - qy) } else { (x, y) };
+                let (e, f) = (rel(nx, x), rel(ny, y));
                 p.quad_to(cx * k, cy * k, e * k, f * k);
-                cp1x = cx;
-                cp1y = cy;
-                x = e;
-                y = f;
-                prev_cmd = b'T';
+                qx = cx; qy = cy; x = e; y = f;
+                prev_curve = false; prev_quad = true;
             }
-            b'A' => {
-                let rx = number(&mut i, bytes).abs();
-                let ry = number(&mut i, bytes).abs();
-                let rot = number(&mut i, bytes);
-                let large = flag(&mut i, bytes);
-                let sweep = flag(&mut i, bytes);
-                let nx = number(&mut i, bytes);
-                let ny = number(&mut i, bytes);
-                let (ex, ey) = if rel { (x + nx, y + ny) } else { (nx, ny) };
-                svg_arc(&mut p, x * k, y * k, rx * k, ry * k, rot, large, sweep, ex * k, ey * k);
-                x = ex;
-                y = ey;
-                prev_cmd = b'A';
+            PathSegment::EllipticalArc { rx, ry, x_axis_rotation, large_arc, sweep, x: nx, y: ny, .. } => {
+                let (ex, ey) = (rel(nx, x), rel(ny, y));
+                svg_arc(&mut p, x * k, y * k, (rx as f32).abs() * k, (ry as f32).abs() * k,
+                    x_axis_rotation as f32, large_arc, sweep, ex * k, ey * k);
+                x = ex; y = ey;
+                prev_curve = false; prev_quad = false;
             }
-            b'Z' => {
+            PathSegment::ClosePath { .. } => {
                 p.close();
-                x = sx;
-                y = sy;
-                prev_cmd = b'Z';
-                cmd = b' ';
-            }
-            _ => {
-                // Unknown command: bail out to avoid an infinite loop.
-                break;
+                x = sx; y = sy;
+                prev_curve = false; prev_quad = false;
             }
         }
     }

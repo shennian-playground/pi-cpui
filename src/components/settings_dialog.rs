@@ -69,16 +69,13 @@ fn glob_match(pattern: &str, text: &str) -> bool {
         Some((head, pin)) if !pin.is_empty() && pin.chars().all(|ch| ch.is_ascii_alphabetic()) => head,
         _ => pattern,
     };
-    fn inner(p: &[u8], t: &[u8]) -> bool {
-        if p.is_empty() { return t.is_empty(); }
-        if p[0] == b'*' {
-            let rest = &p[p.iter().take_while(|&&b| b == b'*').count()..];
-            if rest.is_empty() { return true; }
-            return (0..=t.len()).any(|i| inner(rest, &t[i..]));
-        }
-        !t.is_empty() && p[0] == t[0] && inner(&p[1..], &t[1..])
+    // glob crate: * stays within a path segment, ** crosses; pi patterns
+    // use ** for "all", so require literal separator unless ** present.
+    let opts = glob::MatchOptions { case_sensitive: true, require_literal_separator: true, require_literal_leading_dot: false };
+    match glob::Pattern::new(pat) {
+        Ok(p) => p.matches_with(text, opts),
+        Err(_) => pat == text,
     }
-    inner(pat.as_bytes(), text.as_bytes())
 }
 
 fn model_refs(agent: &str) -> Vec<String> {

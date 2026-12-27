@@ -927,8 +927,9 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                 ui.column().w_fill().gap(4).children(|ui| {
                     // McpConfig exposure select: codemode default, direct
                     // only when exposure:"direct" (seed choice once).
-                    cfg.choices.entry("mcp-exposure").or_insert(if direct { 1 } else { 0 });
-                    select_box(ui, cfg, "mcp-exposure",
+                    let exp_key: &'static str = Box::leak(format!("mcp:{name}:exposure").into_boxed_str());
+                    cfg.choices.entry(exp_key).or_insert(if direct { 1 } else { 0 });
+                    select_box(ui, cfg, exp_key,
                         &["代码模式（默认）", "直接暴露"], 139);
                     ui.text("只列出服务器名称和简介，代码模式脚本按需搜索它的工具。")
                         .text_size(12).line_height(18.0).truncate().text_color(c(theme::MUTED()));

@@ -30,12 +30,21 @@ pub fn save_models(cfg: &CfgState) -> String {
     let Some(providers) = v.get_mut("providers").and_then(|p| p.as_object_mut()) else {
         return "保存失败：models.json 无 providers".to_string();
     };
+    let old_name = providers.keys().next().cloned().unwrap_or_default();
     let Some((_name, prov)) = providers.iter_mut().next() else {
         return "保存失败：无 provider".to_string();
     };
     let Some(obj) = prov.as_object_mut() else {
         return "保存失败：provider 不是对象".to_string();
     };
+    if let Some(api) = cfg.texts.get("model:provider:API") {
+        if !api.is_empty() { obj.insert("api".into(), serde_json::Value::String(api.clone())); }
+    }
+    if let Some(disp) = cfg.texts.get("model:provider:显示名称") {
+        if !disp.is_empty() && *disp != old_name {
+            obj.insert("name".into(), serde_json::Value::String(disp.clone()));
+        }
+    }
     if let Some(base) = cfg.texts.get("model:provider:Base URL") {
         if !base.is_empty() { obj.insert("baseUrl".into(), serde_json::Value::String(base.clone())); }
     }
@@ -54,6 +63,17 @@ pub fn save_models(cfg: &CfgState) -> String {
         }
         obj.insert("headers".into(), serde_json::Value::Object(headers));
     }
+    // Provider ID rename: move first provider under new key.
+    if let Some(new_id) = cfg.texts.get("model:provider:Provider ID") {
+        if !new_id.is_empty() && *new_id != old_name {
+            if let Some(providers) = v.get_mut("providers").and_then(|p| p.as_object_mut()) {
+                if let Some(prov) = providers.remove(&old_name) {
+                    providers.insert(new_id.clone(), prov);
+                }
+            }
+        }
+    }
+    crate::file_cache::invalidate(&path);
     match write_json_value(&path, &v) {
         Ok(()) => "已保存到 models.json".to_string(),
         Err(e) => format!("保存失败：{e}"),
@@ -78,6 +98,10 @@ pub fn save_mcp(cfg: &CfgState) -> String {
         }
         if let Some(on) = cfg.toggles.get(&format!("mcp:{name}:enabled")) {
             obj.insert("enabled".into(), serde_json::Value::Bool(*on));
+        }
+        if let Some(exp) = cfg.choices.iter().find(|(k, _)| **k == format!("mcp:{name}:exposure")).map(|(_, v)| v) {
+            obj.insert("exposure".into(), serde_json::Value::String(
+                if *exp == 1 { "direct".into() } else { "codemode".into() }));
         }
     }
     match write_json_value(&path, &v) {

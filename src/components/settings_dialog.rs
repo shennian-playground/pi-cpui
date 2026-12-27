@@ -654,7 +654,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         let input = if is_api { input.gap(4).justify_between() } else { input };
                                         input.children(|ui| {
                                             if is_api {
-                                                ui.text(value).text_size(12).truncate();
+                                                let fkey = format!("model:provider:{label}");
+                                                let val = shell.cfg.texts.entry(fkey).or_insert_with(|| value.clone());
+                                                ui.text_input(val).unframed().w_fill().mono();
                                             } else {
                                                 let fkey = format!("model:provider:{label}");
                                                 let val = shell.cfg.texts.entry(fkey).or_insert_with(|| value.clone());

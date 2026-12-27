@@ -723,7 +723,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 // border) → content row 51.
                 let (_, fresp) = ui.row().w_fill().h(51).px(14).items_center().gap(8).justify_between().children_with_response(|ui| {
                     if section == "模型" {
-                        ui.text("已打开的会话：重选该模型后生效。").text_size(11).truncate().text_color(c(theme::DIM()));
+                        ui.text(if shell.cfg.notice.is_empty() { "已打开的会话：重选该模型后生效。" } else { &shell.cfg.notice }).text_size(11).truncate().text_color(c(theme::DIM()));
                         ui.column().fill().children(|_| {});
                         let (_, save) = ui.row().w(96).h(32).rounded(5)
                             .bg(c(theme::ACCENT())).border(1, c(theme::ACCENT()))

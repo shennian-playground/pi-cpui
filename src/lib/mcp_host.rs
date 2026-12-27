@@ -27,7 +27,6 @@
 //! TODO(untranslated): `watchConnection()`/`watchTransport()` add listeners and own `send`,
 //! `start` and `close` properties on a live transport; here the same transitions are
 //! `ConnectionWatch`/`TransportWatch`, fed by the caller with what the transport did.
-//! TODO(untranslated): `node:fs` (`openSync`/`fstatSync`/`readSync`/`realpathSync`) in
 //! `untrustedProjectServerEntries()` — the file comes in as `UntrustedFile` metadata and a
 //! read callback.
 

@@ -40,7 +40,6 @@
 //! ids that were deleted go to `deletedRoots`, and `running` is added; a thrown
 //! fetch sets `error = errorMessage(error)` and ends the run.
 //!
-//! TODO(untranslated): `fetch` — the network; the request shapes, the batching
 //! and every message key are here.
 //! Integration: `MessageKey` (lib/i18n/types.ts), `clearDraft`
 //! (lib/draft-store.ts), `SessionFamily` (lib/session-family.ts),

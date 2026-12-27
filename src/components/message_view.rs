@@ -4540,12 +4540,10 @@ pub fn card_patch_label(block: &ToolCallContent) -> Option<String> {
 // one of the functions above. The `memo()` comparator is
 // `have_same_relevant_tool_entries` plus the source's own prop comparisons.
 // and the response check are translated; the request itself needs a client.
-// TODO(untranslated): UserMessageView's withUploads — restoreHistoryUploads is
 // a network call; `needs_upload_restore` says when it is needed.
 // TODO(untranslated): BashExecutionView's loadFullOutput — the URL, the error
 // keys and the truncation note are translated; the request is not.
 // copied-state timer is `COPY_RESET_MS`.
-// TODO(untranslated): SafeMarkdownBody's useI18n copy and the oversized
 // message's reveal — the guard and its labels are translated; the MarkdownBody
 // itself lives in markdown_body.rs.
 // TODO(untranslated): useWebCardForCall and PluginToolCard — another file's

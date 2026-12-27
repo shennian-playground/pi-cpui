@@ -4,7 +4,6 @@
 //! history-sentinel state machine are translated. The DOM measurement calls
 //! are host code.
 //!
-//! TODO(untranslated): captureScrollAnchor / restoreScrollAnchor — reading
 //! `getBoundingClientRect`, `dataset.entryId` and assigning `scrollTop` are DOM
 //! host operations. The equivalent row geometry is modelled by `RowRect` so
 //! the decisions stay testable.

@@ -1417,14 +1417,11 @@ pub fn is_hidden_entry(name: &str) -> bool {
 // none) and the `useEffect` bodies that fetch listings. Their decisions are
 // translated above (row_state, drop_effect, can_drop_into, pending_link_target,
 // hidden_switch, refresh_switch, lists_on_mount).
-// TODO(untranslated): FileExplorer's `return (...)` — the upload pickers
 // (`<input type="file" webkitdirectory>`), the search input's focus and the
 // FileManageContext provider, which are React plumbing.
-// TODO(untranslated): InlineNameInput — the input's selection range (the name
 // without its extension, as Finder and VS Code select it) and the
 // Enter/Escape/blur handling, which are DOM events. The rule is kept in
 // `inline_name_selection`.
-// TODO(untranslated): collectDroppedItems()/readDroppedFolder() — the File and
 // Directory Entries API; pi-cpui has no browser handle. `prepare_upload_notes`
 // keeps the message those results produce.
 

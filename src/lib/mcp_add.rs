@@ -6,7 +6,6 @@
 //! written is what the importer makes of the text, escaping included, and the browser cannot
 //! slip in a key the importer would have dropped.
 //!
-//! TODO(untranslated): `parseMcpImport()` / `fillMcpImportFields()` / `suggestFreeName()` —
 //! they live in `lib/mcp-import.ts`, which this module keeps out of the crate's compile unit
 //! by taking them as the `McpAddImporter` callbacks (one paste, one importer).
 

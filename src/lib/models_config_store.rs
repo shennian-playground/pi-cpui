@@ -185,7 +185,6 @@ pub fn get_models_config_path(agent_dir: &str) -> String {
 
 /// The file operations `readModelsConfig()` and `writeModelsConfig()` need.
 ///
-/// TODO(untranslated): `node:fs` (`existsSync`, `readFileSync`, `mkdirSync`, `lstatSync`,
 /// `realpathSync`) and `writePrivateFileAtomicSync()` belong to the host; a caller supplies them.
 pub trait ModelsConfigIo {
     fn exists(&self, path: &str) -> bool;

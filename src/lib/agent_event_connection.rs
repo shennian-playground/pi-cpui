@@ -356,7 +356,6 @@ fn json_text<'a>(value: &'a JsonValue, key: &str) -> Option<&'a str> {
     }
 }
 
-// TODO(untranslated): the transport and the state machine's own storage — the `EventSource`
 // and its handlers, the readiness timeout and watchdog/reconnect timers, `ToolOutputDecoder`,
 // and the promise `ensureConnected()` awaits. The decisions each of them takes are above.
 

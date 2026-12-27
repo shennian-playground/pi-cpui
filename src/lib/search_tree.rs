@@ -10,7 +10,6 @@
 //! at every level" — `a.isDir !== b.isDir ? (a.isDir ? -1 : 1) :
 //! a.name.localeCompare(b.name)`.
 //!
-//! TODO(untranslated): `localeCompare`'s locale collation — the port uses a
 //! code-point comparison here; the comparator's shape (directory first, then
 //! name) is exact.
 

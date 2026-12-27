@@ -39,7 +39,6 @@ pub struct ModelContextWindowSpec {
 
 /// `aria-label`: the message with `{model}` replaced.
 ///
-/// TODO(untranslated): `useI18n().t` locale switching — this resolves against
 /// the English message table (the default locale); a locale-aware `t` lives in
 /// the i18n layer.
 pub fn model_context_aria_label(model_name: &str) -> String {

@@ -3,7 +3,6 @@
 //! Message interpolation, translate lookup, relative-time unit selection and
 //! the compact sidebar time. Locale-aware `Intl` formatting is host code:
 //!
-//! TODO(untranslated): Intl.RelativeTimeFormat / toLocaleTimeString — `Intl` is
 //! a JS host API; `relative_time_unit` and the compact unit tables are
 //! translated, and English wording stands in for the full formatter.
 //! TODO(untranslated): translateMessage's console.warn in development.

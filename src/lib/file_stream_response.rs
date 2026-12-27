@@ -183,7 +183,6 @@ pub fn stream_file(
     }
 }
 
-// TODO(untranslated): `createFileBodyStream()` — `fs.createReadStream`, the
 // `ReadableStream` controller's `enqueue`/`close`/`error`, and the pause/resume the
 // desired size drives (a client slower than the disk must not make the whole file
 // pile up in memory). The slice to send is `StreamFileBody`; the host streams it with

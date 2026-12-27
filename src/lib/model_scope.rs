@@ -211,7 +211,6 @@ pub fn order_selector_models(scope: &ModelScopeResult) -> Vec<ScopeModel> {
     // `Array.prototype.sort` is stable: models of one provider keep their order. `localeCompare()`
     // orders the lowercase ASCII provider ids pi uses the way a byte compare does.
     //
-    // TODO(untranslated): `String.prototype.localeCompare()` is ICU collation; the crate has no locale
     // data. Provider ids are ASCII, where both orders agree.
     visible.sort_by(|a, b| a.provider.cmp(&b.provider));
     visible

@@ -4,7 +4,6 @@
 //! while the page lives; localStorage is a write-through copy, read once per
 //! key. Images are never stored; one storage key per draft.
 //!
-//! TODO(untranslated): scheduleStoredDraft's `setTimeout`/`pagehide`/
 //! `visibilitychange` flush triggers and `getBrowserStorage` are browser host
 //! APIs. This store exposes `flush(now)`; the host schedules it.
 

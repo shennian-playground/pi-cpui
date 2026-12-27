@@ -5,7 +5,6 @@
 //! the requests to `/api/mcp/sign-in` the panel polls a flow with. The flow
 //! itself lives on the server.
 //!
-//! TODO(untranslated): the requests themselves (`requestSignIn`, the
 //! `withinDeadline` race, the `fetch` calls) — there is no promise runtime
 //! here; their bodies and deadlines are translated.
 

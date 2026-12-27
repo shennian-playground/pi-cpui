@@ -1051,7 +1051,6 @@ pub struct DebugPollRequest {
 /// session aborted in favour of the new one, and a reading kept across a failed
 /// poll of the same session.
 ///
-/// TODO(untranslated): `createDebugPoller` `fetch`/`AbortController`/timer
 /// wiring (the request itself, the 5 s timeout abort and the panel's
 /// `dispose()` abort are browser I/O; the decisions they drive are below).
 #[derive(Clone, Debug)]

@@ -2,7 +2,6 @@
 //! functions the component body runs (`splitReverseVideo`,
 //! `wrapTerminalCells`) and their SGR helpers.
 //!
-//! TODO(untranslated): `AnsiText`'s `ansi_up` render (`new AnsiUp()`,
 //! `use_classes = true`, `ansi_to_html`) and its `useMemo`/React mount — the
 //! `ansi_up` package is a browser library with no Rust port here, so the
 //! component's HTML comes out of `ansi_html` with the runs already joined and

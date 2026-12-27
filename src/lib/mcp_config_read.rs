@@ -13,7 +13,6 @@
 //! validator. A project entry without `command`, `url` or `type` is an override of the global
 //! server of its name (pi 1.0.1), listed as the global server with its changes.
 //!
-//! TODO(untranslated): `node:fs` (`openSync`/`fstatSync`/`readSync`/`realpathSync`/`lstatSync`)
 //! — the file system arrives as metadata and callbacks (`FileMeta`, `FileSystem`).
 //! passed in (`parse_config_text` takes the parse).
 //! TODO(untranslated): `lib/codemode-settings.ts`, `lib/mcp-status.ts`, `lib/mcp-sign-out.ts`

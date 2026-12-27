@@ -20,7 +20,6 @@
 //! the module's page-side records (visibility history, the reached HTTP
 //! protocol, the running poll record).
 //!
-//! TODO(untranslated): `WeakRef`, `EventSource` and its `write`/`readyState`
 //! values, `performance`/`Symbol.for` on `globalThis` and the `debug-types`
 //! shapes — runtime/DOM; the id rule, the counters, the state names and the
 //! pruning are below.

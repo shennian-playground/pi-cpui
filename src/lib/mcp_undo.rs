@@ -7,7 +7,6 @@
 //! only ends the undo early.
 //!
 //! `hold_removed_entry()`, so the crate needs no UUID generator; the source's `hold()` is the rest.
-//! TODO(untranslated): `setTimeout()`/`clearTimeout()` — the host's timers. Their work is the state
 //! machine: `expire(now)` is the timer's `forget(token, record)` at the deadline, `take()` drops a
 //! record it is asked for, and `put_back()` is `returnRemovedEntry()`. A host with a timer calls
 //! `expire(now)`; one without reads `count_at(now)`, which leaves an expired record to the next

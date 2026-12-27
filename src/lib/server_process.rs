@@ -19,7 +19,6 @@
 //! error event; Next logs that uncaughtException to the same dead stderr, a
 //! loop that held a core at 100%.
 //!
-//! TODO(untranslated): `process.kill`, `process.exit`, `setTimeout().unref()`,
 //! the IPC channel and the stream `'error'` events — the runtime; the marker
 //! check, the deletion order, the exit code 143 and the deadline are here.
 

@@ -19,7 +19,6 @@
 //! one. A language registers the ones it builds on (tsx → jsx and typescript)
 //! into the same core instance, so every language and alias works as before.
 //!
-//! TODO(untranslated): `refractor.register`/`refractor.registered` and the
 //! dynamic `import()` chunks — the prism runtime and bundler; the lookup, the
 //! share-a-promise rule and the failure policy are below.
 //! Integration: `PRISM_LANGUAGE_MODULES` and `PRISM_LANGUAGE_ALIASES` live in

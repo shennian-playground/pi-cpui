@@ -34,7 +34,6 @@
 //! once-per-process promise cache with a `catch` turning any throw into
 //! `{ ok: false, reason: errorMessage(error) }`.
 //!
-//! TODO(untranslated): the dynamic `import()`, `pathToFileURL`,
 //! `findPackageJSON`, `readFileSync`, `realpathSync`, `getPackageDir`,
 //! `process.env`/`cwd` and `globalThis` — the module resolver and the
 //! filesystem/OS; every string rule, the condition set, the member table and

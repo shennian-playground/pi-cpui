@@ -11,7 +11,6 @@
 //! TODO(untranslated): the source's regular expressions (`VALUE_TOKEN`, `PLACEHOLDER_TOKEN`,
 //! `WHOLE_PLACEHOLDER`, `PLACEHOLDER_PATH`, the affix patterns) — the crate has no regex engine,
 //! so each is a scanner below, with the pattern it replaces in a comment.
-//! TODO(untranslated): `new URL()`/`url.toString()`/`btoa()` — `parse_url()` and `url_to_string()`
 //! are hand-rolled and do not normalize a URL the way the WHATWG parser does.
 
 use crate::lib::mcp_config_values::ConfigValue;

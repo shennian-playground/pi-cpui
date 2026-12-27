@@ -16,11 +16,9 @@
 //! import specifier is kept as data (`refractor/<module>`) so the mapping is
 //! exact and testable.
 //!
-//! TODO(untranslated): the dynamic `import("refractor/<module>")` each entry
 //! performs — a bundler-level chunk load with no Rust counterpart; the tables
 //! below are the exact data the loader consumes (see lib/prism-languages.ts
 //! for the load/register policy, translated in this same line).
-//! TODO(untranslated): the `Syntax` type from `refractor/core` — the prism
 //! runtime's grammar object.
 
 pub const MODULE: &str = "lib/prism-language-table.ts";

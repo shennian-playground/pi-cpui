@@ -3,7 +3,6 @@
 //! URL filters, external-link detection, fragment-jump decisions and the
 //! display-math normaliser. KaTeX loading is bundler work:
 //!
-//! TODO(untranslated): loadKatex — dynamic `import()` of the KaTeX chunk.
 //! TODO(untranslated): jumpToMarkdownFragment — `closest`, `querySelector` and
 //! `scrollIntoView` are DOM APIs; `markdown_fragment_jump` is the decision.
 //!

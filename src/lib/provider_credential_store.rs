@@ -38,7 +38,6 @@ pub const AUTH_LOCK_OPTIONS: LockOptions = LockOptions {
 
 /// `auth.json` and its lock, as the host provides them.
 ///
-/// TODO(untranslated): `node:fs` (`existsSync`, `mkdirSync`, `readFileSync`, `writeFileSync`,
 /// `chmodSync`) and `proper-lockfile` (`lock()`, its `onCompromised` callback and the release
 /// function) belong to the host. `lock()` returns a handle `release()` takes, and
 /// `compromised_error()` reports what `onCompromised` recorded.

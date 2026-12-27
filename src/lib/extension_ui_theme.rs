@@ -12,7 +12,6 @@
 //! `dist/modes/interactive/theme/system-theme.js` at run time and calls its
 //! `generateSystemThemeColors({})`; there is no SDK package here, so the load is left
 //! to integration and this module keeps the theme it builds from the generated colors.
-//! TODO(untranslated): `PaletteTheme`'s inherited `Theme` methods (chalk's own
 //! colorization of the fg/bg tokens); only the five SGR helpers are reproduced.
 
 pub const MODULE: &str = "lib/extension-ui-theme.ts";

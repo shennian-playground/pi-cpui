@@ -230,7 +230,6 @@ static CATALOG_REFRESH_PASSES: std::sync::Mutex<CatalogRefreshPasses> =
 
 /// `shareModelCatalogRefresh()`'s registry: the process-wide passes.
 ///
-/// TODO(untranslated): the source returns a `Promise` and its `finally()` runs on the event loop; the
 /// crate has no async runtime. A host calls `begin()` with the pass it starts, runs
 /// `refresh_model_catalogs()`, then `finish()`.
 pub fn share_catalog_refresh_begin(providers: Option<&[String]>) -> (String, u64, bool) {

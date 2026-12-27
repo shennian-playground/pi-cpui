@@ -403,7 +403,6 @@ pub fn resolve_web_card_module(
 
 /// `isDirectoryPath()`: `statSync(path).isDirectory()`, false when the path does not exist.
 ///
-/// TODO(untranslated): `node:fs.statSync()` is the host's, so `resolve_web_card_module()` and
 /// `resolve_web_cards()` take its answer as `is_directory`.
 
 /// The tool a card belongs to.
@@ -491,7 +490,6 @@ pub struct CardFileStats {
 
 /// The file system `readWebCardModule()` reads through.
 ///
-/// TODO(untranslated): `realpathSync()`, `statSync()` and `readFileSync()` are `node:fs`, and
 /// `stripTypeScriptTypes(source, { mode: "strip" })` is `node:module`; the crate has no file system and
 /// no TypeScript stripper. A host supplies them.
 pub trait WebCardIo {

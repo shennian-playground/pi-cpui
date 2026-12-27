@@ -3,7 +3,6 @@
 //! Browser side of `POST /api/files/[...path]?type=upload`; mirrors
 //! `lib/file-upload.ts`. File/DOM objects are modelled by `FileInfo`.
 //!
-//! TODO(untranslated): uploadFiles — `FormData`, `XMLHttpRequest` and progress
 //! events are browser host APIs. The URL, total limit and result handling are
 //! translated. readDroppedFolder likewise reads the File and Directory Entries
 //! API; `collect_dropped_items` takes the already-read folder contents.

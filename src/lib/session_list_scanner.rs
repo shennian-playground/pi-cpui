@@ -351,7 +351,6 @@ pub struct LineScan {
 /// The tail of `readLines()` once the bytes are in hand: `chunks` are the file's reads from
 /// `start` on, and `sample` the bytes before it. Hands each newline-terminated line to
 /// `on_line` with the offset just past its newline; `None` when `on_line` says to stop.
-// TODO(untranslated): `createReadStream` — the host streams the file and calls this with the
 // chunks it read, in order.
 pub fn read_lines<'a, I>(
     start: u64,

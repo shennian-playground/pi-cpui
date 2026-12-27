@@ -217,7 +217,6 @@ pub fn select_epoch_applies(epoch: u64, navigation_epoch: u64) -> bool {
     epoch == navigation_epoch
 }
 
-// TODO(untranslated): revalidateSessionView / prefetchSessionView /
 // prefetchSessionViewOnHover / cancelHoverPrefetch / noteSessionNavigation /
 // selectWhenSessionViewReady — `fetch()`, `Promise.race`/`finally`, `setTimeout`/
 // `clearTimeout` and the `flights`/`revalidations`/`hoverTimer`/`navigationEpoch`

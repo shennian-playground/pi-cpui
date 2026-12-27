@@ -27,7 +27,6 @@
 //! (the card has the frame's whole height, a tab, instead of the frame fitting
 //! the card).
 //!
-//! TODO(untranslated): the iframe, `Blob`/`URL.createObjectURL`, `import()`,
 //! `ResizeObserver` and `postMessage` — the browser; the exact shell markup,
 //! script, style, CSP, caps and message parsing are here.
 

@@ -1888,18 +1888,14 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
 //   (find_final_assistant_index, is_live_tail, assistant_shows_timestamp,
 //   process_details_header).
 //   by another line.
-// TODO(untranslated): useTranscriptScroll / useSkipOffscreenRows /
 //   useScrollbarVisibility / useMessageRefs — DOM scroll and IntersectionObserver
 //   machinery with no CPUI equivalent; the numeric parts are translated above
 //   (transcript_window, transcript_has_more, transcript_prompt_anchor_height).
 //   front-end shell; AppUpdateCache.start/accept/finish/fail hold the state
 //   machine.
-// TODO(untranslated): composerFocusedOnPageLoad's requestAnimationFrame focus
 //   call — ComposerFocusState decides; there is no DOM focus to place.
-// TODO(untranslated): holdAudio / unlockAudio / playDoneSound — the Web Audio
 //   path (lib/done-chime.ts plus an AudioContext) has no CPUI equivalent.
 //   DOM drag targets; lib/chat_drop.rs holds the upload plan.
-// TODO(untranslated): the search-target scrolling (scrollToMessage, the 2500ms
 //   highlight animation) — DOM measurements.
 //   fork picker wiring, WebCardContext.Provider — each is its own component.
 

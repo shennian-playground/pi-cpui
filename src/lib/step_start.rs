@@ -16,7 +16,6 @@
 //! empty locale list), with the date (`month: "short", day: "numeric"`, and
 //! `year: "numeric"` only when the year differs) on another day.
 //!
-//! TODO(untranslated): `Date`/`toLocaleTimeString`/`toLocaleDateString` — the
 //! locale formatting; the `today` comparison (same year, month and day), the
 //! option shapes and the date + " " + time join are here.
 

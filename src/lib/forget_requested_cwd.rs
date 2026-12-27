@@ -3,7 +3,6 @@
 //! Forget a folder this tab was asked to open, so a reload does not ask again:
 //! this tab's remembered composer for it and the address's own `cwd`.
 //!
-//! TODO(untranslated): forgetRequestedCwd's `router.replace` and
 //! `clearTabOpenNewSession` are host calls; `forget_requested_cwd_url` and
 //! `ForgetRequestedCwd` carry the same decisions to the caller.
 

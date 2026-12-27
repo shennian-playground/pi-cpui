@@ -143,7 +143,6 @@ fn input_from_value(value: &ConfigValue) -> Option<Vec<String>> {
         };
         // `entry.trim().toLocaleLowerCase()`.
         //
-        // TODO(untranslated): `String.prototype.toLocaleLowerCase()` maps by the runtime's default
         // locale (Turkish `I` → `ı`, Lithuanian dots); `to_lowercase()` maps by Unicode's default
         // case folding. The modalities it compares are the ASCII `text` / `image`, which no locale
         // maps into them from anything else, so both read the same list.

@@ -228,7 +228,6 @@ impl<T> Default for SubagentQueue<T> {
     }
 }
 
-// TODO(untranslated): enqueue's promise — `new Promise`, `resolve`/`reject`,
 // `Promise.resolve(onCancel?.()).then(...)` and `void item.run().then(...).finally(...)`
 // are JavaScript's promise plumbing. `enqueue`/`pump_with`/`complete` are the same
 // algorithm over handles, and the host settles the promise from their results.

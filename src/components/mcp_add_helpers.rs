@@ -13,7 +13,6 @@
 //! `validationProblem`, `mcpAddFieldValues`, `mcpAddSecretPaths`,
 //! `mcpAddPreview`, `mcpAddProjectMode`) are available individually.
 //!
-//! TODO(untranslated): `btoa`/`encodeURIComponent` in the example install
 //! links, which the Rust `MCP_ADD_EXAMPLES` keeps as the source's text.
 
 use crate::lib::lib_i18n_format::interpolate_message;

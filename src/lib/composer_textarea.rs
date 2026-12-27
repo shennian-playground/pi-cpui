@@ -8,7 +8,6 @@
 //! `execCommand("insertText"/"delete"/"forwardDelete")`, selection APIs and the
 //! synthetic `input` event are DOM host operations. The pure replacement and
 //! caret decisions are translated here.
-//! TODO(untranslated): autoGrowTextarea / scrollTextareaCaretIntoView — style,
 //! `scrollHeight` and `scrollTop` are DOM host properties; their decisions are
 //! in `auto_grow_textarea_decision` and `scroll_caret_into_view`.
 

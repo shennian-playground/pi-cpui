@@ -3,7 +3,6 @@
 //! The languages as the browser knows them before it has their packs: English
 //! is the fallback, and each other pack loads on demand.
 //!
-//! TODO(untranslated): loadLocale's dynamic `import()` chunks — lazy module
 //! loading is a browser/bundler host feature; `load_locale` returns the
 //! registered pack synchronously.
 

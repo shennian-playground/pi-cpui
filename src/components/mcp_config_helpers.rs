@@ -4,7 +4,6 @@
 //! built, and how the overview is loaded. Every state here is derived from the
 //! files `GET /api/mcp` read, refined by a server's last known status.
 //!
-//! TODO(untranslated): the `fetch` round trips themselves (`requestMcpJson`,
 //! `withinDeadline`, `postMcpAction`, `postMcpTest`) — there is no promise
 //! runtime here; their decisions (acceptance, refusal, deadline outcome, the
 //! `cwd` the body carries) are translated. Locale-dependent text
@@ -2498,7 +2497,6 @@ pub enum McpStatusTimeKind {
     DateTime,
 }
 
-/// TODO(untranslated): `new Date(time)`'s local year, month and day — the
 /// standard library has no local-time calendar. The caller passes whether the
 /// two times fall on the same local day.
 pub fn mcp_status_time_kind(same_day: bool) -> McpStatusTimeKind {

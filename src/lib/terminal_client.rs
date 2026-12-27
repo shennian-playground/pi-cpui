@@ -20,7 +20,6 @@
 //! rows)` clears the buffer and enqueues `{ type: "resize", cols, rows }`;
 //! `stop()` sets stopped, clears the buffer and returns `pending`.
 //!
-//! TODO(untranslated): `fetch` and `AbortSignal.timeout(15_000)` — the network;
 //! the queue, the buffer rule, the chunk sizes, the stop rules, the URL
 //! encoding and both error messages are here.
 

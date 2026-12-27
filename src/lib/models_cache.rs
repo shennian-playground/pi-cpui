@@ -243,7 +243,6 @@ pub fn with_safe_model_load_failure(data: ModelsData) -> ModelsData {
 /// takes the token and reports the answer back with `commit_load()` / `finish_load()`. The promise's
 /// identity (`state.inFlight.get(cwd) === loadPromise`) is the token's `id`.
 ///
-/// TODO(untranslated): `Promise.resolve().then(loader).finally()` is the JavaScript event loop — the
 /// loader runs on a microtask, and a rejection propagates to every caller that joined it; the crate
 /// has no async runtime. `loader` is the caller's load, run between `begin_load()` and
 /// `commit_load()`, and its failure is the caller's to report (there is no cache to poison).

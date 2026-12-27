@@ -66,7 +66,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     for (provider, id) in shell.models.clone() {
                         let label = format!("{provider}/{id}");
                         let mark = if label == shell.model_label { "● " } else { "○ " };
-                        if ui.button(&format!("{mark}{label}")).ghost().small().clicked() {
+                        let __r = ui.button(&format!("{mark}{label}")).ghost().small().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
                             shell.model_menu_open = false;
                             shell.set_model(&provider, &id);
                         }
@@ -78,25 +78,25 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.text(&request.title).text_size(13).font_bold();
                     ui.row().gap(6).children(|ui| {
                         if request.method == "confirm" {
-                            if ui.button("确认").outline().clicked() {
+                            let __r = ui.button("确认").outline().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
                                 shell.answer_extension_ui(Some(""));
                             }
                         } else {
                             for option in &request.options {
-                                if ui.button(option).outline().clicked() {
+                                let __r = ui.button(option).outline().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
                                     let value = option.clone();
                                     shell.answer_extension_ui(Some(&value));
                                 }
                             }
                             if request.options.is_empty()
-                                && ui.button("提交输入框内容").outline().clicked()
+                                && { let __r = ui.button("提交输入框内容").outline().response(); crate::components::settings_pages::ptr(ui, &__r); __r.clicked() }
                             {
                                 let value = shell.input.clone();
                                 shell.input.clear();
                                 shell.answer_extension_ui(Some(&value));
                             }
                         }
-                        if ui.button("取消").ghost().clicked() {
+                        let __r = ui.button("取消").ghost().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
                             shell.answer_extension_ui(None);
                         }
                     });

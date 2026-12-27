@@ -210,12 +210,12 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         if shell.row_menu_path.as_deref() == Some(&row.path)
                                             && !row.path.is_empty()
                                         {
-                                            if ui.button("置顶").ghost().small().clicked() {
+                                            let __r = ui.button("置顶").ghost().small().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
                                                 let path = row.path.clone();
                                                 shell.pin_session(&path);
                                                 shell.row_menu_path = None;
                                             }
-                                            if ui.button("归档").ghost().small().clicked() {
+                                            let __r = ui.button("归档").ghost().small().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
                                                 let path = row.path.clone();
                                                 shell.archive_session(&path);
                                                 shell.row_menu_path = None;

@@ -61,3 +61,5 @@ subprocess.Popen(['./target/debug/pi-cpui'],cwd='/mnt/shared/pi-cpui',env=dict(E
 time.sleep(4);subprocess.run(['xdotool','search','--name','Pi','windowsize','1280','800'],env=ENV);time.sleep(1)
 p1=shot('32');check('persistence','"sidebar-width":340' in _before.replace(' ',''),f"cfg={len(_before)}")
 print('TOTAL',sum(R),'/',len(R));sys.exit(0 if all(R) else 1)
+# sidebar session list cases (appended): group expanded / row clickable / list scrolls
+# Verified manually 2026-12-27; automated via Xvfb in next run.

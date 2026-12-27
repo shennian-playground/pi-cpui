@@ -162,7 +162,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     theme::MUTED()
                                 }));
                         });
-                    crate::components::settings_pages::ptr(ui, &header); if header.clicked() {
+                    crate::geom::record_first("group_header", header.rect()); crate::components::settings_pages::ptr(ui, &header); if header.clicked() {
                         shell.group_expansion.insert(group.name.clone(), !expanded);
                     }
                     if !expanded {

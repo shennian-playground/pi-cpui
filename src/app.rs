@@ -450,6 +450,14 @@ impl Shell {
                 let _ = agent.send_command("get_available_models", "");
                 self.model_label = "…".to_string();
             }
+            if !self.selected_path.is_empty() { let path = self.selected_path.clone();
+                if let Some((input, output, cache, cost)) = crate::lib::pi_rpc_events::file_stats(&path) {
+                    if input + output + cache > 0 {
+                        let (percent, window) = self.stats.map(|s| (s.0, s.1)).unwrap_or((0.0, 0));
+                        self.stats = Some((percent, window, input, output, cache, cost));
+                    }
+                }
+            }
             if self.last_scan.elapsed().as_secs() >= 2 {
                 // Stats go stale/zero when requested before switch_session
                 // lands; refresh on the scan cadence until real numbers.

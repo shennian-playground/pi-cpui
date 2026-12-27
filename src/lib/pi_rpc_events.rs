@@ -646,3 +646,45 @@ fn branch_rows_uncached(path: &str) -> Vec<(usize, String, bool)> {
     }
     out
 }
+
+/// pi-web lib/session-stats.ts computeSessionStats: aggregate usage over
+/// ALL session-file entries (assistant/toolResult messages plus
+/// compaction/branch_summary/usage entries), mtime-cached. Returns
+/// (input, output, cacheRead, cost).
+pub fn file_stats(path: &str) -> Option<(u64, u64, u64, f64)> {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(String, std::time::SystemTime, (u64, u64, u64, f64))>> = Mutex::new(None);
+    let mtime = std::fs::metadata(path).ok()?.modified().ok()?;
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((p, t, v)) = &*guard {
+            if p == path && *t == mtime { return Some(*v); }
+        }
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    let (mut input, mut output, mut cache, mut cost) = (0u64, 0u64, 0u64, 0f64);
+    for line in text.lines() {
+        if !line.contains("\"usage\"") { continue; }
+        let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
+        let ty = match field(&root, "type") { Some(SettingsValue::String(s)) => s.as_str(), _ => "" };
+        let usage = if matches!(ty, "compaction" | "branch_summary" | "usage") {
+            field(&root, "usage")
+        } else if ty == "message" {
+            field(&root, "message").and_then(|m| {
+                let role = match field(m, "role") { Some(SettingsValue::String(s)) => s.as_str(), _ => "" };
+                if role == "assistant" || role == "toolResult" { field(m, "usage") } else { None }
+            })
+        } else { None };
+        if let Some(u) = usage {
+            let num = |k: &str| match field(u, k) { Some(SettingsValue::Number(n)) => *n, _ => 0.0 };
+            input += num("input") as u64;
+            output += num("output") as u64;
+            cache += num("cacheRead") as u64;
+            if let Some(c) = field(u, "cost") {
+                if let Some(SettingsValue::Number(n)) = field(c, "total") { cost += *n; }
+            }
+        }
+    }
+    let v = (input, output, cache, cost);
+    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, v)); }
+    Some(v)
+}

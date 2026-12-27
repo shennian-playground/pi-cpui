@@ -176,6 +176,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "any-lexer"
+version = "0.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8c5d31d0f7572b6c4e9bc8430be7be02dfd196b114db010d1a60d897aab1611"
+dependencies = [
+ "text-scanner",
+]
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -516,6 +525,12 @@ name = "cfg_aliases"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
+
+[[package]]
+name = "char-ranges"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "21eb25e26d7f0447e5334df6cd8800bb1b97512dc0b7af6867123ffe76cfebe6"
 
 [[package]]
 name = "cmake"
@@ -1259,6 +1274,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsonc-to-json"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1eeb1c47c1ee0d119db2a9bf44e3c7cc4c2671584441a14e56e87568a72215d8"
+dependencies = [
+ "any-lexer",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1779,6 +1803,7 @@ name = "pi-cpui"
 version = "0.1.0"
 dependencies = [
  "cpui",
+ "jsonc-to-json",
  "pulldown-cmark",
  "serde",
  "serde_json",
@@ -2356,6 +2381,15 @@ dependencies = [
  "once_cell",
  "rustix 1.1.7",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "text-scanner"
+version = "0.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6aab806faa4214a5370a1d26efa1762aef0863c9cee3b187bfe4815c7db66956"
+dependencies = [
+ "char-ranges",
 ]
 
 [[package]]

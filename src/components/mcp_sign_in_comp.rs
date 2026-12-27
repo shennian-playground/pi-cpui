@@ -7,12 +7,7 @@
 //! loopback listener the page sends it back to; and how it ended. A server with
 //! its own Authorization header does not sign in and gets no row.
 //!
-//! TODO(untranslated): McpSignInRow/McpSignInAuthorize/McpSignInOutcome the
-//! React elements, `OAuthPastePanel` and `ConfigButton`/`ConfigDetailGridRow`
-//! (components/SettingsUi.tsx), `useId`, `useRef` and the `focusIfLost` focus
-//! effects. What is translated: the row's whole state machine — which lines
-//! show, the buttons and their disabled/busy/described-by rules, the phase and
-//! failure texts, the paste panel's props and the outcome's tone.
+//! Done: CPUI sign-in row + poll in settings_pages::mcp_sign_in.
 
 use crate::lib::lib_i18n_format::interpolate_message;
 use crate::lib::lib_i18n_messages_en::message;

@@ -563,6 +563,16 @@ pub fn mcp_sign_in(name: &str) -> String {
             let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
             if let Some(url) = v.get("authorizationUrl").and_then(|u| u.as_str()) {
                 let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+                if let Some(fid) = v.get("flowId").and_then(|u| u.as_str()) {
+                    let base2 = base.clone(); let fid = fid.to_string();
+                    std::thread::spawn(move || {
+                        let a: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(5))).build().into();
+                        for _ in 0..60 { std::thread::sleep(std::time::Duration::from_secs(2));
+                            if let Ok(mut r) = a.get(&format!("{base2}/api/mcp/sign-in/{fid}")).call() {
+                                let t = r.body_mut().read_to_string().unwrap_or_default();
+                                if t.contains("done") || t.contains("error") || t.contains("expired") { break; } } }
+                    });
+                }
                 format!("已打开 {name} 登录页，授权后自动完成")
             } else if let Some(err) = v.get("error").and_then(|u| u.as_str()) {
                 format!("登录失败：{err}")

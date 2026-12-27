@@ -769,7 +769,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                         } else if section == "子代理" {
                             crate::components::settings_pages::agents_detail(ui, &mut shell.cfg);
                         } else if section == "插件" {
-                            crate::components::settings_pages::plugins_detail(ui, &shell.cfg);
+                            crate::components::settings_pages::plugins_detail(ui, &mut shell.cfg);
                         } else if section == "MCP" {
                             crate::components::settings_pages::mcp_detail(ui, &mut shell.cfg);
                         }

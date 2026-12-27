@@ -1,7 +1,7 @@
 //! Settings persistence/write-back, split from settings_pages.rs
 //! (Winc settings layout split pattern: pages vs controls vs save).
 
-use super::settings_pages::CfgState;
+use crate::components::settings_pages::CfgState;
 
 /// Read a JSONC config file as serde_json::Value (comments/trailing commas ok).
 fn read_jsonc_value(path: &str) -> Result<serde_json::Value, String> {
@@ -319,6 +319,14 @@ mod save_tests {
         assert_eq!(delete_provider(&mut cfg), "已删除 Provider zeta");
         assert_eq!(cfg.selected.get("provider"), Some(&0));
         assert_eq!(delete_provider(&mut cfg), "至少需要保留一个 Provider");
+        // Plugins: add two, toggle keys separate, delete clamps.
+        assert_eq!(crate::components::settings_pages::add_plugin(&mut cfg), "已添加插件 plugin-1");
+        assert_eq!(crate::components::settings_pages::add_plugin(&mut cfg), "已添加插件 plugin-2");
+        cfg.toggles.insert("plugin:plugin-1:enabled".into(), false);
+        assert_eq!(cfg.toggle("plugin:plugin-2:enabled", true), true);
+        assert_eq!(crate::components::settings_pages::delete_plugin(&mut cfg), "已删除插件 plugin-2");
+        assert_eq!(cfg.selected.get("插件"), Some(&0));
+        assert!(dir.join("extensions/plugin-1.ts").exists());
         std::env::remove_var("PI_CPUI_AGENT_DIR");
     }
 }

@@ -659,7 +659,7 @@ edit_area(ui, cfg, &format!("agent:{pid}:prompt"), 195, pprompt);
     });
 }
 
-pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
+pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     let exts = extensions_list();
     let (name, path) = exts.get(cfg.sel("插件")).or_else(|| exts.first()).cloned()
         .unwrap_or_else(|| ("（没有插件）".to_string(), String::new()));
@@ -668,6 +668,14 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
             scope_tag(ui, "全局", false);
             ui.text(name.clone()).text_size(14).font_semibold().truncate()
                 .text_color(c(theme::TEXT()));
+            ui.spacer();
+            let key = format!("plugin:{name}:enabled");
+            if toggle_switch(ui, cfg.toggle(&key, true)) { cfg.flip(&key, true); }
+            let (_, dresp) = ui.row().h(28).px(9).rounded(5).border(1, c(theme::BORDER()))
+                .items_center().justify_center().hover(|s| s.bg(c(theme::HOVER())))
+                .children_with_response(|ui| { ui.text("删除").text_size(11).text_color(c(theme::MUTED())); });
+            ptr(ui, &dresp);
+            if dresp.clicked() { cfg.notice = delete_plugin(cfg); }
         });
         crate::geom::record("cfg_detail_header", dh.rect());
         for (label, value, mono) in [
@@ -751,6 +759,7 @@ pub fn list_action(section: &str, cfg: &mut CfgState) -> String {
             }
         }
         "模型" => super::settings_save::add_provider(cfg),
+        "插件" => add_plugin(cfg),
         _ => format!("{section}：需写回本体文件，等确认"),
     }
 }
@@ -1227,3 +1236,53 @@ pub fn general_lang(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
 }
 
 pub use super::settings_save::*;
+
+/// Add plugin-N.ts stub under extensions/, select it.
+pub fn add_plugin(cfg: &mut CfgState) -> String {
+    let agent = crate::agent_dir();
+    let dir = format!("{agent}/extensions");
+    let mut n = 1;
+    while std::path::Path::new(&format!("{dir}/plugin-{n}.ts")).exists() { n += 1; }
+    let path = format!("{dir}/plugin-{n}.ts");
+    let body = "export default function (pi) {}
+";
+    match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, body)) {
+        Ok(_) => {
+            let name = format!("plugin-{n}");
+            if let Some(idx) = extensions_list().iter().position(|(nm, _)| nm == &name) {
+                cfg.selected.insert("插件", idx);
+            }
+            format!("已添加插件 {name}")
+        }
+        Err(e) => format!("添加失败：{e}"),
+    }
+}
+
+/// Delete selected plugin file/dir; selected clamps to neighbour.
+pub fn delete_plugin(cfg: &mut CfgState) -> String {
+    let exts = extensions_list();
+    if exts.is_empty() { return "没有插件可删".to_string(); }
+    let sel = cfg.sel("插件").min(exts.len() - 1);
+    let (name, path) = exts[sel].clone();
+    // Directory package entry path points inside; remove package dir.
+    let agent = crate::agent_dir();
+    let target = if path.starts_with(&format!("{agent}/extensions/")) {
+        let rest = &path[agent.len() + 12..];
+        match rest.split_once('/') {
+            Some((top, _)) if std::path::Path::new(&format!("{agent}/extensions/{top}")).is_dir() =>
+                format!("{agent}/extensions/{top}"),
+            _ => path.clone(),
+        }
+    } else { path.clone() };
+    let res = if std::path::Path::new(&target).is_dir() {
+        std::fs::remove_dir_all(&target)
+    } else { std::fs::remove_file(&target) };
+    match res {
+        Ok(_) => {
+            let left = extensions_list().len();
+            cfg.selected.insert("插件", if left == 0 { 0 } else { sel.min(left - 1) });
+            format!("已删除插件 {name}")
+        }
+        Err(e) => format!("删除失败：{e}"),
+    }
+}

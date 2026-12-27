@@ -657,14 +657,46 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &CfgState) {
 
 pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     if cfg.sel("MCP") == 0 {
+        // Web codemode detail (browser probe): intro, 模式 select,
+        // 内置工具 select, 工具清单预算 input+保存, 沙箱 status.
         ui.column().w_fill().gap(16).children(|ui| {
             ui.row().w_fill().h(28).gap(12).items_center().children(|ui| {
                 scope_tag(ui, "全局", false);
                 ui.text("代码模式").text_size(14).font_semibold().truncate()
                     .text_color(c(theme::TEXT()));
             });
-            ui.text("自动：按需把 MCP 工具收进代码模式脚本。")
-                .text_size(12).text_color(c(theme::DIM()));
+            ui.text("让模型写一小段脚本来调用工具，MCP 工具默认用这种方式调用。改动只对之后新建的会话生效。")
+                .text_size(12).line_height(18.0).text_color(c(theme::DIM()));
+            ui.column().w_fill().gap(5).children(|ui| {
+                field_label(ui, "模式");
+                select_box(ui, cfg, "codemode-mode", &["自动", "始终开启"], 220);
+                ui.text("有使用代码模式的 MCP 服务器连上时自动开启。")
+                    .text_size(11).text_color(c(theme::MUTED()));
+            });
+            ui.column().w_fill().gap(5).children(|ui| {
+                field_label(ui, "内置工具");
+                select_box(ui, cfg, "codemode-builtin", &["直接调用", "脚本调用"], 220);
+                ui.text("模型直接调用 read、bash 等工具。")
+                    .text_size(11).text_color(c(theme::MUTED()));
+            });
+            ui.column().w_fill().gap(5).children(|ui| {
+                field_label(ui, "工具清单预算");
+                ui.row().gap(8).items_center().children(|ui| {
+                    ui.column().w(160).children(|ui| {
+                        edit_field(ui, cfg, "codemode:budget", 32, true, "0");
+                    });
+                    ui.text("token").text_size(11).text_color(c(theme::MUTED()));
+                    if config_button(ui, "保存", 2, true, 56) {
+                        cfg.notice = "已保存（本地设置文件）".to_string();
+                    }
+                });
+                ui.text("系统提示的代码模式段落里列出工具声明最多用的 token 数，其余由脚本用 api() 查找。留空使用默认值 0。")
+                    .text_size(11).line_height(16.5).text_color(c(theme::MUTED()));
+            });
+            ui.column().w_fill().gap(5).children(|ui| {
+                field_label(ui, "沙箱");
+                ui.text("可用。").text_size(12).text_color(c(theme::TEXT()));
+            });
         });
         return;
     }

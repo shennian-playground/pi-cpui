@@ -527,7 +527,7 @@ impl App for Shell {
                 // panel-resize-handle.sidebar-resize-handle: 6px drag
                 // strip, col-resize cursor, width clamped 180..480.
                 if self.sidebar_open {
-                    let (_, hresp) = ui.column().w(6).h_fill()
+                    let (_, hresp) = ui.column().w(6).ml(-6).h_fill()
                         .children_with_response(|_| {});
                     if hresp.hovered() || hresp.pressed() {
                         ui.set_cursor(cpui::CursorIcon::ResizeColumn);

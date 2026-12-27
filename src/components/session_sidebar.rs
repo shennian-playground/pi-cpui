@@ -382,7 +382,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             });
             crate::geom::record("sessions_panel", sessions_resp.rect());
             // panel-resize-handle (row): drag changes files share.
-            let (_, dresp) = ui.column().w_fill().h(6).children_with_response(|_| {});
+            let (_, dresp) = ui.column().w_fill().h(6).mt(-6).children_with_response(|_| {});
             if dresp.hovered() || dresp.pressed() {
                 ui.set_cursor(cpui::CursorIcon::ResizeRow);
             }

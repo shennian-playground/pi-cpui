@@ -547,6 +547,33 @@ fn mcp_sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: u32, muted:
     ptr(ui, &resp); resp.clicked()
 }
 
+
+pub fn mcp_sign_in(name: &str) -> String {
+    // Web flow: POST /api/mcp/sign-in {scope,name} -> flow {phase,authorizationUrl}.
+    // CPUI talks to the local pi-web server (same machine); tokens land in
+    // mcp-auth.json server-side, never in mcp.json.
+    let base = std::env::var("PI_CPUI_WEB_URL").unwrap_or_else(|_| "http://127.0.0.1:30141".to_string());
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(10))).build().into();
+    let body = serde_json::json!({"scope": "global", "name": name}).to_string();
+    match agent.post(&format!("{base}/api/mcp/sign-in"))
+        .header("content-type", "application/json").send(body.as_str()) {
+        Ok(mut resp) => {
+            let text = resp.body_mut().read_to_string().unwrap_or_default();
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            if let Some(url) = v.get("authorizationUrl").and_then(|u| u.as_str()) {
+                let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+                format!("已打开 {name} 登录页，授权后自动完成")
+            } else if let Some(err) = v.get("error").and_then(|u| u.as_str()) {
+                format!("登录失败：{err}")
+            } else {
+                format!("登录 {name}：{}", v.get("phase").and_then(|u| u.as_str()).unwrap_or("已启动"))
+            }
+        }
+        Err(e) => format!("登录失败（pi-web 未运行？）：{e}"),
+    }
+}
+
 pub fn list_action_label(section: &str) -> &'static str {
     match section {
         "模型" => "添加 Provider",
@@ -930,7 +957,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                 ui.column().w_fill().gap(4).children(|ui| {
                     ui.text("未登录。").text_size(12).line_height(18.0).text_color(c(theme::TEXT()));
                     if config_button(ui, "登录", 2, true, 44) {
-                        cfg.notice = format!("登录 {name} 需 OAuth 流程，未接入");
+                        cfg.notice = mcp_sign_in(&name);
                     }
                 });
             });

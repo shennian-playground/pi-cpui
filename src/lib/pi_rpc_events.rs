@@ -292,7 +292,25 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
 /// Display history straight from the session file: switch_session RPC
 /// takes seconds (MCP init), the file is already on disk.
 pub fn rows_from_session_file_tail(path: &str, tail: usize) -> (Vec<ConversationRow>, bool) {
-    let Ok(text) = std::fs::read_to_string(path) else { return (Vec::new(), false) };
+    // True tail read: seek from EOF in chunks until enough message
+    // lines are covered; never read the whole file for a page.
+    let text = {
+        use std::io::{Read, Seek, SeekFrom};
+        let Ok(mut file) = std::fs::File::open(path) else { return (Vec::new(), false) };
+        let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+        let mut chunk: u64 = 1 << 20;
+        loop {
+            let start = len.saturating_sub(chunk);
+            if file.seek(SeekFrom::Start(start)).is_err() { return (Vec::new(), false); }
+            let mut buf = Vec::new();
+            if file.read_to_end(&mut buf).is_err() { return (Vec::new(), false); }
+            let text = String::from_utf8_lossy(&buf).into_owned();
+            let msg_lines = text.matches("\"type\":\"message\"").count()
+                + text.matches("\"type\": \"message\"").count();
+            if start == 0 || msg_lines > tail + 8 { break text; }
+            chunk = chunk.saturating_mul(4);
+        }
+    };
     let mut messages = Vec::new();
     for line in text.lines() {
         let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };

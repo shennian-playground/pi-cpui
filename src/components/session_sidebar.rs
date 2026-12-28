@@ -229,7 +229,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     // Web sidebarBodyHeight = root(752) - header(36) = window - topbar
     // - bottom row(48); files = round(45% of that): at 800 -> 716*0.45
     // = 322, sessions 394 (geom divider y430).
-    let body_h = (ui.window_size().1 - theme::TOP_BAR_H as f32 - 1.0).max(0.0);
+    let bar_h = if lay.mobile { 44.0 } else { theme::TOP_BAR_H as f32 };
+    let body_h = (ui.window_size().1 - bar_h - 1.0).max(0.0);
     let panel_h = (body_h - 48.0).max(0.0);
     // A saved share can be stale or corrupt (window shrank since the
     // drag, hand-edited cfg): sanitize before it reaches layout.

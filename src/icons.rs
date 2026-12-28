@@ -46,6 +46,8 @@ pub enum WebIcon {
     ChevronLeft,
     External,
     MoreDots,
+    MinimapList,
+    CloseX,
     Check,
     Copy,
     File,
@@ -136,6 +138,16 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             for y in [6.0, 12.0, 18.0] {
                 line(p, k, S, color, (3.0, y), (21.0, y));
             }
+        }
+        WebIcon::MinimapList => {
+            for y in [7.0, 12.0, 17.0] {
+                line(p, k, S, color, (3.9, y), (4.1, y));
+                line(p, k, S, color, (8.0, y), (20.0, y));
+            }
+        }
+        WebIcon::CloseX => {
+            line(p, k, S, color, (5.0, 5.0), (19.0, 19.0));
+            line(p, k, S, color, (19.0, 5.0), (5.0, 19.0));
         }
         WebIcon::History => {
             // M3 12a9 9 0 1 0 3-6.7L3 8 / M3 3v5h5 / M12 7v5l3 2

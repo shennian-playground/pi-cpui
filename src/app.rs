@@ -64,6 +64,8 @@ pub struct Shell {
     /// pi-web lib/sidebar-open.ts: mobile sheet state separate
     /// from desktop, defaults closed.
     pub sidebar_open_mobile: bool,
+    pub mobile_more_open: bool,
+    pub mobile_minimap_open: bool,
     pub expanded_tools: std::collections::HashSet<usize>, pub expanded_turns: std::collections::HashSet<usize>,
     last: Instant,
     /// The real agent, when `PI_CPUI_AGENT` names one.
@@ -179,6 +181,8 @@ impl Default for Shell {
             refresh_done_until: None, file_notice: String::new(),
             files_share,
             sidebar_open_mobile: false,
+            mobile_more_open: false,
+            mobile_minimap_open: false,
             expanded_tools: std::collections::HashSet::new(), expanded_turns: std::collections::HashSet::new(),
             last: Instant::now(),
             agent,
@@ -796,10 +800,14 @@ impl App for Shell {
         ui.column().fill().bg(theme::c(theme::BG())).children(|ui| {
             let __t = std::time::Instant::now(); view::topbar(self, ui); crate::frame_log::section("topbar", __t.elapsed());
             ui.row().fill().children(|ui| {
-                let __t = std::time::Instant::now(); view::sidebar(self, ui); crate::frame_log::section("sidebar", __t.elapsed());
+                // Mobile: sidebar is a fixed overlay drawer (below),
+                // never a flex sibling squeezing the chat.
+                if ui.window_size().0 > 640.0 {
+                    let __t = std::time::Instant::now(); view::sidebar(self, ui); crate::frame_log::section("sidebar", __t.elapsed());
+                }
                 // panel-resize-handle.sidebar-resize-handle: 6px drag
                 // strip, col-resize cursor, width clamped 180..480.
-                if self.sidebar_open {
+                if self.sidebar_open && ui.window_size().0 > 640.0 {
                     let (_, hresp) = ui.column().w(12).ml(-12).h_fill()
                         .children_with_response(|_| {});
                     if hresp.hovered() || hresp.pressed() || self.dragging_sidebar {
@@ -907,6 +915,30 @@ impl App for Shell {
             });
         });
 
+        // Mobile sidebar drawer (globals.css max-width:640px):
+        // fixed 280px/max-85vw overlay, rgba(0,0,0,0.4) backdrop
+        // closes on click, shadow 4px 0 20px rgba(0,0,0,0.15).
+        {
+            let (vw, vh) = ui.window_size();
+            if vw <= 640.0 && self.sidebar_open_mobile {
+                let drawer_w = 280.min((vw * 0.85) as i32);
+                let (_, bresp) = ui.column().absolute().left(drawer_w).top(0)
+                    .w((vw as i32 - drawer_w).max(0)).h(vh as i32)
+                    .bg(cpui::Color::hex(0x000000).alpha(0.4))
+                    .children_with_response(|_| {});
+                if bresp.clicked() {
+                    self.sidebar_open_mobile = false;
+                }
+                ui.column().absolute().left(0).top(0)
+                    .w(drawer_w).h(vh as i32)
+                    .bg(theme::c(theme::PANEL()))
+                    .shadow(20, 0, cpui::Color::hex(0x000000).alpha(0.15))
+                    .children(|ui| {
+                        crate::components::app_shell::sidebar_header(self, ui, drawer_w, 44);
+                        view::sidebar(self, ui);
+                    });
+            }
+        }
         // Right panel overlay modes (globals.css): expanded fixed
         // inset 0; <=640 fixed full width; 641..959 fixed right
         // min(560, 100vw-48) over a rgba(0,0,0,0.24) backdrop that

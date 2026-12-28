@@ -116,9 +116,8 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
     let compact = width_f64 < SPLIT_PANEL_MIN_WIDTH;
     let sidebar_w = if mobile {
         if shell.sidebar_open_mobile {
-            ((width as i32 - 40).min(SIDEBAR_MAX_WIDTH as i32))
-                .max(SIDEBAR_DEFAULT_WIDTH as i32)
-                .min((width as i32 - 40).max(0))
+            // globals.css max-width:640px drawer: 280px, max 85vw.
+            280.min((width * 0.85) as i32)
         } else {
             0
         }
@@ -144,7 +143,7 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
             .unwrap_or_else(|| get_default_right_panel_width(width_f64));
         want.clamp(300.0, max_w.max(300.0)) as i32
     };
-    let avail = width as i32 - sidebar_w - right_w
+    let avail = width as i32 - if mobile { 0 } else { sidebar_w } - right_w
         - if minimap { theme::MINIMAP_W + 10 } else { 0 }
         - 32;
     // Settings 聊天内容宽度 slider (cfg chat-width pct, web range

@@ -1163,9 +1163,22 @@ fn top_cell_web(
     fixed_w: i32,
     icon_size: f32,
 ) -> bool {
+    top_cell_web_h(ui, label, icon, disabled, fixed_w, icon_size, 36)
+}
+
+/// Cell height = --top-bar-height: 36 desktop, 44 mobile/coarse.
+fn top_cell_web_h(
+    ui: &mut Ui<'_>,
+    label: &str,
+    icon: crate::icons::WebIcon,
+    disabled: bool,
+    fixed_w: i32,
+    icon_size: f32,
+    cell_h: i32,
+) -> bool {
     let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
     // sidebar.css cell borders: new left+right, debug left, others right.
-    let row = ui.row().h(36).gap(6).items_center().justify_center();
+    let row = ui.row().h(cell_h).gap(6).items_center().justify_center();
     let row = match icon {
         crate::icons::WebIcon::Plus => row.border_l(1, c(theme::BORDER())).border_r(1, c(theme::BORDER())),
         crate::icons::WebIcon::Debug => row.border_l(1, c(theme::BORDER())),
@@ -1178,7 +1191,7 @@ fn top_cell_web(
     let row = if fixed_w > 0 {
         row.w(fixed_w)
     } else if label.is_empty() {
-        row.w(36)
+        row.w(cell_h)
     } else {
         row.px(12)
     };
@@ -1197,6 +1210,9 @@ fn top_cell_web(
             crate::icons::WebIcon::PanelRight => "显示文件面板",
             crate::icons::WebIcon::PanelLeft => "隐藏侧栏",
             crate::icons::WebIcon::Menu => "显示侧栏",
+            crate::icons::WebIcon::MoreDots => "更多控件",
+            crate::icons::WebIcon::CloseX => "关闭",
+            crate::icons::WebIcon::MinimapList => "打开目录",
             _ => "",
         } };
         if !tip.is_empty() { ui.tooltip(&resp, tip); }
@@ -1228,6 +1244,19 @@ fn top_cell_web_state(
     fixed_w: i32,
     icon_size: f32,
 ) -> bool {
+    top_cell_web_state_h(ui, label, icon, disabled, active, fixed_w, icon_size, 36)
+}
+
+fn top_cell_web_state_h(
+    ui: &mut Ui<'_>,
+    label: &str,
+    icon: crate::icons::WebIcon,
+    disabled: bool,
+    active: bool,
+    fixed_w: i32,
+    icon_size: f32,
+    cell_h: i32,
+) -> bool {
     let color = if disabled {
         0x5c5c5c
     } else if active {
@@ -1235,7 +1264,7 @@ fn top_cell_web_state(
     } else {
         theme::MUTED()
     };
-    let cell = ui.column().w(fixed_w).h(36);
+    let cell = ui.column().w(fixed_w).h(cell_h);
     let cell = match icon {
         crate::icons::WebIcon::Search => cell,
         crate::icons::WebIcon::Clock => cell.border_l(1, c(theme::BORDER())),
@@ -1258,7 +1287,7 @@ fn top_cell_web_state(
                 .children(|_| {});
             ui.row()
                 .w_fill()
-                .h(34)
+                .h(cell_h - 2)
                 .gap(6)
                 .items_center()
                 .justify_center()
@@ -1787,11 +1816,41 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
     });
 }
 
+/// Sidebar header zone (sidebar.css .sidebar-header), shared by the
+/// desktop top bar and the mobile drawer (AppShell sidebarContent).
+pub fn sidebar_header(shell: &mut Shell, ui: &mut Ui<'_>, w: i32, bar_h: i32) {
+    ui.row().w(w.max(0)).h(bar_h).items_center().bg(c(theme::PANEL()))
+        .border_b(1, c(theme::BORDER())).children(|ui| {
+        ui.row().ml(7).px(4).layout_priority(5.0).items_center().children(|ui| {
+            ui.text("Pi Web").truncate().text_size(15).font_bold().mono();
+        });
+        ui.spacer();
+        let cell = if bar_h > 36 { 44 } else { 36 };
+        let (new_label, new_w) = if w < 208 { ("", cell) } else { ("新建", 66) };
+        if top_cell_web_h(ui, new_label, crate::icons::WebIcon::Plus, false, new_w, 12.0, bar_h) {
+            shell.new_session();
+            shell.sidebar_open_mobile = false;
+        }
+        if top_cell_web_state_h(ui, "", crate::icons::WebIcon::Search, false, shell.search_open, cell, 16.0, bar_h) {
+            shell.search_open = !shell.search_open;
+            if !shell.search_open {
+                shell.search_query.clear();
+            }
+        }
+        if top_cell_web_state_h(ui, "", crate::icons::WebIcon::Clock, false, shell.list_recent, cell, 15.0, bar_h) {
+            shell.list_recent = !shell.list_recent;
+        }
+    });
+}
+
 pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let _fps = shell.fps;
     let lay = layout(ui, shell);
     let is_mobile = lay.mobile;
+    // hooks/useIsMobile: narrow = max-width 480px (More collapse).
+    let narrow = is_mobile && lay.width <= 480.0;
     let bar_h = if is_mobile { 44 } else { theme::TOP_BAR_H };
+    let cell_outer = bar_h;
     let icon_size = if is_mobile { 16 } else { 13 };
     let title_owned;
     let title = if shell.groups.is_empty() {
@@ -1821,45 +1880,25 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             // New/search/sort cells divided by 1px lines.
             // Collapsed sidebar: header zone must not render at all,
             // a w(0) row still paints its children over the cells.
-            if lay.sidebar_w > 0 {
-            ui.row().w(lay.sidebar_w.max(0)).h(bar_h).items_center().children(|ui| {
-                ui.row().ml(7).px(4).layout_priority(5.0).items_center().children(|ui| {
-                    ui.text("Pi Web").truncate().text_size(15).font_bold().mono();
-                });
-                ui.spacer();
-                // sidebar css: new 68 wide incl 1px borders (12+12+6+24+12
-                // content 66); search 36 borderless; list-mode 36 incl
-                // border-left. No line after the last cell.
-                let (new_label, new_w) = if lay.sidebar_w < 208 { ("", 36) } else { ("新建", 66) };
-                if top_cell_web(ui, new_label, crate::icons::WebIcon::Plus, false, new_w, 12.0) {
-                    shell.new_session();
-                }
-                // sidebar.css: search/list-mode toggles have no side
-                // borders; active = accent top line + bg-selected.
-                if top_cell_web_active(ui, "", crate::icons::WebIcon::Search, shell.search_open, 36, 16.0) {
-                    shell.search_open = !shell.search_open;
-                    if !shell.search_open {
-                        shell.search_query.clear();
-                    }
-                }
-                if top_cell_web_active(ui, "", crate::icons::WebIcon::Clock, shell.list_recent, 36, 15.0) {
-                    // sidebar.listRecent: projects <-> recent-by-date.
-                    shell.list_recent = !shell.list_recent;
-                }
-            });
+            if lay.sidebar_w > 0 && !is_mobile {
+                sidebar_header(shell, ui, lay.sidebar_w, bar_h);
             }
             // The panel toggle: 36 outer incl its 1px right border; open shows
             // the panel-left svg 16, closed the 18px hamburger (AppShell:2774).
-            let sidebar_toggle_icon = if shell.sidebar_open {
+            let sidebar_shown = if is_mobile { shell.sidebar_open_mobile } else { shell.sidebar_open };
+            let sidebar_toggle_icon = if sidebar_shown {
                 crate::icons::WebIcon::PanelLeft
             } else {
                 crate::icons::WebIcon::Menu
             };
-            let sidebar_toggle_size = if shell.sidebar_open { 16.0 } else { 18.0 };
-            if top_cell_web(ui, "", sidebar_toggle_icon, false, 35, sidebar_toggle_size) {
+            let sidebar_toggle_size = if sidebar_shown { 16.0 } else { 18.0 };
+            if top_cell_web_h(ui, "", sidebar_toggle_icon, false, cell_outer, sidebar_toggle_size, bar_h) {
                 toggle_sidebar(shell, is_mobile);
             }
-            if !is_mobile {
+            {
+                // Mobile toolbar (AppShell mobileToolbar): narrow keeps
+                // Agents + More, the rest move into the More strip;
+                // 481..640 shows the whole icon row. Desktop as before.
                 // The chat's actions, then the panels they open. A compact bar
                 // keeps the icons and drops the words.
                 let actions: [(&str, IconName, Option<TopPanel>); 6] = [
@@ -1872,8 +1911,12 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ];
                 // Narrow bar: cells keep icons, drop words (web compact
                 // bar), else fixed widths compress and overlap.
-                let compact_cells = lay.width - (lay.sidebar_w.max(0) as f32) < 700.0;
+                let compact_cells = is_mobile
+                    || lay.width - (lay.sidebar_w.max(0) as f32) < 700.0;
                 for (label, icon, panel) in actions {
+                    if narrow && label != "Agents" {
+                        continue;
+                    }
                     // getAgentsBadge: member count on the Agents cell.
                     let agents_label;
                     let shown = if compact_cells { "" } else if label == "Agents" {
@@ -1885,7 +1928,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
 
                     // Web cell widths are border-box incl their 1px right
                     // border: content = outer - 1, then vsep.
-                    let cell_w = if compact_cells { 36 } else { match label {
+                    let cell_w = if is_mobile { cell_outer } else if compact_cells { 36 } else { match label {
                         "完整历史" => 86,
                         "生成标题" => 87,
                         "Agents" => 77,
@@ -1900,11 +1943,11 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         "系统" => crate::icons::WebIcon::System,
                         _ => crate::icons::WebIcon::Tools,
                     };
-                    let cell_icon_size = match label {
+                    let cell_icon_size = if is_mobile { 16.0 } else { match label {
                         "完整历史" | "系统" | "工具" => 12.0,
                         _ => 13.0,
-                    };
-                    let clicked = top_cell_web_state(
+                    } };
+                    let clicked = top_cell_web_state_h(
                         ui,
                         shown,
                         cell_icon,
@@ -1912,6 +1955,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         cell_active,
                         cell_w,
                         cell_icon_size,
+                        bar_h,
                     );
                     if clicked {
                         match label {
@@ -1924,11 +1968,22 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 active_top_panel(),
                                 panel,
                                 is_mobile,
-                                false,
+                                narrow,
                                 false,
                             );
                             set_active_top_panel(toggle.panel);
                         }
+                    }
+                }
+                if narrow {
+                    let more_icon = if shell.mobile_more_open {
+                        crate::icons::WebIcon::CloseX
+                    } else {
+                        crate::icons::WebIcon::MoreDots
+                    };
+                    let more_size = if shell.mobile_more_open { 15.0 } else { 17.0 };
+                    if top_cell_web_state_h(ui, "", more_icon, false, shell.mobile_more_open, cell_outer, more_size, bar_h) {
+                        shell.mobile_more_open = !shell.mobile_more_open;
                     }
                 }
             }
@@ -1942,10 +1997,8 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .text_color(c(theme::TEXT()));
                 ui.spacer();
             }
-            if shows_debug_button(true) {
-                // Debug: 36 outer incl its 1px left border (spacer sits
-                // before it; the cell is right-aligned).
-                if top_cell_web(ui, "", crate::icons::WebIcon::Debug, false, 35, 13.0) {
+            if shows_debug_button(true) && !narrow {
+                if top_cell_web_h(ui, "", crate::icons::WebIcon::Debug, false, cell_outer, if is_mobile { 16.0 } else { 13.0 }, bar_h) {
                     let toggle =
                         toggle_top_panel(active_top_panel(), TopPanel::Debug, is_mobile, false, false);
                     set_active_top_panel(toggle.panel);
@@ -1980,7 +2033,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             let has_context = !context_text.is_empty() && !shell.messages.is_empty();
             // The stats button only exists with an open session showing data
             // (new-session page: renderSessionStatsButton returns null).
-            let show_stats = !is_mobile && !shell.messages.is_empty()
+            let show_stats = !shell.messages.is_empty()
                 && (shell.stats.is_some() || has_context);
             let actions_w = if is_mobile { 0 } else { 383 };
             let debug_w = if shows_debug_button(true) { 36 } else { 0 };
@@ -2058,14 +2111,52 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             });
             }
-            // Right panel toggle (AppShell renderMainFileToggle): 36 outer
-            // incl its 1px left border; open = bg-selected + text color.
-            if top_cell_web(ui, "", crate::icons::WebIcon::PanelRight, false, 35, 16.0) {
+            if is_mobile {
+                // renderMinimapToggle: mobile only, disabled with no turns.
+                let has_turns = shell.messages.iter().any(|m| m.role == crate::model::Role::User);
+                if top_cell_web_state_h(ui, "", crate::icons::WebIcon::MinimapList, !has_turns, shell.mobile_minimap_open, cell_outer, 16.0, bar_h) {
+                    shell.mobile_minimap_open = !shell.mobile_minimap_open;
+                }
+            }
+            // Right panel toggle (AppShell renderMainFileToggle).
+            if top_cell_web_h(ui, "", crate::icons::WebIcon::PanelRight, false, cell_outer, 16.0, bar_h) {
                 shell.toggle_right_panel(is_mobile);
             }
             let _ = icon_size;
         });
     crate::geom::record("topbar", topbar_resp.rect());
+    if narrow && shell.mobile_more_open {
+        // #mobile-toolbar-actions: absolute strip right of toggle+
+        // Agents+More (3*44), actions+debug, panel bg, shadow.
+        let vw = lay.width as i32;
+        ui.row().absolute().left(132).top(0).w((vw - 132).max(0)).h(44)
+            .bg(c(theme::PANEL()))
+            .children(|ui| {
+                let strip: [(&str, crate::icons::WebIcon, Option<TopPanel>); 6] = [
+                    ("完整历史", crate::icons::WebIcon::History, None),
+                    ("生成标题", crate::icons::WebIcon::Edit, None),
+                    ("分支", crate::icons::WebIcon::Changes, Some(TopPanel::Branches)),
+                    ("系统", crate::icons::WebIcon::System, Some(TopPanel::System)),
+                    ("工具", crate::icons::WebIcon::Tools, Some(TopPanel::Tools)),
+                    ("调试", crate::icons::WebIcon::Debug, Some(TopPanel::Debug)),
+                ];
+                for (label, icon, panel) in strip {
+                    let active = panel.is_some() && active_top_panel() == panel;
+                    if top_cell_web_state_h(ui, "", icon, shell.messages.is_empty(), active, 44, 16.0, 44) {
+                        match label {
+                            "完整历史" => shell.reload_history(),
+                            "生成标题" => shell.generate_title(),
+                            _ => {}
+                        }
+                        if let Some(panel) = panel {
+                            let toggle = toggle_top_panel(active_top_panel(), panel, true, true, false);
+                            set_active_top_panel(toggle.panel);
+                        }
+                        shell.mobile_more_open = false;
+                    }
+                }
+            });
+    }
 }
 
 #[cfg(test)]

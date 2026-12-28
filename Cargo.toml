@@ -25,6 +25,7 @@ serde_json = "1.0.157"
 serde_yml = "0.0.13"
 # SVG path 解析（resvg 同款），段转换/弧线转 cubic 保留自有几何。
 svgtypes = "0.16.2"
+syntect = { version = "5.3.0", default-features = false, features = ["parsing", "default-syntaxes", "regex-fancy"] }
 # 导入模型 GET /models，替代 shell curl；带 rustls TLS 栈。
 ureq = "3.6.1"
 

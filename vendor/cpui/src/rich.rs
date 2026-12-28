@@ -56,6 +56,8 @@ pub(crate) struct Look {
     pub(crate) font: Font,
     pub(crate) color: Color,
     pub(crate) background: Option<Color>,
+    /// 1px ring drawn around the background (inline code pill).
+    pub(crate) border: Option<Color>,
     /// Room on each side of the text, inside the background.
     pub(crate) pad: f32,
     pub(crate) radius: f32,
@@ -84,6 +86,7 @@ impl Run {
                 font: Font::ui(0.0),
                 color: Color::hex(0),
                 background: None,
+                border: None,
                 pad: 0.0,
                 radius: 0.0,
                 underline: 0.0,
@@ -567,6 +570,12 @@ pub(crate) fn paint(
         if let Some(bg) = look.background {
             let rect = box_of(piece);
             let r = look.radius.min(rect.h / 2.0);
+            if let Some(border) = look.border {
+                let outer = Rect::new(rect.x - 1.0, rect.y - 1.0, rect.w + 2.0, rect.h + 2.0);
+                let (left, right) = (piece.pads.0 > 0.0, piece.pads.1 > 0.0);
+                let (l, rr) = (if left { r + 1.0 } else { 0.0 }, if right { r + 1.0 } else { 0.0 });
+                frame.rect_clipped(outer, [l, rr, rr, l], border, clip);
+            }
             // A run broken across lines is square where it breaks.
             let (left, right) = (piece.pads.0 > 0.0, piece.pads.1 > 0.0);
             let (l, rr) = (if left { r } else { 0.0 }, if right { r } else { 0.0 });

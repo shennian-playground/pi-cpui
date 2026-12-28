@@ -1062,6 +1062,10 @@ fn look(run: &Run, t: &Theme, size: f32, color: Color, inherited: InheritedFont)
         font,
         color: run.color.unwrap_or(ink),
         background: run.background.or(background),
+        border: match run.kind {
+            RunKind::Code => Some(t.border),
+            _ => None,
+        },
         pad,
         radius,
         underline: if run.underline { 1.0 } else { underline },

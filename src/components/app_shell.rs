@@ -1356,15 +1356,20 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .items_center().children(|ui| {
                 for tab in &tabs {
                     let is_active = active.as_deref() == Some(tab.as_str());
-                    let name = get_file_name(tab);
+                    let name = if let Some(agent_path) = tab.strip_prefix("agent:") {
+                        let (_, title) = crate::lib::pi_rpc_events::session_active_ms_and_title(agent_path);
+                        if title.is_empty() { "Side chat".to_string() } else { title }
+                    } else {
+                        get_file_name(tab)
+                    };
                     let (_, resp) = ui.row().h(theme::TOP_BAR_H).px(10).gap(6)
                         .items_center()
                         .bg(c(if is_active { theme::BG() } else { theme::PANEL() }))
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            crate::icons::draw(ui, crate::icons::WebIcon::File, 14.0,
+                            crate::icons::draw(ui, if tab.starts_with("agent:") { crate::icons::WebIcon::MessagePlus } else { crate::icons::WebIcon::File }, 14.0,
                                 c(if is_active { theme::TEXT() } else { theme::DIM() }));
-                            ui.text(name).text_size(12).truncate()
+                            ui.text(&name).text_size(12).truncate()
                                 .text_color(c(if is_active { theme::TEXT() } else { theme::MUTED() }));
                         });
                     crate::components::settings_pages::ptr(ui, &resp);
@@ -1431,6 +1436,9 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .text_color(c(theme::DIM()));
                         });
                 }
+                Some(path) if path.starts_with("agent:") => {
+                    agent_tab_view(shell, ui, &path["agent:".len()..], width)
+                }
                 Some(path) => file_viewer(shell, ui, path, width),
             }
         });
@@ -1496,6 +1504,45 @@ fn file_language(path: &str) -> &'static str {
 /// FileViewer: toolbar (padding 5px 12px, gap 8, 11px text-dim, mono
 /// relative path, "{lang} · {n} lines" meta, live dot, edit/@/wrap/
 /// download icon buttons) over the source with a line-number gutter.
+/// An agent tab's body: the member session's transcript (tail), with a
+/// way into the main chat. Sending happens in the main chat for now.
+fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, _panel_w: i32) {
+    let (rows, _) = crate::lib::pi_rpc_events::rows_from_session_file_tail(path, 60);
+    let mut open_main = false;
+    ui.column().w_fill().h_fill().children(|ui| {
+        ui.row().w_fill().px(12).py(6).gap(8).items_center()
+            .border_b(1, c(theme::BORDER()))
+            .children(|ui| {
+                ui.text("Agent 会话").text_size(11).text_color(c(theme::DIM()));
+                ui.spacer();
+                let (_, resp) = ui.row().px(8).py(3).rounded(6)
+                    .bg(c(theme::SELECTED()))
+                    .children_with_response(|ui| {
+                        ui.text("在主聊天打开").text_size(11).text_color(c(theme::TEXT()));
+                    });
+                crate::components::settings_pages::ptr(ui, &resp);
+                if resp.clicked() { open_main = true; }
+            });
+        ui.column().w_fill().px(12).py(8).gap(8).children(|ui| {
+            for row in rows.iter().rev().take(30).rev() {
+                let (label, text) = match row {
+                    crate::lib::pi_rpc_events::ConversationRow::User { text, .. } => ("你", text.clone()),
+                    crate::lib::pi_rpc_events::ConversationRow::Assistant { text, .. } => ("Agent", text.clone()),
+                    _ => continue,
+                };
+                if text.trim().is_empty() { continue }
+                ui.column().gap(2).children(|ui| {
+                    ui.text(label).text_size(11).font_bold().text_color(c(theme::MUTED()));
+                    ui.text(&text).text_size(12).text_color(c(theme::TEXT()));
+                });
+            }
+        });
+    });
+    if open_main {
+        shell.select_session(&path.to_string());
+    }
+}
+
 fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
     let (line_count, binary, _) = file_cache_load(path);
     let cwd = shell.files_cwd();

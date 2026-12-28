@@ -3293,7 +3293,7 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                         if side_resp.clicked() {
                             // handleNewSideChat: fork into a side chat, open it.
                             if let Ok(path) = crate::lib::pi_rpc_events::create_side_session(&root_path.clone()) {
-                                shell.select_session(&path);
+                                shell.open_agent_tab(&path);
                             }
                         }
                     });
@@ -3379,6 +3379,18 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::components::settings_pages::ptr(ui, &row_resp);
                             if row_resp.clicked() {
                                 shell.select_session(&member.path.clone());
+                            }
+                            let tab_shown = shell.file_tabs.iter().any(|t| t == &format!("agent:{}", member.path));
+                            let (_, tab_resp) = ui.column().w(36).border_l(1, c(theme::BORDER()))
+                                .items_center().justify_center()
+                                .bg(c(if tab_shown { theme::SELECTED() } else { theme::PANEL() }))
+                                .children_with_response(|ui| {
+                                    crate::icons::draw(ui, crate::icons::WebIcon::PanelRight, 14.0,
+                                        c(if tab_shown { theme::ACCENT() } else { theme::MUTED() }));
+                                });
+                            crate::components::settings_pages::ptr(ui, &tab_resp);
+                            if tab_resp.clicked() {
+                                shell.toggle_agent_tab(&member.path.clone());
                             }
                             let armed = DELETE_ARMED.with(|a| a.borrow().as_str() == member.path);
                             let (_, del_resp) = ui.column().w(36).border_l(1, c(theme::BORDER()))

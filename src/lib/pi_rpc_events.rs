@@ -1029,6 +1029,38 @@ pub fn family_root_path(selected_path: &str) -> String {
     }
 }
 
+/// sideChatNameFrom (lib/session-family.ts): a side chat's first real
+/// message names it (first line, 40 code points), replacing "Side chat".
+pub fn rename_side_on_first_message(path: &str, text: &str) {
+    let trimmed = text.trim();
+    if trimmed.starts_with('/') || trimmed.starts_with('!') { return }
+    let line = trimmed.lines().next().unwrap_or("").trim();
+    if line.is_empty() { return }
+    let points: Vec<char> = line.chars().collect();
+    let name = if points.len() > 40 {
+        format!("{}…", points[..40].iter().collect::<String>().trim_end())
+    } else {
+        line.to_string()
+    };
+    let Ok(content) = std::fs::read_to_string(path) else { return };
+    if !content.contains("\"pi-web:side\"") { return }
+    let (_, current) = session_active_ms_and_title(path);
+    if !current.is_empty() && current != "Side chat" { return }
+    let last_id = content.lines().rev().find_map(|l| {
+        crate::lib::global_settings_file::parse_json_value(l).ok()
+            .map(|r| text_of(field(&r, "id"))).filter(|id| !id.is_empty())
+    }).unwrap_or_default();
+    let esc = crate::lib::builtin_extensions::json_string;
+    let entry = format!(
+        "{{\"type\":\"session_info\",\"id\":{},\"parentId\":{},\"timestamp\":{},\"name\":{}}}\n",
+        esc(&random_hex(4)), esc(&last_id), esc(&iso_now()), esc(&name)
+    );
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(path) {
+        let _ = f.write_all(entry.as_bytes());
+    }
+}
+
 /// deleteFamilyMember: remove the member's session file.
 pub fn delete_family_member(path: &str) -> Result<(), String> {
     std::fs::remove_file(path).map_err(|e| e.to_string())

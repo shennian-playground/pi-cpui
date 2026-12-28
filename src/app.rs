@@ -326,6 +326,7 @@ impl Shell {
             return;
         }
         self.input.clear();
+        crate::lib::pi_rpc_events::rename_side_on_first_message(&self.selected_path.clone(), &text);
         if let Some(agent) = &self.agent {
             let fields = message_fields(&text);
             let _ = agent.send_command("steer", &fields);
@@ -342,6 +343,7 @@ impl Shell {
             return;
         }
         self.input.clear();
+        crate::lib::pi_rpc_events::rename_side_on_first_message(&self.selected_path.clone(), &text);
         if let Some(agent) = &self.agent {
             let command = if self.conversation.agent_running {
                 "follow_up"
@@ -1001,6 +1003,26 @@ impl Shell {
         }
         self.active_file_tab = Some(path);
         self.right_panel_open = true;
+    }
+
+    /// Agent tabs (AppShell agentTabs): a member session as a right-panel
+    /// tab, id `agent:<path>`, beside the file tabs.
+    pub fn open_agent_tab(&mut self, path: &str) {
+        let id = format!("agent:{path}");
+        if !self.file_tabs.contains(&id) {
+            self.file_tabs.push(id.clone());
+        }
+        self.active_file_tab = Some(id);
+        self.right_panel_open = true;
+    }
+
+    pub fn toggle_agent_tab(&mut self, path: &str) {
+        let id = format!("agent:{path}");
+        if self.file_tabs.contains(&id) {
+            self.close_file_tab(&id);
+        } else {
+            self.open_agent_tab(path);
+        }
     }
 
     /// AppShell handleCloseFileTab (file kind): drop the tab, the

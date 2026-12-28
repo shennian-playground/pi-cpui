@@ -4233,14 +4233,23 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
                         ToolState::Pending => theme::MUTED(),
                         ToolState::Done => theme::SUCCESS(),
                     }));
-                ui.text(detail.clone())
-                    .mono()
-                    .truncate()
-                    .text_size(11)
-                    .text_color(c(theme::DIM()));
-                ui.spacer();
+                ui.column().w_fill().children(|ui| {
+                    ui.text(detail.clone())
+                        .mono()
+                        .truncate()
+                        .text_size(11)
+                        .text_color(c(theme::DIM()));
+                });
                 if !duration.is_empty() {
-                    ui.text(duration).text_size(11).text_color(c(theme::DIM()));
+                    // MessageView time span: fontSize 10, marginLeft
+                    // auto, whiteSpace nowrap — never wraps.
+                    let w = duration.chars().count() as i32 * 6 + 4;
+                    ui.column().w(w).items_end().children(|ui| {
+                        ui.text(duration)
+                            .text_size(10)
+                            .truncate()
+                            .text_color(c(theme::DIM()));
+                    });
                 }
                 ui.icon(if expanded {
                     IconName::ChevronDown

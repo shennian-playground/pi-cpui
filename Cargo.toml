@@ -32,7 +32,8 @@ ureq = "3.6.1"
 # Fastest iteration on Optane (target stays here, write freely; never CARGO_TARGET_DIR to big disk).
 # codegen-units 64: 256 bloated target to 8.2G.
 [profile.dev]
-opt-level = 1
+# Runtime speed first (user 2026-12-28): max opt even in dev.
+opt-level = 3
 incremental = true
 debug = 0
 codegen-units = 64
@@ -46,7 +47,7 @@ codegen-units = 16
 # Winc-style: deps optimized even in dev (their measured target 1.4->0.9GB,
 # test build 29->24s); own crate stays opt0 for fastest iteration.
 [profile.dev.package."*"]
-opt-level = 2
+opt-level = 3
 debug = false
 
 [lints.rust]

@@ -132,7 +132,19 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
     let minimap = !mobile;
     // Web transcript/composer inner: minimap room 36 + scrollbar gutter 10
     // + side padding 32 (ChatWindow.tsx scrollbar-subtle [scrollbar-gutter:stable]).
-    let avail = width as i32 - sidebar_w
+    // Right panel (AppShell rightPanel) is a fixed-width flex sibling:
+    // the chat column shrinks by its width when open.
+    let right_w = if !shell.right_panel_open {
+        0
+    } else if shell.right_panel_expanded {
+        (width as i32 - sidebar_w).max(300)
+    } else {
+        let max_w = get_right_panel_max_width(width_f64, shell.sidebar_open, sidebar_w as f64);
+        let want = shell.right_panel_width
+            .unwrap_or_else(|| get_default_right_panel_width(width_f64));
+        want.clamp(300.0, max_w.max(300.0)) as i32
+    };
+    let avail = width as i32 - sidebar_w - right_w
         - if minimap { theme::MINIMAP_W + 10 } else { 0 }
         - 32;
     // Settings 聊天内容宽度 slider (cfg chat-width pct, web range

@@ -1232,6 +1232,284 @@ fn toggle_sidebar(shell: &mut Shell, is_mobile: bool) {
 /// System prompt, Tools, Session info, Debug) are other components' views; the
 /// bar only decides which button is pressed and where its panel would open
 /// (`top_panel_position`).
+/// The right panel (AppShell right-panel-container): tab bar (TabBar +
+/// expand + hide buttons, height = --top-bar-height, bg-panel, bottom
+/// border) over the active FileViewer; empty state is files.noneOpen
+/// centred, 12px text-dim. Width: dragged width or
+/// getDefaultRightPanelWidth, clamped 300..getRightPanelMaxWidth;
+/// expanded takes everything right of the sidebar.
+pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
+    let lay = layout(ui, shell);
+    let vw = lay.width as i32;
+    let width = if shell.right_panel_expanded {
+        (vw - lay.sidebar_w).max(300)
+    } else {
+        let max_w = crate::lib::panel_layout::get_right_panel_max_width(
+            lay.width as f64,
+            shell.sidebar_open,
+            lay.sidebar_w as f64,
+        );
+        let want = shell.right_panel_width.unwrap_or_else(|| {
+            crate::lib::panel_layout::get_default_right_panel_width(lay.width as f64)
+        });
+        want.clamp(300.0, max_w.max(300.0)) as i32
+    };
+    let tabs = shell.file_tabs.clone();
+    let active = shell.active_file_tab.clone();
+    let mut select: Option<String> = None;
+    let mut close: Option<String> = None;
+    let mut toggle_expand = false;
+    let mut hide = false;
+    ui.row().w(width).h_fill().children(|ui| {
+        ui.column().w(1).h_fill().bg(c(theme::BORDER())).children(|_| {});
+        ui.column().w(width - 1).h_fill().bg(c(theme::BG())).children(|ui| {
+            // Tab bar.
+            ui.row().w_fill().h(theme::TOP_BAR_H).bg(c(theme::PANEL()))
+                .items_center().children(|ui| {
+                for tab in &tabs {
+                    let is_active = active.as_deref() == Some(tab.as_str());
+                    let name = get_file_name(tab);
+                    let (_, resp) = ui.row().h(theme::TOP_BAR_H).px(10).gap(6)
+                        .items_center()
+                        .bg(c(if is_active { theme::BG() } else { theme::PANEL() }))
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::File, 14.0,
+                                c(if is_active { theme::TEXT() } else { theme::DIM() }));
+                            ui.text(name).text_size(12).truncate()
+                                .text_color(c(if is_active { theme::TEXT() } else { theme::MUTED() }));
+                        });
+                    crate::components::settings_pages::ptr(ui, &resp);
+                    if resp.clicked() {
+                        select = Some(tab.clone());
+                    }
+                    let (_, xresp) = ui.row().w(18).h(theme::TOP_BAR_H)
+                        .items_center().justify_center()
+                        .bg(c(if is_active { theme::BG() } else { theme::PANEL() }))
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.text("×").text_size(13)
+                                .text_color(c(theme::MUTED()));
+                        });
+                    crate::components::settings_pages::ptr(ui, &xresp);
+                    if xresp.clicked() {
+                        close = Some(tab.clone());
+                    }
+                    ui.column().w(1).h(theme::TOP_BAR_H).bg(c(theme::BORDER())).children(|_| {});
+                }
+                ui.spacer();
+                let (_, eresp) = ui.row().w(35).h(theme::TOP_BAR_H)
+                    .items_center().justify_center()
+                    .hover(|s| s.bg(c(theme::HOVER())))
+                    .children_with_response(|ui| {
+                        crate::icons::draw(ui,
+                            if shell.right_panel_expanded {
+                                crate::icons::WebIcon::Shrink
+                            } else {
+                                crate::icons::WebIcon::External
+                            },
+                            16.0, c(theme::MUTED()));
+                    });
+                crate::components::settings_pages::ptr(ui, &eresp);
+                if eresp.clicked() {
+                    toggle_expand = true;
+                }
+                let (_, hresp) = ui.row().w(35).h(theme::TOP_BAR_H)
+                    .items_center().justify_center()
+                    .hover(|s| s.bg(c(theme::HOVER())))
+                    .children_with_response(|ui| {
+                        crate::icons::draw(ui, crate::icons::WebIcon::PanelRight, 16.0,
+                            c(theme::TEXT()));
+                    });
+                crate::components::settings_pages::ptr(ui, &hresp);
+                if hresp.clicked() {
+                    hide = true;
+                }
+            });
+            ui.separator();
+            match &active {
+                None => {
+                    ui.column().w_fill().h_fill().items_center().justify_center()
+                        .children(|ui| {
+                            ui.text("没有打开的文件").text_size(12)
+                                .text_color(c(theme::DIM()));
+                        });
+                }
+                Some(path) => file_viewer(shell, ui, path, width),
+            }
+        });
+    });
+    if let Some(path) = select {
+        if shell.active_file_tab.as_deref() != Some(path.as_str()) {
+            shell.file_editing = false;
+        }
+        shell.active_file_tab = Some(path);
+    }
+    if let Some(path) = close {
+        shell.close_file_tab(&path);
+    }
+    if toggle_expand {
+        shell.right_panel_expanded = !shell.right_panel_expanded;
+    }
+    if hide {
+        shell.right_panel_open = false;
+        shell.right_panel_expanded = false;
+    }
+}
+
+thread_local! {
+    /// (path, mtime+len key, text, binary) — the viewer re-reads only
+    /// when the file changes on disk (FileViewer watchEnabled).
+    static FILE_CACHE: std::cell::RefCell<(String, u64, String, bool)> =
+        const { std::cell::RefCell::new((String::new(), 0, String::new(), false)) };
+}
+
+fn file_cache_load(path: &str) -> (usize, bool, String) {
+    let meta = std::fs::metadata(path).ok();
+    let key = meta.as_ref().map(|m| {
+        let mtime = m.modified().ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs()).unwrap_or(0);
+        mtime.wrapping_mul(1_000_003) ^ m.len()
+    }).unwrap_or(0);
+    FILE_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.0 != path || cache.1 != key {
+            let bytes = std::fs::read(path).unwrap_or_default();
+            let binary = bytes.iter().take(8192).any(|b| *b == 0);
+            let text = if binary { String::new() } else {
+                String::from_utf8_lossy(&bytes).into_owned()
+            };
+            *cache = (path.to_string(), key, text, binary);
+        }
+        let lines = if cache.3 { 0 } else { cache.2.lines().count() };
+        (lines, cache.3, String::new())
+    })
+}
+
+fn file_language(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or("") {
+        "rs" => "rust", "ts" | "tsx" => "typescript", "js" | "jsx" => "javascript",
+        "py" => "python", "go" => "go", "md" => "markdown", "json" => "json",
+        "toml" => "toml", "sh" => "bash", "css" => "css", "html" => "html",
+        "c" | "h" => "c", "cpp" | "cc" | "hpp" => "cpp", "java" => "java",
+        _ => "text",
+    }
+}
+
+/// FileViewer: toolbar (padding 5px 12px, gap 8, 11px text-dim, mono
+/// relative path, "{lang} · {n} lines" meta, live dot, edit/@/wrap/
+/// download icon buttons) over the source with a line-number gutter.
+fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
+    let (line_count, binary, _) = file_cache_load(path);
+    let cwd = shell.files_cwd();
+    let rel = path.strip_prefix(&format!("{}/", cwd.trim_end_matches('/')))
+        .unwrap_or(path).to_string();
+    let mut act = "";
+    ui.row().w(panel_w - 1).px(12).py(5).gap(8).items_center().children(|ui| {
+        ui.text(rel.clone()).text_size(11).mono().truncate()
+            .text_color(c(theme::DIM()));
+        ui.text(format!("{} · {} lines", file_language(path), line_count))
+            .text_size(11).truncate().text_color(c(theme::DIM()));
+        ui.column().w(7).h(7).rounded(4).bg(c(theme::SUCCESS())).children(|_| {});
+        ui.spacer();
+        if shell.file_editing {
+            let (_, cresp) = ui.row().h(28).px(9).rounded(5)
+                .hover(|s| s.bg(c(theme::HOVER())))
+                .children_with_response(|ui| {
+                    ui.text("取消").text_size(12).text_color(c(theme::MUTED()));
+                });
+            crate::components::settings_pages::ptr(ui, &cresp);
+            if cresp.clicked() { act = "cancel"; }
+            let (_, sresp) = ui.row().h(28).px(9).rounded(5)
+                .bg(c(theme::ACCENT()))
+                .children_with_response(|ui| {
+                    ui.text("保存").text_size(12).text_color(c(theme::BG()));
+                });
+            crate::components::settings_pages::ptr(ui, &sresp);
+            if sresp.clicked() { act = "save"; }
+        } else if !binary {
+            for (label, name) in [("编辑", "edit"), ("@", "mention"), ("换行", "wrap"), ("下载", "download")] {
+                let resp = ui.button(label).ghost().small().response();
+                crate::components::settings_pages::ptr(ui, &resp);
+                if resp.clicked() { act = name; }
+            }
+        }
+    });
+    ui.separator();
+    match act {
+        "edit" => {
+            shell.file_draft = FILE_CACHE.with(|cache| cache.borrow().2.clone());
+            shell.file_editing = true;
+        }
+        "cancel" => shell.file_editing = false,
+        "save" => {
+            if std::fs::write(path, &shell.file_draft).is_ok() {
+                shell.file_editing = false;
+            }
+        }
+        "mention" => {
+            if !shell.input.is_empty() && !shell.input.ends_with(' ') {
+                shell.input.push(' ');
+            }
+            shell.input.push_str(&format!("@{rel} "));
+        }
+        "wrap" => shell.file_wrap = !shell.file_wrap,
+        "download" => {
+            if let Ok(home) = std::env::var("HOME") {
+                let dir = format!("{home}/Downloads");
+                let _ = std::fs::create_dir_all(&dir);
+                let dest = format!("{dir}/{}", get_file_name(path));
+                if std::fs::copy(path, &dest).is_ok() {
+                    shell.file_notice = format!("已下载到 {dest}");
+                }
+            }
+        }
+        _ => {}
+    }
+    if binary {
+        ui.column().w_fill().h_fill().items_center().justify_center().children(|ui| {
+            ui.text("二进制文件，无法预览").text_size(12)
+                .text_color(c(theme::DIM()));
+        });
+        return;
+    }
+    if shell.file_editing {
+        ui.column().w_fill().h_fill().p(8).children(|ui| {
+            ui.textarea(&mut shell.file_draft).unframed().mono();
+        });
+        return;
+    }
+    let wrap = shell.file_wrap;
+    ui.scroll().w_fill().h_fill().children(|ui| {
+        FILE_CACHE.with(|cache| {
+            let cache = cache.borrow();
+            for (index, line) in cache.2.lines().take(2000).enumerate() {
+                let trimmed = line.trim_start();
+                let comment = trimmed.starts_with("//") || trimmed.starts_with('#')
+                    || trimmed.starts_with("/*") || trimmed.starts_with('*');
+                ui.row().w_fill().h(18).items_center().children(|ui| {
+                    ui.row().w(48).pr(8).justify_end().children(|ui| {
+                        ui.text(format!("{}", index + 1)).text_size(11).mono()
+                            .text_color(c(theme::DIM()));
+                    });
+                    let text = ui.text(line.to_string()).text_size(12).mono()
+                        .text_color(c(if comment { 0x6a9955 } else { theme::TEXT() }));
+                    if !wrap {
+                        text.truncate();
+                    }
+                });
+            }
+            if line_count > 2000 {
+                ui.row().px(12).py(8).children(|ui| {
+                    ui.text(format!("… 共 {line_count} 行，仅显示前 2000 行"))
+                        .text_size(11).text_color(c(theme::DIM()));
+                });
+            }
+        });
+    });
+}
+
 pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let _fps = shell.fps;
     let lay = layout(ui, shell);
@@ -1488,10 +1766,11 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             });
             }
-            // Right panel toggle: 36 outer incl its 1px left border.
+            // Right panel toggle (AppShell renderMainFileToggle): 36 outer
+            // incl its 1px left border; open = bg-selected + text color.
             vsep(ui);
             if top_cell_web(ui, "", crate::icons::WebIcon::PanelRight, false, 35, 16.0) {
-                toggle_sidebar(shell, is_mobile);
+                shell.toggle_right_panel(is_mobile);
             }
             let _ = icon_size;
         });

@@ -26,6 +26,17 @@ pub struct Shell {
     pub fps: f32,
     pub sidebar_open: bool,
     pub sidebar_width: Option<f64>,
+    // Right panel (AppShell rightPanelOpen/Expanded + file tabs):
+    // the file viewer tabs, active tab path, dragged width, wrap.
+    pub right_panel_open: bool,
+    pub right_panel_expanded: bool,
+    pub right_panel_width: Option<f64>,
+    pub dragging_right_panel: bool,
+    pub file_tabs: Vec<String>,
+    pub active_file_tab: Option<String>,
+    pub file_wrap: bool,
+    pub file_editing: bool,
+    pub file_draft: String,
     pub dragging_sidebar: bool,
     pub dragging_files: bool, pub expanded_dirs: Vec<String>, pub show_ignored: bool, pub file_search: String,
     // Files section (SessionSidebar.tsx): fold, search field, changes
@@ -112,6 +123,15 @@ impl Default for Shell {
             fps: 60.0,
             sidebar_open: true,
             sidebar_width,
+            right_panel_open: false,
+            right_panel_expanded: false,
+            right_panel_width: cfg.values.get("right-panel-width").map(|v| *v as f64),
+            dragging_right_panel: false,
+            file_tabs: Vec::new(),
+            active_file_tab: None,
+            file_wrap: false,
+            file_editing: false,
+            file_draft: String::new(),
             dragging_sidebar: false,
             dragging_files: false, expanded_dirs: Vec::new(),
             show_ignored: cfg.values.get("show-ignored").map(|v| *v > 0.5).unwrap_or(false),
@@ -658,6 +678,33 @@ impl App for Shell {
                 if let Some(turn) = view::minimap(ui, turns.len()) {
                     self.jump_row = turns.get(turn).copied();
                 }
+                if self.right_panel_open {
+                    // panel-resize-handle.right-panel-resize-handle: 6px
+                    // drag strip on the panel's left edge, width clamped
+                    // RIGHT_PANEL_MIN_WIDTH..MAX (lib/panel_layout).
+                    if !self.right_panel_expanded {
+                        let (_, hresp) = ui.column().w(12).mr(-12).h_fill()
+                            .children_with_response(|_| {});
+                        if hresp.hovered() || hresp.pressed() || self.dragging_right_panel {
+                            ui.set_cursor(cpui::CursorIcon::ResizeColumn);
+                        }
+                        if hresp.pressed() {
+                            if let Some((px, _)) = ui.pointer() {
+                                let w = (ui.window_size().0 as f64 - px as f64)
+                                    .clamp(300.0, 1200.0);
+                                self.right_panel_width = Some(w);
+                                self.cfg.values.insert("right-panel-width", w as f32);
+                                self.dragging_right_panel = true;
+                            }
+                        } else if self.dragging_right_panel {
+                            self.dragging_right_panel = false;
+                            self.cfg.save();
+                        }
+                    }
+                    let __t = std::time::Instant::now();
+                    crate::components::app_shell::right_panel(self, ui);
+                    crate::frame_log::section("right_panel", __t.elapsed());
+                }
             });
         });
 
@@ -821,6 +868,52 @@ impl Shell {
             if let Some(agent) = &self.agent {
                 let _ = agent.send_command("get_commands", "");
             }
+        }
+    }
+
+
+    /// AppShell handleRightPanelToggle: flip the panel; on mobile it
+    /// also closes the drawer/top panels (drawer part here).
+    pub fn toggle_right_panel(&mut self, is_mobile: bool) {
+        if is_mobile {
+            self.sidebar_open_mobile = false;
+        }
+        self.right_panel_open = !self.right_panel_open;
+        if !self.right_panel_open {
+            self.right_panel_expanded = false;
+        }
+    }
+
+    /// AppShell handleOpenFile: one tab per path, activate it, open
+    /// the right panel.
+    pub fn open_file(&mut self, path: &str) {
+        let path = path.replace('\\', "/");
+        if !self.file_tabs.contains(&path) {
+            self.file_tabs.push(path.clone());
+        }
+        if self.active_file_tab.as_deref() != Some(path.as_str()) {
+            self.file_editing = false;
+        }
+        self.active_file_tab = Some(path);
+        self.right_panel_open = true;
+    }
+
+    /// AppShell handleCloseFileTab (file kind): drop the tab, the
+    /// neighbour becomes active, last tab closes the panel.
+    pub fn close_file_tab(&mut self, path: &str) {
+        let Some(index) = self.file_tabs.iter().position(|p| p == path) else { return };
+        self.file_tabs.remove(index);
+        if self.active_file_tab.as_deref() == Some(path) {
+            self.file_editing = false;
+            self.active_file_tab = self
+                .file_tabs
+                .get(index)
+                .or_else(|| self.file_tabs.last())
+                .cloned();
+        }
+        if self.file_tabs.is_empty() {
+            self.right_panel_open = false;
+            self.right_panel_expanded = false;
         }
     }
 

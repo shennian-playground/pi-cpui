@@ -839,6 +839,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     }
                                     shell.file_search.clear();
                                     shell.file_search_open = false;
+                                    shell.open_file(&format!("{cwd}/{rel}"));
                                 }
                             }
                         }
@@ -939,6 +940,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::components::settings_pages::ptr(ui, &fresp);
                             if fresp.clicked() && *is_dir {
                                 if let Some(i) = shell.expanded_dirs.iter().position(|x| x == full) { shell.expanded_dirs.remove(i); } else { shell.expanded_dirs.push(full.clone()); }
+                            } else if fresp.clicked() {
+                                // FileExplorer onOpenFile -> AppShell
+                                // handleOpenFile: right-panel file tab.
+                                shell.open_file(full);
                             }
                         }
                         });

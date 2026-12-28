@@ -121,6 +121,98 @@ pub fn copy_uploads(paths: &[std::path::PathBuf], dest_dir: &str) -> (usize, usi
     (copied, skipped)
 }
 
+
+/// Local midnight (ms) of the day containing `ms`
+/// (session-tree startOfLocalDay). Offset from `date +%z`, cached.
+fn start_of_local_day_ms(ms: i64) -> i64 {
+    thread_local! {
+        static OFFSET_MS: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+    }
+    let offset = OFFSET_MS.with(|cell| {
+        if let Some(v) = cell.get() {
+            return v;
+        }
+        let v = std::process::Command::new("date")
+            .arg("+%z")
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|t| {
+                let t = t.trim();
+                let sign = if t.starts_with('-') { -1i64 } else { 1 };
+                let h: i64 = t.get(1..3)?.parse().ok()?;
+                let m: i64 = t.get(3..5)?.parse().ok()?;
+                Some(sign * (h * 60 + m) * 60_000)
+            })
+            .unwrap_or(0);
+        cell.set(Some(v));
+        v
+    });
+    let local = ms + offset;
+    local - local.rem_euclid(86_400_000) - offset
+}
+
+
+/// (title, path, project, when, snippet, archived) hits for the
+/// current search query; cached thread-locally per query string.
+fn search_hits(shell: &Shell) -> Vec<(String, String, String, String, String, bool)> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<(String, Vec<(String, String, String, String, String, bool)>)> =
+            const { std::cell::RefCell::new((String::new(), Vec::new())) };
+    }
+    let query = shell.search_query.trim().to_lowercase();
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.0 == query {
+            return cache.1.clone();
+        }
+        let mut hits = Vec::new();
+        for (name, rows) in &shell.groups {
+            for row in rows {
+                if row.hidden {
+                    continue;
+                }
+                let title_hit = row.title.to_lowercase().contains(&query);
+                let mut snippet = String::new();
+                if !title_hit {
+                    let Ok(text) = std::fs::read_to_string(&row.path) else {
+                        continue;
+                    };
+                    let lower = text.to_lowercase();
+                    let Some(pos) = lower.find(&query) else {
+                        continue;
+                    };
+                    let start = pos.saturating_sub(40);
+                    let end = (pos + query.len() + 60).min(text.len());
+                    let mut a = start;
+                    while a > 0 && !text.is_char_boundary(a) {
+                        a -= 1;
+                    }
+                    let mut b = end;
+                    while b < text.len() && !text.is_char_boundary(b) {
+                        b += 1;
+                    }
+                    snippet = text[a..b].replace(['\n', '\r'], " ");
+                }
+                hits.push((
+                    row.title.clone(),
+                    row.path.clone(),
+                    name.clone(),
+                    relative_when(row.modified_ms),
+                    snippet,
+                    shell.is_archived(row),
+                ));
+                if hits.len() >= 100 {
+                    break;
+                }
+            }
+        }
+        cache.0 = query;
+        cache.1 = hits.clone();
+        hits
+    })
+}
+
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     if lay.sidebar_w == 0 {
@@ -256,15 +348,17 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
+        // recentSectionOf: local calendar days, not sliding windows.
+        let today = start_of_local_day_ms(now_ms);
         let day = 86_400_000i64;
         let mut all: Vec<Row> = groups.into_iter().flat_map(|g| g.rows).collect();
         all.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms));
         let mut sections: Vec<Group> = Vec::new();
         for (name, lo, hi) in [
-            ("今天", now_ms - day, i64::MAX),
-            ("昨天", now_ms - 2 * day, now_ms - day),
-            ("本周", now_ms - 7 * day, now_ms - 2 * day),
-            ("更早", i64::MIN, now_ms - 7 * day),
+            ("今天", today, i64::MAX),
+            ("昨天", today - day, today),
+            ("本周", today - 7 * day, today - day),
+            ("更早", i64::MIN, today - 7 * day),
         ] {
             let rows: Vec<Row> = all
                 .iter()
@@ -296,6 +390,14 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .flat_map(|(_, rows)| rows.iter())
         .filter(|r| !r.hidden && shell.is_archived(r))
         .count();
+
+
+    let searching = shell.search_open && !shell.search_query.trim().is_empty();
+    let hits: Vec<(String, String, String, String, String, bool)> = if searching {
+        search_hits(shell)
+    } else {
+        Vec::new()
+    };
 
     let (_, sidebar_resp) = ui.column()
         .w(lay.sidebar_w)
@@ -329,6 +431,66 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             let (_, sessions_resp) = ui.scroll().w_fill().h(sessions_h).children_with_response(|ui| {
                 ui.column().h(8).children(|_| {});
+                if searching {
+                    // SessionSearch.tsx: count line px-3 py-2 12px muted,
+                    // result block px-3 py-2 border-b, title 12 medium,
+                    // meta 10px dim, snippet 12 muted.
+                    ui.row().px(12).py(8).children(|ui| {
+                        ui.text(if hits.is_empty() {
+                            "没有匹配的对话".to_string()
+                        } else {
+                            format!("{} 个匹配的对话", hits.len())
+                        })
+                        .text_size(12)
+                        .text_color(c(theme::MUTED()));
+                    });
+                    for (title, path, project, when, snippet, archived) in &hits {
+                        let selected = shell.selected_path == *path;
+                        let (_, item) = ui
+                            .column()
+                            .w_fill()
+                            .px(12)
+                            .py(8)
+                            .gap(4)
+                            .bg(c(if selected { theme::SELECTED() } else { theme::PANEL() }))
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                ui.row().gap(6).items_center().children(|ui| {
+                                    ui.text(title)
+                                        .text_size(12)
+                                        .font_medium()
+                                        .truncate()
+                                        .text_color(c(theme::TEXT()));
+                                    if *archived {
+                                        ui.text("已归档")
+                                            .text_size(10)
+                                            .text_color(c(theme::DIM()));
+                                    }
+                                });
+                                ui.row().gap(8).children(|ui| {
+                                    ui.text(project)
+                                        .text_size(10)
+                                        .font_medium()
+                                        .truncate()
+                                        .text_color(c(theme::MUTED()));
+                                    ui.spacer();
+                                    ui.text(when).text_size(10).text_color(c(theme::DIM()));
+                                });
+                                if !snippet.is_empty() {
+                                    ui.text(snippet)
+                                        .text_size(12)
+                                        .truncate()
+                                        .text_color(c(theme::MUTED()));
+                                }
+                            });
+                        crate::components::settings_pages::ptr(ui, &item);
+                        if item.clicked() {
+                            shell.select_session(path);
+                        }
+                        ui.column().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
+                    }
+                } else {
+
                 for (gi, group) in groups.iter().enumerate() {
                     if gi > 0 {
                         ui.column().h(8).children(|_| {});
@@ -599,6 +761,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                 }
                 ui.column().h(6).children(|_| {});
+                }
             });
             crate::geom::record("sessions_panel", sessions_resp.rect());
             // panel-resize-handle.sidebar-files-resize-handle: 12px

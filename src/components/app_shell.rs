@@ -1148,7 +1148,7 @@ fn top_cell_wsz(
     let (_, resp) = row.children_with_response(|ui| {
         ui.icon(icon).size(icon_size).text_color(c(color));
         if !label.is_empty() {
-            ui.text(label).text_size(11).truncate().text_color(c(color));
+            ui.text(label).text_size(12).truncate().text_color(c(color));
         }
     });
     !disabled && resp.clicked()
@@ -1176,13 +1176,56 @@ fn top_cell_web(
     let (_, resp) = row.children_with_response(|ui| {
         crate::icons::draw(ui, icon, icon_size, c(color));
         if !label.is_empty() {
-            ui.text(label).text_size(11).truncate().text_color(c(color));
+            ui.text(label).text_size(12).truncate().text_color(c(color));
         }
     });
     if resp.hovered() { ui.set_cursor(if disabled { cpui::CursorIcon::NotAllowed } else { cpui::CursorIcon::Pointer }); }
     !disabled && resp.clicked()
 }
 
+
+
+/// sidebar-search-toggle.is-active: accent 2px top line, bg-selected,
+/// text color (sidebar.css). Inactive: muted, hover bg-hover.
+fn top_cell_web_active(
+    ui: &mut Ui<'_>,
+    label: &str,
+    icon: crate::icons::WebIcon,
+    active: bool,
+    fixed_w: i32,
+    icon_size: f32,
+) -> bool {
+    let color = if active { theme::TEXT() } else { theme::MUTED() };
+    let (_, resp) = ui
+        .column()
+        .w(fixed_w)
+        .h(36)
+        .bg(c(if active { theme::SELECTED() } else { theme::PANEL() }))
+        .hover(|s| s.bg(c(theme::HOVER())))
+        .children_with_response(|ui| {
+            ui.column()
+                .w_fill()
+                .h(2)
+                .bg(c(if active { theme::ACCENT() } else { theme::PANEL() }))
+                .children(|_| {});
+            ui.row()
+                .w_fill()
+                .h(34)
+                .gap(6)
+                .items_center()
+                .justify_center()
+                .children(|ui| {
+                    crate::icons::draw(ui, icon, icon_size, c(color));
+                    if !label.is_empty() {
+                        ui.text(label).text_size(12).truncate().text_color(c(color));
+                    }
+                });
+        });
+    if resp.hovered() {
+        ui.set_cursor(cpui::CursorIcon::Pointer);
+    }
+    resp.clicked()
+}
 
 /// The selected session's title as the bar names it, walking the seeded list
 /// the way the sidebar numbers its rows.
@@ -1570,18 +1613,17 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 if top_cell_web(ui, new_label, crate::icons::WebIcon::Plus, false, new_w, 12.0) {
                     shell.new_session();
                 }
-                vsep(ui);
-                if top_cell_web(ui, "", crate::icons::WebIcon::Search, false, 36, 16.0) {
+                // sidebar.css: search/list-mode toggles have no side
+                // borders; active = accent top line + bg-selected.
+                if top_cell_web_active(ui, "", crate::icons::WebIcon::Search, shell.search_open, 36, 16.0) {
                     shell.search_open = !shell.search_open;
+                    if !shell.search_open {
+                        shell.search_query.clear();
+                    }
                 }
-                if shell.search_open {
-                    ui.textarea(&mut shell.search_query)
-                        .placeholder("搜索会话…")
-                        .unframed();
-                }
-                vsep(ui);
-                if top_cell_web(ui, "", crate::icons::WebIcon::Clock, false, 35, 15.0) {
-                    shell.reload_history();
+                if top_cell_web_active(ui, "", crate::icons::WebIcon::Clock, shell.list_recent, 36, 15.0) {
+                    // sidebar.listRecent: projects <-> recent-by-date.
+                    shell.list_recent = !shell.list_recent;
                 }
             });
             }

@@ -177,6 +177,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         when: String,
         path: String,
         pinned: bool,
+        modified_ms: i64,
     }
     struct Group {
         name: String,
@@ -202,6 +203,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         when: s.when.to_string(),
                         path: String::new(),
                         pinned: false,
+                        modified_ms: 0,
                     })
                     .collect(),
             });
@@ -223,6 +225,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     when: relative_when(r.modified_ms),
                     path: r.path.clone(),
                     pinned: shell.pinned_ids.contains(&r.id),
+                    modified_ms: r.modified_ms as i64,
                 })
                 .collect();
             // Pinned first within the group, activity order otherwise
@@ -245,6 +248,47 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             (Some(x), Some(y)) => x.cmp(&y),
         });
     }
+
+    if shell.list_recent {
+        // session-tree recentSectionOf: today/yesterday/week/earlier,
+        // newest first across projects.
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let day = 86_400_000i64;
+        let mut all: Vec<Row> = groups.into_iter().flat_map(|g| g.rows).collect();
+        all.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms));
+        let mut sections: Vec<Group> = Vec::new();
+        for (name, lo, hi) in [
+            ("今天", now_ms - day, i64::MAX),
+            ("昨天", now_ms - 2 * day, now_ms - day),
+            ("本周", now_ms - 7 * day, now_ms - 2 * day),
+            ("更早", i64::MIN, now_ms - 7 * day),
+        ] {
+            let rows: Vec<Row> = all
+                .iter()
+                .filter(|r| r.modified_ms >= lo && r.modified_ms < hi)
+                .map(|r| Row {
+                    title: r.title.clone(),
+                    when: r.when.clone(),
+                    path: r.path.clone(),
+                    pinned: r.pinned,
+                    modified_ms: r.modified_ms as i64,
+                })
+                .collect();
+            if !rows.is_empty() {
+                sections.push(Group {
+                    name: name.to_string(),
+                    cwd: String::new(),
+                    current: true,
+                    pinned: false,
+                    rows,
+                });
+            }
+        }
+        groups = sections;
+    }
     crate::frame_log::section("sb_groups", __sb_t.elapsed());
     let archived_count = shell
         .groups
@@ -261,6 +305,28 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .children_with_response(|ui| {
             // Sessions (app/sidebar.css .session-tree-scroll: inset 6,
             // padding-bottom 6; rows 28, spacer 8, more 24).
+
+            if shell.search_open {
+                // .sidebar-search padding 8px 8px 4px; input h29
+                // radius 7 border bg 12px (sidebar.css).
+                ui.column().w_fill().px(8).pt(8).pb(4).children(|ui| {
+                    ui.row()
+                        .w_fill()
+                        .h(29)
+                        .px(10)
+                        .items_center()
+                        .rounded(7)
+                        .border(1, c(theme::BORDER()))
+                        .bg(c(theme::BG()))
+                        .children(|ui| {
+                            ui.text_input(&mut shell.search_query)
+                                .unframed()
+                                .w_fill()
+                                .autofocus()
+                                .placeholder("搜索所有对话...");
+                        });
+                });
+            }
             let (_, sessions_resp) = ui.scroll().w_fill().h(sessions_h).children_with_response(|ui| {
                 ui.column().h(8).children(|_| {});
                 for (gi, group) in groups.iter().enumerate() {

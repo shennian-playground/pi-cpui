@@ -467,3 +467,99 @@ pub fn test_model(cfg: &CfgState) -> String {
         Err(e) => format!("测试失败：{e}"),
     }
 }
+
+pub fn sort_models(provider: &str) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let mut v = match read_jsonc_value(&path) { Ok(v) => v, Err(e) => return format!("排序失败：{e}") };
+    if let Some(models) = v.get_mut("providers").and_then(|p| p.get_mut(provider))
+        .and_then(|p| p.get_mut("models")).and_then(|m| m.as_array_mut()) {
+        models.sort_by(|a, b| {
+            let ia = a.get("id").and_then(|i| i.as_str()).unwrap_or("");
+            let ib = b.get("id").and_then(|i| i.as_str()).unwrap_or("");
+            ia.to_lowercase().cmp(&ib.to_lowercase())
+        });
+    }
+    crate::file_cache::invalidate(&path);
+    match write_json_value(&path, &v) {
+        Ok(()) => format!("已按 A–Z 排序 {provider} 的模型"),
+        Err(e) => format!("排序失败：{e}"),
+    }
+}
+
+pub fn delete_models(cfg: &mut CfgState, provider: &str, ids: &[String]) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let mut v = match read_jsonc_value(&path) { Ok(v) => v, Err(e) => return format!("删除失败：{e}") };
+    if let Some(models) = v.get_mut("providers").and_then(|p| p.get_mut(provider))
+        .and_then(|p| p.get_mut("models")).and_then(|m| m.as_array_mut()) {
+        models.retain(|m| !ids.iter().any(|id| m.get("id").and_then(|i| i.as_str()) == Some(id)));
+    }
+    cfg.texts.remove("model:selected");
+    crate::file_cache::invalidate(&path);
+    match write_json_value(&path, &v) {
+        Ok(()) => format!("已删除 {} 个模型", ids.len()),
+        Err(e) => format!("删除失败：{e}"),
+    }
+}
+
+/// 填入模型信息: models.dev catalog (api.json, cached in agent dir),
+/// exact id match across providers fills empty fields only.
+pub fn fill_model_info(cfg: &mut CfgState) -> String {
+    let agent = crate::agent_dir();
+    let cache = format!("{agent}/models-dev-cache.json");
+    let fresh = std::fs::metadata(&cache).and_then(|m| m.modified()).ok()
+        .and_then(|t| t.elapsed().ok()).map(|d| d.as_secs() < 86400).unwrap_or(false);
+    if !fresh {
+        let out = std::process::Command::new("curl")
+            .args(["-s", "-m", "20", "https://models.dev/api.json", "-o", &cache])
+            .output();
+        if out.map(|o| !o.status.success()).unwrap_or(true) {
+            return "填入失败：拉取 models.dev 失败".to_string();
+        }
+    }
+    let Ok(text) = std::fs::read_to_string(&cache) else { return "填入失败：无目录缓存".to_string() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return "填入失败：目录解析失败".to_string() };
+    let id = cfg.texts.get("model:sel:ID").cloned().unwrap_or_default();
+    let short = id.rsplit('/').next().unwrap_or(&id).to_string();
+    let mut found: Option<serde_json::Value> = None;
+    if let Some(providers) = v.as_object() {
+        for (_pname, prov) in providers {
+            if let Some(models) = prov.get("models").and_then(|m| m.as_object()) {
+                if let Some(m) = models.get(&id).or_else(|| models.get(&short)) {
+                    found = Some(m.clone());
+                    break;
+                }
+            }
+        }
+    }
+    let Some(m) = found else { return format!("models.dev 无 {id} 的记录") };
+    let mut filled = 0;
+    let mut set_empty = |cfg: &mut CfgState, key: &str, val: String| {
+        let cur = cfg.texts.get(&format!("model:sel:{key}")).cloned().unwrap_or_default();
+        if (cur.is_empty() || cur == "0") && !val.is_empty() {
+            cfg.texts.insert(format!("model:sel:{key}"), val);
+            filled += 1;
+        }
+    };
+    set_empty(cfg, "Name", m.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string());
+    if let Some(n) = m.get("limit").and_then(|l| l.get("context")).and_then(|x| x.as_u64()) {
+        set_empty(cfg, "contextWindow", n.to_string());
+    }
+    if let Some(n) = m.get("limit").and_then(|l| l.get("output")).and_then(|x| x.as_u64()) {
+        set_empty(cfg, "maxTokens", n.to_string());
+    }
+    for (from, to) in [("input", "cost:input"), ("output", "cost:output"),
+                       ("cache_read", "cost:cacheRead"), ("cache_write", "cost:cacheWrite")] {
+        if let Some(n) = m.get("cost").and_then(|c| c.get(from)).and_then(|x| x.as_f64()) {
+            set_empty(cfg, to, format!("{n}"));
+        }
+    }
+    if let Some(r) = m.get("reasoning").and_then(|x| x.as_bool()) {
+        cfg.values.insert("model:sel:reasoning", if r { 1.0 } else { 0.0 });
+    }
+    let image = m.get("modalities").and_then(|x| x.get("input")).and_then(|x| x.as_array())
+        .map(|a| a.iter().any(|x| x.as_str() == Some("image"))).unwrap_or(false);
+    cfg.values.insert("model:sel:image", if image { 1.0 } else { 0.0 });
+    format!("已从 models.dev 填入 {filled} 个字段（保存后生效）")
+}

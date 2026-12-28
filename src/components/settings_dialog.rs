@@ -512,6 +512,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             let row = if sel { row.bg(c(theme::SELECTED())) }
                                                 else { row.hover(|s| s.bg(c(theme::HOVER()))) };
                                             let (_, mresp) = row.children_with_response(|ui| {
+                                                    if shell.cfg.toggle("model:multi", false) {
+                                                        let checked = shell.cfg.toggle(&format!("model:check:{provider}/{id}"), false);
+                                                        ui.text(if checked { "☑" } else { "☐" }).text_size(row_fs)
+                                                            .text_color(c(if checked { theme::ACCENT() } else { theme::DIM() }));
+                                                    }
                                                     // ConfigSidebarText: id → text-muted.
                                                     ui.text(id).text_size(row_fs).truncate()
                                                         .text_color(c(theme::MUTED()));
@@ -528,7 +533,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                     }
                                                 });
                                             crate::geom::record_first("cfg_model_row", mresp.rect());
-                                            if mresp.clicked() {
+                                            if mresp.clicked() && shell.cfg.toggle("model:multi", false) {
+                                                let key = format!("model:check:{provider}/{id}");
+                                                shell.cfg.flip(&key, false);
+                                            } else if mresp.clicked() {
                                                 shell.cfg.selected.insert("模型", idx);
                                                 shell.cfg.selected.insert("provider", pidx);
                                                 shell.cfg.texts.insert("model:selected".into(), format!("{provider}/{id}"));
@@ -552,17 +560,55 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             if addresp.clicked() {
                                                 shell.cfg.notice = crate::components::settings_save::add_model(&mut shell.cfg, provider);
                                             }
-                                            ui.row().w(if phone { 40 } else { 36 }).h(if phone { 44 } else { 30 }).items_center().justify_center().rounded(5)
-                                                .children(|ui| {
+                                            let (_, sortresp) = ui.row().w(if phone { 40 } else { 36 }).h(if phone { 44 } else { 30 }).items_center().justify_center().rounded(5)
+                                                .hover(|s| s.bg(c(theme::HOVER())))
+                                                .children_with_response(|ui| {
                                                     ui.text("A–Z").text_size(if phone { 12 } else { 10 }).text_color(c(theme::DIM()));
                                                 });
-                                            ui.row().w(if phone { 48 } else { 32 }).h(if phone { 44 } else { 30 }).items_center().justify_center().rounded(5)
-                                                .children(|ui| {
-                                                    ui.text("选择").text_size(if phone { 12 } else { 10 }).text_color(c(theme::DIM()));
+                                            crate::components::settings_pages::ptr(ui, &sortresp);
+                                            if sortresp.clicked() {
+                                                shell.cfg.notice = crate::components::settings_save::sort_models(provider);
+                                            }
+                                            let multi = shell.cfg.toggle("model:multi", false);
+                                            let (_, selresp) = ui.row().w(if phone { 48 } else { 32 }).h(if phone { 44 } else { 30 }).items_center().justify_center().rounded(5)
+                                                .hover(|s| s.bg(c(theme::HOVER())))
+                                                .children_with_response(|ui| {
+                                                    ui.text(if multi { "完成" } else { "选择" }).text_size(if phone { 12 } else { 10 })
+                                                        .text_color(c(if multi { theme::ACCENT() } else { theme::DIM() }));
                                                 });
+                                            crate::components::settings_pages::ptr(ui, &selresp);
+                                            if selresp.clicked() {
+                                                shell.cfg.flip("model:multi", false);
+                                            }
                                         });
                                     }
                                     });
+                                    if shell.cfg.toggle("model:multi", false) {
+                                        let checked: Vec<(String, String)> = shell.cfg.values.iter()
+                                            .filter(|(k, v)| k.starts_with("model:check:") && **v > 0.5)
+                                            .filter_map(|(k, _)| k["model:check:".len()..].split_once('/')
+                                                .map(|(p, i)| (p.to_string(), i.to_string())))
+                                            .collect();
+                                        if !checked.is_empty() {
+                                            let (_, delresp) = ui.row().w_fill().h(30).px(8).items_center().rounded(5)
+                                                .hover(|s| s.bg(c(theme::HOVER())))
+                                                .children_with_response(|ui| {
+                                                    ui.text(&format!("删除所选 {} 个模型", checked.len()))
+                                                        .text_size(11).text_color(c(0xe06c6c));
+                                                });
+                                            crate::components::settings_pages::ptr(ui, &delresp);
+                                            if delresp.clicked() {
+                                                let mut by_provider: std::collections::HashMap<String, Vec<String>> = Default::default();
+                                                for (prov, id) in &checked {
+                                                    by_provider.entry(prov.clone()).or_default().push(id.clone());
+                                                }
+                                                for (prov, ids) in &by_provider {
+                                                    shell.cfg.notice = crate::components::settings_save::delete_models(&mut shell.cfg, prov, ids);
+                                                }
+                                                shell.cfg.values.retain(|k, _| !k.starts_with("model:check:"));
+                                            }
+                                        }
+                                    }
                                 } else if crate::components::settings_pages::sidebar_for(ui, section, if phone { vw - 12 } else { 227 }, &mut shell.cfg) {
                                 }
                             });
@@ -898,6 +944,12 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
             field(ui, shell, "ID *", "ID", "");
             field(ui, shell, "Name", "Name", "显示名称");
         });
+        ui.row().w_fill().items_center().justify_between().children(|ui| {
+            if config_button(ui, "填入模型信息", 0, true, 96) {
+                shell.cfg.notice = crate::components::settings_save::fill_model_info(&mut shell.cfg);
+            }
+            ui.text("来源：models.dev").text_size(11).text_color(c(theme::DIM()));
+        });
         ui.column().w_fill().gap(8).children(|ui| {
             ui.text("能力").text_size(11).font_medium().text_color(c(theme::MUTED()));
             ui.row().gap(16).items_center().children(|ui| {
@@ -916,6 +968,18 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                 field(ui, shell, "最大输出 tokens", "maxTokens", "");
             });
         });
+        ui.row().w_fill().items_center().justify_between().children(|ui| {
+            ui.text("模型规格与价格").text_size(11).font_medium().text_color(c(theme::MUTED()));
+            let (_, presp) = ui.row().px(4).py(2).rounded(4).hover(|s| s.bg(c(theme::HOVER())))
+                .children_with_response(|ui| {
+                    ui.text("编辑价格").text_size(11).text_color(c(theme::ACCENT()));
+                });
+            crate::components::settings_pages::ptr(ui, &presp);
+            if presp.clicked() {
+                shell.cfg.flip("model:edit-price", true);
+            }
+        });
+        if shell.cfg.toggle("model:edit-price", true) {
         ui.column().w_fill().gap(8).children(|ui| {
             ui.text("每百万 TOKENS 价格").text_size(11).font_medium().text_color(c(theme::MUTED()));
             ui.row().w_fill().gap(12).children(|ui| {
@@ -925,5 +989,6 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                 field(ui, shell, "缓存写入", "cost:cacheWrite", "");
             });
         });
+        }
     });
 }

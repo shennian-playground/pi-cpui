@@ -233,16 +233,24 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 }
             }
             Block::TableHead(cells) => {
-                ui.row().w_fill().gap(12).py(4).children(|ui| {
-                    for cell in cells { ui.text(cell.clone()).text_size(13).font_semibold().truncate(); }
-                });
-                ui.separator();
+                ui.row().w_fill().px(12).py(8).gap(12)
+                    .border(1, c(theme::BORDER())).rounded(8).bg(c(theme::HOVER()))
+                    .children(|ui| {
+                        for (ci, cell) in cells.iter().enumerate() {
+                            if ci == 0 { ui.column().w(320).children(|ui| { ui.text(cell.clone()).text_size(13).font_semibold(); }); }
+                            else { ui.column().w_fill().children(|ui| { ui.text(cell.clone()).text_size(13).font_semibold(); }); }
+                        }
+                    });
             }
             Block::TableRow(cells) => {
-                ui.row().w_fill().gap(12).py(3).children(|ui| {
-                    for cell in cells { ui.text(cell.clone()).text_size(13).truncate(); }
-                });
-                ui.separator();
+                ui.row().w_fill().px(12).py(8).gap(12)
+                    .border(1, c(theme::BORDER()))
+                    .children(|ui| {
+                        for (ci, cell) in cells.iter().enumerate() {
+                            if ci == 0 { ui.column().w(320).children(|ui| { ui.text(cell.clone()).text_size(13).mono(); }); }
+                            else { ui.column().w_fill().children(|ui| { ui.text(cell.clone()).text_size(13); }); }
+                        }
+                    });
             }
             Block::Rule => { ui.separator(); }
         }

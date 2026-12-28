@@ -29,6 +29,96 @@ pub fn stacks_composer_layout(compact: bool, is_mobile: bool, is_streaming: bool
     compact || (is_mobile && is_streaming)
 }
 
+/// ModelSelector panel (pi-web ModelSelector.tsx): panel above the anchor,
+/// gap 6, radius 8, border, bg; filter (options > 8) padding 6px 8px with
+/// a mono 11px input; rows grouped by provider (header 6px 12px 4px,
+/// 10px/600 dim uppercase when >1 group), SelectorRow padding 7px 12px,
+/// gap 8, 12px, active bg-selected + accent check, label = model name
+/// (no provider prefix; the provider is the group heading).
+fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) {
+    use crate::components::model_selector::{
+        filter_model_options, group_model_options, ModelSelectorOption,
+    };
+    let options: Vec<ModelSelectorOption> = shell.models.iter()
+        .map(|(p, id)| ModelSelectorOption::new(p, id, id)).collect();
+    let filtered = filter_model_options(&options, &shell.model_filter);
+    let groups = group_model_options(&filtered);
+    let show_filter = options.len() > 8;
+    let longest = options.iter().map(|o| o.name.chars().count()).max().unwrap_or(0) as i32;
+    let panel_w = if mobile { anchor_w } else { (longest * 7 + 64).clamp(anchor_w.max(260), 460) };
+    let header_h = if groups.len() > 1 { 24 } else { 0 };
+    let rows: i32 = groups.iter().map(|g| g.options.len() as i32).sum();
+    let content_h = if rows == 0 { 37 } else { groups.len() as i32 * header_h + rows * 30 };
+    let filter_h = if show_filter { 39 } else { 0 };
+    let vh = ui.window_size().1 as i32;
+    let panel_h = filter_h + content_h.min((vh * 6 / 10 - filter_h).max(120));
+    let mut pick: Option<(String, String)> = None;
+    ui.column().absolute().left(0).top(-panel_h - 6).w(panel_w).h(panel_h)
+        .rounded(8).border(1, c(theme::BORDER())).bg(c(theme::BG()))
+        .children(|ui| {
+            if show_filter {
+                ui.row().w_fill().px(8).py(6).children(|ui| {
+                    ui.row().w_fill().h(27).px(8).items_center().rounded(5)
+                        .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+                        .children(|ui| {
+                            ui.text_input(&mut shell.model_filter).unframed().w_fill()
+                                .mono().autofocus().placeholder("筛选模型…");
+                        });
+                });
+                ui.separator();
+            }
+            if rows == 0 {
+                ui.row().px(12).py(8).children(|ui| {
+                    ui.text(if shell.model_filter.trim().is_empty() {
+                        "没有可用模型"
+                    } else { "没有匹配的模型" })
+                        .text_size(12).text_color(c(theme::DIM()));
+                });
+            } else {
+                ui.scroll().w_fill().h_fill().children(|ui| {
+                    for (gi, group) in groups.iter().enumerate() {
+                        if groups.len() > 1 {
+                            if gi > 0 { ui.separator(); }
+                            ui.row().px(12).pt(6).pb(4).children(|ui| {
+                                ui.text(group.provider_name.to_uppercase())
+                                    .text_size(10).font_bold()
+                                    .text_color(c(theme::DIM()));
+                            });
+                        }
+                        for option in &group.options {
+                            let active = option.name == shell.model_label
+                                || format!("{}/{}", option.provider, option.model_id) == shell.model_label;
+                            let row = ui.row().w_fill().h(30).px(12).gap(8).items_center();
+                            let row = if active { row.bg(c(theme::SELECTED())) }
+                                      else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                            let (_, resp) = row.children_with_response(|ui| {
+                                ui.row().w(10).justify_center().children(|ui| {
+                                    if active {
+                                        ui.text("✓").text_size(10)
+                                            .text_color(c(theme::ACCENT()));
+                                    }
+                                });
+                                let label = ui.text(option.name.clone()).text_size(12)
+                                    .truncate()
+                                    .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                if active { label.font_bold(); }
+                            });
+                            crate::components::settings_pages::ptr(ui, &resp);
+                            if resp.clicked() {
+                                pick = Some((option.provider.clone(), option.model_id.clone()));
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    if let Some((provider, id)) = pick {
+        shell.model_menu_open = false;
+        shell.model_filter.clear();
+        shell.set_model(&provider, &id);
+    }
+}
+
 pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let streaming = shell.stream.is_some();
@@ -60,18 +150,6 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let (_, composer_resp) = ui.row().w_fill().justify_center().pl(16).pr(pr).pt(0).pb(8).children_with_response(|ui| {
         // web: composer_row bottom 752, controls y760 h32 (gap 8).
         ui.column().w(box_w).gap(if lay.mobile { 4 } else { 8 }).children(|ui| {
-            if shell.model_menu_open && !shell.models.is_empty() {
-                ui.column().gap(2).children(|ui| {
-                    for (provider, id) in shell.models.clone() {
-                        let label = format!("{provider}/{id}");
-                        let mark = if label == shell.model_label { "● " } else { "○ " };
-                        let __r = ui.button(&format!("{mark}{label}")).ghost().small().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
-                            shell.model_menu_open = false;
-                            shell.set_model(&provider, &id);
-                        }
-                    }
-                });
-            }
             if let Some(request) = shell.extension_ui.first().cloned() {
                 ui.column().gap(6).children(|ui| {
                     ui.text(&request.title).text_size(13).font_bold();
@@ -202,16 +280,24 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     } else {
                         shell.model_label.clone()
                     };
-                    let (_, model_btn) = ui.row().w_fill().h(44).px(10).gap(6).rounded(9)
-                        .items_center()
-                        .hover(|s| s.bg(c(theme::HOVER())))
-                        .children_with_response(|ui| {
-                            crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::MUTED()));
-                            ui.text(&model_label).text_size(13).truncate().text_color(c(theme::MUTED()));
-                        });
-                    crate::components::settings_pages::ptr(ui, &model_btn); if model_btn.clicked() {
-                        shell.model_menu_open = !shell.model_menu_open;
-                    }
+                    ui.stack().w_fill().children(|ui| {
+                        let (_, model_btn) = ui.row().w_fill().h(44).px(10).gap(6).rounded(9)
+                            .items_center()
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::MUTED()));
+                                ui.text(&model_label).text_size(13).truncate().text_color(c(theme::MUTED()));
+                                crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
+                            });
+                        crate::components::settings_pages::ptr(ui, &model_btn); if model_btn.clicked() {
+                            shell.model_menu_open = !shell.model_menu_open;
+                            if !shell.model_menu_open { shell.model_filter.clear(); }
+                        }
+                        if shell.model_menu_open {
+                            let anchor_w = model_btn.rect().w as i32;
+                            model_panel(shell, ui, anchor_w, true);
+                        }
+                    });
                     let (_, more) = ui.row().w(68).h(44).px(10).py(8).rounded(9)
                         .items_center().justify_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
@@ -244,16 +330,24 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     } else {
                         model_label
                     };
-                    let (_, model_btn) = ui.row().h(32).px(12).gap(6).rounded(9)
-                        .items_center()
-                        .hover(|s| s.bg(c(theme::HOVER())))
-                        .children_with_response(|ui| {
-                            crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::MUTED()));
-                            ui.text(&model_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
-                        });
-                    crate::components::settings_pages::ptr(ui, &model_btn); if model_btn.clicked() {
-                        shell.model_menu_open = !shell.model_menu_open;
-                    }
+                    ui.stack().children(|ui| {
+                        let (_, model_btn) = ui.row().h(32).px(12).gap(6).rounded(9)
+                            .items_center()
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::MUTED()));
+                                ui.text(&model_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
+                                crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
+                            });
+                        crate::components::settings_pages::ptr(ui, &model_btn); if model_btn.clicked() {
+                            shell.model_menu_open = !shell.model_menu_open;
+                            if !shell.model_menu_open { shell.model_filter.clear(); }
+                        }
+                        if shell.model_menu_open {
+                            let anchor_w = model_btn.rect().w as i32;
+                            model_panel(shell, ui, anchor_w, false);
+                        }
+                    });
                 });
                 ui.spacer();
                 ui.row().gap(2).items_center().children(|ui| {

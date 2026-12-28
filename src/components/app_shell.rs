@@ -1189,7 +1189,18 @@ fn top_cell_web(
         }
     });
     if resp.hovered() { ui.set_cursor(if disabled { cpui::CursorIcon::NotAllowed } else { cpui::CursorIcon::Pointer }); }
-    if !label.is_empty() { ui.tooltip(&resp, label); }
+    {
+        let tip = if !label.is_empty() { label } else { match icon {
+            crate::icons::WebIcon::Search => "搜索所有对话",
+            crate::icons::WebIcon::Clock => "按时间排序",
+            crate::icons::WebIcon::Debug => "调试",
+            crate::icons::WebIcon::PanelRight => "显示文件面板",
+            crate::icons::WebIcon::PanelLeft => "隐藏侧栏",
+            crate::icons::WebIcon::Menu => "显示侧栏",
+            _ => "",
+        } };
+        if !tip.is_empty() { ui.tooltip(&resp, tip); }
+    }
     !disabled && resp.clicked()
 }
 
@@ -1258,6 +1269,14 @@ fn top_cell_web_state(
                     }
                 });
         });
+    {
+        let tip = if !label.is_empty() { label } else { match icon {
+            crate::icons::WebIcon::Search => "搜索所有对话",
+            crate::icons::WebIcon::Clock => "按时间排序",
+            _ => "",
+        } };
+        if !tip.is_empty() { ui.tooltip(&resp, tip); }
+    }
     if resp.hovered() {
         ui.set_cursor(if disabled {
             cpui::CursorIcon::NotAllowed

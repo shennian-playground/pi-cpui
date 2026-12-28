@@ -1083,9 +1083,10 @@ pub(crate) fn rule(rect: Rect, scale: f32) -> Rect {
 /// Where a box in `rect` is drawn: one with a border on whole physical pixels, so that its border
 /// is as thick on every side. Layout and input keep `rect`.
 pub(crate) fn boxed(style: &Style, rect: Rect, scale: f32) -> Rect {
-    match style.border {
-        Some(_) => snap(rect, scale),
-        None => rect,
+    if style.border.is_some() || style.border_sides.iter().any(|b| b.is_some()) {
+        snap(rect, scale)
+    } else {
+        rect
     }
 }
 

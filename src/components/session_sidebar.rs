@@ -609,24 +609,27 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                     .truncate()
                                                     .text_color(c(theme::DIM()));
                                             });
-                                            // Hover actions (sidebar.css
-                                            // .session-tree-action): archive +
-                                            // more on row hover; more also on
-                                            // the selected row.
-                                            let hovered = HOVERED_ROW.with(|h| *h.borrow() == row.path) && !row.path.is_empty();
-                                            if hovered {
-                                                let (_, aresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
-                                                    .hover(|s| s.bg(c(theme::SELECTED())))
-                                                    .children_with_response(|ui| {
-                                                        crate::icons::draw(ui, crate::icons::WebIcon::Archive, 14.0, c(theme::DIM()));
-                                                    });
-                                                crate::components::settings_pages::ptr(ui, &aresp);
-                                                if aresp.clicked() {
-                                                    let path = row.path.clone();
-                                                    shell.archive_session(&path);
+                                        }
+                                    });
+                                row_response = Some(inner);
+                                {
+                                    let hovered = HOVERED_ROW.with(|h| *h.borrow() == row.path) && !row.path.is_empty();
+                                    if (hovered || selected) && shell.row_menu_path.as_deref() != Some(&row.path) {
+                                        ui.row().absolute().right(4).top(2).h(24).gap(0).items_center()
+                                            .bg(c(if selected { theme::SELECTED() } else { theme::HOVER() }))
+                                            .children(|ui| {
+                                                if hovered {
+                                                    let (_, aresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                                        .hover(|s| s.bg(c(theme::SELECTED())))
+                                                        .children_with_response(|ui| {
+                                                            crate::icons::draw(ui, crate::icons::WebIcon::Archive, 14.0, c(theme::DIM()));
+                                                        });
+                                                    crate::components::settings_pages::ptr(ui, &aresp);
+                                                    if aresp.clicked() {
+                                                        let path = row.path.clone();
+                                                        shell.archive_session(&path);
+                                                    }
                                                 }
-                                            }
-                                            if hovered || selected {
                                                 let (_, mresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
                                                     .hover(|s| s.bg(c(theme::SELECTED())))
                                                     .children_with_response(|ui| {
@@ -636,10 +639,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 if mresp.clicked() {
                                                     shell.row_menu_path = Some(row.path.clone());
                                                 }
-                                            }
-                                        }
-                                    });
-                                row_response = Some(inner);
+                                            });
+                                    }
+                                }
                                 if selected {
                                     ui.column()
                                         .absolute()

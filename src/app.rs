@@ -72,6 +72,8 @@ pub struct Shell {
     /// at the tail (latest rows), not the oldest.
     pub scroll_tail: bool,
     pub visible_count: usize,
+    pub loaded_tail: usize,
+    pub has_earlier: bool,
     pub more_shown: std::collections::HashMap<String, usize>,
     pub group_expansion: std::collections::HashMap<String, bool>,
     last_scan: Instant,
@@ -148,7 +150,7 @@ impl Default for Shell {
             cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| ".".into())),
             jump_row: None,
             scroll_tail: true,
-            visible_count: 50,
+            visible_count: 50, loaded_tail: 200, has_earlier: false,
             more_shown: Default::default(),
             group_expansion: Default::default(),
             last_scan: Instant::now(),
@@ -362,7 +364,19 @@ impl Shell {
             let (percent, window) = self.stats.map(|s| (s.0, s.1)).unwrap_or((0.0, 0));
             self.stats = Some((percent, window, input, output, cache, cost));
         }
-        self.conversation.rows = crate::lib::pi_rpc_events::rows_from_session_file(path);
+        self.loaded_tail = 200;
+        let (rows, has_more) = crate::lib::pi_rpc_events::rows_from_session_file_tail(path, self.loaded_tail);
+        self.has_earlier = has_more;
+        self.conversation.rows = rows;
+        self.messages = rows_to_messages(&self.conversation.rows);
+    }
+
+    pub fn load_older_page(&mut self) {
+        if !self.has_earlier || self.selected_path.is_empty() { return; }
+        self.loaded_tail += 200;
+        let (rows, has_more) = crate::lib::pi_rpc_events::rows_from_session_file_tail(&self.selected_path.clone(), self.loaded_tail);
+        self.has_earlier = has_more;
+        self.conversation.rows = rows;
         self.messages = rows_to_messages(&self.conversation.rows);
     }
 

@@ -291,6 +291,20 @@ pub fn rows_from_get_messages(line: &str) -> Vec<ConversationRow> {
 
 /// Display history straight from the session file: switch_session RPC
 /// takes seconds (MCP init), the file is already on disk.
+pub fn rows_from_session_file_tail(path: &str, tail: usize) -> (Vec<ConversationRow>, bool) {
+    let Ok(text) = std::fs::read_to_string(path) else { return (Vec::new(), false) };
+    let mut messages = Vec::new();
+    for line in text.lines() {
+        let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
+        if text_of(field(&root, "type")) == "message" {
+            if let Some(message) = field(&root, "message") { messages.push(message.clone()); }
+        }
+    }
+    let has_more = messages.len() > tail;
+    if has_more { messages.drain(..messages.len() - tail); }
+    (rows_from_messages(&messages), has_more)
+}
+
 pub fn rows_from_session_file(path: &str) -> Vec<ConversationRow> {
     let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
     let mut messages = Vec::new();

@@ -1895,7 +1895,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             // top, not per frame. Web uses a sentinel; here require the
             // reader to leave the top before the next page can load,
             // else visible_count runs to full in a few frames.
-            if win_start > 0 {
+            if win_start > 0 || shell.has_earlier {
                 if let Some(list) = &list {
                     thread_local! {
                         static ARMED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
@@ -1903,6 +1903,9 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     let top = ui.top_row(list).0;
                     if top == 0 && ARMED.with(|a| a.get()) {
                         shell.visible_count = shell.visible_count.saturating_add(50);
+                        if shell.has_earlier && shell.visible_count + 50 >= messages.len() {
+                            shell.load_older_page();
+                        }
                         ARMED.with(|a| a.set(false));
                     } else if top > 2 {
                         ARMED.with(|a| a.set(true));

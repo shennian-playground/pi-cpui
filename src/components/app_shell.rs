@@ -1506,8 +1506,9 @@ fn file_language(path: &str) -> &'static str {
 /// download icon buttons) over the source with a line-number gutter.
 /// An agent tab's body: the member session's transcript (tail), with a
 /// way into the main chat. Sending happens in the main chat for now.
-fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, _panel_w: i32) {
-    // Live tab: its own pi process, streaming rows, composer at the bottom.
+fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
+    // Live tab = SessionChatPanel: same message() cards as the main chat
+    // (markdown, thinking box, tool cards with expand), own composer.
     let Some(tab_index) = shell.tab_agents.iter().position(|t| t.path == path) else {
         ui.column().w_fill().h_fill().items_center().justify_center().children(|ui| {
             ui.text("Agent 进程未启动").text_size(12).text_color(c(theme::DIM()));
@@ -1515,32 +1516,38 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, _panel_w: i32)
         return;
     };
     let running = shell.tab_agents[tab_index].conversation.agent_running;
-    let rows: Vec<(bool, String)> = shell.tab_agents[tab_index].conversation.rows.iter()
-        .filter_map(|row| match row {
-            crate::lib::pi_rpc_events::ConversationRow::User { text, .. } => Some((true, text.clone())),
-            crate::lib::pi_rpc_events::ConversationRow::Assistant { text, .. } => Some((false, text.clone())),
-            crate::lib::pi_rpc_events::ConversationRow::Tool { name, detail, running, .. } =>
-                Some((false, format!("[{name}] {detail}{}", if *running { " …" } else { "" }))),
-        })
-        .filter(|(_, text)| !text.trim().is_empty())
-        .collect();
+    let messages = crate::app::rows_to_messages(&shell.tab_agents[tab_index].conversation.rows);
+    let content_w = (panel_w - 32).max(200);
+    thread_local! {
+        static EXPANDED: std::cell::RefCell<std::collections::HashSet<String>> =
+            std::cell::RefCell::new(std::collections::HashSet::new());
+    }
     let mut send = false;
     let mut stop = false;
+    let mut toggled: Vec<usize> = Vec::new();
     ui.column().w_fill().h_fill().children(|ui| {
-        ui.column().w_fill().px(12).py(8).gap(8).children(|ui| {
-            for (is_user, text) in rows.iter().rev().take(30).rev() {
-                ui.column().gap(2).children(|ui| {
-                    ui.text(if *is_user { "你" } else { "Agent" }).text_size(11).font_bold()
-                        .text_color(c(theme::MUTED()));
-                    if *is_user {
-                        ui.text(text).text_size(12).text_color(c(theme::TEXT()));
-                    } else {
-                        crate::markdown::render(ui, text);
-                    }
-                });
+        ui.column().w_fill().px(16).py(8).gap(4).children(|ui| {
+            let start = messages.len().saturating_sub(50);
+            for (offset, msg) in messages[start..].iter().enumerate() {
+                let index = start + offset;
+                let key = format!("{path}#{index}");
+                let expanded = EXPANDED.with(|e| e.borrow().contains(&key));
+                let header = if msg.role == crate::model::Role::Tool && index > 0
+                    && messages[index - 1].role == crate::model::Role::Tool { "" } else { &msg.model };
+                if crate::components::message_view::message(
+                    ui, msg.role, &msg.text, expanded, header,
+                    msg.input_tokens, msg.output_tokens, msg.cache_read,
+                    msg.timestamp_ms, &msg.tool_output, &msg.thinking, "",
+                    content_w, &msg.image,
+                ) {
+                    toggled.push(index);
+                }
             }
             if running {
-                ui.text("运行中…").text_size(11).text_color(c(theme::ACCENT()));
+                ui.row().gap(8).items_center().children(|ui| {
+                    ui.spinner();
+                    ui.text("正在运行…").text_size(12).text_color(c(theme::DIM()));
+                });
             }
         });
         ui.spacer();
@@ -1562,6 +1569,13 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, _panel_w: i32)
                 }
             });
     });
+    for index in toggled {
+        let key = format!("{path}#{index}");
+        EXPANDED.with(|e| {
+            let mut set = e.borrow_mut();
+            if !set.remove(&key) { set.insert(key); }
+        });
+    }
     if send { shell.tab_agent_send(&path.to_string()); }
     if stop { shell.tab_agent_stop(&path.to_string()); }
 }

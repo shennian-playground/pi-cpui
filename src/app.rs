@@ -214,7 +214,7 @@ fn spawn_agent_cwd(binary: PiBinary, cwd: Option<String>) -> Option<PiRpcClient>
 
 /// Conversation rows as the view's messages (tool cards keep the
 /// `name|detail|duration` shape the view already draws).
-fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
+pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
     rows.iter()
         .map(|row| match row {
             ConversationRow::User { text, timestamp_ms } => Message { role: Role::User, text: text.clone(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new() },

@@ -3175,13 +3175,14 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
     let on_main = shell.selected_path == root;
     if on_main && !locked { return false }
     let chip = |ui: &mut Ui<'_>, label: &str, icon: crate::icons::WebIcon, current: bool| -> bool {
+        let label: String = label.chars().take(24).collect();
         let (_, resp) = ui.row().h(24).px(9).gap(5).items_center()
             .bg(c(if current { theme::SELECTED() } else { theme::PANEL() }))
             .border(1, c(if current { theme::ACCENT() } else { theme::BORDER() }))
             .rounded(12)
             .children_with_response(|ui| {
                 crate::icons::draw(ui, icon, 12.0, c(if current { theme::ACCENT() } else { theme::DIM() }));
-                ui.text(label).text_size(11).truncate()
+                ui.text(&label).text_size(11).truncate()
                     .text_color(c(if current { theme::TEXT() } else { theme::MUTED() }));
             });
         crate::components::settings_pages::ptr(ui, &resp);
@@ -3270,8 +3271,13 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                         });
                         if usage_resp.hovered() {
                             let (inp, out, cache, _c) = crate::lib::pi_rpc_events::file_stats(&root_path).unwrap_or_default();
-                            ui.text(&format!("总活跃 {duration} · 输入 {inp} · 输出 {out} · 缓存 {cache} · 总计 {total_tokens}"))
-                                .text_size(10).text_color(c(theme::DIM()));
+                            ui.column().absolute().right(12).top(48).px(10).py(8).gap(3)
+                                .bg(c(theme::PANEL())).border(1, c(theme::BORDER())).rounded(6)
+                                .children(|ui| {
+                                    ui.text(&format!("总活跃 {duration}")).text_size(11).text_color(c(theme::TEXT()));
+                                    ui.text(&format!("输入 {inp} · 输出 {out}")).text_size(11).text_color(c(theme::DIM()));
+                                    ui.text(&format!("缓存 {cache} · 总计 {total_tokens}")).text_size(11).text_color(c(theme::DIM()));
+                                });
                         }
                     });
                 ui.row().w_fill().bg(c(theme::SELECTED())).border_l(2, c(theme::ACCENT()))

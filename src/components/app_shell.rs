@@ -1988,9 +1988,9 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             // guards true overflow (was .max(24) alone: at scaled widths
             // the row squeezed and context text truncated to 13%/1…).
             let stats_w = ((lay.width as i32) - lay.sidebar_w - 36 - actions_w - debug_w - 36)
-                .clamp(340, 340);
+                .clamp(0, 340);
             if show_stats {
-            ui.row().w(stats_w).h_fill().px(12).gap(10).items_center().justify_end().children(|ui| {
+            ui.row().max_w(stats_w.max(0)).h_fill().px(12).gap(10).items_center().children(|ui| {
             if !is_mobile {
                 // pi-web renderSessionStatsButton desktop order:
                 // input, output, cacheRead, cost, context; 11px muted.

@@ -501,7 +501,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             });
                                         crate::geom::record_first("cfg_sidebar_item", presp.rect());
                                         crate::components::settings_pages::ptr(ui, &presp);
-                                        if presp.clicked() { shell.cfg.selected.insert("provider", pidx); }
+                                        if presp.clicked() {
+                                            shell.cfg.selected.insert("provider", pidx);
+                                            shell.cfg.texts.remove("model:selected");
+                                        }
                                         for (id, reasoning) in ids {
                                             let idx = flat; flat += 1;
                                             let sel = shell.cfg.selected.get("模型").copied() == Some(idx);
@@ -528,17 +531,27 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             if mresp.clicked() {
                                                 shell.cfg.selected.insert("模型", idx);
                                                 shell.cfg.selected.insert("provider", pidx);
+                                                shell.cfg.texts.insert("model:selected".into(), format!("{provider}/{id}"));
+                                                for k in ["ID","Name","contextWindow","maxTokens","cost:input","cost:output","cost:cacheRead","cost:cacheWrite"] {
+                                                    shell.cfg.texts.remove(&format!("model:sel:{k}"));
+                                                }
+                                                shell.cfg.values.remove("model:sel:reasoning");
+                                                shell.cfg.values.remove("model:sel:image");
                                             }
                                         }
                                         // models-sidebar-model-footer: + 模型 (flex1
                                         // pl26 pr4), sort A–Z 36x30, 选择 32x30.
                                         ui.row().h(row_h).w_fill().gap(0).items_center().children(|ui| {
-                                            ui.row().h(row_h).w_fill().pl(26).pr(4)
+                                            let (_, addresp) = ui.row().h(row_h).w_fill().pl(26).pr(4)
                                                 .items_center().rounded(5)
                                                 .hover(|s| s.bg(c(theme::HOVER())))
-                                                .children(|ui| {
+                                                .children_with_response(|ui| {
                                                     ui.text("+ 模型").text_size(row_fs).text_color(c(theme::DIM()));
                                                 });
+                                            crate::components::settings_pages::ptr(ui, &addresp);
+                                            if addresp.clicked() {
+                                                shell.cfg.notice = crate::components::settings_save::add_model(&mut shell.cfg, provider);
+                                            }
                                             ui.row().w(if phone { 40 } else { 36 }).h(if phone { 44 } else { 30 }).items_center().justify_center().rounded(5)
                                                 .children(|ui| {
                                                     ui.text("A–Z").text_size(if phone { 12 } else { 10 }).text_color(c(theme::DIM()));
@@ -583,7 +596,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                     let (_, dresp) = ui.column().w(detail_w).h_fill().children_with_response(|ui| {
                         ui.scroll().fill().children(|ui| {
                         ui.column().w(detail_w).p(20).children(|ui| {
-                        if section == "模型" {
+                        if section == "模型" && shell.cfg.texts.contains_key("model:selected") {
+                            model_detail(shell, ui, detail_w);
+                        } else if section == "模型" {
                             // detail-stack gap16, heading gap4 (geom_scene).
                             ui.column().w_fill().gap(16).children(|ui| {
                                 // config-detail-heading: header h28 + note
@@ -796,7 +811,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     .text_color(c(0x182234));
                             });
                         crate::geom::record("save", save.rect());
-                        if save.clicked() { shell.cfg.notice = crate::components::settings_pages::save_models(&shell.cfg); }
+                        if save.clicked() { shell.cfg.notice = crate::components::settings_save::save_model(&shell.cfg); }
                     } else if let Some(summary) = crate::components::settings_pages::footer_summary(section) {
                         let text = if shell.cfg.notice.is_empty() { summary } else { shell.cfg.notice.clone() };
                         ui.text(&text).text_size(11).truncate().text_color(c(theme::DIM()));
@@ -811,5 +826,104 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                 crate::geom::record("footer", fresp.rect());
             });
         crate::geom::record("surface", sresp.rect());
+    });
+}
+
+/// Model detail form (ModelsConfig model pane): ID/Name, capabilities,
+/// specs, per-million pricing, test/remove. Fields seed from models.json
+/// once per selection (cfg texts model:sel:*), save writes back.
+fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
+    let sel = shell.cfg.texts.get("model:selected").cloned().unwrap_or_default();
+    let Some((provider, id)) = sel.split_once('/') else { return };
+    let (provider, id) = (provider.to_string(), id.to_string());
+    // Seed field texts from models.json when empty.
+    if !shell.cfg.texts.contains_key("model:sel:ID") {
+        let agent = crate::agent_dir();
+        let mut seed: Vec<(String, String)> = vec![("ID".into(), id.clone())];
+        let mut reasoning = false;
+        let mut image = false;
+        if let Some(text) = crate::file_cache::cached_read(&format!("{agent}/models.json")) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                if let Some(m) = v.get("providers").and_then(|p| p.get(&provider))
+                    .and_then(|p| p.get("models")).and_then(|m| m.as_array())
+                    .and_then(|ms| ms.iter().find(|m| m.get("id").and_then(|i| i.as_str()) == Some(&id))) {
+                    let gs = |k: &str| m.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    let gn = |k: &str| m.get(k).and_then(|x| x.as_f64())
+                        .map(|n| if n.fract() == 0.0 { format!("{}", n as i64) } else { format!("{n}") })
+                        .unwrap_or_default();
+                    seed.push(("Name".into(), gs("name")));
+                    seed.push(("contextWindow".into(), gn("contextWindow")));
+                    seed.push(("maxTokens".into(), gn("maxTokens")));
+                    for k in ["input", "output", "cacheRead", "cacheWrite"] {
+                        let val = m.get("cost").and_then(|c| c.get(k)).and_then(|x| x.as_f64())
+                            .map(|n| format!("{n}")).unwrap_or_default();
+                        seed.push((format!("cost:{k}"), val));
+                    }
+                    reasoning = m.get("reasoning").and_then(|x| x.as_bool()).unwrap_or(false);
+                    image = m.get("input").and_then(|x| x.as_array())
+                        .map(|a| a.iter().any(|x| x.as_str() == Some("image"))).unwrap_or(false);
+                }
+            }
+        }
+        for (k, v) in seed {
+            shell.cfg.texts.entry(format!("model:sel:{k}")).or_insert(v);
+        }
+        shell.cfg.values.entry("model:sel:reasoning").or_insert(if reasoning { 1.0 } else { 0.0 });
+        shell.cfg.values.entry("model:sel:image").or_insert(if image { 1.0 } else { 0.0 });
+    }
+    let field = |ui: &mut Ui<'_>, shell: &mut Shell, label: &str, key: &str, placeholder: &str| {
+        ui.column().w_fill().gap(5).children(|ui| {
+            ui.text(label).text_size(11).font_medium().text_color(c(theme::MUTED()));
+            let val = shell.cfg.texts.entry(format!("model:sel:{key}")).or_default();
+            ui.row().w_fill().h(32).px(9).items_center().rounded(5)
+                .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                .children(|ui| {
+                    ui.text_input(val).unframed().w_fill().placeholder(placeholder);
+                });
+        });
+    };
+    ui.column().w(detail_w - 40).gap(16).children(|ui| {
+        ui.row().w_fill().h(28).gap(8).items_center().justify_between().children(|ui| {
+            ui.text("模型").text_size(11).font_semibold().text_color(c(theme::DIM()));
+            ui.row().gap(8).items_center().children(|ui| {
+                if config_button(ui, "测试", 0, true, 52) {
+                    shell.cfg.notice = crate::components::settings_save::test_model(&shell.cfg);
+                }
+                if config_button(ui, "移除", 1, true, 52) {
+                    shell.cfg.notice = crate::components::settings_save::delete_model(&mut shell.cfg);
+                }
+            });
+        });
+        ui.row().w_fill().gap(12).children(|ui| {
+            field(ui, shell, "ID *", "ID", "");
+            field(ui, shell, "Name", "Name", "显示名称");
+        });
+        ui.column().w_fill().gap(8).children(|ui| {
+            ui.text("能力").text_size(11).font_medium().text_color(c(theme::MUTED()));
+            ui.row().gap(16).items_center().children(|ui| {
+                if crate::components::settings_pages::checkbox_row(ui, "推理 / 思考", shell.cfg.toggle("model:sel:reasoning", false)) {
+                    shell.cfg.flip("model:sel:reasoning", false);
+                }
+                if crate::components::settings_pages::checkbox_row(ui, "图片输入", shell.cfg.toggle("model:sel:image", false)) {
+                    shell.cfg.flip("model:sel:image", false);
+                }
+            });
+        });
+        ui.column().w_fill().gap(8).children(|ui| {
+            ui.text("模型规格").text_size(11).font_medium().text_color(c(theme::MUTED()));
+            ui.row().w_fill().gap(12).children(|ui| {
+                field(ui, shell, "上下文窗口（tokens）", "contextWindow", "");
+                field(ui, shell, "最大输出 tokens", "maxTokens", "");
+            });
+        });
+        ui.column().w_fill().gap(8).children(|ui| {
+            ui.text("每百万 TOKENS 价格").text_size(11).font_medium().text_color(c(theme::MUTED()));
+            ui.row().w_fill().gap(12).children(|ui| {
+                field(ui, shell, "输入", "cost:input", "");
+                field(ui, shell, "输出", "cost:output", "");
+                field(ui, shell, "缓存读取", "cost:cacheRead", "");
+                field(ui, shell, "缓存写入", "cost:cacheWrite", "");
+            });
+        });
     });
 }

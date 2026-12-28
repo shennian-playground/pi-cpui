@@ -355,3 +355,115 @@ mod save_tests {
         std::env::remove_var("PI_CPUI_AGENT_DIR");
     }
 }
+
+pub fn add_model(cfg: &mut CfgState, provider: &str) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let mut v = match read_jsonc_value(&path) { Ok(v) => v, Err(e) => return format!("添加失败：{e}") };
+    let Some(models) = v.get_mut("providers").and_then(|p| p.get_mut(provider))
+        .and_then(|p| p.get_mut("models")).and_then(|m| m.as_array_mut()) else {
+        return "添加失败：找不到 provider".to_string();
+    };
+    let mut n = 1;
+    while models.iter().any(|m| m.get("id").and_then(|i| i.as_str()) == Some(&format!("model-{n}"))) { n += 1; }
+    let id = format!("model-{n}");
+    models.push(serde_json::json!({"id": id, "reasoning": false, "input": ["text"],
+        "contextWindow": 128000, "maxTokens": 16384,
+        "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}));
+    cfg.texts.insert("model:selected".into(), format!("{provider}/{id}"));
+    for k in ["ID","Name","contextWindow","maxTokens","cost:input","cost:output","cost:cacheRead","cost:cacheWrite"] {
+        cfg.texts.remove(&format!("model:sel:{k}"));
+    }
+    cfg.values.remove("model:sel:reasoning");
+    cfg.values.remove("model:sel:image");
+    crate::file_cache::invalidate(&path);
+    match write_json_value(&path, &v) {
+        Ok(()) => format!("已添加模型 {id}"),
+        Err(e) => format!("添加失败：{e}"),
+    }
+}
+
+/// Save selected model fields (cfg texts model:sel:*) into models.json.
+pub fn save_model(cfg: &CfgState) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let mut v = match read_jsonc_value(&path) { Ok(v) => v, Err(e) => return format!("保存失败：{e}") };
+    let Some(sel) = cfg.texts.get("model:selected").cloned() else { return save_models(cfg) };
+    let Some((provider, old_id)) = sel.split_once('/') else { return save_models(cfg) };
+    let (provider, old_id) = (provider.to_string(), old_id.to_string());
+    let Some(models) = v.get_mut("providers").and_then(|p| p.get_mut(&provider))
+        .and_then(|p| p.get_mut("models")).and_then(|m| m.as_array_mut()) else {
+        return "保存失败：找不到模型".to_string();
+    };
+    let Some(model) = models.iter_mut().find(|m| m.get("id").and_then(|i| i.as_str()) == Some(&old_id)) else {
+        return "保存失败：找不到模型".to_string();
+    };
+    let Some(obj) = model.as_object_mut() else { return "保存失败：模型不是对象".to_string() };
+    let get = |k: &str| cfg.texts.get(&format!("model:sel:{k}")).cloned().unwrap_or_default();
+    let new_id = get("ID");
+    if !new_id.is_empty() { obj.insert("id".into(), new_id.into()); }
+    let name = get("Name");
+    if name.is_empty() { obj.remove("name"); } else { obj.insert("name".into(), name.into()); }
+    obj.insert("reasoning".into(), cfg.toggle("model:sel:reasoning", false).into());
+    let image = cfg.toggle("model:sel:image", false);
+    obj.insert("input".into(), if image { serde_json::json!(["text", "image"]) } else { serde_json::json!(["text"]) });
+    if let Ok(n) = get("contextWindow").parse::<u64>() { obj.insert("contextWindow".into(), n.into()); }
+    if let Ok(n) = get("maxTokens").parse::<u64>() { obj.insert("maxTokens".into(), n.into()); }
+    let mut cost = serde_json::Map::new();
+    for k in ["input", "output", "cacheRead", "cacheWrite"] {
+        if let Ok(n) = get(&format!("cost:{k}")).parse::<f64>() {
+            cost.insert(k.into(), serde_json::json!(n));
+        }
+    }
+    if !cost.is_empty() { obj.insert("cost".into(), serde_json::Value::Object(cost)); }
+    crate::file_cache::invalidate(&path);
+    match write_json_value(&path, &v) {
+        Ok(()) => "已保存到 models.json".to_string(),
+        Err(e) => format!("保存失败：{e}"),
+    }
+}
+
+pub fn delete_model(cfg: &mut CfgState) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let mut v = match read_jsonc_value(&path) { Ok(v) => v, Err(e) => return format!("删除失败：{e}") };
+    let Some(sel) = cfg.texts.get("model:selected").cloned() else { return "未选择模型".to_string() };
+    let Some((provider, id)) = sel.split_once('/') else { return "未选择模型".to_string() };
+    let (provider, id) = (provider.to_string(), id.to_string());
+    if let Some(models) = v.get_mut("providers").and_then(|p| p.get_mut(&provider))
+        .and_then(|p| p.get_mut("models")).and_then(|m| m.as_array_mut()) {
+        models.retain(|m| m.get("id").and_then(|i| i.as_str()) != Some(&id));
+    }
+    cfg.texts.remove("model:selected");
+    crate::file_cache::invalidate(&path);
+    match write_json_value(&path, &v) {
+        Ok(()) => format!("已移除模型 {id}"),
+        Err(e) => format!("删除失败：{e}"),
+    }
+}
+
+/// Test: GET {baseUrl}/models with the provider key (curl, 8s cap).
+pub fn test_model(cfg: &CfgState) -> String {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/models.json");
+    let Ok(v) = read_jsonc_value(&path) else { return "测试失败：读不到 models.json".to_string() };
+    let Some(sel) = cfg.texts.get("model:selected").cloned() else { return "未选择模型".to_string() };
+    let Some((provider, id)) = sel.split_once('/') else { return "未选择模型".to_string() };
+    let prov = v.get("providers").and_then(|p| p.get(provider));
+    let base = prov.and_then(|p| p.get("baseUrl")).and_then(|b| b.as_str()).unwrap_or("");
+    let key = prov.and_then(|p| p.get("apiKey")).and_then(|b| b.as_str()).unwrap_or("");
+    if base.is_empty() { return "测试失败：Base URL 为空".to_string() }
+    let url = format!("{}/models", base.trim_end_matches('/'));
+    let out = std::process::Command::new("curl")
+        .args(["-s", "-m", "8", "-o", "/dev/null", "-w", "%{http_code}",
+               "-H", &format!("Authorization: Bearer {key}"), &url])
+        .output();
+    match out {
+        Ok(o) => {
+            let code = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if code.starts_with('2') { format!("测试通过：{id}（{url} → {code}）") }
+            else { format!("测试失败：{url} → {code}") }
+        }
+        Err(e) => format!("测试失败：{e}"),
+    }
+}

@@ -186,7 +186,8 @@ fn inline_runs(ui: &mut Ui<'_>, runs: &[Run], muted: bool) {
 
 pub fn render(ui: &mut Ui<'_>, text: &str) {
     let blocks = cached_blocks(text);
-    for block in blocks.iter() {
+    let total = blocks.len();
+    for (bi, block) in blocks.iter().enumerate() {
         match block {
             Block::Heading(size, head) => {
                 ui.column().h(10).children(|_| {});
@@ -205,7 +206,7 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 } else {
                     inline_runs(ui, runs, false);
                 }
-                ui.column().h(8).children(|_| {});
+                if bi + 1 < total { ui.column().h(8).children(|_| {}); }
             }
             Block::Code(lines) => {
                 for line in lines {

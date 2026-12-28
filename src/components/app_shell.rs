@@ -1637,7 +1637,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // content 66); search 36 borderless; list-mode 36 incl
                 // border-left. No line after the last cell.
                 vsep(ui);
-                let (new_label, new_w) = if lay.sidebar_w < 230 { ("", 36) } else { ("新建", 66) };
+                let (new_label, new_w) = if lay.sidebar_w < 208 { ("", 36) } else { ("新建", 66) };
                 if top_cell_web(ui, new_label, crate::icons::WebIcon::Plus, false, new_w, 12.0) {
                     shell.new_session();
                 }

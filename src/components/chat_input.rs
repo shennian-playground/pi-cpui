@@ -538,28 +538,126 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.tooltip(&think_btn, format!("更改推理强度：{think_label}"));
                     if think_btn.clicked() { shell.thinking_menu_open = !shell.thinking_menu_open; shell.tool_menu_open = false; }
                     if shell.thinking_menu_open {
-                        let r = think_btn.rect();
-                        ui.column().absolute().right(0).bottom(38).w(280).rounded(8)
+                        // ChatInput.tsx thinking dropdown + SelectorRow.tsx:
+                        // content width (minWidth 180, not fixed wide), bottom
+                        // calc(100% + 6px) = 38, radius 8, shadow
+                        // 0 -4px 16px rgba(0,0,0,0.10); rows padding
+                        // 7px 36px 7px 12px (36px star gutter), gap 8, 12px,
+                        // active 600 on --bg-selected (hover does not cover it),
+                        // desc 11px --text-dim, check 10px --accent.
+                        let agent = crate::agent_dir();
+                        let read_level = |path: &str| -> Option<String> {
+                            std::fs::read_to_string(path).ok()
+                                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                                .and_then(|v| v.get("defaultThinkingLevel")
+                                    .and_then(|x| x.as_str()).map(str::to_string))
+                        };
+                        let project_level = read_level(
+                            &format!("{}/.pi/settings.json", shell.files_cwd()));
+                        let saved_default = project_level.clone()
+                            .or_else(|| read_level(&format!("{agent}/settings.json")));
+                        let mut save_default: Option<&str> = None;
+                        let mut pick: Option<&str> = None;
+                        ui.column().absolute().right(0).bottom(38).w(210).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+                            .shadow(16, -4, cpui::Color::hex(0x000000).alpha(0.10))
                             .children(|ui| {
                                 for (level, desc) in [("auto","使用 pi 默认设置"),("off","关闭推理"),("minimal","最低限度推理"),("low","低强度推理"),("medium","中等强度推理"),("high","高强度推理"),("xhigh","极高强度推理"),("max","最大强度推理")] {
                                     let active = shell.thinking_level == level;
-                                    let (_, row) = ui.row().w_fill().px(12).py(7).gap(8).items_center()
-                                        .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
-                                        .hover(|s| s.bg(c(theme::HOVER())))
-                                        .children_with_response(|ui| {
-                                            ui.column().w(10).children(|ui| {
-                                                if active { ui.text("✓").text_size(10).text_color(c(theme::ACCENT())); }
-                                            });
-                                            ui.text(level).text_size(12).text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
-                                            ui.spacer();
-                                            ui.text(desc).text_size(11).text_color(c(theme::DIM()));
+                                    let is_default = saved_default.as_deref() == Some(level);
+                                    let row = ui.row().w_fill().h(30).pl(12).pr(6).gap(8).items_center();
+                                    let row = if active { row.bg(c(theme::SELECTED())) }
+                                              else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                                    let mut star_resp = None;
+                                    let (_, resp) = row.children_with_response(|ui| {
+                                        ui.row().w(10).justify_center().children(|ui| {
+                                            if active { ui.text("✓").text_size(10).text_color(c(theme::ACCENT())); }
                                         });
-                                    crate::components::settings_pages::ptr(ui, &row);
-                                    if row.clicked() { shell.thinking_menu_open = false; shell.set_thinking(level); }
+                                        {
+                                            let label = ui.text(level).text_size(12)
+                                                .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                            if active { label.font_bold(); }
+                                        }
+                                        ui.spacer();
+                                        ui.text(desc).text_size(11).text_color(c(theme::DIM()));
+                                        if level == "auto" {
+                                            // Gutter kept on every row so descs line up.
+                                            ui.row().w(24).h(24).children(|_| {});
+                                        } else {
+                                            // SelectorRow star: 24x24 at right 6;
+                                            // default filled 10px dim always shown,
+                                            // save button (outline 12px) on row hover.
+                                            let show = is_default
+                                                || shell.thinking_menu_hover == level;
+                                            let star = ui.row().w(24).h(24).items_center()
+                                                .justify_center().rounded(6);
+                                            let star = if is_default || !show { star } else {
+                                                star.bg(c(theme::HOVER()))
+                                                    .border(1, c(theme::BORDER()))
+                                                    .hover(|s| s.bg(c(theme::SELECTED())))
+                                            };
+                                            let (_, sresp) = star.children_with_response(|ui| {
+                                                if show {
+                                                    ui.text(if is_default { "★" } else { "☆" })
+                                                        .text_size(if is_default { 10 } else { 12 })
+                                                        .text_color(c(if is_default {
+                                                            theme::DIM()
+                                                        } else { theme::MUTED() }));
+                                                }
+                                            });
+                                            star_resp = Some(sresp);
+                                        }
+                                    });
+                                    if resp.hovered() && shell.thinking_menu_hover != level {
+                                        shell.thinking_menu_hover = level.to_string();
+                                        ui.request_repaint();
+                                    }
+                                    if let Some(sresp) = &star_resp {
+                                        crate::components::settings_pages::ptr(ui, sresp);
+                                        ui.tooltip(sresp, if is_default {
+                                            "新会话默认推理级别"
+                                        } else {
+                                            "使用并设为新会话默认推理级别"
+                                        });
+                                    }
+                                    crate::components::settings_pages::ptr(ui, &resp);
+                                    if resp.clicked() {
+                                        // Nested star loses to the row; the 36px
+                                        // gutter decides by pointer x (model panel).
+                                        let rect = resp.rect();
+                                        let in_gutter = level != "auto" && ui.pointer()
+                                            .is_some_and(|(x, _)| x >= rect.x + rect.w - 36.0);
+                                        if in_gutter {
+                                            if !is_default { save_default = Some(level); }
+                                        } else {
+                                            pick = Some(level);
+                                        }
+                                    }
                                 }
                             });
-                        let _ = r;
+                        if let Some(level) = save_default {
+                            // writeDefaultPreferences: global settings.json
+                            // defaultThinkingLevel, and use it now. A project
+                            // value shadows the global one (web refuses), so
+                            // only write when the project does not pin it.
+                            if project_level.is_none() {
+                                let path = format!("{agent}/settings.json");
+                                let mut root = std::fs::read_to_string(&path).ok()
+                                    .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                                    .unwrap_or_else(|| serde_json::json!({}));
+                                if let Some(obj) = root.as_object_mut() {
+                                    obj.insert("defaultThinkingLevel".into(), level.into());
+                                    if let Ok(text) = serde_json::to_string_pretty(&root) {
+                                        let _ = std::fs::write(&path, format!("{text}\n"));
+                                    }
+                                }
+                            }
+                            shell.thinking_menu_open = false;
+                            shell.set_thinking(level);
+                        } else if let Some(level) = pick {
+                            shell.thinking_menu_open = false;
+                            shell.set_thinking(level);
+                        }
                     }
                     // ChatInput:2971 wrench 11 + configured; :3055 shrink 11 + 压缩.
                     let (_, preset_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
@@ -573,24 +671,35 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.tooltip(&preset_btn, format!("更改工具预设：{}", shell.tool_preset));
                     if preset_btn.clicked() { shell.tool_menu_open = !shell.tool_menu_open; shell.thinking_menu_open = false; }
                     if shell.tool_menu_open {
-                        ui.column().absolute().right(0).bottom(38).w(300).rounded(8)
+                        // ChatInput.tsx tool dropdown: content width
+                        // (minWidth 120), bottom calc(100% + 6px) = 38,
+                        // radius 8, shadow 0 -4px 16px rgba(0,0,0,0.10);
+                        // rows padding 7px 12px, gap 8, 12px, active 600 on
+                        // --bg-selected (hover only on inactive rows), desc
+                        // 11px --text-dim, check 10px --accent.
+                        ui.column().absolute().right(0).bottom(38).w(198).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+                            .shadow(16, -4, cpui::Color::hex(0x000000).alpha(0.10))
                             .children(|ui| {
                                 for (preset, desc) in [("configured","取自设置"),("chat-only","仅聊天"),("read-only","4 个只读内置工具"),("default","4 个内置工具"),("full","全部内置工具")] {
                                     let active = shell.tool_preset == preset;
-                                    let (_, row) = ui.row().w_fill().px(12).py(7).gap(8).items_center()
-                                        .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
-                                        .hover(|s| s.bg(c(theme::HOVER())))
-                                        .children_with_response(|ui| {
-                                            ui.column().w(10).children(|ui| {
-                                                if active { ui.text("✓").text_size(10).text_color(c(theme::ACCENT())); }
-                                            });
-                                            ui.text(preset).text_size(12).text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
-                                            ui.spacer();
-                                            ui.text(desc).text_size(11).text_color(c(theme::DIM()));
+                                    let row = ui.row().w_fill().h(30).px(12).gap(8).items_center();
+                                    let row = if active { row.bg(c(theme::SELECTED())) }
+                                              else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                                    let (_, resp) = row.children_with_response(|ui| {
+                                        ui.row().w(10).justify_center().children(|ui| {
+                                            if active { ui.text("✓").text_size(10).text_color(c(theme::ACCENT())); }
                                         });
-                                    crate::components::settings_pages::ptr(ui, &row);
-                                    if row.clicked() { shell.tool_menu_open = false; shell.tool_preset = preset.to_string(); }
+                                        {
+                                            let label = ui.text(preset).text_size(12)
+                                                .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                            if active { label.font_bold(); }
+                                        }
+                                        ui.spacer();
+                                        ui.text(desc).text_size(11).text_color(c(theme::DIM()));
+                                    });
+                                    crate::components::settings_pages::ptr(ui, &resp);
+                                    if resp.clicked() { shell.tool_menu_open = false; shell.tool_preset = preset.to_string(); }
                                 }
                             });
                     }

@@ -27,6 +27,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(panel) = std::env::var("PI_CPUI_SHOT_PANEL") {
         app.sidebar_panel = Some(Box::leak(panel.into_boxed_str()));
     }
+    // PI_CPUI_SHOT_MENU=thinking|tool opens that composer dropdown.
+    match std::env::var("PI_CPUI_SHOT_MENU").as_deref() {
+        Ok("thinking") => {
+            app.thinking_level = "off".to_string();
+            app.thinking_menu_open = true;
+        }
+        Ok("tool") => app.tool_menu_open = true,
+        _ => {}
+    }
     let want_session = std::env::var("PI_CPUI_SHOT_SESSION").is_ok();
     let max_frames = if want_session { 100 } else { 30 };
     for i in 0..max_frames {

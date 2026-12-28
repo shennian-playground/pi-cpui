@@ -4074,6 +4074,36 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                 ui.text(display).text_size(11).text_color(c(theme::DIM()));
             });
         }
+        // ThinkingBlock (MessageView.tsx:976): border 1, radius 7,
+        // padding 6px 10px, mono 11px muted, preview one line ellipsis,
+        // click toggles expanded full text.
+        if !thinking.trim().is_empty() {
+            thread_local! {
+                static OPEN: std::cell::RefCell<std::collections::HashSet<u64>> =
+                    std::cell::RefCell::new(std::collections::HashSet::new());
+            }
+            let key = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                thinking.hash(&mut h); timestamp_ms.hash(&mut h); h.finish()
+            };
+            let open = OPEN.with(|o| o.borrow().contains(&key));
+            let preview = thinking_preview(thinking);
+            let (_, resp) = ui.row().w_fill().px(10).py(6).gap(6).items_center()
+                .border(1, c(theme::BORDER())).rounded(7)
+                .children_with_response(|ui| {
+                    ui.text("\u{1f4a1}").text_size(11).text_color(c(theme::MUTED()));
+                    if open {
+                        ui.text(thinking.to_string()).text_size(11).mono().text_color(c(theme::MUTED()));
+                    } else {
+                        ui.text(if preview.is_empty() { "...".to_string() } else { preview })
+                            .text_size(11).mono().truncate().text_color(c(theme::MUTED()));
+                    }
+                });
+            if resp.clicked() {
+                OPEN.with(|o| { let mut o = o.borrow_mut(); if !o.remove(&key) { o.insert(key); } });
+            }
+        }
         markdown::render(ui, &text_block_content(text));
         // Stats line (MessageView formatUsage): up/down/R counts at
         // 11px dim, the timestamp right at 10px.

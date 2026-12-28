@@ -414,6 +414,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     ui.text("发送").text_size(13).font_bold().text_color(c(fg));
                                 }
                             });
+                        ui.tooltip(&send, "发送");
                         crate::components::settings_pages::ptr(ui, &send); if send.clicked() {
                             shell.enqueue();
                         }
@@ -461,6 +462,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::Attach, 18.0, c(theme::MUTED()));
                         });
+                    ui.tooltip(&attach, "附加文件");
                     crate::components::settings_pages::ptr(ui, &attach); if attach.clicked() {
                         ui.show_file_dialog("attach-images", cpui::FileDialog::open_files());
                     }
@@ -478,6 +480,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.text(&model_label).text_size(13).truncate().text_color(c(theme::MUTED()));
                                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
                             });
+                        ui.tooltip(&model_btn, "更换模型");
                         crate::components::settings_pages::ptr(ui, &model_btn); if model_btn.clicked() {
                             shell.model_menu_open = !shell.model_menu_open;
                             if !shell.model_menu_open { shell.model_filter.clear(); }
@@ -493,7 +496,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 17.0, c(theme::MUTED()));
                         });
-                    let _ = more;
+                    ui.tooltip(&more, "更多控件");
                 });
                 crate::geom::record("controls", c_resp.rect());
             } else {
@@ -505,6 +508,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::Attach, 15.0, c(theme::MUTED()));
                         });
+                    ui.tooltip(&attach, "附加文件");
                     crate::components::settings_pages::ptr(ui, &attach); if attach.clicked() {
                         ui.show_file_dialog("attach-images", cpui::FileDialog::open_files());
                     }
@@ -528,6 +532,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.text(&model_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
                             });
+                        ui.tooltip(&model_btn, "更换模型");
                         crate::components::settings_pages::ptr(ui, &model_btn); if model_btn.clicked() {
                             shell.model_menu_open = !shell.model_menu_open;
                             if !shell.model_menu_open { shell.model_filter.clear(); }
@@ -747,6 +752,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, crate::icons::WebIcon::Shrink, 11.0, c(theme::MUTED()));
                             ui.text("压缩").text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
+                    ui.tooltip(&compact_btn, "压缩上下文");
                     crate::components::settings_pages::ptr(ui, &compact_btn); if compact_btn.clicked() {
                         shell.compact();
                     }
@@ -761,6 +767,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             };
                             crate::icons::draw(ui, icon, 12.0, c(if shell.sound_on { theme::MUTED() } else { theme::DIM() }));
                         });
+                    ui.tooltip(&sound_btn, if shell.sound_on { "关闭完成提示音" } else { "开启完成提示音" });
                     crate::components::settings_pages::ptr(ui, &sound_btn); if sound_btn.clicked() {
                         shell.sound_on = !shell.sound_on;
                     }

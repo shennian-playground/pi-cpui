@@ -2043,7 +2043,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             let stats_w = ((lay.width as i32) - lay.sidebar_w - 36 - actions_w - debug_w - 36)
                 .clamp(0, 340);
             if show_stats {
-            ui.row().max_w(stats_w.max(0)).h_fill().px(12).gap(10).items_center().children(|ui| {
+            let (_, stats_resp) = ui.row().max_w(stats_w.max(0)).h_fill().px(12).gap(10).items_center().children_with_response(|ui| {
             if !is_mobile {
                 // pi-web renderSessionStatsButton desktop order:
                 // input, output, cacheRead, cost, context; 11px muted.
@@ -2110,6 +2110,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
             }
             });
+            ui.tooltip(&stats_resp, "会话信息");
             }
             if is_mobile {
                 // renderMinimapToggle: mobile only, disabled with no turns.

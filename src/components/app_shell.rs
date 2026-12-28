@@ -1169,6 +1169,9 @@ fn top_cell_web(
     let row = match icon {
         crate::icons::WebIcon::Plus => row.border_l(1, c(theme::BORDER())).border_r(1, c(theme::BORDER())),
         crate::icons::WebIcon::Debug => row.border_l(1, c(theme::BORDER())),
+        crate::icons::WebIcon::PanelLeft | crate::icons::WebIcon::Menu => {
+            row.border_l(1, c(theme::BORDER())).border_r(1, c(theme::BORDER()))
+        }
         _ => row.border_r(1, c(theme::BORDER())),
     };
     let row = if disabled { row } else { row.hover(|s| s.bg(c(theme::HOVER()))) };

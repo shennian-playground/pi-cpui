@@ -130,6 +130,7 @@ mod layout;
 mod locale;
 mod motion;
 mod offscreen;
+pub mod perf;
 mod paint;
 mod platform;
 mod rich;
@@ -148,6 +149,7 @@ pub use app::run_in_background;
 pub use app::{App, AppControl, Appearance, Error, Options, TextScale, Waker, run};
 pub use clipboard::ClipboardImage;
 pub use context::{Context, FrameOutput};
+pub use perf::{CacheStats, cache_stats, reset_cache_stats};
 pub use cpui_render::{
     CellSpan, Color, ColorStop, Corners, Covered, Direction as TextDirection, FillRule, Font,
     FontError, FontFeature, FontFeatures, FontKind, FontSet, FontSpec, FontStack, FontSystem,

@@ -5,6 +5,7 @@ mod focus;
 mod glide;
 mod images;
 mod labels;
+pub(crate) mod rich_cache;
 mod pointer;
 mod settings;
 mod snap;
@@ -665,6 +666,8 @@ pub struct Context {
     pub(crate) wraps: IdMap<Id, KeptLines>,
     /// Wrapped labels measured and broken into lines in the last pass.
     pub(crate) labels: labels::Labels,
+    /// Laid-out rich paragraphs kept from the last pass.
+    pub(crate) rich_cache: rich_cache::RichCache,
     /// Text being edited in number inputs.
     pub(crate) edits: IdMap<Id, (String, u64)>,
     /// Byte ranges of input lines in `strings`, see `Content::Input`.
@@ -1015,6 +1018,7 @@ impl Context {
             histories: IdMap::default(),
             wraps: IdMap::default(),
             labels: labels::Labels::default(),
+            rich_cache: rich_cache::RichCache::default(),
             edits: IdMap::default(),
             input_lines: Vec::new(),
             input_highlights: Vec::new(),
@@ -1334,6 +1338,7 @@ impl Context {
     fn pass<A: App>(&mut self, renderer: &Renderer, app: &mut A) -> Option<Rect> {
         self.frames += 1;
         self.labels.begin(renderer.font_system().revision(), self.frames);
+        self.rich_cache.begin(renderer.font_system().revision(), self.frames);
         self.handled = std::mem::take(&mut self.handling);
         std::mem::swap(&mut self.triggered, &mut self.triggering);
         self.triggering.clear();

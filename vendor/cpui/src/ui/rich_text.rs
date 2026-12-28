@@ -920,19 +920,52 @@ impl<K> Widget for RichText<K> {
         let fonts = ui.renderer.font_system();
         let face = Font::ui(self.size);
         let s = &ctx.strings[self.text.start as usize..self.text.end as usize];
-        let mut widths = RunWidths {
-            fonts,
-            runs: &ctx.runs[runs],
-            base: self.text.start,
-            font: face,
-        };
         let m = fonts.metrics(face);
         let metrics = LineBox::new(&m, self.size, self.line_height);
         // Minimum width: the widest unbreakable part when wrapping, the ellipsis when truncating.
         let (content, min) = if self.wrap {
-            let (w, min) = crate::wrap::measure(s, widths);
-            (w.ceil(), min.ceil())
+            let runs_slice = &ctx.runs[runs.clone()];
+            let key = crate::context::rich_cache::signature_hash(
+                face,
+                s,
+                self.text.start,
+                runs_slice,
+            );
+            let measured = match ctx.rich_cache.widths(
+                key,
+                face,
+                s,
+                self.text.start,
+                runs_slice,
+            ) {
+                Some(w) => w,
+                None => {
+                    let mut widths = RunWidths {
+                        fonts,
+                        runs: runs_slice,
+                        base: self.text.start,
+                        font: face,
+                    };
+                    let w = crate::wrap::measure(s, widths);
+                    ctx.rich_cache.widths_miss(
+                        key,
+                        face,
+                        s,
+                        self.text.start,
+                        runs_slice,
+                        w,
+                    );
+                    w
+                }
+            };
+            (measured.0.ceil(), measured.1.ceil())
         } else {
+            let mut widths = RunWidths {
+                fonts,
+                runs: &ctx.runs[runs],
+                base: self.text.start,
+                font: face,
+            };
             let w = widths.width(s, 0..s.len());
             (w.ceil(), fonts.measure(face, crate::wrap::ELLIPSIS))
         };

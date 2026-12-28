@@ -185,6 +185,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         pinned: bool,
         rows: Vec<Row>,
     }
+    let __sb_t = std::time::Instant::now();
     let mut groups: Vec<Group> = Vec::new();
     if shell.groups.is_empty() && !shell.has_agent() {
         for g in GROUPS {
@@ -242,6 +243,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             (Some(x), Some(y)) => x.cmp(&y),
         });
     }
+    crate::frame_log::section("sb_groups", __sb_t.elapsed());
     let archived_count = shell
         .groups
         .iter()

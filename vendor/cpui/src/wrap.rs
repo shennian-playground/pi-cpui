@@ -196,25 +196,72 @@ impl<'a> LabelMeasure<'a> {
 /// Width memo: immediate-mode redraws measure the same slices every
 /// frame; shaping is a pure function of (font, text). Bounded, cleared
 /// wholesale when full (Winc typeset memo pattern).
-pub(crate) fn measure_cached(fonts: &cpui_render::FontSystem, font: cpui_render::Font, text: &str) -> f32 {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-    thread_local! {
-        static CACHE: RefCell<HashMap<(u64, String), f32>> = RefCell::new(HashMap::new());
+pub(crate) const MEASURE_CACHE_CAP: usize = 8192;
+
+/// Cache key of a font's shaping-relevant fields.
+pub(crate) fn font_key(font: cpui_render::Font) -> u64 {
+    let kind = match font.kind {
+        cpui_render::FontKind::Ui => 0u64,
+        cpui_render::FontKind::Mono => 1,
+        cpui_render::FontKind::Math => 2,
+        cpui_render::FontKind::Custom(i) => 4 + i as u64,
+        _ => 3,
+    };
+    let mut k = font.size.to_bits() as u64;
+    k = k.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ font.letter_spacing.to_bits() as u64;
+    k = k.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (font.italic as u64)
+        ^ ((font.tabular_nums as u64) << 1)
+        ^ ((font.weight.0 as u64) << 8)
+        ^ kind;
+    k
+}
+
+#[derive(Default)]
+pub(crate) struct WidthMemo {
+    maps: std::collections::HashMap<u64, std::collections::HashMap<String, f32>>,
+    len: usize,
+}
+
+impl WidthMemo {
+    pub(crate) fn get(&self, font: u64, text: &str) -> Option<f32> {
+        self.maps.get(&font).and_then(|m| m.get(text)).copied()
     }
-    let mut key = font.size.to_bits() as u64;
-    key = key.wrapping_mul(31) ^ font.letter_spacing.to_bits() as u64;
-    key = key.wrapping_mul(31) ^ (font.italic as u64) ^ ((font.tabular_nums as u64) << 1);
-    key = key.wrapping_mul(31) ^ format!("{:?}{:?}", font.kind, font.weight).len() as u64;
-    for b in format!("{:?}{:?}", font.kind, font.weight).bytes() { key = key.wrapping_mul(131) ^ b as u64; }
-    CACHE.with(|c| {
-        let mut c = c.borrow_mut();
-        if let Some(w) = c.get(&(key, text.to_string())) { return *w; }
-        let w = fonts.measure(font, text);
-        if c.len() > 8192 { c.clear(); }
-        c.insert((key, text.to_string()), w);
-        w
-    })
+
+    pub(crate) fn insert(&mut self, font: u64, text: &str, width: f32) {
+        if self.len >= MEASURE_CACHE_CAP {
+            self.maps.clear();
+            self.len = 0;
+        }
+        if self.maps.entry(font).or_default().insert(text.to_string(), width).is_none() {
+            self.len += 1;
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.len
+    }
+}
+
+thread_local! {
+    static CACHE: std::cell::RefCell<WidthMemo> = std::cell::RefCell::new(WidthMemo::default());
+}
+
+pub(crate) fn measure_cached(
+    fonts: &cpui_render::FontSystem,
+    font: cpui_render::Font,
+    text: &str,
+) -> f32 {
+    let fk = font_key(font);
+    let hit = CACHE.with(|c| c.borrow().get(fk, text));
+    if let Some(w) = hit {
+        crate::perf::measure_result(true);
+        return w;
+    }
+    let w = fonts.measure(font, text);
+    CACHE.with(|c| c.borrow_mut().insert(fk, text, w));
+    crate::perf::measure_result(false);
+    w
 }
 
 impl Measure for LabelMeasure<'_> {

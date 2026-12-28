@@ -122,6 +122,48 @@ impl Context {
         let fonts = renderer.font_system();
         let s = &self.strings[range.start as usize..range.end as usize];
         let own = &self.runs[runs.start as usize..runs.end as usize];
+        let key = crate::context::rich_cache::signature_hash(face, s, range.start, own);
+        let width_bits = width.to_bits();
+        if let Some(layout) = self.rich_cache.layout(
+            key, face, s, range.start, own, width_bits, wrap, clamp, align,
+        ) {
+            let first_line = self.lines.len() as u32;
+            for &(a, b) in &layout.lines {
+                self.lines.push((range.start + a, range.start + b));
+            }
+            let first_piece = self.pieces.len() as u32;
+            for p in &layout.pieces {
+                self.pieces.push(crate::rich::Piece {
+                    text: (range.start + p.text.0, range.start + p.text.1),
+                    run: runs.start + p.run,
+                    row: p.row,
+                    x: p.x,
+                    w: p.w,
+                    rtl: p.rtl,
+                    pads: p.pads,
+                    grouped: p.grouped,
+                });
+            }
+            let count = layout.lines.len();
+            let ellipsis_at = layout.ellipsis;
+            if wrap {
+                self.tree.nodes[i].content.1 = metrics.height(count);
+            }
+            let (all_lines, all_pieces) = (self.lines.len() as u32, self.pieces.len() as u32);
+            if let Content::Rich {
+                lines,
+                pieces,
+                ellipsis,
+                ..
+            } = &mut self.elements[i]
+            {
+                *lines = first_line..all_lines;
+                *pieces = first_piece..all_pieces;
+                *ellipsis = ellipsis_at;
+            }
+            return;
+        }
+        let own = &self.runs[runs.start as usize..runs.end as usize];
         let widths = || RunWidths {
             fonts,
             runs: own,
@@ -187,6 +229,14 @@ impl Context {
             self.tree.nodes[i].content.1 = metrics.height(count);
         }
         let (all_lines, all_pieces) = (self.lines.len() as u32, self.pieces.len() as u32);
+        let rel_lines: Vec<(u32, u32)> = self.lines[first_line..]
+            .iter()
+            .map(|&(a, b)| (a - range.start, b - range.start))
+            .collect();
+        let rel_pieces = self.pieces[first_piece..]
+            .iter()
+            .map(|p| crate::context::rich_cache::relative_piece(p, range.start, runs.start))
+            .collect();
         if let Content::Rich {
             lines,
             pieces,
@@ -198,6 +248,10 @@ impl Context {
             *pieces = first_piece as u32..all_pieces;
             *ellipsis = ellipsis_at;
         }
+        self.rich_cache.put_layout(
+            key, face, s, range.start, own, width_bits, wrap, clamp, align, rel_lines, rel_pieces,
+            ellipsis_at,
+        );
     }
 
     /// Records where the links and tags of the paragraph at `node` can be pointed at, when `id`,

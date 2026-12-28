@@ -300,3 +300,27 @@ fn glued_text_moves_to_the_next_line_whole() {
     break_lines(text, 80.0, Glued(4..16), |r| out.push(&text[r]));
     assert_eq!(out, ["see", "ada love", "lace now"]);
 }
+
+#[test]
+fn width_memo_evicts_at_cap() {
+    let mut memo = WidthMemo::default();
+    let f = font_key(cpui_render::Font::ui(14.0));
+    for i in 0..MEASURE_CACHE_CAP {
+        memo.insert(f, &format!("t{i}"), i as f32);
+    }
+    assert_eq!(memo.len(), MEASURE_CACHE_CAP);
+    assert_eq!(memo.get(f, "t0"), Some(0.0));
+    memo.insert(f, "overflow", 1.0);
+    assert_eq!(memo.len(), 1);
+    assert_eq!(memo.get(f, "t0"), None);
+    assert_eq!(memo.get(f, "overflow"), Some(1.0));
+}
+
+#[test]
+fn width_memo_key_distinguishes_fonts() {
+    let a = font_key(cpui_render::Font::ui(14.0));
+    assert_ne!(a, font_key(cpui_render::Font::ui(15.0)));
+    assert_ne!(a, font_key(cpui_render::Font::ui(14.0).bold()));
+    assert_ne!(a, font_key(cpui_render::Font::mono(14.0)));
+    assert_ne!(a, font_key(cpui_render::Font::ui(14.0).italic()));
+}

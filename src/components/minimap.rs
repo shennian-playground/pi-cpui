@@ -1,67 +1,245 @@
-//! Message minimap column (visual placeholder, non-core).
+//! Chat minimap rail + hover preview panel (ChatMinimap.tsx).
 //!
-//! Done: minimap rail in app.rs.
+//! Unlocked: hovering the rail opens the turn preview panel (number,
+//! tool badge, user preview, assistant outline); leaving hides it
+//! after ~250ms. Locked (persisted): hover never opens it. The lock
+//! toggle sits at the rail bottom.
 
 use cpui::{IconName, Ui};
 
 use crate::theme::{self, c};
 
-/// The column is hidden below this window width (the source's `xl` cutoff of 960px).
 pub const MINIMAP_MIN_WINDOW_WIDTH: f32 = 960.0;
-/// The column's vertical padding and gap between markers.
 pub const MINIMAP_PADDING_Y: f32 = 12.0;
 pub const MINIMAP_GAP: f32 = 18.0;
-/// The visual placeholder's fixed geometry: 14 dots of 6px and a 14px lock.
 pub const MINIMAP_DOT_COUNT: usize = 14;
 pub const MINIMAP_DOT_SIZE: f32 = 6.0;
 pub const MINIMAP_LOCK_SIZE: f32 = 14.0;
 
-/// Whether the visual placeholder column is laid out at `window_width`.
 pub fn minimap_visible(window_width: f32) -> bool {
     window_width >= MINIMAP_MIN_WINDOW_WIDTH
 }
 
-pub fn minimap(ui: &mut Ui<'_>, turn_count: usize) -> Option<usize> {
-    if !minimap_visible(ui.window_size().0) || turn_count == 0 {
+pub struct TurnPreview {
+    pub user: String,
+    pub assistant: String,
+    pub tools: usize,
+}
+
+pub enum MinimapAction {
+    Jump(usize),
+    Earlier,
+}
+
+fn clip(s: &str, n: usize) -> String {
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if s.chars().count() > n {
+        format!("{}…", s.chars().take(n).collect::<String>())
+    } else {
+        s
+    }
+}
+
+pub fn minimap(
+    ui: &mut Ui<'_>,
+    turns: &[TurnPreview],
+    turns_before: usize,
+    locked: &mut bool,
+) -> Option<MinimapAction> {
+    if !minimap_visible(ui.window_size().0) || (turns.is_empty() && turns_before == 0) {
         return None;
     }
-    // ChatMinimap.tsx: width 36, bg-panel, border-left, padding 12,
-    // bottom padding 48, node gap <= 50, nodes 8x8 radius 2 on a 1px rail.
-    let mut clicked = None;
-    // ChatMinimap rail is an overlay on the chat's bg (no panel fill).
-    ui.column()
-        .w(theme::MINIMAP_W)
-        .h_fill()
-        .py(12)
-        .items_center()
-        .children(|ui| {
-            // Nodes spread over the rail: gap capped at MAX_NODE_GAP 50,
-            // bottom padding 48 (lock 36 + 12). Node fill/border are
-            // rgba(128,128,128,0.16/0.58) over bg-panel.
-            let height = ui.window_size().1 as i32;
-            let gap = ((height - 36 - 48) / turn_count.max(1) as i32).clamp(2, 50);
-            for turn in 0..turn_count {
-                let (_, resp) = ui
-                    .column()
-                    .w(8)
-                    .h(8)
-                    .rounded(2)
-                    .bg(c(0x2e2e2e))
-                    .border(1, c(0x6a6a6a))
-                    .children_with_response(|_| {});
-                crate::components::settings_pages::ptr(ui, &resp); if resp.clicked() {
-                    clicked = Some(turn);
+    thread_local! {
+        static HIDE_AT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        static FRAME: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        static SHOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    let frame = FRAME.with(|f| {
+        let v = f.get() + 1;
+        f.set(v);
+        v
+    });
+    let mut action = None;
+    let mut rail_hovered = false;
+    let mut panel_hovered = false;
+    let show = SHOW.with(|s| s.get()) && !*locked;
+    ui.stack().children(|ui| {
+        let (_, rail_resp) = ui
+            .column()
+            .w(theme::MINIMAP_W)
+            .h_fill()
+            .py(12)
+            .items_center()
+            .bg(c(theme::PANEL()))
+            .border(1, c(theme::BORDER()))
+            .children_with_response(|ui| {
+                let height = ui.window_size().1 as i32;
+                let count = turns.len().max(1) as i32;
+                let gap = ((height - 36 - 48) / count).clamp(2, 50);
+                for turn in 0..turns.len() {
+                    let (_, resp) = ui
+                        .column()
+                        .w(8)
+                        .h(8)
+                        .rounded(2)
+                        .bg(c(0x2e2e2e))
+                        .border(1, c(0x6a6a6a))
+                        .children_with_response(|_| {});
+                    crate::components::settings_pages::ptr(ui, &resp);
+                    if resp.clicked() {
+                        action = Some(MinimapAction::Jump(turn));
+                    }
+                    if turn + 1 < turns.len() {
+                        ui.column()
+                            .w(1)
+                            .h((gap - 8).max(1))
+                            .bg(c(theme::BORDER()))
+                            .children(|_| {});
+                    }
                 }
-                if turn + 1 < turn_count {
-                    ui.column().w(1).h((gap - 8).max(1)).bg(c(theme::BORDER())).children(|_| {});
+                ui.spacer();
+                let (_, lock_resp) = ui
+                    .column()
+                    .w(30)
+                    .h(30)
+                    .items_center()
+                    .children_with_response(|ui| {
+                        ui.icon(IconName::Lock)
+                            .size(MINIMAP_LOCK_SIZE)
+                            .text_color(c(if *locked {
+                                theme::TEXT()
+                            } else {
+                                theme::DIM()
+                            }));
+                    });
+                crate::components::settings_pages::ptr(ui, &lock_resp);
+                if lock_resp.clicked() {
+                    *locked = !*locked;
+                    if *locked {
+                        SHOW.with(|s| s.set(false));
+                    }
+                }
+            });
+        if rail_resp.clicked() {
+            if let Some((_, py)) = ui.pointer() {
+                let r = rail_resp.rect();
+                if py > r.y + r.h - 48.0 {
+                    *locked = !*locked;
+                    if *locked {
+                        SHOW.with(|s| s.set(false));
+                    }
                 }
             }
-            ui.spacer();
-            ui.icon(IconName::Lock)
-                .size(MINIMAP_LOCK_SIZE)
-                .text_color(c(theme::DIM()));
-        });
-    clicked
+        }
+        rail_hovered = rail_resp.hovered()
+            || ui.pointer().is_some_and(|(px, py)| {
+                let r = rail_resp.rect();
+                px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h
+            });
+        if show {
+            let win_h = ui.window_size().1 as i32;
+            let rows = turns.len() + usize::from(turns_before > 0);
+            let (_, panel_resp) = ui
+                .column()
+                .absolute()
+                .left(-440)
+                .top(0)
+                .w(440)
+                .h(win_h - 37)
+                .bg(c(theme::PANEL()))
+                .border(1, c(theme::BORDER()))
+                .children_with_response(|ui| {
+                    let clicked = std::cell::RefCell::new(None);
+                    ui.list(rows)
+                        .estimated_row_height(76)
+                        .h(win_h - 37)
+                        .row_key(|row| row)
+                        .show(|ui, row| {
+                            if turns_before > 0 && row == 0 {
+                                let (_, resp) = ui
+                                    .row()
+                                    .w_fill()
+                                    .h(36)
+                                    .items_center()
+                                    .children_with_response(|ui| {
+                                        ui.spacer();
+                                        ui.text(format!(
+                                            "更早的 {turns_before} 轮还没加载，点击加载"
+                                        ))
+                                        .text_size(12)
+                                        .text_color(c(theme::MUTED()));
+                                        ui.spacer();
+                                    });
+                                crate::components::settings_pages::ptr(ui, &resp);
+                                if resp.clicked() {
+                                    *clicked.borrow_mut() = Some(MinimapAction::Earlier);
+                                }
+                                ui.separator();
+                                return;
+                            }
+                            let idx = row - usize::from(turns_before > 0);
+                            let Some(turn) = turns.get(idx) else { return };
+                            let (_, resp) = ui
+                                .row()
+                                .w_fill()
+                                .px(12)
+                                .py(8)
+                                .gap(10)
+                                .children_with_response(|ui| {
+                                    ui.column().w(34).children(|ui| {
+                                        ui.text(format!("{:02}", turns_before + idx + 1))
+                                            .text_size(12)
+                                            .text_color(c(theme::MUTED()));
+                                        if turn.tools > 0 {
+                                            ui.text(format!("{}", turn.tools.min(99)))
+                                                .text_size(10)
+                                                .text_color(c(theme::DIM()));
+                                        }
+                                    });
+                                    ui.column().w_fill().gap(4).children(|ui| {
+                                        ui.text(clip(&turn.user, 110))
+                                            .text_size(13)
+                                            .text_color(c(theme::TEXT()));
+                                        if !turn.assistant.is_empty() {
+                                            ui.row().gap(8).children(|ui| {
+                                                ui.text("A")
+                                                    .text_size(12)
+                                                    .text_color(c(theme::MUTED()));
+                                                ui.text(clip(&turn.assistant, 80))
+                                                    .text_size(12)
+                                                    .text_color(c(theme::MUTED()));
+                                            });
+                                        }
+                                    });
+                                });
+                            crate::components::settings_pages::ptr(ui, &resp);
+                            if resp.clicked() {
+                                *clicked.borrow_mut() = Some(MinimapAction::Jump(idx));
+                            }
+                            ui.separator();
+                        });
+                    if let Some(a) = clicked.into_inner() {
+                        action = Some(a);
+                    }
+                });
+            panel_hovered = panel_resp.hovered()
+                || ui.pointer().is_some_and(|(px, py)| {
+                    let r = panel_resp.rect();
+                    px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h
+                });
+        }
+    });
+    // Hover state: open on rail/panel hover, hide ~250ms after leaving.
+    if !*locked && (rail_hovered || panel_hovered) {
+        SHOW.with(|s| s.set(true));
+        HIDE_AT.with(|h| h.set(frame + 15));
+    } else if SHOW.with(|s| s.get()) && frame >= HIDE_AT.with(|h| h.get()) {
+        SHOW.with(|s| s.set(false));
+    }
+    if SHOW.with(|s| s.get()) != show {
+        ui.request_repaint();
+    }
+    action
 }
 
 #[cfg(test)]

@@ -671,16 +671,58 @@ impl App for Shell {
                 }
                 let __t = std::time::Instant::now(); view::chat(self, ui); crate::frame_log::section("chat", __t.elapsed());
                 let win_start = self.messages.len().saturating_sub(self.visible_count.max(50));
-                let turns: Vec<usize> = self
-                    .messages
+                let mut turn_rows: Vec<usize> = Vec::new();
+                let mut previews: Vec<view::TurnPreview> = Vec::new();
+                {
+                    let mut i = win_start;
+                    while i < self.messages.len() {
+                        if self.messages[i].role != Role::User { i += 1; continue; }
+                        turn_rows.push(i - win_start);
+                        let mut assistant = String::new();
+                        let mut tools = 0usize;
+                        let mut j = i + 1;
+                        while j < self.messages.len() && self.messages[j].role != Role::User {
+                            if self.messages[j].role == Role::Tool { tools += 1; }
+                            if self.messages[j].role == Role::Assistant && !self.messages[j].text.trim().is_empty() {
+                                assistant = self.messages[j].text.clone();
+                            }
+                            j += 1;
+                        }
+                        previews.push(view::TurnPreview {
+                            user: self.messages[i].text.clone(),
+                            assistant,
+                            tools,
+                        });
+                        i = j;
+                    }
+                }
+                let loaded_before = self.messages[..win_start]
                     .iter()
-                    .enumerate()
-                    .skip(win_start)
-                    .filter(|(_, message)| message.role == Role::User)
-                    .map(|(index, _)| index - win_start)
-                    .collect();
-                if let Some(turn) = view::minimap(ui, turns.len()) {
-                    self.jump_row = turns.get(turn).copied();
+                    .filter(|m| m.role == Role::User)
+                    .count();
+                let turns_before = if self.has_earlier {
+                    let total = count_file_user_turns(&self.selected_path);
+                    let loaded = loaded_before + previews.len();
+                    total.saturating_sub(loaded) + loaded_before
+                } else {
+                    loaded_before
+                };
+                let mut locked = self.cfg.values.get("minimap-locked").copied().unwrap_or(0.0) > 0.5;
+                let was_locked = locked;
+                match view::minimap(ui, &previews, turns_before, &mut locked) {
+                    Some(view::MinimapAction::Jump(turn)) => {
+                        self.jump_row = turn_rows.get(turn).copied();
+                    }
+                    Some(view::MinimapAction::Earlier) => {
+                        self.visible_count = self.visible_count.saturating_add(200);
+                        self.load_older_page();
+                        self.jump_row = Some(0);
+                    }
+                    None => {}
+                }
+                if locked != was_locked {
+                    self.cfg.values.insert("minimap-locked", if locked { 1.0 } else { 0.0 });
+                    self.cfg.save();
                 }
                 if self.right_panel_open {
                     // panel-resize-handle.right-panel-resize-handle: 6px
@@ -720,6 +762,32 @@ impl App for Shell {
             ui.request_repaint();
         }
     }
+}
+
+
+/// Total user turns in a session file, cached by path+size+mtime.
+fn count_file_user_turns(path: &str) -> usize {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Option<(String, u64, i64, usize)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    let Ok(meta) = std::fs::metadata(path) else { return 0 };
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    if let Some((p, len, mt, n)) = CACHE.with(|c| c.borrow().clone()) {
+        if p == path && len == meta.len() && mt == mtime {
+            return n;
+        }
+    }
+    let n = std::fs::read_to_string(path)
+        .map(|text| text.matches("\"role\":\"user\"").count() + text.matches("\"role\": \"user\"").count())
+        .unwrap_or(0);
+    CACHE.with(|c| *c.borrow_mut() = Some((path.to_string(), meta.len(), mtime, n)));
+    n
 }
 
 /// `projectOrder` from pi-web's state file: the sidebar's group order.

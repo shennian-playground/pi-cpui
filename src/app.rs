@@ -73,6 +73,7 @@ pub struct Shell {
     pub model_label: String,
     pub stats: Option<(f64, u64, u64, u64, u64, f64)>, // percent, window, input, output, cache_read, cost
     pub thinking_level: String,
+    pub tool_preset: String,
     pub models: Vec<(String, String)>,
     pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
     pub model_menu_open: bool,
@@ -167,6 +168,7 @@ impl Default for Shell {
             model_label: String::new(),
             stats: None,
             thinking_level: String::new(),
+            tool_preset: "configured".to_string(),
             models: Vec::new(),
             extension_ui: Vec::new(),
             model_menu_open: false,
@@ -429,6 +431,14 @@ impl Shell {
             );
             let _ = agent.send_command("set_model", &fields);
         }
+    }
+
+    pub fn set_thinking(&mut self, level: &str) {
+        if let Some(agent) = &self.agent {
+            let fields = vec![("level".to_string(), format!("\"{level}\""))];
+            let _ = agent.send_command("set_thinking_level", &fields);
+        }
+        self.thinking_level = level.to_string();
     }
 
     pub fn cycle_thinking(&mut self) {

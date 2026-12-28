@@ -1521,15 +1521,71 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
     thread_local! {
         static EXPANDED: std::cell::RefCell<std::collections::HashSet<String>> =
             std::cell::RefCell::new(std::collections::HashSet::new());
+        static VISIBLE: std::cell::RefCell<std::collections::HashMap<String, usize>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
     }
+    let visible = VISIBLE.with(|v| *v.borrow().get(path).unwrap_or(&50));
     let mut send = false;
     let mut stop = false;
     let mut toggled: Vec<usize> = Vec::new();
+    let mut fold_toggled: Vec<usize> = Vec::new();
+    let mut load_earlier = false;
     ui.column().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().px(16).py(8).gap(4).children(|ui| {
-            let start = messages.len().saturating_sub(50);
+            let start = messages.len().saturating_sub(visible);
+            if start > 0 {
+                let (_, resp) = ui.row().w_fill().items_center().justify_center().py(6)
+                    .children_with_response(|ui| {
+                        ui.text(&format!("加载更早的 {} 条", start.min(50)))
+                            .text_size(11).text_color(c(theme::DIM()));
+                    });
+                crate::components::settings_pages::ptr(ui, &resp);
+                if resp.clicked() { load_earlier = true; }
+            }
+            // Process folding, same rule as the main chat: a settled turn
+            // collapses everything before its final assistant message.
+            let mut hidden: std::collections::HashSet<usize> = Default::default();
+            let mut folds: std::collections::HashMap<usize, String> = Default::default();
+            {
+                let mut i = start;
+                while i > 0 && messages[i].role != crate::model::Role::User { i -= 1; }
+                while i < messages.len() {
+                    if messages[i].role != crate::model::Role::User { i += 1; continue; }
+                    let user_idx = i;
+                    let mut end = i + 1;
+                    while end < messages.len() && messages[end].role != crate::model::Role::User { end += 1; }
+                    let final_idx = (user_idx + 1..end).rev().find(|j| {
+                        messages[*j].role == crate::model::Role::Assistant && !messages[*j].text.trim().is_empty()
+                    });
+                    let live = end == messages.len() && running;
+                    if let Some(f) = final_idx {
+                        if !live && f > user_idx + 1 {
+                            let turn = &messages[user_idx + 1..f];
+                            let msg_count = turn.iter().filter(|m| m.role != crate::model::Role::User).count();
+                            let tool_count = turn.iter().filter(|m| m.role == crate::model::Role::Tool).count();
+                            let mut parts = vec![format!("{msg_count} 条消息")];
+                            if tool_count > 0 { parts.push(format!("{tool_count} 次工具调用")); }
+                            let (user_ts, final_ts) = (messages[user_idx].timestamp_ms, messages[f].timestamp_ms);
+                            if user_ts > 0 && final_ts >= user_ts {
+                                let secs = (final_ts - user_ts) / 1000;
+                                parts.push(if secs >= 60 { format!("耗时 {}m{}s", secs / 60, secs % 60) } else { format!("耗时 {secs}s") });
+                            }
+                            folds.insert(user_idx, parts.join(" · "));
+                            let open = EXPANDED.with(|e| e.borrow().contains(&format!("{path}#fold{user_idx}")));
+                            if !open {
+                                for j in user_idx + 1..f { hidden.insert(j); }
+                            }
+                        }
+                    }
+                    i = end;
+                }
+            }
             for (offset, msg) in messages[start..].iter().enumerate() {
                 let index = start + offset;
+                if hidden.contains(&index) { continue; }
+                if let Some(label) = folds.get(&(index.saturating_sub(1))) {
+                    let _ = label;
+                }
                 let key = format!("{path}#{index}");
                 let expanded = EXPANDED.with(|e| e.borrow().contains(&key));
                 let header = if msg.role == crate::model::Role::Tool && index > 0
@@ -1541,6 +1597,17 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
                     content_w, &msg.image,
                 ) {
                     toggled.push(index);
+                }
+                if let Some(label) = folds.get(&index) {
+                    let open = EXPANDED.with(|e| e.borrow().contains(&format!("{path}#fold{index}")));
+                    let (_, resp) = ui.row().gap(8).items_center().py(2)
+                        .children_with_response(|ui| {
+                            ui.text(if open { "\u{2304}" } else { "\u{203a}" })
+                                .text_size(12).text_color(c(theme::MUTED()));
+                            ui.text(label).text_size(12).text_color(c(theme::MUTED()));
+                        });
+                    crate::components::settings_pages::ptr(ui, &resp);
+                    if resp.clicked() { fold_toggled.push(index); }
                 }
             }
             if running {
@@ -1569,6 +1636,16 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
                 }
             });
     });
+    if load_earlier {
+        VISIBLE.with(|v| { *v.borrow_mut().entry(path.to_string()).or_insert(50) += 50; });
+    }
+    for index in fold_toggled {
+        let key = format!("{path}#fold{index}");
+        EXPANDED.with(|e| {
+            let mut set = e.borrow_mut();
+            if !set.remove(&key) { set.insert(key); }
+        });
+    }
     for index in toggled {
         let key = format!("{path}#{index}");
         EXPANDED.with(|e| {

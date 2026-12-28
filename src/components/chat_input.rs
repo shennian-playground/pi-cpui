@@ -30,32 +30,136 @@ pub fn stacks_composer_layout(compact: bool, is_mobile: bool, is_streaming: bool
 }
 
 /// ModelSelector panel (pi-web ModelSelector.tsx): panel above the anchor,
-/// gap 6, radius 8, border, bg; filter (options > 8) padding 6px 8px with
-/// a mono 11px input; rows grouped by provider (header 6px 12px 4px,
-/// 10px/600 dim uppercase when >1 group), SelectorRow padding 7px 12px,
-/// gap 8, 12px, active bg-selected + accent check, label = model name
-/// (no provider prefix; the provider is the group heading).
+/// gap 6, radius 8, border, bg; scope row (已限定|全部 + Tab) only while
+/// enabledModels narrows the list; filter (scope or options > 8) padding
+/// 6px 8px with a mono 11px autofocus input; rows grouped by provider
+/// (header 6px 12px 4px, 10px/600 dim uppercase when >1 group),
+/// SelectorRow padding 7px 12px, gap 8, 12px, active bg-selected +
+/// accent check, label = model name (no provider prefix), star gutter
+/// 36px: filled star on the saved default (settings.json
+/// defaultProvider/defaultModel), outline star saves it (and selects).
+/// Escape and outside mousedown close and clear the filter.
 fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) {
     use crate::components::model_selector::{
         filter_model_options, group_model_options, ModelSelectorOption,
     };
-    let options: Vec<ModelSelectorOption> = shell.models.iter()
+    if ui.key_pressed(cpui::Key::Escape) {
+        shell.model_menu_open = false;
+        shell.model_filter.clear();
+        return;
+    }
+    // Settings: project .pi/settings.json wins over global, per key.
+    let agent = crate::agent_dir();
+    let read_settings = |path: &str| -> Option<serde_json::Value> {
+        crate::file_cache::cached_read(path)
+            .and_then(|text| serde_json::from_str(&text).ok())
+    };
+    let global = read_settings(&format!("{agent}/settings.json"));
+    let project = read_settings(&format!("{}/.pi/settings.json", shell.files_cwd()));
+    let setting = |key: &str| -> Option<serde_json::Value> {
+        project.as_ref().and_then(|v| v.get(key)).cloned()
+            .or_else(|| global.as_ref().and_then(|v| v.get(key)).cloned())
+    };
+    let default_ref = match (setting("defaultProvider"), setting("defaultModel")) {
+        (Some(serde_json::Value::String(p)), Some(serde_json::Value::String(m))) => Some((p, m)),
+        _ => None,
+    };
+    let patterns: Vec<String> = match setting("enabledModels") {
+        Some(serde_json::Value::Array(items)) => items.iter()
+            .filter_map(|i| i.as_str().map(str::to_string)).collect(),
+        _ => Vec::new(),
+    };
+    let all_options: Vec<ModelSelectorOption> = shell.models.iter()
         .map(|(p, id)| ModelSelectorOption::new(p, id, id)).collect();
-    let filtered = filter_model_options(&options, &shell.model_filter);
+    let glob_match = |pattern: &str, text: &str| -> bool {
+        let pat = match pattern.rsplit_once(':') {
+            Some((head, pin)) if !pin.is_empty() && pin.chars().all(|ch| ch.is_ascii_alphabetic()) => head,
+            _ => pattern,
+        };
+        let opts = glob::MatchOptions { case_sensitive: true, require_literal_separator: true, require_literal_leading_dot: false };
+        match glob::Pattern::new(pat) {
+            Ok(p) => p.matches_with(text, opts),
+            Err(_) => pat == text,
+        }
+    };
+    let scoped: Vec<ModelSelectorOption> = if patterns.is_empty() {
+        Vec::new()
+    } else {
+        all_options.iter().filter(|o| patterns.iter().any(|pat| {
+            glob_match(pat, &format!("{}/{}", o.provider, o.model_id))
+                || glob_match(pat, &o.model_id)
+        })).cloned().collect()
+    };
+    let scope_active = !scoped.is_empty() && scoped.len() < all_options.len();
+    if scope_active && ui.key_pressed(cpui::Key::Tab) {
+        shell.model_show_all = !shell.model_show_all;
+    }
+    let options = if scope_active && !shell.model_show_all { &scoped } else { &all_options };
+    let filtered = filter_model_options(options, &shell.model_filter);
     let groups = group_model_options(&filtered);
-    let show_filter = options.len() > 8;
-    let longest = options.iter().map(|o| o.name.chars().count()).max().unwrap_or(0) as i32;
-    let panel_w = if mobile { anchor_w } else { (longest * 7 + 64).clamp(anchor_w.max(260), 460) };
+    let show_filter = scope_active || options.len() > 8;
+    let longest = all_options.iter().map(|o| o.name.chars().count()).max().unwrap_or(0) as i32;
+    let panel_w = if mobile { anchor_w } else { (longest * 7 + 88).clamp(anchor_w.max(260), 460) };
     let header_h = if groups.len() > 1 { 24 } else { 0 };
     let rows: i32 = groups.iter().map(|g| g.options.len() as i32).sum();
     let content_h = if rows == 0 { 37 } else { groups.len() as i32 * header_h + rows * 30 };
+    let scope_h = if scope_active { 28 } else { 0 };
     let filter_h = if show_filter { 39 } else { 0 };
     let vh = ui.window_size().1 as i32;
-    let panel_h = filter_h + content_h.min((vh * 6 / 10 - filter_h).max(120));
+    let panel_h = scope_h + filter_h + content_h.min((vh * 6 / 10 - scope_h - filter_h).max(120));
     let mut pick: Option<(String, String)> = None;
+    let mut scope_pick: Option<bool> = None;
+    let mut save_default: Option<(String, String)> = None;
+    // Outside mousedown closes: four transparent strips around the panel
+    // (a full backdrop would swallow clicks on the panel itself).
+    let mut outside = false;
+    for (l, t, w, h) in [
+        (-3000, -3000, 6000, 3000 - panel_h - 6),
+        (-3000, -6, 6000, 3000),
+        (-3000, -panel_h - 6, 3000, panel_h),
+        (panel_w, -panel_h - 6, 3000, panel_h),
+    ] {
+        let (_, strip) = ui.column().absolute().left(l).top(t).w(w).h(h)
+            .children_with_response(|_| {});
+        if strip.clicked() { outside = true; }
+    }
+    if outside {
+        shell.model_menu_open = false;
+        shell.model_filter.clear();
+        return;
+    }
     ui.column().absolute().left(0).top(-panel_h - 6).w(panel_w).h(panel_h)
         .rounded(8).border(1, c(theme::BORDER())).bg(c(theme::BG()))
         .children(|ui| {
+            if scope_active {
+                let (_, scope_resp) = ui.row().w_fill().px(8).pt(6).gap(4).items_center()
+                    .children_with_response(|ui| {
+                    for (label, all) in [("已限定", false), ("全部", true)] {
+                        let active = shell.model_show_all == all;
+                        let btn = ui.row().h(22).px(7).items_center().rounded(4)
+                            .bg(c(if active { theme::HOVER() } else { theme::BG() }));
+                        let btn = if active { btn.border(1, c(theme::BORDER())) } else { btn };
+                        let (_, resp) = btn.children_with_response(|ui| {
+                            ui.text(label).text_size(11)
+                                .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                        });
+                        crate::components::settings_pages::ptr(ui, &resp);
+                        if resp.clicked() { scope_pick = Some(all); }
+                    }
+                    if !mobile {
+                        ui.spacer();
+                        ui.text("Tab").text_size(10).mono().text_color(c(theme::DIM()));
+                    }
+                    });
+                if scope_resp.clicked() && scope_pick.is_none() {
+                    // Nested scope buttons lose to the row; pointer x decides
+                    // (已限定 ~54px + gap, then 全部).
+                    let rect = scope_resp.rect();
+                    if let Some((x, _)) = ui.pointer() {
+                        if x < rect.x + 70.0 { scope_pick = Some(x >= rect.x + 62.0); }
+                    }
+                }
+            }
             if show_filter {
                 ui.row().w_fill().px(8).py(6).children(|ui| {
                     ui.row().w_fill().h(27).px(8).items_center().rounded(5)
@@ -88,9 +192,16 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
                         for option in &group.options {
                             let active = option.name == shell.model_label
                                 || format!("{}/{}", option.provider, option.model_id) == shell.model_label;
-                            let row = ui.row().w_fill().h(30).px(12).gap(8).items_center();
+                            let is_default = default_ref.as_ref().is_some_and(|(p, m)| {
+                                *p == option.provider && *m == option.model_id
+                            });
+                            // Star only inside the scope (web: PUT refuses others).
+                            let can_star = !scope_active || shell.model_show_all == false
+                                || scoped.iter().any(|o| o.provider == option.provider && o.model_id == option.model_id);
+                            let row = ui.row().w_fill().h(30).pl(12).pr(6).gap(8).items_center();
                             let row = if active { row.bg(c(theme::SELECTED())) }
                                       else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                            let mut star_resp = None;
                             let (_, resp) = row.children_with_response(|ui| {
                                 ui.row().w(10).justify_center().children(|ui| {
                                     if active {
@@ -98,21 +209,76 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
                                             .text_color(c(theme::ACCENT()));
                                     }
                                 });
-                                let label = ui.text(option.name.clone()).text_size(12)
-                                    .truncate()
-                                    .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
-                                if active { label.font_bold(); }
+                                {
+                                    let label = ui.text(option.name.clone()).text_size(12)
+                                        .truncate()
+                                        .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                    if active { label.font_bold(); }
+                                }
+                                ui.spacer();
+                                if can_star {
+                                    let star = ui.row().w(24).h(24).items_center().justify_center().rounded(6);
+                                    let star = if is_default { star } else {
+                                        star.hover(|s| s.bg(c(theme::HOVER())))
+                                    };
+                                    let (_, sresp) = star.children_with_response(|ui| {
+                                        ui.text(if is_default { "★" } else { "☆" })
+                                            .text_size(10)
+                                            .text_color(c(if is_default { theme::DIM() } else { theme::MUTED() }));
+                                    });
+                                    star_resp = Some(sresp);
+                                }
                             });
+                            if let Some(sresp) = &star_resp {
+                                crate::components::settings_pages::ptr(ui, sresp);
+                            }
                             crate::components::settings_pages::ptr(ui, &resp);
-                            if resp.clicked() {
-                                pick = Some((option.provider.clone(), option.model_id.clone()));
+                            let star_clicked = star_resp.as_ref().is_some_and(|r| r.clicked());
+                            if resp.clicked() || star_clicked {
+                                // Nested star response loses to the row; the
+                                // 36px star gutter decides by pointer x.
+                                let rect = resp.rect();
+                                let in_gutter = star_clicked || (can_star && ui.pointer()
+                                    .is_some_and(|(x, _)| x >= rect.x + rect.w - 36.0));
+                                if in_gutter && !is_default {
+                                    save_default = Some((option.provider.clone(), option.model_id.clone()));
+                                } else if !in_gutter {
+                                    pick = Some((option.provider.clone(), option.model_id.clone()));
+                                }
                             }
                         }
                     }
                 });
             }
         });
-    if let Some((provider, id)) = pick {
+    if scope_active {
+        // Scope hit areas as absolute overlays (nested row buttons inside
+        // the panel column do not receive clicks).
+        for (l, w, all) in [(8, 54, false), (66, 36, true)] {
+            let (_, hit) = ui.column().absolute().left(l).top(-panel_h - 6).w(w).h(28)
+                .bg(cpui::Color::hex(0x000000).alpha(0.01))
+                .children_with_response(|_| {});
+            if hit.clicked() { scope_pick = Some(all); }
+        }
+    }
+    if let Some(all) = scope_pick { shell.model_show_all = all; }
+    if let Some((provider, id)) = save_default {
+        // writeDefaultPreferences: global settings.json defaultProvider/defaultModel.
+        let path = format!("{agent}/settings.json");
+        let mut root = std::fs::read_to_string(&path).ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .unwrap_or_else(|| serde_json::json!({}));
+        if let Some(obj) = root.as_object_mut() {
+            obj.insert("defaultProvider".into(), provider.clone().into());
+            obj.insert("defaultModel".into(), id.clone().into());
+            if let Ok(text) = serde_json::to_string_pretty(&root) {
+                let _ = std::fs::write(&path, format!("{text}\n"));
+            }
+        }
+        shell.model_menu_open = false;
+        shell.model_filter.clear();
+        shell.set_model(&provider, &id);
+    } else if let Some((provider, id)) = pick {
         shell.model_menu_open = false;
         shell.model_filter.clear();
         shell.set_model(&provider, &id);

@@ -512,6 +512,10 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                                         });
                                     }
                                 });
+                            } else if let Some((draws, w, h)) = diagram_draws(lines) {
+                                ui.column().w_fill().px(13).py(11).children(|ui| {
+                                    paint_draws(ui, draws, w, h, 0.0);
+                                });
                             } else {
                                 code_body(ui, lang, lines);
                             }
@@ -598,13 +602,12 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 }
             }
             Block::Math(tex) => {
-                // KaTeX display math: centered formula block.
+                // Display math: 2D layout (fractions, roots, scripts)
+                // painted on canvas, centered like KaTeX display.
+                let laid = layout_math(tex, 16.0);
+                let (w, h, asc) = (laid.w + 8.0, laid.asc + laid.desc + 12.0, laid.asc + 6.0);
                 ui.row().w_fill().justify_center().py(8).children(|ui| {
-                    ui.text(tex_to_unicode(tex.trim()))
-                        .text_size(15)
-                        .italic()
-                        .text_color(c(theme::TEXT()))
-                        .selectable();
+                    paint_draws(ui, laid.items, w, h, asc);
                 });
                 if bi + 1 < total {
                     ui.column().h(8).children(|_| {});
@@ -948,6 +951,452 @@ fn tex_to_unicode(tex: &str) -> String {
         }
     }
     out
+}
+
+
+// ── 2D math layout (own implementation; winc-typeset shows the same
+// approach: parse TeX to a tree, lay out boxes on a math axis, paint
+// text + strokes on canvas. No winc code copied — it is GPL-3.0.) ──
+
+#[derive(Clone)]
+enum Draw {
+    Text { x: f32, y: f32, size: f32, text: String },
+    Line { x1: f32, y1: f32, x2: f32, y2: f32 },
+    Rect { x: f32, y: f32, w: f32, h: f32, fill: bool },
+}
+
+#[derive(Clone, Default)]
+struct MBox {
+    w: f32,
+    asc: f32,
+    desc: f32,
+    items: Vec<Draw>,
+}
+
+fn text_w(text: &str, size: f32) -> f32 {
+    text.chars()
+        .map(|ch| {
+            if ch == ' ' {
+                size * 0.3
+            } else if (ch as u32) > 0x2e7f {
+                size
+            } else if ch.is_ascii_punctuation() {
+                size * 0.38
+            } else {
+                size * 0.55
+            }
+        })
+        .sum()
+}
+
+fn atom(text: &str, size: f32) -> MBox {
+    MBox {
+        w: text_w(text, size),
+        asc: size * 0.75,
+        desc: size * 0.25,
+        items: vec![Draw::Text {
+            x: 0.0,
+            y: 0.0,
+            size,
+            text: text.to_string(),
+        }],
+    }
+}
+
+fn hcat(boxes: Vec<MBox>, gap: f32) -> MBox {
+    let mut out = MBox::default();
+    let mut x = 0.0;
+    for b in boxes {
+        out.asc = out.asc.max(b.asc);
+        out.desc = out.desc.max(b.desc);
+        for item in b.items {
+            out.items.push(match item {
+                Draw::Text { x: ix, y, size, text } => Draw::Text { x: ix + x, y, size, text },
+                Draw::Line { x1, y1, x2, y2 } => Draw::Line { x1: x1 + x, y1, x2: x2 + x, y2 },
+                Draw::Rect { x: rx, y, w, h, fill } => Draw::Rect { x: rx + x, y, w, h, fill },
+            });
+        }
+        x += b.w + gap;
+    }
+    out.w = if x > 0.0 { x - gap } else { 0.0 };
+    out
+}
+
+fn shift(mut b: MBox, dx: f32, dy: f32) -> MBox {
+    for item in &mut b.items {
+        match item {
+            Draw::Text { x, y, .. } => {
+                *x += dx;
+                *y += dy;
+            }
+            Draw::Line { x1, y1, x2, y2 } => {
+                *x1 += dx;
+                *x2 += dx;
+                *y1 += dy;
+                *y2 += dy;
+            }
+            Draw::Rect { x, y, .. } => {
+                *x += dx;
+                *y += dy;
+            }
+        }
+    }
+    b
+}
+
+struct TexParser<'a> {
+    chars: Vec<char>,
+    pos: usize,
+    size: f32,
+    _src: &'a str,
+}
+
+impl TexParser<'_> {
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.pos).copied()
+    }
+    fn next(&mut self) -> Option<char> {
+        let c = self.peek();
+        if c.is_some() {
+            self.pos += 1;
+        }
+        c
+    }
+    fn group(&mut self) -> MBox {
+        // assumes '{' consumed or single token
+        if self.peek() == Some('{') {
+            self.next();
+            let b = self.sequence(true);
+            if self.peek() == Some('}') {
+                self.next();
+            }
+            b
+        } else {
+            self.atom()
+        }
+    }
+    fn command(&mut self) -> String {
+        // backslash consumed
+        let mut name = String::new();
+        while let Some(c) = self.peek() {
+            if c.is_ascii_alphabetic() {
+                name.push(c);
+                self.next();
+            } else {
+                break;
+            }
+        }
+        if name.is_empty() {
+            if let Some(c) = self.next() {
+                name.push(c);
+            }
+        }
+        name
+    }
+    fn atom(&mut self) -> MBox {
+        let size = self.size;
+        match self.next() {
+            None => MBox::default(),
+            Some('{') => {
+                let b = self.sequence(true);
+                if self.peek() == Some('}') {
+                    self.next();
+                }
+                b
+            }
+            Some('\\') => {
+                let name = self.command();
+                match name.as_str() {
+                    "frac" | "dfrac" | "tfrac" => {
+                        let num = TexParser { chars: self.chars.clone(), pos: self.pos, size: size * 0.85, _src: "" }.group_at(self);
+                        let den = TexParser { chars: self.chars.clone(), pos: self.pos, size: size * 0.85, _src: "" }.group_at(self);
+                        let w = num.w.max(den.w) + size * 0.5;
+                        let axis = -size * 0.25;
+                        let (num_w, num_desc, den_w, den_asc) = (num.w, num.desc, den.w, den.asc);
+                        let num = shift(num, (w - num_w) / 2.0, axis - size * 0.18 - num_desc);
+                        let den = shift(den, (w - den_w) / 2.0, axis + size * 0.32 + den_asc);
+                        let asc = -axis + size * 0.18 + num.asc + num.desc;
+                        let desc = axis.abs() + size * 0.32 + den.asc + den.desc - size * 0.5;
+                        let mut items = num.items;
+                        items.extend(den.items);
+                        items.push(Draw::Line { x1: 0.0, y1: axis, x2: w, y2: axis });
+                        MBox { w, asc: asc.max(size * 0.75), desc: desc.max(size * 0.25), items }
+                    }
+                    "sqrt" => {
+                        let inner = TexParser { chars: self.chars.clone(), pos: self.pos, size, _src: "" }.group_at(self);
+                        let sign = atom("√", size * 1.15);
+                        let top = -inner.asc - size * 0.15;
+                        let inner = shift(inner, sign.w, 0.0);
+                        let mut items = sign.items;
+                        items.push(Draw::Line { x1: sign.w * 0.55, y1: top, x2: sign.w + inner.w + 2.0, y2: top });
+                        let (w, asc, desc) = (sign.w + inner.w + 2.0, inner.asc + size * 0.2, inner.desc);
+                        items.extend(inner.items);
+                        MBox { w, asc, desc, items }
+                    }
+                    "sum" | "prod" | "int" => {
+                        let sym = match name.as_str() {
+                            "sum" => "Σ",
+                            "prod" => "Π",
+                            _ => "∫",
+                        };
+                        atom(sym, size * 1.35)
+                    }
+                    "left" | "right" => {
+                        let d = self.next().unwrap_or(' ');
+                        if d == '.' {
+                            MBox::default()
+                        } else {
+                            atom(&d.to_string(), size * 1.3)
+                        }
+                    }
+                    "quad" => MBox { w: size, ..Default::default() },
+                    "qquad" => MBox { w: size * 2.0, ..Default::default() },
+                    "," | ";" | " " => MBox { w: size * 0.25, ..Default::default() },
+                    "text" | "mathrm" | "mathbf" | "mathit" | "operatorname" => {
+                        let inner = TexParser { chars: self.chars.clone(), pos: self.pos, size, _src: "" }.group_at(self);
+                        inner
+                    }
+                    _ => {
+                        let uni = tex_to_unicode(&format!("\\{name}"));
+                        atom(&uni, size)
+                    }
+                }
+            }
+            Some(c) => {
+                // gather run of plain chars
+                let mut text = c.to_string();
+                while let Some(n) = self.peek() {
+                    if n.is_ascii_alphanumeric() || n == '.' || n == ',' {
+                        text.push(n);
+                        self.next();
+                    } else {
+                        break;
+                    }
+                }
+                atom(&text, size)
+            }
+        }
+    }
+    fn group_at(mut self, parent: &mut TexParser) -> MBox {
+        let b = self.group();
+        parent.pos = self.pos;
+        b
+    }
+    fn sequence(&mut self, in_group: bool) -> MBox {
+        let mut boxes: Vec<MBox> = Vec::new();
+        loop {
+            match self.peek() {
+                None => break,
+                Some('}') if in_group => break,
+                Some(' ') => {
+                    self.next();
+                    boxes.push(MBox { w: self.size * 0.3, ..Default::default() });
+                }
+                Some('^') | Some('_') => {
+                    let is_sup = self.next() == Some('^');
+                    let script = TexParser {
+                        chars: self.chars.clone(),
+                        pos: self.pos,
+                        size: self.size * 0.7,
+                        _src: "",
+                    }
+                    .group_at(self);
+                    if let Some(base) = boxes.pop() {
+                        let dy = if is_sup {
+                            -base.asc * 0.75
+                        } else {
+                            base.desc + script.asc * 0.55
+                        };
+                        let script = shift(script, 0.0, dy);
+                        let mut merged = hcat(vec![base, script], 1.0);
+                        merged.asc = merged.asc.max(self.size * 0.75);
+                        boxes.push(merged);
+                    } else {
+                        boxes.push(script);
+                    }
+                }
+                Some(_) => boxes.push(self.atom()),
+            }
+        }
+        hcat(boxes, self.size * 0.12)
+    }
+}
+
+fn layout_math(tex: &str, size: f32) -> MBox {
+    let mut p = TexParser {
+        chars: tex.trim().chars().collect(),
+        pos: 0,
+        size,
+        _src: tex,
+    };
+    p.sequence(false)
+}
+
+fn paint_draws(ui: &mut Ui<'_>, items: Vec<Draw>, w: f32, h: f32, baseline: f32) {
+    let color = c(theme::TEXT());
+    ui.canvas(w.max(1.0) as i32, h.max(1.0) as i32).paint(move |p| {
+        for item in &items {
+            match item {
+                Draw::Text { x, y, size, text } => {
+                    p.text(
+                        cpui::Font::ui(*size),
+                        (*x, baseline + y - size * 0.75),
+                        text.clone(),
+                        color,
+                    );
+                }
+                Draw::Line { x1, y1, x2, y2 } => {
+                    p.line((*x1, baseline + y1), (*x2, baseline + y2), 1.2, color);
+                }
+                Draw::Rect { x, y, w, h, fill } => {
+                    let rect = cpui::Rect::new(*x, baseline + y, *w, *h);
+                    if *fill {
+                        p.rounded(rect, 4.0, color.alpha(0.12));
+                    } else {
+                        p.rounded(rect, 4.0, color.alpha(0.35));
+                        let inner = cpui::Rect::new(x + 1.0, baseline + y + 1.0, w - 2.0, h - 2.0);
+                        p.rounded(inner, 3.0, c(theme::BG()));
+                    }
+                }
+            }
+        }
+    });
+}
+
+// ── Mermaid diagram kinds beyond flowchart (own layout on canvas;
+// winc-typeset diagram/ covers the same set: sequence, pie, class,
+// er, mindmap, git, gantt) ──
+
+fn diagram_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
+    let first = lines.iter().find(|l| !l.trim().is_empty())?.trim().to_string();
+    let size = 12.0f32;
+    let mut items: Vec<Draw> = Vec::new();
+    let text = |items: &mut Vec<Draw>, x: f32, y: f32, t: &str| {
+        items.push(Draw::Text { x, y: y - size * 0.75, size, text: t.to_string() });
+    };
+    if first.starts_with("sequenceDiagram") {
+        let mut actors: Vec<String> = Vec::new();
+        let mut msgs: Vec<(usize, usize, String)> = Vec::new();
+        for line in lines.iter().skip(1) {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix("participant ") {
+                actors.push(rest.trim().to_string());
+            } else if line.contains("->>") || line.contains("-->>") || line.contains("->") {
+                let arrow = if line.contains("-->>") { "-->>" } else if line.contains("->>") { "->>" } else { "->" };
+                let (a, rest) = line.split_once(arrow)?;
+                let (b, msg) = rest.split_once(':').unwrap_or((rest, ""));
+                let idx = |actors: &mut Vec<String>, name: &str| {
+                    let name = name.trim().to_string();
+                    actors.iter().position(|x| *x == name).unwrap_or_else(|| {
+                        actors.push(name);
+                        actors.len() - 1
+                    })
+                };
+                let (ai, bi) = (idx(&mut actors, a), idx(&mut actors, b));
+                msgs.push((ai, bi, msg.trim().to_string()));
+            }
+        }
+        if actors.is_empty() {
+            return None;
+        }
+        let col_w = 150.0;
+        let w = col_w * actors.len() as f32;
+        for (i, a) in actors.iter().enumerate() {
+            let x = i as f32 * col_w + 10.0;
+            items.push(Draw::Rect { x, y: 0.0, w: col_w - 20.0, h: 26.0, fill: false });
+            text(&mut items, x + 8.0, 18.0, a);
+            items.push(Draw::Line { x1: x + (col_w - 20.0) / 2.0, y1: 26.0, x2: x + (col_w - 20.0) / 2.0, y2: 40.0 + msgs.len() as f32 * 30.0 });
+        }
+        for (i, (ai, bi, msg)) in msgs.iter().enumerate() {
+            let y = 56.0 + i as f32 * 30.0;
+            let x1 = *ai as f32 * col_w + col_w / 2.0;
+            let x2 = *bi as f32 * col_w + col_w / 2.0;
+            items.push(Draw::Line { x1, y1: y, x2, y2: y });
+            let dir = if x2 >= x1 { 1.0 } else { -1.0 };
+            items.push(Draw::Line { x1: x2, y1: y, x2: x2 - 7.0 * dir, y2: y - 4.0 });
+            items.push(Draw::Line { x1: x2, y1: y, x2: x2 - 7.0 * dir, y2: y + 4.0 });
+            text(&mut items, x1.min(x2) + 6.0, y - 4.0, msg);
+        }
+        return Some((items, w, 48.0 + msgs.len() as f32 * 30.0));
+    }
+    if first.starts_with("pie") {
+        let mut rows: Vec<(String, f32)> = Vec::new();
+        for line in lines.iter().skip(1) {
+            let line = line.trim();
+            if let Some((label, val)) = line.rsplit_once(':') {
+                if let Ok(v) = val.trim().parse::<f32>() {
+                    rows.push((label.trim().trim_matches('"').to_string(), v));
+                }
+            }
+        }
+        if rows.is_empty() {
+            return None;
+        }
+        let total: f32 = rows.iter().map(|r| r.1).sum();
+        for (i, (label, v)) in rows.iter().enumerate() {
+            let y = i as f32 * 26.0;
+            let frac = if total > 0.0 { v / total } else { 0.0 };
+            text(&mut items, 0.0, y + 16.0, label);
+            items.push(Draw::Rect { x: 170.0, y: y + 3.0, w: 300.0 * frac, h: 14.0, fill: true });
+            text(&mut items, 478.0, y + 16.0, &format!("{:.0}%", frac * 100.0));
+        }
+        return Some((items, 540.0, rows.len() as f32 * 26.0 + 6.0));
+    }
+    if first.starts_with("gantt") {
+        let mut rows: Vec<(String, f32, f32)> = Vec::new();
+        for line in lines.iter().skip(1) {
+            let line = line.trim();
+            if line.starts_with("title") || line.starts_with("dateFormat") || line.starts_with("section") || !line.contains(':') {
+                continue;
+            }
+            let (label, rest) = line.split_once(':')?;
+            let nums: Vec<f32> = rest
+                .split(',')
+                .filter_map(|p| p.trim().trim_end_matches('d').parse::<f32>().ok())
+                .collect();
+            if nums.len() >= 2 {
+                rows.push((label.trim().to_string(), nums[nums.len() - 2], nums[nums.len() - 1]));
+            }
+        }
+        if rows.is_empty() {
+            return None;
+        }
+        let max_end = rows.iter().map(|r| r.1 + r.2).fold(1.0f32, f32::max);
+        for (i, (label, start, dur)) in rows.iter().enumerate() {
+            let y = i as f32 * 26.0;
+            text(&mut items, 0.0, y + 16.0, label);
+            items.push(Draw::Rect {
+                x: 170.0 + 320.0 * start / max_end,
+                y: y + 3.0,
+                w: (320.0 * dur / max_end).max(4.0),
+                h: 14.0,
+                fill: true,
+            });
+        }
+        return Some((items, 510.0, rows.len() as f32 * 26.0 + 6.0));
+    }
+    if first.starts_with("mindmap") || first.starts_with("gitGraph") || first.starts_with("classDiagram") || first.starts_with("erDiagram") || first.starts_with("stateDiagram") {
+        // Indented tree / statement rows with connector lines.
+        let mut y = 0.0;
+        let mut max_w = 0.0f32;
+        for line in lines.iter().skip(1) {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let indent = (line.len() - line.trim_start().len()) as f32;
+            let x = indent * 6.0;
+            let label = line.trim().trim_matches(|c| c == '(' || c == ')');
+            items.push(Draw::Rect { x, y, w: text_w(label, size) + 16.0, h: 24.0, fill: false });
+            text(&mut items, x + 8.0, y + 16.0, label);
+            max_w = max_w.max(x + text_w(label, size) + 16.0);
+            y += 30.0;
+        }
+        if y == 0.0 {
+            return None;
+        }
+        return Some((items, max_w, y));
+    }
+    None
 }
 
 #[cfg(test)]

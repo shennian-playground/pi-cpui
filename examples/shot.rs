@@ -35,6 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Ok("tool") => app.tool_menu_open = true,
         Ok("project") => app.hero_project_menu_open = true,
+        Ok("dirpicker") => { app.dir_picker_last = "/mnt/shared".to_string(); app.open_dir_picker(); }
         _ => {}
     }
     let want_session = std::env::var("PI_CPUI_SHOT_SESSION").is_ok();

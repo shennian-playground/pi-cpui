@@ -1700,12 +1700,6 @@ pub fn context_usage_key(percent: Option<f64>, context_window: u64, tokens: Opti
 /// The hero project menu, rendered last in the chat stack so it paints
 /// over the composer (CPUI has no z-index; tree order is paint order).
 fn hero_project_panel(shell: &mut Shell, ui: &mut Ui<'_>, origin: (i32, i32)) {
-    if let Some(paths) = ui.file_dialog_result("hero-project-dir").map(|p| p.to_vec()) {
-        if let Some(dir) = paths.first() {
-            let dir = dir.display().to_string();
-            if dir != shell.files_cwd() { shell.open_project(&dir); }
-        }
-    }
     if !shell.hero_project_menu_open { return; }
     let hero_cwd = shell.files_cwd();
     let mut hero_projects: Vec<String> = Vec::new();
@@ -1726,6 +1720,31 @@ fn hero_project_panel(shell: &mut Shell, ui: &mut Ui<'_>, origin: (i32, i32)) {
                     || cwd.to_lowercase().contains(&filter))
                 .collect();
             let list_h = ((shown.len().max(1) as i32) * 28).min(336);
+            // Lose focus = close: four transparent strips around the panel
+            // (SidebarMenu outside mousedown), skipping the opening click.
+            if shell.hero_project_just_opened {
+                shell.hero_project_just_opened = false;
+            } else {
+                let px = shell.hero_project_rect.0 as i32 - origin.0;
+                let py = shell.hero_project_rect.1 as i32 + 30 - origin.1;
+                let ph = list_h + 109;
+                let mut outside = false;
+                for (l, t, w, h) in [
+                    (-3000, -3000, 6000, 3000 + py),
+                    (-3000, py + ph, 6000, 3000),
+                    (-3000, py, 3000 + px, ph),
+                    (px + 260, py, 3000, ph),
+                ] {
+                    let (_, strip) = ui.column().absolute().left(l).top(t).w(w).h(h)
+                        .children_with_response(|_| {});
+                    if strip.clicked() { outside = true; }
+                }
+                if outside {
+                    shell.hero_project_menu_open = false;
+                    shell.hero_project_filter.clear();
+                    return;
+                }
+            }
             ui.column().absolute().left(shell.hero_project_rect.0 as i32 - origin.0).top(shell.hero_project_rect.1 as i32 + 30 - origin.1).w(260).p(4)
                 .rounded(8).border(1, c(theme::BORDER()))
                 .bg(c(theme::BG()))
@@ -1816,8 +1835,7 @@ fn hero_project_panel(shell: &mut Shell, ui: &mut Ui<'_>, origin: (i32, i32)) {
 if hero_open_folder {
     shell.hero_project_menu_open = false;
     shell.hero_project_filter.clear();
-    ui.show_file_dialog("hero-project-dir",
-        cpui::FileDialog::open_folder());
+    shell.open_dir_picker();
 } else if hero_default {
     // 使用默认目录: today's ~/pi-cwd/<YYYYMMDD>, created.
     shell.hero_project_menu_open = false;
@@ -1956,6 +1974,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     ui.tooltip(&proj_resp, hero_cwd.clone());
                                     if proj_resp.clicked() {
                                         shell.hero_project_menu_open = !shell.hero_project_menu_open;
+                                        shell.hero_project_just_opened = shell.hero_project_menu_open;
                                         if !shell.hero_project_menu_open {
                                             shell.hero_project_filter.clear();
                                         }

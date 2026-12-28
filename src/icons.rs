@@ -42,6 +42,7 @@ pub enum WebIcon {
     Wrench,
     Tools,
     ChevronDown,
+    ChevronUp,
     ChevronLeft,
     External,
     MoreDots,
@@ -389,6 +390,9 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         }
         WebIcon::ChevronDown => {
             poly(p, k, S, color, &[(6.0, 9.0), (12.0, 15.0), (18.0, 9.0)], false);
+        }
+        WebIcon::ChevronUp => {
+            poly(p, k, S, color, &[(18.0, 15.0), (12.0, 9.0), (6.0, 15.0)], false);
         }
         WebIcon::ChevronLeft => {
             poly(p, k, S, color, &[(15.0, 18.0), (9.0, 12.0), (15.0, 6.0)], false);

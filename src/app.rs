@@ -80,6 +80,19 @@ pub struct Shell {
     pub hero_project_menu_open: bool,
     pub hero_project_filter: String,
     pub hero_project_rect: (f32, f32),
+    pub dir_picker_open: bool,
+    pub dir_picker_current: String,
+    pub dir_picker_parent: Option<String>,
+    pub dir_picker_input: String,
+    pub dir_picker_entries: Vec<(String, String)>,
+    pub dir_picker_error: Option<String>,
+    pub dir_picker_create_open: bool,
+    pub dir_picker_new_name: String,
+    pub dir_picker_create_error: Option<String>,
+    pub dir_picker_last: String,
+    pub hero_project_just_opened: bool,
+    pub thinking_menu_just_opened: bool,
+    pub tool_menu_just_opened: bool,
     pub models: Vec<(String, String)>,
     pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
     pub model_menu_open: bool,
@@ -181,6 +194,19 @@ impl Default for Shell {
             hero_project_menu_open: false,
             hero_project_filter: String::new(),
             hero_project_rect: (0.0, 0.0),
+            dir_picker_open: false,
+            dir_picker_current: String::new(),
+            dir_picker_parent: None,
+            dir_picker_input: String::new(),
+            dir_picker_entries: Vec::new(),
+            dir_picker_error: None,
+            dir_picker_create_open: false,
+            dir_picker_new_name: String::new(),
+            dir_picker_create_error: None,
+            dir_picker_last: String::new(),
+            hero_project_just_opened: false,
+            thinking_menu_just_opened: false,
+            tool_menu_just_opened: false,
             models: Vec::new(),
             extension_ui: Vec::new(),
             model_menu_open: false,
@@ -338,6 +364,73 @@ impl Shell {
         self.stats = None;
         self.agent = spawn_agent_cwd(PiBinary::Pi, Some(cwd.to_string()));
         self.model_label.clear();
+    }
+
+    /// DirectoryPicker (web components/DirectoryPicker.tsx): open at the
+    /// last picked folder, else home (getBrowseStartDirectory).
+    pub fn open_dir_picker(&mut self) {
+        self.dir_picker_open = true;
+        self.dir_picker_create_open = false;
+        self.dir_picker_new_name.clear();
+        self.dir_picker_create_error = None;
+        let start = if self.dir_picker_last.is_empty() {
+            std::env::var("HOME").unwrap_or_else(|_| "/".to_string())
+        } else {
+            self.dir_picker_last.clone()
+        };
+        self.dir_picker_input = start.clone();
+        self.dir_picker_navigate(&start);
+    }
+
+    /// navigateTo + /api/cwd/browse locally: ~ expands, realpath resolves,
+    /// subdirectories listed hidden-last then by name.
+    pub fn dir_picker_navigate(&mut self, directory: &str) -> bool {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let expanded = if directory == "~" {
+            home.clone()
+        } else if let Some(rest) = directory.strip_prefix("~/") {
+            format!("{home}/{rest}")
+        } else {
+            directory.to_string()
+        };
+        let resolved = match std::fs::canonicalize(&expanded) {
+            Ok(path) => path,
+            Err(_) => {
+                self.dir_picker_error = Some("Directory does not exist".to_string());
+                return false;
+            }
+        };
+        if !resolved.is_dir() {
+            self.dir_picker_error = Some("Path is not a directory".to_string());
+            return false;
+        }
+        let mut entries: Vec<(String, String)> = Vec::new();
+        if let Ok(read) = std::fs::read_dir(&resolved) {
+            for entry in read.flatten() {
+                let path = entry.path();
+                let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false)
+                    || (entry.file_type().map(|t| t.is_symlink()).unwrap_or(false)
+                        && path.is_dir());
+                if is_dir {
+                    entries.push((
+                        entry.file_name().to_string_lossy().to_string(),
+                        path.display().to_string(),
+                    ));
+                }
+            }
+        }
+        entries.sort_by(|a, b| {
+            let hidden = |name: &str| name.starts_with('.') as u8;
+            hidden(&a.0).cmp(&hidden(&b.0))
+                .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+                .then_with(|| a.0.cmp(&b.0))
+        });
+        self.dir_picker_current = resolved.display().to_string();
+        self.dir_picker_parent = resolved.parent().map(|p| p.display().to_string());
+        self.dir_picker_input = self.dir_picker_current.clone();
+        self.dir_picker_entries = entries;
+        self.dir_picker_error = None;
+        true
     }
 
     pub fn compact(&mut self) {
@@ -844,6 +937,7 @@ impl App for Shell {
         }
         let (vw, vh) = ui.window_size();
         let __t = std::time::Instant::now(); crate::components::settings_dialog::settings_dialog(self, ui, vw as i32, vh as i32); crate::frame_log::section("settings", __t.elapsed());
+        crate::components::directory_picker::directory_picker(self, ui, vw as i32, vh as i32);
         });
         crate::frame_log::record_ui(__ui_t0.elapsed());
         if streaming {

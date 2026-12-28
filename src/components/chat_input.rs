@@ -39,6 +39,24 @@ pub fn stacks_composer_layout(compact: bool, is_mobile: bool, is_streaming: bool
 /// 36px: filled star on the saved default (settings.json
 /// defaultProvider/defaultModel), outline star saves it (and selects).
 /// Escape and outside mousedown close and clear the filter.
+
+/// Lose focus = close: four transparent strips around a dropdown panel
+/// (web outside mousedown; a full backdrop would swallow panel clicks).
+fn menu_outside_clicked(ui: &mut Ui<'_>, left: i32, top: i32, w: i32, h: i32) -> bool {
+    let mut outside = false;
+    for (l, t, sw, sh) in [
+        (-3000, -3000, 6000, 3000 + top),
+        (-3000, top + h, 6000, 3000),
+        (-3000, top, 3000 + left, h),
+        (left + w, top, 3000, h),
+    ] {
+        let (_, strip) = ui.column().absolute().left(l).top(t).w(sw).h(sh)
+            .children_with_response(|_| {});
+        if strip.clicked() { outside = true; }
+    }
+    outside
+}
+
 fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) {
     use crate::components::model_selector::{
         filter_model_options, group_model_options, ModelSelectorOption,
@@ -540,7 +558,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         });
                     crate::components::settings_pages::ptr(ui, &think_btn);
                     ui.tooltip(&think_btn, format!("更改推理强度：{think_label}"));
-                    if think_btn.clicked() { shell.thinking_menu_open = !shell.thinking_menu_open; shell.tool_menu_open = false; }
+                    if think_btn.clicked() { shell.thinking_menu_open = !shell.thinking_menu_open; shell.thinking_menu_just_opened = shell.thinking_menu_open; shell.tool_menu_open = false; }
+                    if shell.thinking_menu_open && ui.key_pressed(cpui::Key::Escape) { shell.thinking_menu_open = false; }
                     if shell.thinking_menu_open {
                         // ChatInput.tsx thinking dropdown + SelectorRow.tsx:
                         // content width (minWidth 180, not fixed wide), bottom
@@ -562,6 +581,11 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .or_else(|| read_level(&format!("{agent}/settings.json")));
                         let mut save_default: Option<&str> = None;
                         let mut pick: Option<&str> = None;
+                        if shell.thinking_menu_just_opened {
+                            shell.thinking_menu_just_opened = false;
+                        } else if menu_outside_clicked(ui, think_btn.rect().w as i32 - 210, -246, 210, 240) {
+                            shell.thinking_menu_open = false;
+                        }
                         ui.column().absolute().right(0).bottom(38).w(210).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
                             .shadow(16, -4, cpui::Color::hex(0x000000).alpha(0.10))
@@ -675,7 +699,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         });
                     crate::components::settings_pages::ptr(ui, &preset_btn);
                     ui.tooltip(&preset_btn, format!("更改工具预设：{}", shell.tool_preset));
-                    if preset_btn.clicked() { shell.tool_menu_open = !shell.tool_menu_open; shell.thinking_menu_open = false; }
+                    if preset_btn.clicked() { shell.tool_menu_open = !shell.tool_menu_open; shell.tool_menu_just_opened = shell.tool_menu_open; shell.thinking_menu_open = false; }
+                    if shell.tool_menu_open && ui.key_pressed(cpui::Key::Escape) { shell.tool_menu_open = false; }
                     if shell.tool_menu_open {
                         // ChatInput.tsx tool dropdown: content width
                         // (minWidth 120), bottom calc(100% + 6px) = 38,
@@ -683,6 +708,11 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // rows padding 7px 12px, gap 8, 12px, active 600 on
                         // --bg-selected (hover only on inactive rows), desc
                         // 11px --text-dim, check 10px --accent.
+                        if shell.tool_menu_just_opened {
+                            shell.tool_menu_just_opened = false;
+                        } else if menu_outside_clicked(ui, preset_btn.rect().w as i32 - 198, -156, 198, 150) {
+                            shell.tool_menu_open = false;
+                        }
                         ui.column().absolute().right(0).bottom(38).w(198).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
                             .shadow(16, -4, cpui::Color::hex(0x000000).alpha(0.10))

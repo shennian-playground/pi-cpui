@@ -847,3 +847,310 @@ mod tests {
         assert!(create_dialog_stops_propagation());
     }
 }
+
+/// The CPUI render of DirectoryPicker.tsx: backdrop rgba(0,0,0,0.35),
+/// panel 520 x min(620, vh-16) radius 10 shadow 0 8px 32px rgba(0,0,0,0.18),
+/// header 12/18 title 15/700, path form 10/14 (parent 36, input h36 mono 12
+/// on --bg-panel, Go min-width 58), list entries min-height 30 mono 11,
+/// footer 10/18 (新建目录 left, 取消, 选择此文件夹 primary), and the
+/// create-directory dialog (400 wide) over the panel.
+pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw: i32, vh: i32) {
+    use crate::theme::{self, c};
+    if !shell.dir_picker_open {
+        return;
+    }
+    if ui.key_pressed(cpui::Key::Escape) {
+        if shell.dir_picker_create_open {
+            shell.dir_picker_create_open = false;
+            shell.dir_picker_new_name.clear();
+            shell.dir_picker_create_error = None;
+        } else {
+            shell.dir_picker_open = false;
+        }
+        return;
+    }
+    let panel_w = 520.min(vw - 16).max(280);
+    let panel_h = 620.min(vh - 16).max(240);
+    let panel_x = (vw - panel_w) / 2;
+    let panel_y = (vh - panel_h) / 2;
+    // Backdrop paint, then four strips around the panel for outside clicks
+    // (a full click backdrop would swallow panel clicks too).
+    ui.column().absolute().left(0).top(0).w(vw).h(vh)
+        .bg(cpui::Color::hex(0x000000).alpha(0.35)).children(|_| {});
+    let mut outside = false;
+    for (l, t, w, h) in [
+        (0, 0, vw, panel_y),
+        (0, panel_y + panel_h, vw, vh - panel_y - panel_h),
+        (0, panel_y, panel_x, panel_h),
+        (panel_x + panel_w, panel_y, vw - panel_x - panel_w, panel_h),
+    ] {
+        if w <= 0 || h <= 0 { continue; }
+        let (_, strip) = ui.column().absolute().left(l).top(t).w(w).h(h)
+            .children_with_response(|_| {});
+        if strip.clicked() { outside = true; }
+    }
+    if outside && !shell.dir_picker_create_open {
+        shell.dir_picker_open = false;
+        return;
+    }
+    let typed = shell.dir_picker_input.trim().to_string();
+    let uncommitted = typed != shell.dir_picker_current;
+    let can_select = !typed.is_empty();
+    let can_create = !shell.dir_picker_current.is_empty() && !uncommitted;
+    let can_up = shell.dir_picker_parent.is_some();
+    let mut navigate: Option<String> = None;
+    let mut select = false;
+    let mut cancel = false;
+    let list_h = panel_h - 49 - 57 - 57;
+    ui.column().absolute().left(panel_x).top(panel_y).w(panel_w).h(panel_h)
+        .rounded(10).border(1, c(theme::BORDER())).bg(c(theme::BG()))
+        .shadow(32, 8, cpui::Color::hex(0x000000).alpha(0.18))
+        .children(|ui| {
+            // Header: padding 12 18, title 15/700, close x 20 muted.
+            ui.row().w_fill().px(18).py(12).items_center()
+                .children(|ui| {
+                    ui.text("选择目录").text_size(15).font_bold()
+                        .text_color(c(theme::TEXT()));
+                    ui.spacer();
+                    let (_, close) = ui.row().px(6).py(2).items_center()
+                        .children_with_response(|ui| {
+                            ui.text("×").text_size(20).line_height(20)
+                                .text_color(c(theme::MUTED()));
+                        });
+                    crate::components::settings_pages::ptr(ui, &close);
+                    ui.tooltip(&close, "关闭");
+                    if close.clicked() { cancel = true; }
+                });
+            ui.column().h(1).w_fill().bg(c(theme::BORDER())).children(|_| {});
+            // Path form: padding 10 14, gap 8.
+            ui.row().w_fill().px(14).py(10).gap(8).items_center().children(|ui| {
+                let up_btn = ui.row().w(36).h(36).justify_center().items_center()
+                    .rounded(6).border(1, c(theme::BORDER())).bg(c(theme::HOVER()));
+                let (_, up) = up_btn.children_with_response(|ui| {
+                    crate::icons::draw(ui, crate::icons::WebIcon::ChevronUp, 16.0,
+                        c(theme::MUTED()));
+                });
+                if can_up {
+                    crate::components::settings_pages::ptr(ui, &up);
+                    ui.tooltip(&up, "转到上级目录");
+                    if up.clicked() {
+                        navigate = shell.dir_picker_parent.clone();
+                    }
+                }
+                ui.row().w_fill().h(36).px(10).items_center().rounded(6)
+                    .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                    .children(|ui| {
+                        ui.text_input(&mut shell.dir_picker_input).unframed()
+                            .w_fill().mono().autofocus()
+                            .placeholder("/path/to/project 或 ~/project");
+                    });
+                let go_btn = ui.row().h(36).px(12).justify_center().items_center()
+                    .rounded(6).border(1, c(theme::BORDER())).bg(c(theme::HOVER()));
+                let (_, go) = go_btn.children_with_response(|ui| {
+                    ui.text("转到").text_size(13).text_color(c(theme::MUTED()));
+                });
+                if !typed.is_empty() {
+                    crate::components::settings_pages::ptr(ui, &go);
+                    ui.tooltip(&go, "转到目录");
+                    if go.clicked() { navigate = Some(typed.clone()); }
+                }
+            });
+            ui.column().h(1).w_fill().bg(c(theme::BORDER())).children(|_| {});
+            // List: padding 8 10, entries min-height 30, mono 11 muted.
+            ui.scroll().w_fill().h(list_h.max(60)).children(|ui| {
+                ui.column().px(10).py(8).children(|ui| {
+                    if shell.dir_picker_entries.is_empty() {
+                        ui.row().p(8).children(|ui| {
+                            ui.text("没有子目录").text_size(11)
+                                .text_color(c(theme::DIM()));
+                        });
+                    }
+                    for (name, path) in shell.dir_picker_entries.clone() {
+                        let (_, entry) = ui.row().w_fill().h(30).px(8).gap(7)
+                            .items_center().rounded(5)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                crate::icons::draw(ui, crate::icons::WebIcon::Folder,
+                                    14.0, c(theme::MUTED()));
+                                ui.text(name).text_size(11).mono().truncate()
+                                    .text_color(c(theme::MUTED()));
+                            });
+                        crate::components::settings_pages::ptr(ui, &entry);
+                        ui.tooltip(&entry, path.clone());
+                        if entry.clicked() { navigate = Some(path); }
+                    }
+                    if let Some(error) = shell.dir_picker_error.clone() {
+                        ui.row().p(8).children(|ui| {
+                            ui.text(error).text_size(11)
+                                .text_color(c(theme::DANGER()));
+                        });
+                    }
+                });
+            });
+            ui.column().h(1).w_fill().bg(c(theme::BORDER())).children(|_| {});
+            // Footer: padding 10 18, gap 10, actions 6/16 radius 6 13px.
+            ui.row().w_fill().px(18).py(10).gap(10).items_center().children(|ui| {
+                let new_btn = ui.row().px(16).py(6).items_center().rounded(6)
+                    .border(1, c(theme::BORDER()));
+                let (_, new_dir) = new_btn.children_with_response(|ui| {
+                    ui.text("新建目录").text_size(13).text_color(c(theme::MUTED()));
+                });
+                if can_create {
+                    crate::components::settings_pages::ptr(ui, &new_dir);
+                    if new_dir.clicked() {
+                        shell.dir_picker_create_open = true;
+                        shell.dir_picker_create_error = None;
+                    }
+                }
+                ui.spacer();
+                let (_, cancel_btn) = ui.row().px(16).py(6).items_center()
+                    .rounded(6).border(1, c(theme::BORDER()))
+                    .children_with_response(|ui| {
+                        ui.text("取消").text_size(13).text_color(c(theme::MUTED()));
+                    });
+                crate::components::settings_pages::ptr(ui, &cancel_btn);
+                if cancel_btn.clicked() { cancel = true; }
+                let (_, select_btn) = ui.row().px(16).py(6).items_center()
+                    .rounded(6).bg(c(theme::ACCENT()))
+                    .children_with_response(|ui| {
+                        ui.text("选择此文件夹").text_size(13).font_bold()
+                            .text_color(cpui::Color::hex(0x182234));
+                    });
+                if can_select {
+                    crate::components::settings_pages::ptr(ui, &select_btn);
+                    ui.tooltip(&select_btn, if uncommitted {
+                        format!("选择 {typed}")
+                    } else {
+                        "选择当前目录".to_string()
+                    });
+                    if select_btn.clicked() { select = true; }
+                }
+            });
+        });
+    // Create-directory dialog over the panel.
+    if shell.dir_picker_create_open {
+        ui.column().absolute().left(panel_x).top(panel_y).w(panel_w).h(panel_h)
+            .bg(cpui::Color::hex(0x000000).alpha(0.35)).children(|_| {});
+        let dlg_w = 400.min(panel_w - 24).max(240);
+        let dlg_h = if shell.dir_picker_create_error.is_some() { 212 } else { 188 };
+        let dlg_x = panel_x + (panel_w - dlg_w) / 2;
+        let dlg_y = panel_y + (panel_h - dlg_h) / 2;
+        let mut create = false;
+        let mut close_create = false;
+        ui.column().absolute().left(dlg_x).top(dlg_y).w(dlg_w)
+            .rounded(10).border(1, c(theme::BORDER())).bg(c(theme::BG()))
+            .shadow(32, 8, cpui::Color::hex(0x000000).alpha(0.18))
+            .children(|ui| {
+                ui.row().w_fill().px(18).py(12).children(|ui| {
+                    ui.text("新建目录").text_size(15).font_bold()
+                        .text_color(c(theme::TEXT()));
+                });
+                ui.column().h(1).w_fill().bg(c(theme::BORDER())).children(|_| {});
+                ui.column().px(18).py(12).children(|ui| {
+                    ui.text("目录名").text_size(11).text_color(c(theme::MUTED()));
+                    ui.row().h(6).children(|_| {});
+                    ui.row().w_fill().h(36).px(10).items_center().rounded(6)
+                        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                        .children(|ui| {
+                            ui.text_input(&mut shell.dir_picker_new_name).unframed()
+                                .w_fill().mono().autofocus()
+                                .placeholder("请输入目录名");
+                        });
+                    if let Some(error) = shell.dir_picker_create_error.clone() {
+                        ui.row().pt(7).children(|ui| {
+                            ui.text(error).text_size(11)
+                                .text_color(c(theme::DANGER()));
+                        });
+                    }
+                    ui.row().pt(10).gap(6).children(|ui| {
+                        let (_, create_btn) = ui.row().w((dlg_w - 42) / 2).py(6)
+                            .justify_center().items_center().rounded(6)
+                            .bg(c(theme::ACCENT()))
+                            .children_with_response(|ui| {
+                                ui.text("创建").text_size(13).font_bold()
+                                    .text_color(cpui::Color::hex(0x182234));
+                            });
+                        if !shell.dir_picker_new_name.trim().is_empty() {
+                            crate::components::settings_pages::ptr(ui, &create_btn);
+                            if create_btn.clicked() { create = true; }
+                        }
+                        let (_, cancel_btn) = ui.row().w((dlg_w - 42) / 2).py(6)
+                            .justify_center().items_center().rounded(6)
+                            .border(1, c(theme::BORDER()))
+                            .children_with_response(|ui| {
+                                ui.text("取消").text_size(13)
+                                    .text_color(c(theme::MUTED()));
+                            });
+                        crate::components::settings_pages::ptr(ui, &cancel_btn);
+                        if cancel_btn.clicked() { close_create = true; }
+                    });
+                });
+            });
+        if ui.key_pressed(cpui::Key::Enter)
+            && !shell.dir_picker_new_name.trim().is_empty() {
+            create = true;
+        }
+        if close_create {
+            shell.dir_picker_create_open = false;
+            shell.dir_picker_new_name.clear();
+            shell.dir_picker_create_error = None;
+        } else if create {
+            let name = shell.dir_picker_new_name.trim().to_string();
+            if name.is_empty() || name == "." || name == ".."
+                || name.contains('/') || name.contains('\\') {
+                shell.dir_picker_create_error =
+                    Some("Directory name must be a single folder name".to_string());
+            } else {
+                let target = format!("{}/{name}", shell.dir_picker_current);
+                match std::fs::create_dir(&target) {
+                    Ok(()) => {
+                        shell.dir_picker_create_open = false;
+                        shell.dir_picker_new_name.clear();
+                        shell.dir_picker_create_error = None;
+                        shell.dir_picker_navigate(&target);
+                    }
+                    Err(error) => {
+                        shell.dir_picker_create_error = Some(
+                            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                                "A file or directory with this name already exists"
+                                    .to_string()
+                            } else {
+                                error.to_string()
+                            });
+                    }
+                }
+            }
+        }
+        return;
+    }
+    if cancel {
+        shell.dir_picker_open = false;
+        return;
+    }
+    if ui.key_pressed(cpui::Key::Enter) && !typed.is_empty() {
+        navigate = Some(typed.clone());
+    }
+    if select {
+        // A typed path is browsed first; its realpath is what gets selected.
+        let target = if uncommitted {
+            if shell.dir_picker_navigate(&typed) {
+                Some(shell.dir_picker_current.clone())
+            } else {
+                None
+            }
+        } else {
+            Some(shell.dir_picker_current.clone())
+        };
+        if let Some(target) = target {
+            shell.dir_picker_open = false;
+            shell.dir_picker_last = target.clone();
+            if target != shell.files_cwd() {
+                shell.open_project(&target);
+            }
+        }
+        return;
+    }
+    if let Some(target) = navigate {
+        shell.dir_picker_navigate(&target);
+    }
+}

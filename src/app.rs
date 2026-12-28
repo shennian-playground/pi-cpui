@@ -17,6 +17,15 @@ pub struct Stream {
     start: Instant,
 }
 
+/// One agent tab's own pi RPC subprocess + conversation (AppShell
+/// SessionChatPanel over rpc-manager's per-session wrapper).
+pub struct TabAgent {
+    pub path: String,
+    pub client: PiRpcClient,
+    pub conversation: ConversationState,
+    pub input: String,
+}
+
 pub struct Shell {
     pub selected: usize,
     pub input: String,
@@ -33,6 +42,7 @@ pub struct Shell {
     pub right_panel_width: Option<f64>,
     pub dragging_right_panel: bool,
     pub file_tabs: Vec<String>,
+    pub tab_agents: Vec<TabAgent>,
     pub active_file_tab: Option<String>,
     pub file_wrap: bool,
     pub file_editing: bool,
@@ -131,6 +141,7 @@ impl Default for Shell {
             right_panel_width: cfg.values.get("right-panel-width").map(|v| *v as f64),
             dragging_right_panel: false,
             file_tabs: Vec::new(),
+            tab_agents: Vec::new(),
             active_file_tab: None,
             file_wrap: false,
             file_editing: false,
@@ -590,6 +601,11 @@ impl Shell {
             if changed {
                 self.messages = rows_to_messages(&self.conversation.rows);
             }
+            for tab in &mut self.tab_agents {
+                while let Some(record) = tab.client.try_next_record() {
+                    tab.conversation.apply(&record);
+                }
+            }
             return;
         }
         let Some(stream) = &self.stream else { return };
@@ -1014,6 +1030,40 @@ impl Shell {
         }
         self.active_file_tab = Some(id);
         self.right_panel_open = true;
+        if !self.tab_agents.iter().any(|t| t.path == path) {
+            if let Some(client) = spawn_agent_cwd(PiBinary::Pi, Some(self.cwd.clone())) {
+                let fields = format!(
+                    "\"sessionPath\":{}",
+                    crate::lib::builtin_extensions::json_string(path)
+                );
+                let _ = client.send_command("switch_session", &fields);
+                let (rows, _) = crate::lib::pi_rpc_events::rows_from_session_file_tail(path, 200);
+                self.tab_agents.push(TabAgent {
+                    path: path.to_string(),
+                    client,
+                    conversation: ConversationState { rows, ..Default::default() },
+                    input: String::new(),
+                });
+            }
+        }
+    }
+
+    pub fn tab_agent_send(&mut self, path: &str) {
+        if let Some(tab) = self.tab_agents.iter_mut().find(|t| t.path == path) {
+            let text = tab.input.trim().to_owned();
+            if text.is_empty() { return }
+            tab.input.clear();
+            crate::lib::pi_rpc_events::rename_side_on_first_message(path, &text);
+            let command = if tab.conversation.agent_running { "follow_up" } else { "prompt" };
+            let fields = message_fields(&text);
+            let _ = tab.client.send_command(command, &fields);
+        }
+    }
+
+    pub fn tab_agent_stop(&mut self, path: &str) {
+        if let Some(tab) = self.tab_agents.iter().find(|t| t.path == path) {
+            let _ = tab.client.send_command("abort", "");
+        }
     }
 
     pub fn toggle_agent_tab(&mut self, path: &str) {
@@ -1028,6 +1078,9 @@ impl Shell {
     /// AppShell handleCloseFileTab (file kind): drop the tab, the
     /// neighbour becomes active, last tab closes the panel.
     pub fn close_file_tab(&mut self, path: &str) {
+        if let Some(agent_path) = path.strip_prefix("agent:") {
+            self.tab_agents.retain(|t| t.path != agent_path);
+        }
         let Some(index) = self.file_tabs.iter().position(|p| p == path) else { return };
         self.file_tabs.remove(index);
         if self.active_file_tab.as_deref() == Some(path) {

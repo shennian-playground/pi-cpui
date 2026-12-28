@@ -1507,40 +1507,59 @@ fn file_language(path: &str) -> &'static str {
 /// An agent tab's body: the member session's transcript (tail), with a
 /// way into the main chat. Sending happens in the main chat for now.
 fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, _panel_w: i32) {
-    let (rows, _) = crate::lib::pi_rpc_events::rows_from_session_file_tail(path, 60);
-    let mut open_main = false;
+    // Live tab: its own pi process, streaming rows, composer at the bottom.
+    let Some(tab_index) = shell.tab_agents.iter().position(|t| t.path == path) else {
+        ui.column().w_fill().h_fill().items_center().justify_center().children(|ui| {
+            ui.text("Agent 进程未启动").text_size(12).text_color(c(theme::DIM()));
+        });
+        return;
+    };
+    let running = shell.tab_agents[tab_index].conversation.agent_running;
+    let rows: Vec<(bool, String)> = shell.tab_agents[tab_index].conversation.rows.iter()
+        .filter_map(|row| match row {
+            crate::lib::pi_rpc_events::ConversationRow::User { text, .. } => Some((true, text.clone())),
+            crate::lib::pi_rpc_events::ConversationRow::Assistant { text, .. } => Some((false, text.clone())),
+            crate::lib::pi_rpc_events::ConversationRow::Tool { name, detail, running, .. } =>
+                Some((false, format!("[{name}] {detail}{}", if *running { " …" } else { "" }))),
+        })
+        .filter(|(_, text)| !text.trim().is_empty())
+        .collect();
+    let mut send = false;
+    let mut stop = false;
     ui.column().w_fill().h_fill().children(|ui| {
-        ui.row().w_fill().px(12).py(6).gap(8).items_center()
-            .border_b(1, c(theme::BORDER()))
-            .children(|ui| {
-                ui.text("Agent 会话").text_size(11).text_color(c(theme::DIM()));
-                ui.spacer();
-                let (_, resp) = ui.row().px(8).py(3).rounded(6)
-                    .bg(c(theme::SELECTED()))
-                    .children_with_response(|ui| {
-                        ui.text("在主聊天打开").text_size(11).text_color(c(theme::TEXT()));
-                    });
-                crate::components::settings_pages::ptr(ui, &resp);
-                if resp.clicked() { open_main = true; }
-            });
         ui.column().w_fill().px(12).py(8).gap(8).children(|ui| {
-            for row in rows.iter().rev().take(30).rev() {
-                let (label, text) = match row {
-                    crate::lib::pi_rpc_events::ConversationRow::User { text, .. } => ("你", text.clone()),
-                    crate::lib::pi_rpc_events::ConversationRow::Assistant { text, .. } => ("Agent", text.clone()),
-                    _ => continue,
-                };
-                if text.trim().is_empty() { continue }
+            for (is_user, text) in rows.iter().rev().take(30).rev() {
                 ui.column().gap(2).children(|ui| {
-                    ui.text(label).text_size(11).font_bold().text_color(c(theme::MUTED()));
-                    ui.text(&text).text_size(12).text_color(c(theme::TEXT()));
+                    ui.text(if *is_user { "你" } else { "Agent" }).text_size(11).font_bold()
+                        .text_color(c(theme::MUTED()));
+                    ui.text(text).text_size(12).text_color(c(theme::TEXT()));
                 });
             }
+            if running {
+                ui.text("运行中…").text_size(11).text_color(c(theme::ACCENT()));
+            }
         });
+        ui.spacer();
+        ui.row().w_fill().px(8).py(8).gap(6).items_center()
+            .border_t(1, c(theme::BORDER()))
+            .children(|ui| {
+                let submitted = ui.text_input(&mut shell.tab_agents[tab_index].input)
+                    .w_fill().placeholder("在这个会话里发消息…").submitted();
+                if submitted { send = true; }
+                let (_, resp) = ui.row().px(10).py(5).rounded(6)
+                    .bg(c(theme::SELECTED()))
+                    .children_with_response(|ui| {
+                        ui.text(if running { "停止" } else { "发送" }).text_size(11)
+                            .text_color(c(theme::TEXT()));
+                    });
+                crate::components::settings_pages::ptr(ui, &resp);
+                if resp.clicked() {
+                    if running { stop = true; } else { send = true; }
+                }
+            });
     });
-    if open_main {
-        shell.select_session(&path.to_string());
-    }
+    if send { shell.tab_agent_send(&path.to_string()); }
+    if stop { shell.tab_agent_stop(&path.to_string()); }
 }
 
 fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {

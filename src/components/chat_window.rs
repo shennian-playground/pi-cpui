@@ -3188,18 +3188,65 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
             return;
         }
         if panel == TopPanel::Branches {
-            let rows = crate::lib::pi_rpc_events::branch_rows_from_session_file(&shell.selected_path);
+            // BranchNavigator TreeNodeView: 24px rows, 16px guide cells with
+            // 1px lines at left 7, connector to a 7px dot, U/A badge,
+            // +skipped, 11px label.
+            let rows = crate::lib::pi_rpc_events::branch_tree_rows(&shell.selected_path);
             ui.scroll().w_fill().h(460).bg(c(theme::PANEL())).children(|ui| {
-                ui.column().w_fill().px(12).py(8).children(|ui| {
+                ui.column().w_fill().px(12).pt(4).pb(8).children(|ui| {
                     if rows.is_empty() {
                         ui.text("（无分支）").text_size(12).text_color(c(theme::MUTED()));
                     }
-                    for (depth, label, active) in &rows {
-                        ui.row().w_fill().h(30).pl(8 + (*depth as i32) * 22).gap(8).items_center().children(|ui| {
-                            ui.text(if *active { "●" } else { "○" }).text_size(10)
-                                .text_color(c(if *active { theme::ACCENT() } else { theme::DIM() }));
-                            ui.text(label).text_size(12).truncate()
-                                .text_color(c(if *active { theme::TEXT() } else { theme::MUTED() }));
+                    for row in &rows {
+                        ui.row().w_fill().h(24).items_center().children(|ui| {
+                            for has_line in &row.parent_lines {
+                                ui.row().w(16).h(24).children(|ui| {
+                                    if *has_line {
+                                        ui.column().w(1).h(24).ml(7).bg(c(theme::BORDER())).children(|_| {});
+                                    }
+                                });
+                            }
+                            // Connector: vertical (half when last) + horizontal.
+                            ui.column().w(16).h(24).children(|ui| {
+                                ui.row().w_fill().h(12).children(|ui| {
+                                    ui.column().w(1).h(12).ml(7).bg(c(theme::BORDER())).children(|_| {});
+                                    ui.column().w(8).h(1).mt(11).bg(c(theme::BORDER())).children(|_| {});
+                                });
+                                if !row.is_last {
+                                    ui.column().w(1).h(12).ml(7).bg(c(theme::BORDER())).children(|_| {});
+                                }
+                            });
+                            let dot = if row.active {
+                                theme::ACCENT()
+                            } else if row.on_path {
+                                theme::MUTED()
+                            } else {
+                                theme::BORDER()
+                            };
+                            ui.column().w(7).h(7).rounded(4).bg(c(dot)).mr(6).children(|_| {});
+                            if let Some(role) = &row.role {
+                                let user = matches!(role, crate::components::branch_navigator::RowRole::User);
+                                ui.row().px(4).h(16).items_center().rounded(3)
+                                    .bg(c(if user { 0x1d2b45 } else { theme::HOVER() }))
+                                    .border(1, c(if user { 0x2c4470 } else { theme::BORDER() }))
+                                    .mr(5)
+                                    .children(|ui| {
+                                        ui.text(if user { "U" } else { "A" }).text_size(9).mono()
+                                            .text_color(c(if user { theme::ACCENT() } else { theme::DIM() }));
+                                    });
+                            }
+                            if row.skipped > 0 {
+                                ui.text(&format!("+{}", row.skipped)).text_size(10).mr(5)
+                                    .text_color(c(theme::DIM()));
+                            }
+                            ui.text(&row.label).text_size(11).truncate()
+                                .text_color(c(if row.active {
+                                    theme::TEXT()
+                                } else if row.on_path {
+                                    theme::MUTED()
+                                } else {
+                                    theme::DIM()
+                                }));
                         });
                     }
                 });

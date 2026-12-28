@@ -624,30 +624,41 @@ fn system_sections_uncached(path: &str) -> Vec<(String, String)> {
     out
 }
 
-/// Branch navigator rows from a session transcript: user-message
-/// entries in tree order (depth, preview, on-active-path). Linear
-/// chains compress to their branching/leaf user entry, mirroring
-/// BranchNavigator compressChain.
-pub fn branch_rows_from_session_file(path: &str) -> Vec<(usize, String, bool)> {
+/// Branch navigator rows from a session transcript, through the translated
+/// BranchNavigator logic: build the entry tree, selectTopLevelBranches,
+/// compressChain per row (skipped count, role badge, active/on-path).
+pub fn branch_tree_rows(
+    path: &str,
+) -> Vec<crate::components::branch_navigator::BranchRow> {
     use std::sync::Mutex;
-    static CACHE: Mutex<Option<(String, std::time::SystemTime, Vec<(usize, String, bool)>)>> = Mutex::new(None);
+    type Rows = Vec<crate::components::branch_navigator::BranchRow>;
+    static CACHE: Mutex<Option<(String, std::time::SystemTime, Rows)>> = Mutex::new(None);
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
     if let Ok(guard) = CACHE.lock() {
         if let Some((p, t, v)) = &*guard {
             if p == path && *t == mtime { return v.clone(); }
         }
     }
-    let value = branch_rows_uncached(path);
+    // A linear session is a chain as deep as its entry count; building and
+    // compressing it recurses, so run on a big-stack thread.
+    let owned = path.to_string();
+    let value = std::thread::Builder::new()
+        .stack_size(512 * 1024 * 1024)
+        .spawn(move || branch_tree_rows_uncached(&owned))
+        .ok()
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
     if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, value.clone())); }
     value
 }
 
-fn branch_rows_uncached(path: &str) -> Vec<(usize, String, bool)> {
+fn branch_tree_rows_uncached(
+    path: &str,
+) -> Vec<crate::components::branch_navigator::BranchRow> {
+    use crate::components::branch_navigator as bn;
     let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
-    // (id, parent, preview) for user entries; all ids for structure.
-    let mut parent_of: std::collections::HashMap<String, Option<String>> = Default::default();
+    let mut entries: std::collections::HashMap<String, bn::SessionEntry> = Default::default();
     let mut children: std::collections::HashMap<String, Vec<String>> = Default::default();
-    let mut preview: std::collections::HashMap<String, String> = Default::default();
     let mut roots: Vec<String> = Vec::new();
     let mut last_id = String::new();
     for line in text.lines() {
@@ -662,50 +673,46 @@ fn branch_rows_uncached(path: &str) -> Vec<(usize, String, bool)> {
             Some(p) => children.entry(p.clone()).or_default().push(id.clone()),
             None => roots.push(id.clone()),
         }
-        parent_of.insert(id.clone(), parent);
-        last_id = id.clone();
-        if let Some(message) = field(&root, "message") {
-            if text_of(field(message, "role")) == "user" {
-                let t = message_text(message);
-                let first = t.lines().next().unwrap_or("").trim().to_string();
-                if !first.is_empty() { preview.insert(id, first); }
-            }
+        let message = field(&root, "message").map(|m| bn::EntryMessage {
+            role: text_of(field(m, "role")),
+            content: bn::EntryContent::Text(message_text(m)),
+        });
+        entries.insert(id.clone(), bn::SessionEntry {
+            id: id.clone(),
+            entry_type: text_of(field(&root, "type")),
+            message,
+        });
+        last_id = id;
+    }
+    fn build(
+        id: &str,
+        entries: &std::collections::HashMap<String, bn::SessionEntry>,
+        children: &std::collections::HashMap<String, Vec<String>>,
+        depth: usize,
+    ) -> bn::SessionTreeNode {
+        bn::SessionTreeNode {
+            entry: entries.get(id).cloned().unwrap_or_default(),
+            children: if depth > 100_000 {
+                Vec::new()
+            } else {
+                children.get(id).map(|kids| {
+                    kids.iter().map(|k| build(k, entries, children, depth + 1)).collect()
+                }).unwrap_or_default()
+            },
+            label: None,
+            compressed_entry_ids: None,
+            branch_preview: None,
         }
     }
-    // Active path: last entry up to root.
-    let mut active: std::collections::HashSet<String> = Default::default();
-    let mut cur = Some(last_id);
-    while let Some(id) = cur {
-        if !active.insert(id.clone()) { break; }
-        cur = parent_of.get(&id).cloned().flatten();
-    }
-    // DFS; emit user entries that branch, are leaves, or start a chain.
-    let mut out = Vec::new();
-    let mut stack: Vec<(String, usize)> = roots.iter().rev().map(|r| (r.clone(), 0)).collect();
-    let mut guard = 0usize;
-    while let Some((id, depth)) = stack.pop() {
-        guard += 1;
-        if guard > 200_000 { break; }
-        let kids = children.get(&id).cloned().unwrap_or_default();
-        if let Some(text) = preview.get(&id) {
-            let branching = kids.len() != 1;
-            if branching || active.contains(&id) && kids.is_empty() {
-                out.push((depth, text.clone(), active.contains(&id)));
-            } else if kids.len() == 1 {
-                // compress: only show first user entry of a chain segment
-                let parent_is_user = parent_of.get(&id).cloned().flatten()
-                    .map(|p| preview.contains_key(&p)).unwrap_or(false);
-                if !parent_is_user {
-                    out.push((depth, text.clone(), active.contains(&id)));
-                }
-            }
-        }
-        let child_depth = if kids.len() > 1 { depth + 1 } else { depth };
-        for kid in kids.iter().rev() {
-            stack.push((kid.clone(), child_depth));
-        }
-    }
-    out
+    let tree: Vec<bn::SessionTreeNode> =
+        roots.iter().map(|r| build(r, &entries, &children, 0)).collect();
+    let active = bn::build_active_path(&tree, Some(&last_id));
+    let top = bn::select_top_level_branches(&tree);
+    let count = top.len();
+    top.iter()
+        .enumerate()
+        .flat_map(|(i, node)| bn::branch_rows(node, &active, i + 1 == count, &[], true, None))
+        .collect()
 }
 
 /// pi-web lib/session-stats.ts computeSessionStats: aggregate usage over

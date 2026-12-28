@@ -1693,7 +1693,13 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // bar), else fixed widths compress and overlap.
                 let compact_cells = lay.width - (lay.sidebar_w.max(0) as f32) < 700.0;
                 for (label, icon, panel) in actions {
-                    let shown = if compact_cells { "" } else { label };
+                    // getAgentsBadge: member count on the Agents cell.
+                    let agents_label;
+                    let shown = if compact_cells { "" } else if label == "Agents" {
+                        let root = crate::lib::pi_rpc_events::family_root_path(&shell.selected_path);
+                        let n = crate::lib::pi_rpc_events::family_members(&root).len();
+                        if n > 0 { agents_label = format!("Agents {n}"); &agents_label } else { label }
+                    } else { label };
                     // AppShell:2266 sessionHasBranches gates the cell.
 
                     // Web cell widths are border-box incl their 1px right

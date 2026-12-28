@@ -1800,12 +1800,13 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             let model_label = shell.model_label.clone();
             // Web scroller padding-top 14 from body 36; CPUI body starts at
             // 37 (topbar border drawn as a row), so 13 lands rows at y=50.
+            let strip_shown = agent_mini_strip(shell, ui);
             if !messages.is_empty() {
                 ui.row().h(13).children(|_| {});
             }
             // Explicit viewport height: list fill does not grow in a
             // CPUI column, so it rendered only half the transcript.
-            let list_h = (ui.window_size().1 as i32 - 37 - 13 - 103).max(120);
+            let list_h = (ui.window_size().1 as i32 - 37 - 13 - 103 - if strip_shown { 34 } else { 0 }).max(120);
             let win_start = messages.len().saturating_sub(shell.visible_count.max(50));
             // ProcessDetailsGroup (ChatWindow.tsx): a finished turn folds
             // its process rows behind one header; final answer stays out.
@@ -3160,6 +3161,62 @@ fn builtin_tool_detail(name: &str) -> (&'static str, &'static [(&'static str, &'
     }
 }
 
+
+/// AgentMiniStrip: one row under the toolbar while the main chat shows a
+/// family member (or locked on the main agent with members): main chip,
+/// member chips, lock at the right. Height 34, padding 0 8px, gap 6,
+/// chips h24 radius12 padding 0 9px 11px.
+fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
+    if shell.selected_path.is_empty() { return false }
+    let root = crate::lib::pi_rpc_events::family_root_path(&shell.selected_path);
+    let members = crate::lib::pi_rpc_events::family_members(&root);
+    if members.is_empty() { return false }
+    let locked = shell.cfg.values.get("agent-strip-locked").copied().unwrap_or(0.0) > 0.5;
+    let on_main = shell.selected_path == root;
+    if on_main && !locked { return false }
+    let chip = |ui: &mut Ui<'_>, label: &str, icon: crate::icons::WebIcon, current: bool| -> bool {
+        let (_, resp) = ui.row().h(24).px(9).gap(5).items_center()
+            .bg(c(if current { theme::SELECTED() } else { theme::PANEL() }))
+            .border(1, c(if current { theme::ACCENT() } else { theme::BORDER() }))
+            .rounded(12)
+            .children_with_response(|ui| {
+                crate::icons::draw(ui, icon, 12.0, c(if current { theme::ACCENT() } else { theme::DIM() }));
+                ui.text(label).text_size(11).truncate()
+                    .text_color(c(if current { theme::TEXT() } else { theme::MUTED() }));
+            });
+        crate::components::settings_pages::ptr(ui, &resp);
+        resp.clicked()
+    };
+    ui.row().w_fill().h(34).px(8).gap(6).items_center()
+        .bg(c(theme::PANEL())).border_b(1, c(theme::BORDER()))
+        .children(|ui| {
+            let main_icon = if on_main { crate::icons::WebIcon::User } else { crate::icons::WebIcon::ChevronLeft };
+            if chip(ui, "主 Agent", main_icon, on_main) && !on_main {
+                shell.select_session(&root.clone());
+            }
+            ui.column().w(1).h(16).bg(c(theme::BORDER())).children(|_| {});
+            for member in &members {
+                let current = member.path == shell.selected_path;
+                let icon = if member.kind == "side" { crate::icons::WebIcon::MessagePlus } else { crate::icons::WebIcon::Bot };
+                if chip(ui, &member.title.clone(), icon, current) && !current {
+                    shell.select_session(&member.path.clone());
+                }
+            }
+            ui.spacer();
+            ui.column().w(1).h(16).bg(c(theme::BORDER())).children(|_| {});
+            let (_, lock_resp) = ui.column().w(24).h(24).items_center().justify_center()
+                .children_with_response(|ui| {
+                    ui.text(if locked { "🔒" } else { "🔓" }).text_size(12)
+                        .text_color(c(if locked { theme::ACCENT() } else { theme::DIM() }));
+                });
+            crate::components::settings_pages::ptr(ui, &lock_resp);
+            if lock_resp.clicked() {
+                shell.cfg.values.insert("agent-strip-locked", if locked { 0.0 } else { 1.0 });
+            }
+        });
+    true
+}
+
 fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
     use crate::components::app_shell::active_top_panel;
     use crate::lib::top_panel_dismiss::TopPanel;
@@ -3174,8 +3231,10 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
             // 2px accent left border, side button 36 wide border-left.
             let total_tokens = shell.stats.map(|s| s.2 + s.3 + s.4).unwrap_or(0);
             let cost = shell.stats.map(|s| s.5).unwrap_or(0.0);
+            let root_path = crate::lib::pi_rpc_events::family_root_path(&shell.selected_path);
+            let members_all = crate::lib::pi_rpc_events::family_members(&root_path);
             let (active_ms, title) =
-                crate::lib::pi_rpc_events::session_active_ms_and_title(&shell.selected_path);
+                crate::lib::pi_rpc_events::session_active_ms_and_title(&root_path);
             let duration = crate::lib::session_stats_format::format_active_duration(active_ms);
             let tokens = crate::lib::session_stats_format::format_compact_count(total_tokens as f64);
             let cost_text = crate::lib::session_stats_format::format_cost_short(cost);
@@ -3200,6 +3259,9 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .border_b(1, c(theme::BORDER()))
                     .children(|ui| {
                         ui.text("Agents").text_size(12).font_bold().text_color(c(theme::TEXT()));
+                        if !members_all.is_empty() {
+                            ui.text(&members_all.len().to_string()).text_size(11).text_color(c(theme::DIM()));
+                        }
                         ui.spacer();
                         ui.row().gap(6).items_center().children(|ui| {
                             ui.text("合计").text_size(11).text_color(c(theme::DIM()));
@@ -3230,13 +3292,33 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                         crate::components::settings_pages::ptr(ui, &side_resp);
                         if side_resp.clicked() {
                             // handleNewSideChat: fork into a side chat, open it.
-                            if let Ok(path) = crate::lib::pi_rpc_events::create_side_session(&shell.selected_path.clone()) {
+                            if let Ok(path) = crate::lib::pi_rpc_events::create_side_session(&root_path.clone()) {
                                 shell.select_session(&path);
                             }
                         }
                     });
                 // Family members (side chats + subagents), AgentRow layout.
-                let members = crate::lib::pi_rpc_events::family_members(&shell.selected_path);
+                // Search row when >8 members (h32 radius6), running first.
+                thread_local! {
+                    static AGENT_QUERY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+                }
+                if members_all.len() > 8 {
+                    let mut q = AGENT_QUERY.with(|v| v.borrow().clone());
+                    ui.row().w_fill().px(12).py(6).children(|ui| {
+                        ui.text_input(&mut q).w_fill().placeholder("搜索 Agent…");
+                    });
+                    AGENT_QUERY.with(|v| *v.borrow_mut() = q);
+                }
+                let query = AGENT_QUERY.with(|v| v.borrow().trim().to_lowercase());
+                let mut members: Vec<_> = members_all.iter()
+                    .filter(|m| query.is_empty() || m.title.to_lowercase().contains(&query) || m.profile.to_lowercase().contains(&query))
+                    .cloned().collect();
+                members.sort_by_key(|m| if m.status == "running" { 0 } else { 1 });
+                if members.is_empty() && !query.is_empty() {
+                    ui.row().w_fill().py(22).justify_center().children(|ui| {
+                        ui.text("没有匹配的 Agent").text_size(12).text_color(c(theme::DIM()));
+                    });
+                }
                 thread_local! {
                     static DELETE_ARMED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
                 }

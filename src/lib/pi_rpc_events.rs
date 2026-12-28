@@ -1004,6 +1004,31 @@ pub fn create_side_session(source_path: &str) -> Result<String, String> {
     Ok(path.to_string_lossy().to_string())
 }
 
+/// The family root for a selected session: itself, unless it is a side
+/// chat / subagent whose header parentSession points at the root
+/// (getSessionFamily). Forks stay their own root.
+pub fn family_root_path(selected_path: &str) -> String {
+    use std::io::BufRead;
+    let Ok(file) = std::fs::File::open(selected_path) else { return selected_path.to_string() };
+    let mut parent = String::new();
+    let mut is_member = false;
+    for line in std::io::BufReader::new(file).lines().take(40).map_while(Result::ok) {
+        if parent.is_empty() && line.contains("parentSession") {
+            if let Ok(root) = crate::lib::global_settings_file::parse_json_value(&line) {
+                parent = text_of(field(&root, "parentSession"));
+            }
+        }
+        if line.contains("\"pi-web:side\"") || line.contains("\"pi-web:subagent\"") {
+            is_member = true;
+        }
+    }
+    if is_member && !parent.is_empty() && std::path::Path::new(&parent).exists() {
+        parent
+    } else {
+        selected_path.to_string()
+    }
+}
+
 /// deleteFamilyMember: remove the member's session file.
 pub fn delete_family_member(path: &str) -> Result<(), String> {
     std::fs::remove_file(path).map_err(|e| e.to_string())

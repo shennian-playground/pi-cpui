@@ -1210,7 +1210,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         for (name, is_dir, full, depth) in &flat {
                             // File row: h24, pl 8, gap 4, chevron 10,
                             // icon 14, name 12px.
-                            let fresp = ui.row()
+                            let fresp = ui.stack().h(24).children_with_response(|ui| {
+                            let (_, inner_resp) = ui.row()
                                 .h(24)
                                 .w((lay.sidebar_w - 12).max(0))
                                 .ml(6)
@@ -1234,6 +1235,33 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .truncate()
                                         .text_color(c(theme::TEXT()));
                                 });
+                            if inner_resp.hovered() {
+                                ui.row().absolute().right(4).top(0).h(24).gap(0).items_center()
+                                    .bg(c(theme::HOVER()))
+                                    .children(|ui| {
+                                        let (_, aresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                            .hover(|s| s.bg(c(theme::SELECTED())))
+                                            .children_with_response(|ui| {
+                                                ui.text("@").text_size(13).text_color(c(theme::DIM()));
+                                            });
+                                        ui.tooltip(&aresp, "将路径插入聊天");
+                                        crate::components::settings_pages::ptr(ui, &aresp);
+                                        if aresp.clicked() {
+                                            shell.input.push_str(&format!("@{full} "));
+                                        }
+                                        let (_, mresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                            .hover(|s| s.bg(c(theme::SELECTED())))
+                                            .children_with_response(|ui| {
+                                                crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 14.0, c(theme::DIM()));
+                                            });
+                                        ui.tooltip(&mresp, "更多操作");
+                                        crate::components::settings_pages::ptr(ui, &mresp);
+                                        if mresp.clicked() {
+                                            shell.open_file(full);
+                                        }
+                                    });
+                            }
+                            });
                             let fresp = fresp.1;
                             crate::components::settings_pages::ptr(ui, &fresp);
                             if fresp.clicked() && *is_dir {

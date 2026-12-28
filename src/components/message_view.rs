@@ -4026,7 +4026,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
         ui.spacer();
         ui.column()
             .px(12)
-            .py(10)
+            .py(8)
             .min_h(42)
             // MessageView.tsx:524: 1px solid var(--user-border, rgba(59,130,246,0.2))
             // over #1a1a1a = rgb(44,58,81).
@@ -4072,7 +4072,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
         });
     }
     });
-    if hover_resp.hovered() { HOVER.with(|h| *h.borrow_mut() = timestamp_ms); }
+    HOVER.with(|h| { let mut h = h.borrow_mut(); if hover_resp.hovered() { *h = timestamp_ms; } else if *h == timestamp_ms { *h = 0; } });
 }
 
 thread_local! {

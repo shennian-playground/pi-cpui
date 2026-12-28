@@ -209,10 +209,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     } else {
         for (name, rows) in &shell.groups {
             let cwd = rows.first().map(|r| r.cwd.clone()).unwrap_or_default();
-            // pi-web: current project is the selected session's group
-            // (keptOpen keeps the outgoing one open for the page).
-            let current = shell.cwd == cwd
-                || rows.iter().any(|r| r.path == shell.selected_path);
+            // pi-web: current project = selected session's project
+            // (SessionSidebar selectedProject), not the launch cwd.
+            let current = rows.iter().any(|r| r.path == shell.selected_path);
             let mut visible: Vec<Row> = rows
                 .iter()
                 .filter(|r| !r.hidden && !shell.is_archived(r))
@@ -229,7 +228,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             // Pinned first within the group, activity order otherwise
             // (rows arrive newest-first from the scanner).
             visible.sort_by_key(|r| !r.pinned);
-            if visible.is_empty() && !current {
+            // session-tree.ts: projects come from live families +
+            // current + pinned; a group whose sessions are all
+            // archived/hidden has no live family and is not shown.
+            if visible.is_empty() {
                 continue;
             }
             let pinned = visible.iter().any(|r| r.pinned);

@@ -3222,12 +3222,103 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.spacer();
                             ui.text("当前").text_size(11).text_color(c(theme::DIM()));
                         });
-                        ui.column().w(36).border_l(1, c(theme::BORDER()))
+                        let (_, side_resp) = ui.column().w(36).border_l(1, c(theme::BORDER()))
                             .items_center().justify_center()
-                            .children(|ui| {
+                            .children_with_response(|ui| {
                                 crate::icons::draw(ui, crate::icons::WebIcon::MessagePlus, 17.0, c(theme::MUTED()));
                             });
+                        crate::components::settings_pages::ptr(ui, &side_resp);
+                        if side_resp.clicked() {
+                            // handleNewSideChat: fork into a side chat, open it.
+                            if let Ok(path) = crate::lib::pi_rpc_events::create_side_session(&shell.selected_path.clone()) {
+                                shell.select_session(&path);
+                            }
+                        }
                     });
+                // Family members (side chats + subagents), AgentRow layout.
+                let members = crate::lib::pi_rpc_events::family_members(&shell.selected_path);
+                thread_local! {
+                    static DELETE_ARMED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+                }
+                for member in &members {
+                    let selected = member.path == shell.selected_path;
+                    let (m_active, _) = crate::lib::pi_rpc_events::session_active_ms_and_title(&member.path);
+                    let m_tokens = crate::lib::pi_rpc_events::file_stats(&member.path)
+                        .map(|f| f.0 + f.1 + f.2).unwrap_or(0);
+                    let status_text = match member.status.as_str() {
+                        "completed" => "已完成",
+                        "failed" => "失败",
+                        "aborted" => "已中止",
+                        "running" => "运行中",
+                        "queued" => "排队中",
+                        "starting" => "启动中",
+                        _ => "已中断",
+                    };
+                    ui.row().w_fill().border_b(1, c(theme::BORDER()))
+                        .children(|ui| {
+                            let (_, row_resp) = ui.row().w_fill().px(12).py(7).gap(9).items_center()
+                                .children_with_response(|ui| {
+                                    ui.column().w(28).h(28).items_center().justify_center().children(|ui| {
+                                        let icon = if member.kind == "side" {
+                                            crate::icons::WebIcon::MessagePlus
+                                        } else {
+                                            crate::icons::WebIcon::Bot
+                                        };
+                                        crate::icons::draw(ui, icon, 17.0, c(theme::ACCENT()));
+                                    });
+                                    ui.column().gap(2).children(|ui| {
+                                        ui.text(&member.title).text_size(12)
+                                            .text_color(c(theme::TEXT()));
+                                        ui.text(if member.kind == "side" { "Side chat" } else { &member.profile })
+                                            .text_size(11).truncate().text_color(c(theme::DIM()));
+                                        if m_active > 0.0 || m_tokens > 0 {
+                                            ui.row().gap(10).items_center().children(|ui| {
+                                                if m_active > 0.0 {
+                                                    ui.row().gap(3).items_center().children(|ui| {
+                                                        crate::icons::draw(ui, crate::icons::WebIcon::Clock, 11.0, c(theme::DIM()));
+                                                        ui.text(&crate::lib::session_stats_format::format_active_duration(m_active))
+                                                            .text_size(11).text_color(c(theme::DIM()));
+                                                    });
+                                                }
+                                                if m_tokens > 0 {
+                                                    ui.text(&format!("{} tokens", crate::lib::session_stats_format::format_compact_count(m_tokens as f64)))
+                                                        .text_size(11).text_color(c(theme::DIM()));
+                                                }
+                                            });
+                                        }
+                                    });
+                                    ui.spacer();
+                                    if member.kind == "subagent" {
+                                        ui.text(status_text).text_size(11).text_color(c(theme::DIM()));
+                                    } else if selected {
+                                        ui.text("当前").text_size(11).text_color(c(theme::DIM()));
+                                    }
+                                });
+                            crate::components::settings_pages::ptr(ui, &row_resp);
+                            if row_resp.clicked() {
+                                shell.select_session(&member.path.clone());
+                            }
+                            let armed = DELETE_ARMED.with(|a| a.borrow().as_str() == member.path);
+                            let (_, del_resp) = ui.column().w(36).border_l(1, c(theme::BORDER()))
+                                .items_center().justify_center()
+                                .children_with_response(|ui| {
+                                    if armed {
+                                        ui.text("删除").text_size(11).text_color(c(theme::DANGER()));
+                                    } else {
+                                        crate::icons::draw(ui, crate::icons::WebIcon::Trash, 14.0, c(theme::MUTED()));
+                                    }
+                                });
+                            crate::components::settings_pages::ptr(ui, &del_resp);
+                            if del_resp.clicked() {
+                                if armed {
+                                    let _ = crate::lib::pi_rpc_events::delete_family_member(&member.path);
+                                    DELETE_ARMED.with(|a| a.borrow_mut().clear());
+                                } else {
+                                    DELETE_ARMED.with(|a| *a.borrow_mut() = member.path.clone());
+                                }
+                            }
+                        });
+                }
             });
             return;
         }

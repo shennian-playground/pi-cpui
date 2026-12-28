@@ -55,6 +55,8 @@ pub enum WebIcon {
     Cloudflare,
     User,
     MessagePlus,
+    Bot,
+    Trash,
     // ChatInput send (14 grid, stroke 2)
     Send,
     // AppShell stats (10 grid, stroke 1.2)
@@ -355,6 +357,20 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             circle(p, k, S, color, 12.0, 11.0, 8.0);
             line(p, k, S, color, (13.0, 8.5), (13.0, 15.5));
             line(p, k, S, color, (9.5, 12.0), (16.5, 12.0));
+        }
+        WebIcon::Bot => {
+            // AgentKindIcon subagent: rect + antenna + eyes.
+            poly(p, k, S, color, &[(5.0, 9.0), (19.0, 9.0), (19.0, 19.0), (5.0, 19.0)], true);
+            line(p, k, S, color, (12.0, 9.0), (12.0, 5.0));
+            circle(p, k, S, color, 12.0, 4.0, 1.2);
+            circle(p, k, S, color, 9.0, 13.5, 0.8);
+            circle(p, k, S, color, 15.0, 13.5, 0.8);
+            line(p, k, S, color, (9.5, 16.5), (14.5, 16.5));
+        }
+        WebIcon::Trash => {
+            poly(p, k, S, color, &[(4.0, 7.0), (20.0, 7.0)], false);
+            poly(p, k, S, color, &[(6.0, 7.0), (7.0, 20.0), (17.0, 20.0), (18.0, 7.0)], false);
+            poly(p, k, S, color, &[(9.0, 7.0), (9.5, 4.0), (14.5, 4.0), (15.0, 7.0)], false);
         }
         WebIcon::Clock => {
             circle(p, k, S, color, 12.0, 12.0, 9.0);

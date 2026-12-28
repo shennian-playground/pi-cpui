@@ -767,6 +767,248 @@ pub fn session_active_ms_and_title(path: &str) -> (f64, String) {
     value
 }
 
+
+/// AgentSessionPanel family data (lib/session-family.ts + session-reader
+/// relation resolution): sessions beside the root whose metadata entry
+/// (custom pi-web:side / pi-web:subagent) names the root as parent.
+#[derive(Clone, Debug)]
+pub struct FamilyMember {
+    pub path: String,
+    pub kind: &'static str, // "side" | "subagent"
+    pub title: String,
+    pub profile: String,
+    pub status: String,
+    pub modified_ms: f64,
+}
+
+fn header_id(path: &str) -> String {
+    use std::io::BufRead;
+    let Ok(file) = std::fs::File::open(path) else { return String::new() };
+    let mut lines = std::io::BufReader::new(file).lines();
+    if let Some(Ok(first)) = lines.next() {
+        if let Ok(root) = crate::lib::global_settings_file::parse_json_value(&first) {
+            return text_of(field(&root, "id"));
+        }
+    }
+    String::new()
+}
+
+pub fn family_members(root_path: &str) -> Vec<FamilyMember> {
+    use std::io::BufRead;
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(String, std::time::SystemTime, Vec<FamilyMember>)>> = Mutex::new(None);
+    let dir = std::path::Path::new(root_path).parent().map(|d| d.to_path_buf());
+    let Some(dir) = dir else { return Vec::new() };
+    let dir_mtime = std::fs::metadata(&dir).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((p, t, v)) = &*guard {
+            if p == root_path && *t == dir_mtime { return v.clone(); }
+        }
+    }
+    let root_id = header_id(root_path);
+    let mut members = Vec::new();
+    if let Ok(read) = std::fs::read_dir(&dir) {
+        for entry in read.flatten() {
+            let path = entry.path();
+            if path.extension().map(|e| e != "jsonl").unwrap_or(true) { continue }
+            let path_str = path.to_string_lossy().to_string();
+            if path_str == root_path { continue }
+            // Relation metadata sits right after the header (side) or near
+            // the head (subagent); scan the first lines only.
+            let Ok(file) = std::fs::File::open(&path) else { continue };
+            let mut kind = "";
+            let mut profile = String::new();
+            let mut description = String::new();
+            let mut name = String::new();
+            for line in std::io::BufReader::new(file).lines().take(40).map_while(Result::ok) {
+                if !line.contains("pi-web:") && !line.contains("session_info") { continue }
+                let Ok(root) = crate::lib::global_settings_file::parse_json_value(&line) else { continue };
+                let ty = text_of(field(&root, "type"));
+                if ty == "session_info" {
+                    let n = text_of(field(&root, "name"));
+                    if !n.is_empty() { name = n; }
+                    continue;
+                }
+                if ty != "custom" { continue }
+                let custom = text_of(field(&root, "customType"));
+                let Some(data) = field(&root, "data") else { continue };
+                let parent_id = text_of(field(data, "parentSessionId"));
+                let parent_path = text_of(field(data, "parentSessionPath"));
+                if custom == "pi-web:side" && parent_id == root_id && !root_id.is_empty() {
+                    kind = "side";
+                } else if custom == "pi-web:subagent"
+                    && (parent_path == root_path || (parent_id == root_id && !root_id.is_empty()))
+                {
+                    kind = "subagent";
+                    profile = text_of(field(data, "profile"));
+                    description = text_of(field(data, "description"));
+                }
+            }
+            if kind.is_empty() { continue }
+            let modified_ms = entry.metadata().and_then(|m| m.modified()).ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as f64).unwrap_or(0.0);
+            // Subagent status: last lifecycle entry (result/status custom).
+            let mut status = if kind == "subagent" { "interrupted".to_string() } else { String::new() };
+            if kind == "subagent" {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    for line in text.lines().rev() {
+                        if line.contains("pi-web:subagent-result") || line.contains("pi-web:subagent-status") {
+                            if let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) {
+                                if let Some(data) = field(&root, "data") {
+                                    let st = text_of(field(data, "status"));
+                                    if !st.is_empty() { status = st; }
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            let title = if !name.is_empty() && name != "Side chat" {
+                name
+            } else if kind == "side" {
+                "Side chat".to_string()
+            } else if !description.is_empty() {
+                description
+            } else {
+                "Subagent".to_string()
+            };
+            members.push(FamilyMember {
+                path: path_str,
+                kind,
+                title,
+                profile: if profile.is_empty() { "general-purpose".into() } else { profile },
+                status,
+                modified_ms,
+            });
+        }
+    }
+    members.sort_by(|a, b| b.modified_ms.partial_cmp(&a.modified_ms).unwrap_or(std::cmp::Ordering::Equal));
+    if let Ok(mut guard) = CACHE.lock() { *guard = Some((root_path.to_string(), dir_mtime, members.clone())); }
+    members
+}
+
+fn random_hex(bytes: usize) -> String {
+    let mut buf = vec![0u8; bytes];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        use std::io::Read;
+        let _ = f.read_exact(&mut buf);
+    }
+    buf.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn iso_now() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64).unwrap_or(0);
+    let days = secs.div_euclid(86400);
+    let tod = secs.rem_euclid(86400);
+    // civil-from-days (Howard Hinnant).
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z.rem_euclid(146097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.000Z", tod / 3600, (tod % 3600) / 60, tod % 60)
+}
+
+/// lib/session-fork.ts createSideSession on disk: copy the active branch
+/// beside the source, header parentSession = source, pi-web:side metadata
+/// directly after the header, name "Side chat", hidden boundary last.
+/// Refuses side/subagent sources and empty sessions like the source.
+pub fn create_side_session(source_path: &str) -> Result<String, String> {
+    let text = std::fs::read_to_string(source_path).map_err(|_| "Session not found".to_string())?;
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    if lines.len() < 2 { return Err("Nothing to fork: the session has no messages".into()) }
+    let header = crate::lib::global_settings_file::parse_json_value(lines[0])
+        .map_err(|_| "Session not found".to_string())?;
+    let source_id = text_of(field(&header, "id"));
+    let cwd = text_of(field(&header, "cwd"));
+    // Active branch: chain from the last entry through parentId.
+    let mut by_id: std::collections::HashMap<String, usize> = Default::default();
+    let mut ids: Vec<String> = Vec::new();
+    let mut parents: Vec<String> = Vec::new();
+    let mut has_message = false;
+    for (i, line) in lines.iter().enumerate().skip(1) {
+        let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
+        let ty = text_of(field(&root, "type"));
+        if ty == "custom" {
+            let custom = text_of(field(&root, "customType"));
+            if custom == "pi-web:side" { return Err("A side chat cannot be forked".into()) }
+            if custom == "pi-web:subagent" { return Err("A subagent session cannot be forked".into()) }
+        }
+        if ty == "message" { has_message = true; }
+        let id = text_of(field(&root, "id"));
+        if !id.is_empty() { by_id.insert(id.clone(), i); }
+        ids.push(id);
+        parents.push(text_of(field(&root, "parentId")));
+    }
+    if !has_message { return Err("Nothing to fork: the session has no messages".into()) }
+    let mut branch: Vec<usize> = Vec::new();
+    let mut cur = lines.len() - 1;
+    loop {
+        branch.push(cur);
+        let parent = &parents[cur - 1];
+        if parent.is_empty() { break }
+        match by_id.get(parent) {
+            Some(&next) if next < cur => cur = next,
+            _ => break,
+        }
+    }
+    branch.reverse();
+    let new_id = format!("{}-{}-4{}-a{}-{}", &random_hex(4), &random_hex(2), &random_hex(2)[1..], &random_hex(2)[1..], random_hex(6));
+    let now = iso_now();
+    let esc = crate::lib::builtin_extensions::json_string;
+    let new_header = format!(
+        "{{\"type\":\"session\",\"version\":3,\"id\":{},\"timestamp\":{},\"cwd\":{},\"parentSession\":{}}}",
+        esc(&new_id), esc(&now), esc(&cwd), esc(source_path)
+    );
+    let meta_id = format!("side-{new_id}");
+    let metadata = format!(
+        "{{\"type\":\"custom\",\"customType\":\"pi-web:side\",\"data\":{{\"version\":1,\"parentSessionId\":{},\"createdAt\":{}}},\"id\":{},\"parentId\":null,\"timestamp\":{}}}",
+        esc(&source_id), esc(&now), esc(&meta_id), esc(&now)
+    );
+    let mut out: Vec<String> = vec![new_header, metadata];
+    for (n, &i) in branch.iter().enumerate() {
+        let mut line = lines[i].to_string();
+        if n == 0 {
+            // First copied entry chains under the metadata entry.
+            if let Some(pos) = line.find("\"parentId\":") {
+                let rest = &line[pos + 11..];
+                let end = rest.find([',', '}']).unwrap_or(rest.len());
+                line = format!("{}\"parentId\":{}{}", &line[..pos], esc(&meta_id), &rest[end..]);
+            }
+        }
+        out.push(line);
+    }
+    let leaf_id = ids[branch[branch.len() - 1] - 1].clone();
+    let name_id = random_hex(4);
+    out.push(format!(
+        "{{\"type\":\"session_info\",\"id\":{},\"parentId\":{},\"timestamp\":{},\"name\":\"Side chat\"}}",
+        esc(&name_id), esc(&leaf_id), esc(&now)
+    ));
+    let boundary_text = crate::lib::side_session::side_boundary_text(&["read".into(), "bash".into()]);
+    out.push(format!(
+        "{{\"type\":\"custom_message\",\"customType\":\"pi-web:side-boundary\",\"content\":{},\"display\":false,\"id\":{},\"parentId\":{},\"timestamp\":{}}}",
+        esc(&boundary_text), esc(&format!("side-boundary-{new_id}")), esc(&name_id), esc(&now)
+    ));
+    let dir = std::path::Path::new(source_path).parent().ok_or("Session not found")?;
+    let file_name = format!("{}_{}.jsonl", now.replace(':', "-").replace('.', "-"), new_id);
+    let path = dir.join(file_name);
+    std::fs::write(&path, out.join("\n") + "\n").map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// deleteFamilyMember: remove the member's session file.
+pub fn delete_family_member(path: &str) -> Result<(), String> {
+    std::fs::remove_file(path).map_err(|e| e.to_string())
+}
+
 /// pi-web lib/session-stats.ts computeSessionStats: aggregate usage over
 /// ALL session-file entries (assistant/toolResult messages plus
 /// compaction/branch_summary/usage entries), mtime-cached. Returns
@@ -807,4 +1049,32 @@ pub fn file_stats(path: &str) -> Option<(u64, u64, u64, f64)> {
     let v = (input, output, cache, cost);
     if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, v)); }
     Some(v)
+}
+
+#[cfg(test)]
+mod family_tests {
+    use super::*;
+    #[test]
+    fn side_session_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("cpui-side-{}", random_hex(4)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.join("root.jsonl");
+        std::fs::write(&root, concat!(
+            "{\"type\":\"session\",\"version\":3,\"id\":\"root-id\",\"timestamp\":\"2026-12-28T00:00:00Z\",\"cwd\":\"/tmp\"}\n",
+            "{\"type\":\"message\",\"id\":\"e1\",\"parentId\":null,\"timestamp\":\"2026-12-28T00:00:01Z\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n",
+            "{\"type\":\"message\",\"id\":\"e2\",\"parentId\":\"e1\",\"timestamp\":\"2026-12-28T00:00:02Z\",\"message\":{\"role\":\"assistant\",\"content\":\"yo\"}}\n",
+        )).unwrap();
+        let side = create_side_session(root.to_str().unwrap()).unwrap();
+        let text = std::fs::read_to_string(&side).unwrap();
+        assert!(text.contains("pi-web:side"), "{text}");
+        assert!(text.contains("pi-web:side-boundary"));
+        assert!(text.contains("\"parentSession\""));
+        let members = family_members(root.to_str().unwrap());
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].kind, "side");
+        // A side chat cannot be forked again.
+        assert!(create_side_session(&side).is_err());
+        delete_family_member(&side).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

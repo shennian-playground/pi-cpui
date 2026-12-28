@@ -243,17 +243,39 @@ pub fn minimap(
                                                             .mono()
                                                             .text_color(c(theme::DIM()));
                                                     });
-                                                ui.column()
-                                                    .w(262)
-                                                    .pt(4)
-                                                    .pb(4)
-                                                    .pr(10)
-                                                    .children(|ui| {
-                                                        ui.text(clip(&turn.assistant, 120))
-                                                            .text_size(14)
-                                                            .line_height(18)
-                                                            .text_color(c(theme::MUTED()));
-                                                    });
+                                                ui.column().w(262).children(|ui| {
+                                                    // .heading/.paragraph:
+                                                    // h1 14/600 py7, h2
+                                                    // 12/500 py5 pl+10, h3
+                                                    // 11/400 muted pl+20,
+                                                    // p 14 muted py4 nowrap.
+                                                    for (level, text) in outline_lines(&turn.assistant) {
+                                                        let (size, pad_y, pad_l, color) = match level {
+                                                            1 => (14, 7, 6, theme::TEXT()),
+                                                            2 => (12, 5, 16, theme::TEXT()),
+                                                            3 => (11, 4, 26, theme::MUTED()),
+                                                            _ => (14, 4, 6, theme::MUTED()),
+                                                        };
+                                                        ui.column()
+                                                            .w(262)
+                                                            .pt(pad_y)
+                                                            .pb(pad_y)
+                                                            .pl(pad_l)
+                                                            .pr(10)
+                                                            .children(|ui| {
+                                                                let mut t = ui
+                                                                    .text(clip(&text, 60))
+                                                                    .text_size(size)
+                                                                    .line_height(18)
+                                                                    .truncate()
+                                                                    .text_color(c(color));
+                                                                if level == 1 {
+                                                                    t = t.font_semibold();
+                                                                }
+                                                                let _ = t;
+                                                            });
+                                                    }
+                                                });
                                             });
                                         }
                                     });
@@ -286,6 +308,51 @@ pub fn minimap(
         ui.request_repaint();
     }
     action
+}
+
+
+/// AssistantOutline (ChatMinimap.tsx remarkPreviewOutline): top-level
+/// h1-h3 headings only; with none, the first paragraph. Returns
+/// (level, text); level 0 = paragraph.
+fn outline_lines(markdown: &str) -> Vec<(u8, String)> {
+    let mut headings = Vec::new();
+    let mut para = String::new();
+    let mut in_fence = false;
+    for line in markdown.lines() {
+        let t = line.trim();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        let level = if t.starts_with("### ") {
+            3
+        } else if t.starts_with("## ") {
+            2
+        } else if t.starts_with("# ") {
+            1
+        } else {
+            0
+        };
+        if level > 0 {
+            headings.push((level, strip_md(t[level as usize + 1..].trim())));
+        } else if para.is_empty() && !t.is_empty() && !t.starts_with(['>', '-', '*', '|']) {
+            para = strip_md(t);
+        }
+    }
+    if !headings.is_empty() {
+        headings
+    } else if para.is_empty() {
+        Vec::new()
+    } else {
+        vec![(0, para)]
+    }
+}
+
+fn strip_md(s: &str) -> String {
+    s.replace("**", "").replace('`', "").trim().to_string()
 }
 
 #[cfg(test)]

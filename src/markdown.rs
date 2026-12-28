@@ -336,6 +336,14 @@ fn cached_blocks(text: &str) -> Arc<Vec<Block>> {
     blocks
 }
 
+/// CSS color-mix(in srgb, a pct%, b).
+fn mix(a: u32, b: u32, pct: f32) -> u32 {
+    let ch = |x: u32, y: u32| ((x as f32 * pct + y as f32 * (1.0 - pct)).round() as u32).min(255);
+    (ch(a >> 16 & 255, b >> 16 & 255) << 16)
+        | (ch(a >> 8 & 255, b >> 8 & 255) << 8)
+        | ch(a & 255, b & 255)
+}
+
 fn inline_runs(ui: &mut Ui<'_>, runs: &[Run], muted: bool, size: i32, line_height: i32) {
     inline_runs_bold(ui, runs, muted, size, line_height, false)
 }
@@ -344,8 +352,14 @@ fn inline_runs_bold(ui: &mut Ui<'_>, runs: &[Run], muted: bool, size: i32, line_
     ui.rich_text::<()>(|t| {
         for (kind, chunk) in runs {
             let run = if kind & CODE != 0 {
-                // .markdown-inline-code: bg-subtle pill, 0.92em mono.
-                t.code(chunk.clone()).bg(c(theme::HOVER()))
+                // .markdown-inline-code: bg-subtle (white 4% dark /
+                // black 3% light over bg), radius 5, padding 1x5.
+                let subtle = if theme::is_dark() {
+                    mix(0xffffff, theme::BG(), 0.04)
+                } else {
+                    mix(0x000000, theme::BG(), 0.03)
+                };
+                t.code(chunk.clone()).bg(c(subtle))
             } else {
                 let mut run = t.text(chunk.clone());
                 if kind & BOLD != 0 || force_bold {
@@ -359,7 +373,11 @@ fn inline_runs_bold(ui: &mut Ui<'_>, runs: &[Run], muted: bool, size: i32, line_
                 }
                 if kind & LINK != 0 {
                     run = run.text_color(c(theme::ACCENT())).underline();
-                } else if muted {
+                } else if kind & BOLD != 0 && !force_bold {
+                    // strong: color-mix(text 88%, accent), weight 700.
+                    run = run.text_color(c(mix(theme::TEXT(), theme::ACCENT(), 0.88)));
+                } else if kind & ITALIC != 0 || muted {
+                    // em: color text-muted. blockquote: muted.
                     run = run.text_color(c(theme::MUTED()));
                 }
                 run
@@ -435,14 +453,18 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 if bi > 0 {
                     ui.column().h(10).children(|_| {});
                 }
-                inline_runs_bold(ui, head, false, *size, size + 8, true);
+                // headings: weight 600, margin 10/5, line-height 1.35.
+                inline_runs_bold(ui, head, false, *size, (*size as f32 * 1.35).round() as i32, true);
                 ui.column().h(5).children(|_| {});
             }
             Block::Para(runs, muted) => {
                 if *muted {
                     // Web blockquote: border-left 3, padding 6x11, muted.
-                    ui.row().w_fill().children(|ui| {
-                        ui.column().w(3).h_fill().bg(c(theme::BORDER())).children(|_| {});
+                    ui.row().w_fill().my(6).children(|ui| {
+                        // border-inline-start 3px mix(border 75%, muted)
+                        ui.column().w(3).h_fill()
+                            .bg(c(mix(theme::BORDER(), theme::MUTED(), 0.75)))
+                            .children(|_| {});
                         ui.column()
                             .w_fill()
                             .pl(11)
@@ -532,12 +554,14 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 }
             }
             Block::Item { nest, marker, body } => {
-                ui.row().w_fill().my(2).pl(*nest).children(|ui| {
+                // li margin 3; marker mix(accent 72%, muted) weight 600.
+                ui.row().w_fill().my(3).pl(*nest).children(|ui| {
                     ui.column().w(22).items_center().children(|ui| {
                         ui.text(marker.clone())
                             .text_size(14)
                             .line_height(24)
-                            .text_color(c(theme::MUTED()));
+                            .font_semibold()
+                            .text_color(c(mix(theme::ACCENT(), theme::MUTED(), 0.72)));
                     });
                     ui.column().w_fill().children(|ui| {
                         inline_runs(ui, body, false, 14, 24)
@@ -547,18 +571,21 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
             Block::Table { head, rows } => {
                 // .markdown-table-frame: one framed box, header row
                 // shaded, rows divided by hairlines, equal columns.
+                // .markdown-table-frame radius 7 margin 8; th bg-panel
+                // mix(text 88%, muted) 650; cells padding 6x10, 13px.
                 ui.column()
                     .w_fill()
-                    .rounded(8)
+                    .my(8)
+                    .rounded(7)
                     .border(1, c(theme::BORDER()))
                     .children(|ui| {
                         if !head.is_empty() {
                             ui.row()
                                 .w_fill()
-                                .px(12)
-                                .py(8)
+                                .px(10)
+                                .py(6)
                                 .gap(12)
-                                .bg(c(theme::HOVER()))
+                                .bg(c(theme::PANEL()))
                                 .children(|ui| {
                                     for cell in head {
                                         ui.column().w_fill().children(|ui| {
@@ -569,7 +596,7 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                         }
                         for row in rows {
                             ui.separator();
-                            ui.row().w_fill().px(12).py(8).gap(12).children(|ui| {
+                            ui.row().w_fill().px(10).py(6).gap(12).children(|ui| {
                                 for cell in row {
                                     ui.column().w_fill().children(|ui| {
                                         inline_runs(ui, cell, false, 13, 20);
@@ -618,9 +645,10 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 }
             }
             Block::Rule => {
-                ui.column().h(6).children(|_| {});
+                // hr: 1px, margin 12, gradient transparent-border.
+                ui.column().h(12).children(|_| {});
                 ui.separator();
-                ui.column().h(6).children(|_| {});
+                ui.column().h(12).children(|_| {});
             }
         }
     }

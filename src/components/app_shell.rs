@@ -1195,13 +1195,37 @@ fn top_cell_web_active(
     fixed_w: i32,
     icon_size: f32,
 ) -> bool {
-    let color = if active { theme::TEXT() } else { theme::MUTED() };
+    top_cell_web_state(ui, label, icon, false, active, fixed_w, icon_size)
+}
+
+fn top_cell_web_state(
+    ui: &mut Ui<'_>,
+    label: &str,
+    icon: crate::icons::WebIcon,
+    disabled: bool,
+    active: bool,
+    fixed_w: i32,
+    icon_size: f32,
+) -> bool {
+    let color = if disabled {
+        0x5c5c5c
+    } else if active {
+        theme::TEXT()
+    } else {
+        theme::MUTED()
+    };
     let (_, resp) = ui
         .column()
         .w(fixed_w)
         .h(36)
         .bg(c(if active { theme::SELECTED() } else { theme::PANEL() }))
-        .hover(|s| s.bg(c(theme::HOVER())))
+        .hover(|s| {
+            if disabled {
+                s
+            } else {
+                s.bg(c(theme::HOVER()))
+            }
+        })
         .children_with_response(|ui| {
             ui.column()
                 .w_fill()
@@ -1222,9 +1246,13 @@ fn top_cell_web_active(
                 });
         });
     if resp.hovered() {
-        ui.set_cursor(cpui::CursorIcon::Pointer);
+        ui.set_cursor(if disabled {
+            cpui::CursorIcon::NotAllowed
+        } else {
+            cpui::CursorIcon::Pointer
+        });
     }
-    resp.clicked()
+    !disabled && resp.clicked()
 }
 
 /// The selected session's title as the bar names it, walking the seeded list
@@ -1665,15 +1693,28 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         "Agents" => 77,
                         _ => 64,
                     } };
-                    let clicked = match label {
-                        "完整历史" => top_cell_web(ui, shown, crate::icons::WebIcon::History, shell.messages.is_empty(), cell_w, 12.0),
-                        "生成标题" => top_cell_web(ui, shown, crate::icons::WebIcon::Edit, shell.messages.is_empty(), cell_w, 13.0),
-                        "分支" => top_cell_web(ui, shown, crate::icons::WebIcon::Changes, shell.messages.is_empty(), cell_w, 13.0),
-                        "Agents" => top_cell_web(ui, shown, crate::icons::WebIcon::Agents, shell.messages.is_empty(), cell_w, 13.0),
-                        "系统" => top_cell_web(ui, shown, crate::icons::WebIcon::System, shell.messages.is_empty(), cell_w, 12.0),
-                        "工具" => top_cell_web(ui, shown, crate::icons::WebIcon::Tools, shell.messages.is_empty(), cell_w, 12.0),
-                        _ => top_cell_wsz(ui, shown, icon, shell.messages.is_empty(), cell_w, 13),
+                    let cell_active = panel.is_some() && active_top_panel() == panel;
+                    let cell_icon = match label {
+                        "完整历史" => crate::icons::WebIcon::History,
+                        "生成标题" => crate::icons::WebIcon::Edit,
+                        "分支" => crate::icons::WebIcon::Changes,
+                        "Agents" => crate::icons::WebIcon::Agents,
+                        "系统" => crate::icons::WebIcon::System,
+                        _ => crate::icons::WebIcon::Tools,
                     };
+                    let cell_icon_size = match label {
+                        "完整历史" | "系统" | "工具" => 12.0,
+                        _ => 13.0,
+                    };
+                    let clicked = top_cell_web_state(
+                        ui,
+                        shown,
+                        cell_icon,
+                        shell.messages.is_empty(),
+                        cell_active,
+                        cell_w,
+                        cell_icon_size,
+                    );
                     vsep(ui);
                     if clicked {
                         match label {

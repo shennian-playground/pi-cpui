@@ -1241,8 +1241,13 @@ fn toggle_sidebar(shell: &mut Shell, is_mobile: bool) {
 pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let vw = lay.width as i32;
-    let width = if shell.right_panel_expanded {
-        (vw - lay.sidebar_w).max(300)
+    // globals.css: expanded = fixed inset 0 (full window, covers the
+    // sidebar); <=640 fixed full width; 641..959 fixed overlay
+    // min(560px, 100vw - 48px); >=960 flex sibling at saved width.
+    let width = if shell.right_panel_expanded || vw <= 640 {
+        vw
+    } else if vw < 960 {
+        560.min(vw - 48).max(300)
     } else {
         let max_w = crate::lib::panel_layout::get_right_panel_max_width(
             lay.width as f64,
@@ -1298,9 +1303,12 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.column().w(1).h(theme::TOP_BAR_H).bg(c(theme::BORDER())).children(|_| {});
                 }
                 ui.spacer();
-                let (_, eresp) = ui.row().w(35).h(theme::TOP_BAR_H)
+                // .right-panel-header-button: top-bar-height square,
+                // bg-selected, border-left, icon 16, hover/pressed accent.
+                ui.column().w(1).h(theme::TOP_BAR_H).bg(c(theme::BORDER())).children(|_| {});
+                let (_, eresp) = ui.row().w(theme::TOP_BAR_H).h(theme::TOP_BAR_H)
                     .items_center().justify_center()
-                    .hover(|s| s.bg(c(theme::HOVER())))
+                    .bg(c(theme::SELECTED()))
                     .children_with_response(|ui| {
                         crate::icons::draw(ui,
                             if shell.right_panel_expanded {
@@ -1308,15 +1316,20 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                             } else {
                                 crate::icons::WebIcon::External
                             },
-                            16.0, c(theme::MUTED()));
+                            16.0, c(if shell.right_panel_expanded {
+                                theme::ACCENT()
+                            } else {
+                                theme::TEXT()
+                            }));
                     });
                 crate::components::settings_pages::ptr(ui, &eresp);
                 if eresp.clicked() {
                     toggle_expand = true;
                 }
-                let (_, hresp) = ui.row().w(35).h(theme::TOP_BAR_H)
+                ui.column().w(1).h(theme::TOP_BAR_H).bg(c(theme::BORDER())).children(|_| {});
+                let (_, hresp) = ui.row().w(theme::TOP_BAR_H).h(theme::TOP_BAR_H)
                     .items_center().justify_center()
-                    .hover(|s| s.bg(c(theme::HOVER())))
+                    .bg(c(theme::SELECTED()))
                     .children_with_response(|ui| {
                         crate::icons::draw(ui, crate::icons::WebIcon::PanelRight, 16.0,
                             c(theme::TEXT()));

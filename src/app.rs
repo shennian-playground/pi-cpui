@@ -724,7 +724,8 @@ impl App for Shell {
                     self.cfg.values.insert("minimap-locked", if locked { 1.0 } else { 0.0 });
                     self.cfg.save();
                 }
-                if self.right_panel_open {
+                let rp_overlay = self.right_panel_expanded || ui.window_size().0 < 960.0;
+                if self.right_panel_open && !rp_overlay {
                     // panel-resize-handle.right-panel-resize-handle: 6px
                     // drag strip on the panel's left edge, width clamped
                     // RIGHT_PANEL_MIN_WIDTH..MAX (lib/panel_layout).
@@ -736,8 +737,11 @@ impl App for Shell {
                         }
                         if hresp.pressed() {
                             if let Some((px, _)) = ui.pointer() {
+                                let max_w = crate::lib::panel_layout::get_right_panel_max_width(
+                                    ui.window_size().0 as f64, self.sidebar_open,
+                                    if self.sidebar_open { 260.0 } else { 0.0 });
                                 let w = (ui.window_size().0 as f64 - px as f64)
-                                    .clamp(300.0, 1200.0);
+                                    .clamp(300.0, max_w.max(300.0));
                                 self.right_panel_width = Some(w);
                                 self.cfg.values.insert("right-panel-width", w as f32);
                                 self.dragging_right_panel = true;
@@ -754,6 +758,34 @@ impl App for Shell {
             });
         });
 
+        // Right panel overlay modes (globals.css): expanded fixed
+        // inset 0; <=640 fixed full width; 641..959 fixed right
+        // min(560, 100vw-48) over a rgba(0,0,0,0.24) backdrop that
+        // closes on click. Desktop >=960 is a flex sibling above.
+        {
+            let (vw, vh) = ui.window_size();
+            if self.right_panel_open && (self.right_panel_expanded || vw < 960.0) {
+                let panel_w = if self.right_panel_expanded || vw <= 640.0 {
+                    vw as i32
+                } else {
+                    560.min(vw as i32 - 48).max(300)
+                };
+                if !self.right_panel_expanded && vw > 640.0 {
+                    let (_, bresp) = ui.column().absolute().left(0).top(0)
+                        .w(vw as i32).h(vh as i32)
+                        .bg(cpui::Color::hex(0x000000).alpha(0.24))
+                        .children_with_response(|_| {});
+                    if bresp.clicked() {
+                        self.right_panel_open = false;
+                    }
+                }
+                ui.column().absolute().left(vw as i32 - panel_w).top(0)
+                    .w(panel_w).h(vh as i32)
+                    .children(|ui| {
+                        crate::components::app_shell::right_panel(self, ui);
+                    });
+            }
+        }
         let (vw, vh) = ui.window_size();
         let __t = std::time::Instant::now(); crate::components::settings_dialog::settings_dialog(self, ui, vw as i32, vh as i32); crate::frame_log::section("settings", __t.elapsed());
         });

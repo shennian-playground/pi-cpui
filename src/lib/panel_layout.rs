@@ -134,10 +134,10 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
     // + side padding 32 (ChatWindow.tsx scrollbar-subtle [scrollbar-gutter:stable]).
     // Right panel (AppShell rightPanel) is a fixed-width flex sibling:
     // the chat column shrinks by its width when open.
-    let right_w = if !shell.right_panel_open {
+    // Expanded (fixed inset 0) and compact/mobile (<960, fixed overlay)
+    // panels float over the chat: they take no layout width.
+    let right_w = if !shell.right_panel_open || shell.right_panel_expanded || width < 960.0 {
         0
-    } else if shell.right_panel_expanded {
-        (width as i32 - sidebar_w).max(300)
     } else {
         let max_w = get_right_panel_max_width(width_f64, shell.sidebar_open, sidebar_w as f64);
         let want = shell.right_panel_width

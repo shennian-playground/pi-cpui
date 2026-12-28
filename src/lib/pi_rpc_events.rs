@@ -715,6 +715,58 @@ fn branch_tree_rows_uncached(
         .collect()
 }
 
+/// lib/session-timing.ts computeSessionTotalActiveMs over the file, cached
+/// by mtime; plus the session title (sessionTitle: name, else first
+/// message, else id prefix) for the Agents panel's main row.
+pub fn session_active_ms_and_title(path: &str) -> (f64, String) {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(String, std::time::SystemTime, (f64, String))>> = Mutex::new(None);
+    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((p, t, v)) = &*guard {
+            if p == path && *t == mtime { return v.clone(); }
+        }
+    }
+    let mut total = 0.0f64;
+    let mut prev: Option<f64> = None;
+    let mut name = String::new();
+    let mut first = String::new();
+    if let Ok(text) = std::fs::read_to_string(path) {
+        for line in text.lines() {
+            let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
+            let ty = text_of(field(&root, "type"));
+            if ty == "session_info" {
+                let n = text_of(field(&root, "name"));
+                if !n.is_empty() { name = n; }
+            }
+            if !crate::lib::session_timing::is_timing_entry(&ty) { continue }
+            let Some(ts) = crate::lib::session_timing::parse_timestamp(&text_of(field(&root, "timestamp"))) else { continue };
+            let role = field(&root, "message").map(|m| text_of(field(m, "role"))).unwrap_or_default();
+            if role == "user" {
+                if first.is_empty() {
+                    if let Some(m) = field(&root, "message") {
+                        first = message_text(m).lines().next().unwrap_or("").trim().to_string();
+                    }
+                }
+                prev = Some(ts);
+                continue;
+            }
+            if role == "bashExecution" {
+                prev = Some(ts);
+                continue;
+            }
+            if let Some(p) = prev {
+                if ts > p { total += ts - p; }
+            }
+            prev = Some(ts);
+        }
+    }
+    let title = if !name.is_empty() { name } else { first };
+    let value = (total, title);
+    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, value.clone())); }
+    value
+}
+
 /// pi-web lib/session-stats.ts computeSessionStats: aggregate usage over
 /// ALL session-file entries (assistant/toolResult messages plus
 /// compaction/branch_summary/usage entries), mtime-cached. Returns

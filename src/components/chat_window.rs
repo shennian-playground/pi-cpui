@@ -3167,23 +3167,67 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
         return;
     };
         if panel == TopPanel::Agents {
+            // AgentSessionPanel: header min-height 44, padding 7px 12px,
+            // bottom border; title 12/600, right 合计 + UsageLine (clock +
+            // active duration, compact tokens, cost). Main row: grid
+            // 28px icon / text / 当前, padding 7px 12px, selected bg +
+            // 2px accent left border, side button 36 wide border-left.
             let total_tokens = shell.stats.map(|s| s.2 + s.3 + s.4).unwrap_or(0);
-            let fmt_tokens = |n: u64| if n >= 1_000_000 { format!("{:.1}M", n as f64 / 1e6) } else if n >= 1000 { format!("{:.1}k", n as f64 / 1e3) } else { n.to_string() };
-            ui.column().w(420).bg(c(theme::PANEL())).children(|ui| {
-                ui.row().w_fill().h(52).px(16).items_center().children(|ui| {
-                    ui.text("Agents").text_size(15).font_bold().text_color(c(theme::TEXT()));
-                    ui.spacer();
-                    ui.text(&format!("合计  {} tokens", fmt_tokens(total_tokens))).text_size(12).text_color(c(theme::MUTED()));
+            let cost = shell.stats.map(|s| s.5).unwrap_or(0.0);
+            let (active_ms, title) =
+                crate::lib::pi_rpc_events::session_active_ms_and_title(&shell.selected_path);
+            let duration = crate::lib::session_stats_format::format_active_duration(active_ms);
+            let tokens = crate::lib::session_stats_format::format_compact_count(total_tokens as f64);
+            let cost_text = crate::lib::session_stats_format::format_cost_short(cost);
+            let usage_line = |ui: &mut Ui<'_>| {
+                ui.row().gap(10).items_center().children(|ui| {
+                    if active_ms > 0.0 {
+                        ui.row().gap(3).items_center().children(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::Clock, 11.0, c(theme::DIM()));
+                            ui.text(&duration).text_size(11).text_color(c(theme::DIM()));
+                        });
+                    }
+                    if total_tokens > 0 {
+                        ui.text(&format!("{tokens} tokens")).text_size(11).text_color(c(theme::DIM()));
+                    }
+                    if let Some(cost_text) = &cost_text {
+                        ui.text(cost_text).text_size(11).text_color(c(theme::MUTED()));
+                    }
                 });
-                ui.row().w_fill().px(16).py(12).gap(12).bg(c(theme::SELECTED())).children(|ui| {
-                    ui.column().gap(4).children(|ui| {
-                        ui.text("主 Agent").text_size(14).font_bold().text_color(c(theme::TEXT()));
-                        ui.text(&shell.model_label).text_size(12).text_color(c(theme::MUTED()));
-                        ui.text(&format!("{} tokens", fmt_tokens(total_tokens))).text_size(12).text_color(c(theme::MUTED()));
+            };
+            ui.column().w_fill().bg(c(theme::PANEL())).border_b(1, c(theme::BORDER())).children(|ui| {
+                ui.row().w_fill().h(44).px(12).gap(8).items_center()
+                    .border_b(1, c(theme::BORDER()))
+                    .children(|ui| {
+                        ui.text("Agents").text_size(12).font_bold().text_color(c(theme::TEXT()));
+                        ui.spacer();
+                        ui.row().gap(6).items_center().children(|ui| {
+                            ui.text("合计").text_size(11).text_color(c(theme::DIM()));
+                            usage_line(ui);
+                        });
                     });
-                    ui.spacer();
-                    ui.text("当前").text_size(12).text_color(c(theme::MUTED()));
-                });
+                ui.row().w_fill().bg(c(theme::SELECTED())).border_l(2, c(theme::ACCENT()))
+                    .border_b(1, c(theme::BORDER()))
+                    .children(|ui| {
+                        ui.row().w_fill().px(12).py(7).gap(9).items_center().children(|ui| {
+                            ui.column().w(28).h(28).items_center().justify_center().children(|ui| {
+                                crate::icons::draw(ui, crate::icons::WebIcon::User, 17.0, c(theme::MUTED()));
+                            });
+                            ui.column().gap(2).children(|ui| {
+                                ui.text("主 Agent").text_size(12).font_bold().text_color(c(theme::TEXT()));
+                                ui.text(if title.is_empty() { &shell.model_label } else { &title })
+                                    .text_size(11).truncate().text_color(c(theme::DIM()));
+                                usage_line(ui);
+                            });
+                            ui.spacer();
+                            ui.text("当前").text_size(11).text_color(c(theme::DIM()));
+                        });
+                        ui.column().w(36).border_l(1, c(theme::BORDER()))
+                            .items_center().justify_center()
+                            .children(|ui| {
+                                crate::icons::draw(ui, crate::icons::WebIcon::MessagePlus, 17.0, c(theme::MUTED()));
+                            });
+                    });
             });
             return;
         }

@@ -1813,7 +1813,11 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             enum DRow { Msg(usize), Fold(usize, String, bool) }
             let mut drows: Vec<DRow> = Vec::new();
             {
+                // Start at the turn boundary before the window, else a
+                // mid-turn window shows raw process rows plus the next
+                // turn's fold (double-fold look). Web groups whole turns.
                 let mut i = win_start;
+                while i > 0 && messages[i].role != crate::model::Role::User { i -= 1; }
                 while i < messages.len() {
                     if messages[i].role != crate::model::Role::User {
                         drows.push(DRow::Msg(i)); i += 1; continue;

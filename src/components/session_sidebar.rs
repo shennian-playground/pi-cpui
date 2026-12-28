@@ -655,6 +655,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .children(|_| {});
                                 }
                             });
+                        ui.tooltip(&response, &row.title);
                         if response.hovered() && !row.path.is_empty() {
                             HOVERED_ROW.with(|h| *h.borrow_mut() = row.path.clone());
                         } else if HOVERED_ROW.with(|h| *h.borrow() == row.path) {
@@ -1236,6 +1237,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .truncate()
                                         .text_color(c(theme::TEXT()));
                                 });
+                            ui.tooltip(&inner_resp, full.as_str());
                             if inner_resp.hovered() { HOVERED_FILE.with(|h| *h.borrow_mut() = full.clone()); }
                             if HOVERED_FILE.with(|h| *h.borrow() == *full) {
                                 ui.row().absolute().right(4).top(0).h(24).gap(0).items_center()

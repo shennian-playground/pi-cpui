@@ -1189,6 +1189,7 @@ fn top_cell_web(
         }
     });
     if resp.hovered() { ui.set_cursor(if disabled { cpui::CursorIcon::NotAllowed } else { cpui::CursorIcon::Pointer }); }
+    if !label.is_empty() { ui.tooltip(&resp, label); }
     !disabled && resp.clicked()
 }
 

@@ -527,6 +527,10 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     } else {
                         shell.thinking_level.clone()
                     };
+                    // Stack wraps button+panel so right(0) is the button's
+                    // right edge (web: right:0 on the relative wrapper),
+                    // not the whole controls row's.
+                    ui.stack().children(|ui| {
                     let (_, think_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
                         .items_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
@@ -659,7 +663,9 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             shell.set_thinking(level);
                         }
                     }
+                    });
                     // ChatInput:2971 wrench 11 + configured; :3055 shrink 11 + 压缩.
+                    ui.stack().children(|ui| {
                     let (_, preset_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
                         .items_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
@@ -703,6 +709,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 }
                             });
                     }
+                    });
                     let (_, compact_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
                         .items_center()
                         .hover(|s| s.bg(c(theme::HOVER())))

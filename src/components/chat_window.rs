@@ -1696,6 +1696,150 @@ pub fn context_usage_key(percent: Option<f64>, context_window: u64, tokens: Opti
 
 /// The chat's own column: the transcript's scroll, its notices, then the
 /// composer and the extension status shelf.
+
+/// The hero project menu, rendered last in the chat stack so it paints
+/// over the composer (CPUI has no z-index; tree order is paint order).
+fn hero_project_panel(shell: &mut Shell, ui: &mut Ui<'_>, origin: (i32, i32)) {
+    if let Some(paths) = ui.file_dialog_result("hero-project-dir").map(|p| p.to_vec()) {
+        if let Some(dir) = paths.first() {
+            let dir = dir.display().to_string();
+            if dir != shell.files_cwd() { shell.open_project(&dir); }
+        }
+    }
+    if !shell.hero_project_menu_open { return; }
+    let hero_cwd = shell.files_cwd();
+    let mut hero_projects: Vec<String> = Vec::new();
+    for (_, rows) in &shell.groups {
+        if let Some(row) = rows.first() {
+            if !row.cwd.is_empty() && !hero_projects.contains(&row.cwd) {
+                hero_projects.push(row.cwd.clone());
+            }
+        }
+    }
+    let mut hero_pick: Option<String> = None;
+    let mut hero_default = false;
+    let mut hero_open_folder = false;
+        if shell.hero_project_menu_open {
+            let filter = shell.hero_project_filter.to_lowercase();
+            let shown: Vec<&String> = hero_projects.iter()
+                .filter(|cwd| filter.is_empty()
+                    || cwd.to_lowercase().contains(&filter))
+                .collect();
+            let list_h = ((shown.len().max(1) as i32) * 28).min(336);
+            ui.column().absolute().left(shell.hero_project_rect.0 as i32 - origin.0).top(shell.hero_project_rect.1 as i32 + 30 - origin.1).w(260).p(4)
+                .rounded(8).border(1, c(theme::BORDER()))
+                .bg(c(theme::BG()))
+                .shadow(20, 6, cpui::Color::hex(0x000000).alpha(0.10))
+                .children(|ui| {
+                    ui.row().w_fill().h(28).px(8).items_center()
+                        .rounded(5).border(1, c(theme::BORDER()))
+                        .children(|ui| {
+                            ui.text_input(&mut shell.hero_project_filter)
+                                .unframed().w_fill().autofocus()
+                                .placeholder("筛选项目…");
+                        });
+                    ui.scroll().w_fill().h(list_h).children(|ui| {
+                        if shown.is_empty() {
+                            ui.row().px(8).py(6).children(|ui| {
+                                ui.text("没有匹配的项目").text_size(12)
+                                    .text_color(c(theme::DIM()));
+                            });
+                        }
+                        for cwd in &shown {
+                            let leaf = cwd.rsplit('/').next()
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or(cwd).to_string();
+                            let dup = hero_projects.iter()
+                                .filter(|p| p.rsplit('/').next() == Some(leaf.as_str()))
+                                .count() > 1;
+                            let note = if dup {
+                                cwd.rsplit('/').nth(1)
+                                    .unwrap_or("").to_string()
+                            } else { String::new() };
+                            let checked = **cwd == hero_cwd;
+                            let (_, item) = ui.row().w_fill().h(28)
+                                .px(8).gap(8).items_center().rounded(5)
+                                .hover(|s| s.bg(c(theme::HOVER())))
+                                .children_with_response(|ui| {
+                                    ui.row().w(14).justify_center()
+                                        .children(|ui| {
+                                            if checked {
+                                                crate::icons::draw(ui, crate::icons::WebIcon::Check, 13.0, c(theme::ACCENT()));
+                                            }
+                                        });
+                                    ui.text(leaf).text_size(12)
+                                        .truncate()
+                                        .text_color(c(theme::TEXT()));
+                                    if !note.is_empty() {
+                                        ui.spacer();
+                                        ui.text(note).text_size(11)
+                                            .truncate()
+                                            .text_color(c(theme::DIM()));
+                                    }
+                                });
+                            crate::components::settings_pages::ptr(ui, &item);
+                            ui.tooltip(&item, (*cwd).clone());
+                            if item.clicked() {
+                                hero_pick = Some((*cwd).clone());
+                            }
+                        }
+                    });
+                    if !hero_projects.is_empty() {
+                        ui.row().h(9).px(2).items_center().children(|ui| {
+                            ui.column().h(1).w_fill()
+                                .bg(c(theme::BORDER())).children(|_| {});
+                        });
+                    }
+                    for (icon, label, is_default) in [
+                        (crate::icons::WebIcon::Folder, "使用默认目录", true),
+                        (crate::icons::WebIcon::FolderPlus, "打开其他项目…", false),
+                    ] {
+                        let (_, item) = ui.row().w_fill().h(28)
+                            .px(8).gap(8).items_center().rounded(5)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                ui.row().w(14).justify_center()
+                                    .children(|ui| {
+                                        crate::icons::draw(ui, icon, 13.0, c(theme::MUTED()));
+                                    });
+                                ui.text(label).text_size(12)
+                                    .text_color(c(theme::TEXT()));
+                            });
+                        crate::components::settings_pages::ptr(ui, &item);
+                        if item.clicked() {
+                            if is_default { hero_default = true; }
+                            else { hero_open_folder = true; }
+                        }
+                    }
+                });
+        }
+if hero_open_folder {
+    shell.hero_project_menu_open = false;
+    shell.hero_project_filter.clear();
+    ui.show_file_dialog("hero-project-dir",
+        cpui::FileDialog::open_folder());
+} else if hero_default {
+    // 使用默认目录: today's ~/pi-cwd/<YYYYMMDD>, created.
+    shell.hero_project_menu_open = false;
+    shell.hero_project_filter.clear();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let offset_min: i64 = std::env::var("PI_CPUI_TZ_OFFSET_MIN")
+        .ok().and_then(|v| v.parse().ok()).unwrap_or(480);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64).unwrap_or(0);
+    let dir = crate::lib::default_cwd::default_cwd_path(
+        &home, now, offset_min * 60);
+    let _ = std::fs::create_dir_all(&dir);
+    if dir != hero_cwd { shell.open_project(&dir); }
+} else if let Some(dir) = hero_pick {
+    shell.hero_project_menu_open = false;
+    shell.hero_project_filter.clear();
+    // The owners ignore a pick of the folder in use.
+    if dir != hero_cwd { shell.open_project(&dir); }
+}
+}
+
 pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let messages = shell.messages.clone();
@@ -1775,18 +1919,53 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 crate::geom::record("hero_text", text_resp.rect());
                             });
                         crate::geom::record("hero_brand", brand_resp.rect());
+                        // ProjectWorktreePicker inline project button +
+                        // SidebarMenu: menu w260 (project min), anchor gap 4,
+                        // panel p4 radius8 shadow 0 6px 20px rgba(0,0,0,0.10),
+                        // filter input h28, items h28 px8 gap8 radius5,
+                        // icon slot 14 (check 13 accent when current),
+                        // separator, 使用默认目录 / 打开其他项目… rows.
+                        let hero_cwd = shell.files_cwd();
+                        let mut hero_projects: Vec<String> = Vec::new();
+                        for (_, rows) in &shell.groups {
+                            if let Some(row) = rows.first() {
+                                if !row.cwd.is_empty() && !hero_projects.contains(&row.cwd) {
+                                    hero_projects.push(row.cwd.clone());
+                                }
+                            }
+                        }
                         let (_, ctx_resp) = ui.row().w_fill().ml(-6).h(28).items_center()
                             .children_with_response(|ui| {
-                                let (_, proj_resp) = ui.row().h(26).px(6).gap(4).items_center()
-                                    .children_with_response(|ui| {
-                                        crate::icons::draw(ui, crate::icons::WebIcon::Folder, 12.0, c(theme::MUTED()));
-                                        let full = shell.files_cwd();
-                                        let leaf = full.rsplit('/').next()
-                                            .filter(|s| !s.is_empty()).unwrap_or(&full).to_string();
+                                ui.stack().children(|ui| {
+                                    let btn = ui.row().h(26).px(6).gap(4).items_center().rounded(6);
+                                    let btn = if shell.hero_project_menu_open {
+                                        btn.bg(c(theme::HOVER()))
+                                    } else {
+                                        btn.hover(|s| s.bg(c(theme::HOVER())))
+                                    };
+                                    let (_, proj_resp) = btn.children_with_response(|ui| {
+                                        crate::icons::draw(ui, crate::icons::WebIcon::Folder, 12.0, c(theme::DIM()));
+                                        let leaf = hero_cwd.rsplit('/').next()
+                                            .filter(|s| !s.is_empty()).unwrap_or(&hero_cwd).to_string();
                                         ui.text(leaf).text_size(12).mono().text_color(c(theme::TEXT()));
                                         crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 9.0, c(theme::DIM()));
                                     });
-                                crate::geom::record("hero_project", proj_resp.rect());
+                                    crate::geom::record("hero_project", proj_resp.rect());
+                                    shell.hero_project_rect = (proj_resp.rect().x, proj_resp.rect().y);
+                                    crate::components::settings_pages::ptr(ui, &proj_resp);
+                                    ui.tooltip(&proj_resp, hero_cwd.clone());
+                                    if proj_resp.clicked() {
+                                        shell.hero_project_menu_open = !shell.hero_project_menu_open;
+                                        if !shell.hero_project_menu_open {
+                                            shell.hero_project_filter.clear();
+                                        }
+                                    }
+                                    if shell.hero_project_menu_open
+                                        && ui.key_pressed(cpui::Key::Escape) {
+                                        shell.hero_project_menu_open = false;
+                                        shell.hero_project_filter.clear();
+                                    }
+                                });
                             });
                         crate::geom::record("hero_context", ctx_resp.rect());
                     });
@@ -1971,6 +2150,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     ui.column().absolute().left(0).top(0).w_fill().children(|ui| {
         top_panel_strip(shell, ui);
     });
+    hero_project_panel(shell, ui, (lay.sidebar_w, 37));
     });
     for index in toggled {
         if !shell.expanded_tools.remove(&index) {

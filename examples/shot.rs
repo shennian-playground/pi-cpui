@@ -34,6 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.thinking_menu_open = true;
         }
         Ok("tool") => app.tool_menu_open = true,
+        Ok("project") => app.hero_project_menu_open = true,
         _ => {}
     }
     let want_session = std::env::var("PI_CPUI_SHOT_SESSION").is_ok();

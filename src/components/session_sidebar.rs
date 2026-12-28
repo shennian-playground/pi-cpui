@@ -736,6 +736,21 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             shell.open_project(&cwd);
                         }
                     }
+                    // 自定义路径… (DirectoryPicker): system folder dialog.
+                    let (_, custom) = ui.row().h(24).w_fill().ml(6).mr(6).pl(20)
+                        .items_center().rounded(7)
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.text("+ 自定义路径…").text_size(12).text_color(c(theme::DIM()));
+                        });
+                    crate::components::settings_pages::ptr(ui, &custom); if custom.clicked() {
+                        ui.show_file_dialog("custom-project-dir", cpui::FileDialog::open_folder());
+                    }
+                    if let Some(paths) = ui.file_dialog_result("custom-project-dir").map(|p| p.to_vec()) {
+                        if let Some(dir) = paths.first() {
+                            shell.open_project(&dir.display().to_string());
+                        }
+                    }
                 }
                 if archived_count > 0 {
                     let (_, archived) = ui

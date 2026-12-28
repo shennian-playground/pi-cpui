@@ -427,6 +427,11 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                 });
             crate::geom::record("composer_row", box_resp.rect());
+            if let Some(paths) = ui.file_dialog_result("attach-images").map(|p| p.to_vec()) {
+                for path in &paths {
+                    shell.input.push_str(&format!("@{} ", path.display()));
+                }
+            }
             // Bottom bar (ChatInput.tsx:2715): marginTop 8 (4 mobile), gap 6,
             // h32 desktop / h44 mobile. Mobile: attach 44 + model selector
             // (flex) + More controls 68x44; desktop full cluster.
@@ -439,7 +444,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, crate::icons::WebIcon::Attach, 18.0, c(theme::MUTED()));
                         });
                     crate::components::settings_pages::ptr(ui, &attach); if attach.clicked() {
-                        shell.input.push_str("@图片路径 ");
+                        ui.show_file_dialog("attach-images", cpui::FileDialog::open_files());
                     }
                     let model_label = if shell.model_label.is_empty() {
                         "agentline/muse-spark-1.3".to_string()
@@ -483,7 +488,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, crate::icons::WebIcon::Attach, 15.0, c(theme::MUTED()));
                         });
                     crate::components::settings_pages::ptr(ui, &attach); if attach.clicked() {
-                        shell.input.push_str("@图片路径 ");
+                        ui.show_file_dialog("attach-images", cpui::FileDialog::open_files());
                     }
                     let model_label = if shell.model_label.is_empty() {
                         "agentline/muse-spark-1.3".to_string()

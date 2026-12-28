@@ -935,6 +935,15 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     crate::icons::WebIcon::Changes => "变更文件",
                                     _ => "搜索文件",
                                 };
+                                {
+                                    let mut light = cpui::Theme::light();
+                                    light.tooltip = cpui::Color::hex(0x000000);
+                                    light.tooltip_foreground = cpui::Color::hex(0xffffff);
+                                    let mut dark = cpui::Theme::dark();
+                                    dark.tooltip = cpui::Color::hex(0x000000);
+                                    dark.tooltip_foreground = cpui::Color::hex(0xffffff);
+                                    ui.set_themes(light, dark);
+                                }
                                 ui.tooltip(&key, tip);
                             }
                             if icon == crate::icons::WebIcon::Upload { upload_key = Some(key); }

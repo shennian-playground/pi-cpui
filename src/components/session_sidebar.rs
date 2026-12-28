@@ -656,6 +656,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             });
                         if response.hovered() && !row.path.is_empty() {
                             HOVERED_ROW.with(|h| *h.borrow_mut() = row.path.clone());
+                        } else if HOVERED_ROW.with(|h| *h.borrow() == row.path) {
+                            // Pointer left this row (or the sidebar):
+                            // clear so actions do not linger.
+                            let inside = ui.pointer().map(|(px, _)| px < lay.sidebar_w as f32).unwrap_or(false);
+                            if !inside {
+                                HOVERED_ROW.with(|h| h.borrow_mut().clear());
+                            }
                         }
                         crate::geom::record_first("session_row", response.rect()); crate::components::settings_pages::ptr(ui, &response); if (response.clicked() || row_response.map(|r| r.clicked()).unwrap_or(false)) && !row.path.is_empty() {
                             let path = row.path.clone();

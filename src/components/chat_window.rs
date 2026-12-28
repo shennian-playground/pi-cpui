@@ -1903,7 +1903,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .justify_center().children_with_response(|ui| {
                     let (_, inner_resp) = ui.column().w(hero_w).children_with_response(|ui| {
                         // globals.css:2934 <=640: brand mb16, logo 32, name 20.
-                        let logo_sz = if lay.mobile { 32 } else { 40 };
+                        let logo_sz = 40; // globals.css .new-session-logo 40x40, no mobile scaling
                         let name_fs = if lay.mobile { 20 } else { 22 };
                         let name_lh = if lay.mobile { 23 } else { 25 };
                         let (_, brand_resp) = ui.row().w_fill().gap(12).items_center()

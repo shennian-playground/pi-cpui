@@ -503,8 +503,8 @@ pub fn delete_models(cfg: &mut CfgState, provider: &str, ids: &[String]) -> Stri
     }
 }
 
-/// 填入模型信息: models.dev catalog (api.json, cached in agent dir),
-/// exact id match across providers fills empty fields only.
+/// 填入模型信息: pi-web model-catalog algorithm (provider/base-url/
+/// consensus over models.dev), fills empty fields only.
 pub fn fill_model_info(cfg: &mut CfgState) -> String {
     let agent = crate::agent_dir();
     let cache = format!("{agent}/models-dev-cache.json");
@@ -520,20 +520,21 @@ pub fn fill_model_info(cfg: &mut CfgState) -> String {
     }
     let Ok(text) = std::fs::read_to_string(&cache) else { return "填入失败：无目录缓存".to_string() };
     let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return "填入失败：目录解析失败".to_string() };
+    let entries = crate::lib::model_catalog::flatten_models_dev(&v);
     let id = cfg.texts.get("model:sel:ID").cloned().unwrap_or_default();
-    let short = id.rsplit('/').next().unwrap_or(&id).to_string();
-    let mut found: Option<serde_json::Value> = None;
-    if let Some(providers) = v.as_object() {
-        for (_pname, prov) in providers {
-            if let Some(models) = prov.get("models").and_then(|m| m.as_object()) {
-                if let Some(m) = models.get(&id).or_else(|| models.get(&short)) {
-                    found = Some(m.clone());
-                    break;
-                }
-            }
-        }
+    let (provider_hint, base_url) = cfg.texts.get("model:selected").cloned()
+        .and_then(|sel| sel.split_once('/').map(|(p, _)| p.to_string()))
+        .map(|prov| {
+            let base = read_jsonc_value(&format!("{agent}/models.json")).ok()
+                .and_then(|mv| mv.get("providers").and_then(|p| p.get(&prov))
+                    .and_then(|p| p.get("baseUrl")).and_then(|b| b.as_str()).map(String::from))
+                .unwrap_or_default();
+            (prov, base)
+        }).unwrap_or_default();
+    let rec = crate::lib::model_catalog::recommend(&entries, &id, &provider_hint, &base_url);
+    if rec.exact_matches == 0 {
+        return format!("models.dev 无 {id} 的精确记录");
     }
-    let Some(m) = found else { return format!("models.dev 无 {id} 的记录") };
     let mut filled = 0;
     let mut set_empty = |cfg: &mut CfgState, key: &str, val: String| {
         let cur = cfg.texts.get(&format!("model:sel:{key}")).cloned().unwrap_or_default();
@@ -542,24 +543,26 @@ pub fn fill_model_info(cfg: &mut CfgState) -> String {
             filled += 1;
         }
     };
-    set_empty(cfg, "Name", m.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string());
-    if let Some(n) = m.get("limit").and_then(|l| l.get("context")).and_then(|x| x.as_u64()) {
-        set_empty(cfg, "contextWindow", n.to_string());
-    }
-    if let Some(n) = m.get("limit").and_then(|l| l.get("output")).and_then(|x| x.as_u64()) {
-        set_empty(cfg, "maxTokens", n.to_string());
-    }
-    for (from, to) in [("input", "cost:input"), ("output", "cost:output"),
-                       ("cache_read", "cost:cacheRead"), ("cache_write", "cost:cacheWrite")] {
-        if let Some(n) = m.get("cost").and_then(|c| c.get(from)).and_then(|x| x.as_f64()) {
-            set_empty(cfg, to, format!("{n}"));
+    if let Some(name) = &rec.preset.name { set_empty(cfg, "Name", name.clone()); }
+    if let Some(n) = rec.preset.context_window { set_empty(cfg, "contextWindow", format!("{}", n as i64)); }
+    if let Some(n) = rec.preset.max_tokens { set_empty(cfg, "maxTokens", format!("{}", n as i64)); }
+    if let Some(cost) = rec.preset.cost {
+        for (i, k) in ["cost:input", "cost:output", "cost:cacheRead", "cost:cacheWrite"].iter().enumerate() {
+            set_empty(cfg, k, format!("{}", cost[i]));
         }
     }
-    if let Some(r) = m.get("reasoning").and_then(|x| x.as_bool()) {
+    if let Some(r) = rec.preset.reasoning {
         cfg.values.insert("model:sel:reasoning", if r { 1.0 } else { 0.0 });
     }
-    let image = m.get("modalities").and_then(|x| x.get("input")).and_then(|x| x.as_array())
-        .map(|a| a.iter().any(|x| x.as_str() == Some("image"))).unwrap_or(false);
-    cfg.values.insert("model:sel:image", if image { 1.0 } else { 0.0 });
-    format!("已从 models.dev 填入 {filled} 个字段（保存后生效）")
+    if let Some(input) = &rec.preset.input {
+        cfg.values.insert("model:sel:image", if input.iter().any(|x| x == "image") { 1.0 } else { 0.0 });
+    }
+    let price_note = match &rec.price {
+        crate::lib::model_catalog::PriceRec::Reliable { method, support, total, .. } =>
+            format!("价格 {method}（{support}/{total}）"),
+        crate::lib::model_catalog::PriceRec::Unreliable { reason, support, total } =>
+            format!("价格不可靠 {reason}（{support}/{total}）未填"),
+    };
+    format!("已填入 {filled} 个字段（{} 匹配 {} 条，{price_note}，保存后生效）",
+        rec.metadata_method, rec.exact_matches)
 }

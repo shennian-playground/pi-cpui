@@ -65,6 +65,7 @@ pub struct Shell {
     /// from desktop, defaults closed.
     pub sidebar_open_mobile: bool,
     pub mobile_more_open: bool,
+    pub mobile_controls_open: bool,
     pub mobile_minimap_open: bool,
     pub expanded_tools: std::collections::HashSet<usize>, pub expanded_turns: std::collections::HashSet<usize>,
     last: Instant,
@@ -182,6 +183,7 @@ impl Default for Shell {
             files_share,
             sidebar_open_mobile: false,
             mobile_more_open: false,
+            mobile_controls_open: false,
             mobile_minimap_open: false,
             expanded_tools: std::collections::HashSet::new(), expanded_turns: std::collections::HashSet::new(),
             last: Instant::now(),

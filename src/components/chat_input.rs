@@ -454,7 +454,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             // Bottom bar (ChatInput.tsx:2715): marginTop 8 (4 mobile), gap 6,
             // h32 desktop / h44 mobile. Mobile: attach 44 + model selector
             // (flex) + More controls 68x44; desktop full cluster.
-            if lay.mobile {
+            if lay.mobile && !shell.mobile_controls_open {
                 let (_, c_resp) = ui.row().w_fill().gap(6).items_center().h(44).children_with_response(|ui| {
                     let (_, attach) = ui.row().w(44).h(44).rounded(9)
                         .items_center().justify_center()
@@ -496,11 +496,11 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 17.0, c(theme::MUTED()));
                         });
-                    ui.tooltip(&more, "更多控件");
+                    ui.tooltip(&more, "更多控件"); if more.clicked() { shell.mobile_controls_open = true; }
                 });
                 crate::geom::record("controls", c_resp.rect());
             } else {
-            let (_, controls_resp) = ui.row().w_fill().min_w(430).gap(6).items_center().h(32).children_with_response(|ui| {
+            let (_, controls_resp) = ui.row().w_fill().min_w(if lay.mobile { 0 } else { 430 }).gap(6).items_center().h(32).children_with_response(|ui| {
                 ui.row().gap(2).items_center().children(|ui| {
                     let (_, attach) = ui.row().w(32).h(32).rounded(9)
                         .items_center().justify_center()
@@ -770,6 +770,16 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.tooltip(&sound_btn, if shell.sound_on { "关闭完成提示音" } else { "开启完成提示音" });
                     crate::components::settings_pages::ptr(ui, &sound_btn); if sound_btn.clicked() {
                         shell.sound_on = !shell.sound_on;
+                    }
+                    if lay.mobile {
+                        let (_, collapse_btn) = ui.row().w(32).h(32).rounded(9)
+                            .items_center().justify_center()
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 14.0, c(theme::MUTED()));
+                            });
+                        ui.tooltip(&collapse_btn, "收起控件");
+                        if collapse_btn.clicked() { shell.mobile_controls_open = false; }
                     }
                 });
             });

@@ -4021,12 +4021,12 @@ fn base64_decode(s: &str) -> Option<Vec<u8>> {
 /// The user's bubble: its text, `\r\n` normalized, in the user's own box.
 fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64, content_w: i32) {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    ui.column().w_fill().children(|ui| {
+    let (_, hover_resp) = ui.column().w_fill().children_with_response(|ui| {
     ui.row().w_fill().children(|ui| {
         ui.spacer();
         ui.column()
             .px(12)
-            .py(8)
+            .py(10)
             .min_h(42)
             // MessageView.tsx:524: 1px solid var(--user-border, rgba(59,130,246,0.2))
             // over #1a1a1a = rgb(44,58,81).
@@ -4042,13 +4042,41 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
     });
     // Bottom row: the actions row's height (22, web y94.8..116.8),
     // timestamp right 10px dim, marginTop 3.
-    if timestamp_ms > 0 {
+    // Hover actions (MessageView.tsx:560): copy / edit-from-here /
+    // new-session, 11px dim, h22, gap 6, opacity on hover; time always.
+    {
+        let hovered = HOVER.with(|h| *h.borrow() == timestamp_ms && timestamp_ms > 0);
         ui.row().w_fill().mt(3).h(22).gap(6).items_center().children(|ui| {
             ui.spacer();
-            ui.text(&format_message_time(timestamp_ms)).text_size(10).text_color(c(theme::DIM()));
+            if hovered {
+                for label in ["\u{590d}\u{5236}", "\u{21a9} \u{4ece}\u{6b64}\u{5904}\u{7f16}\u{8f91}", "\u{2387} \u{65b0}\u{4f1a}\u{8bdd}"] {
+                    let (_, r) = ui.row().px(8).h(22).items_center().children_with_response(|ui| {
+                        ui.text(label).text_size(11).text_color(c(theme::DIM()));
+                    });
+                    if r.clicked() && label.starts_with('\u{590d}') {
+                        let text = normalized.clone();
+                        std::thread::spawn(move || {
+                            use std::io::Write;
+                            if let Ok(mut child) = std::process::Command::new("xclip")
+                                .args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
+                                if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(text.as_bytes()); }
+                                let _ = child.wait();
+                            }
+                        });
+                    }
+                }
+            }
+            if timestamp_ms > 0 {
+                ui.text(&format_message_time(timestamp_ms)).text_size(10).text_color(c(theme::DIM()));
+            }
         });
     }
     });
+    if hover_resp.hovered() { HOVER.with(|h| *h.borrow_mut() = timestamp_ms); }
+}
+
+thread_local! {
+    static HOVER: std::cell::RefCell<u64> = const { std::cell::RefCell::new(0) };
 }
 
 /// The assistant's bubble: its header line, its markdown, its stats line.

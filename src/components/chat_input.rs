@@ -539,7 +539,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if think_btn.clicked() { shell.thinking_menu_open = !shell.thinking_menu_open; shell.tool_menu_open = false; }
                     if shell.thinking_menu_open {
                         let r = think_btn.rect();
-                        ui.column().absolute().right(0).bottom(38).min_w(180).rounded(8)
+                        ui.column().absolute().right(0).bottom(38).w(280).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
                             .children(|ui| {
                                 for (level, desc) in [("auto","使用 pi 默认设置"),("off","关闭推理"),("minimal","最低限度推理"),("low","低强度推理"),("medium","中等强度推理"),("high","高强度推理"),("xhigh","极高强度推理"),("max","最大强度推理")] {
@@ -573,7 +573,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.tooltip(&preset_btn, format!("更改工具预设：{}", shell.tool_preset));
                     if preset_btn.clicked() { shell.tool_menu_open = !shell.tool_menu_open; shell.thinking_menu_open = false; }
                     if shell.tool_menu_open {
-                        ui.column().absolute().right(0).bottom(38).min_w(120).rounded(8)
+                        ui.column().absolute().right(0).bottom(38).w(300).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
                             .children(|ui| {
                                 for (preset, desc) in [("configured","取自设置"),("chat-only","仅聊天"),("read-only","4 个只读内置工具"),("default","4 个内置工具"),("full","全部内置工具")] {

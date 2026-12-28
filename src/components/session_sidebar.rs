@@ -833,7 +833,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             // Squeezed: title drops entirely, chevron only
                             // (no ellipsis) — web flex shrinks the label
                             // to zero before the keys give up width.
-                            if key_w >= 24 {
+                            if lay.sidebar_w >= 300 {
                                 ui.text("文件")
                                     .text_size(11)
                                     .font_semibold()

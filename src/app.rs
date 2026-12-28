@@ -647,12 +647,13 @@ impl App for Shell {
         ui.stack().fill().children(|ui| {
         ui.column().fill().bg(theme::c(theme::BG())).children(|ui| {
             let __t = std::time::Instant::now(); view::topbar(self, ui); crate::frame_log::section("topbar", __t.elapsed());
-            ui.separator();
+            ui.column().h(2).mt(-1).w_fill().bg(theme::c(theme::BORDER())).children(|_| {});
             ui.row().fill().children(|ui| {
                 let __t = std::time::Instant::now(); view::sidebar(self, ui); crate::frame_log::section("sidebar", __t.elapsed());
                 // panel-resize-handle.sidebar-resize-handle: 6px drag
                 // strip, col-resize cursor, width clamped 180..480.
                 if self.sidebar_open {
+                    ui.column().w(2).ml(-1).h_fill().bg(theme::c(theme::BORDER())).children(|_| {});
                     let (_, hresp) = ui.column().w(12).ml(-12).h_fill()
                         .children_with_response(|_| {});
                     if hresp.hovered() || hresp.pressed() || self.dragging_sidebar {

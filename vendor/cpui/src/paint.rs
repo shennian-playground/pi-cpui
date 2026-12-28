@@ -89,8 +89,17 @@ fn paint_range<A: App>(
     mut i: usize,
     end: usize,
 ) {
-    let start = i;
+    // Nodes with per-side borders, painted once their subtree is done so
+    // child fills cannot cover them, but before later siblings/overlays.
+    let mut sided: Vec<usize> = Vec::new();
     while i < end {
+        while sided.last().is_some_and(|&j| (ctx.tree.nodes[j].end as usize) <= i) {
+            let j = sided.pop().unwrap();
+            let style = &ctx.tree.nodes[j].style;
+            in_place(ctx, frame, j, |frame, rect, clip| {
+                paint_border_sides(frame, style, rect, clip);
+            });
+        }
         if ctx.layers[i] != layer {
             i += 1;
             continue;
@@ -119,23 +128,19 @@ fn paint_range<A: App>(
             i += 1;
             continue;
         }
+        if node.style.border_sides.iter().any(|b| b.is_some()) {
+            sided.push(i);
+        }
         in_place(ctx, frame, i, |frame, rect, clip| {
             paint_node(ctx, frame, app, i, rect, clip, true);
         });
         i += 1;
     }
-    // Per-side borders go over the subtree (child fills would cover them).
-    let mut j = start;
-    while j < end {
-        if ctx.layers[j] == layer
-            && ctx.tree.nodes[j].style.border_sides.iter().any(|b| b.is_some())
-        {
-            let style = &ctx.tree.nodes[j].style;
-            in_place(ctx, frame, j, |frame, rect, clip| {
-                paint_border_sides(frame, style, rect, clip);
-            });
-        }
-        j += 1;
+    while let Some(j) = sided.pop() {
+        let style = &ctx.tree.nodes[j].style;
+        in_place(ctx, frame, j, |frame, rect, clip| {
+            paint_border_sides(frame, style, rect, clip);
+        });
     }
 }
 

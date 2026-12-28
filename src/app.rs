@@ -74,6 +74,8 @@ pub struct Shell {
     pub stats: Option<(f64, u64, u64, u64, u64, f64)>, // percent, window, input, output, cache_read, cost
     pub thinking_level: String,
     pub tool_preset: String,
+    pub thinking_menu_open: bool,
+    pub tool_menu_open: bool,
     pub models: Vec<(String, String)>,
     pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
     pub model_menu_open: bool,
@@ -169,6 +171,8 @@ impl Default for Shell {
             stats: None,
             thinking_level: String::new(),
             tool_preset: "configured".to_string(),
+            thinking_menu_open: false,
+            tool_menu_open: false,
             models: Vec::new(),
             extension_ui: Vec::new(),
             model_menu_open: false,

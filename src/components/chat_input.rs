@@ -535,15 +535,32 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.text(&think_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
                     crate::components::settings_pages::ptr(ui, &think_btn);
-                    ui.tooltip(&think_btn, "推理强度");
-                    ui.dropdown_menu(&think_btn).children(|ui| {
-                        for (level, desc) in [("auto","使用 pi 默认设置"),("off","关闭推理"),("minimal","最低限度推理"),("low","低强度推理"),("medium","中等强度推理"),("high","高强度推理"),("xhigh","极高强度推理"),("max","最大强度推理")] {
-                            let mark = if shell.thinking_level == level { "✓ " } else { "   " };
-                            if ui.menu_item(&format!("{mark}{level}    {desc}")).clicked() {
-                                shell.set_thinking(level);
-                            }
-                        }
-                    });
+                    ui.tooltip(&think_btn, format!("更改推理强度：{think_label}"));
+                    if think_btn.clicked() { shell.thinking_menu_open = !shell.thinking_menu_open; shell.tool_menu_open = false; }
+                    if shell.thinking_menu_open {
+                        let r = think_btn.rect();
+                        ui.column().absolute().right(0).bottom(38).min_w(180).rounded(8)
+                            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+                            .children(|ui| {
+                                for (level, desc) in [("auto","使用 pi 默认设置"),("off","关闭推理"),("minimal","最低限度推理"),("low","低强度推理"),("medium","中等强度推理"),("high","高强度推理"),("xhigh","极高强度推理"),("max","最大强度推理")] {
+                                    let active = shell.thinking_level == level;
+                                    let (_, row) = ui.row().w_fill().px(12).py(7).gap(8).items_center()
+                                        .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
+                                        .hover(|s| s.bg(c(theme::HOVER())))
+                                        .children_with_response(|ui| {
+                                            ui.column().w(10).children(|ui| {
+                                                if active { ui.text("✓").text_size(10).text_color(c(theme::ACCENT())); }
+                                            });
+                                            ui.text(level).text_size(12).text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                            ui.spacer();
+                                            ui.text(desc).text_size(11).text_color(c(theme::DIM()));
+                                        });
+                                    crate::components::settings_pages::ptr(ui, &row);
+                                    if row.clicked() { shell.thinking_menu_open = false; shell.set_thinking(level); }
+                                }
+                            });
+                        let _ = r;
+                    }
                     // ChatInput:2971 wrench 11 + configured; :3055 shrink 11 + 压缩.
                     let (_, preset_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
                         .items_center()
@@ -553,15 +570,30 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.text(&shell.tool_preset.clone()).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
                     crate::components::settings_pages::ptr(ui, &preset_btn);
-                    ui.tooltip(&preset_btn, "工具预设");
-                    ui.dropdown_menu(&preset_btn).children(|ui| {
-                        for (preset, desc) in [("configured","取自设置"),("chat-only","仅聊天"),("read-only","4 个只读内置工具"),("default","4 个内置工具"),("full","全部内置工具")] {
-                            let mark = if shell.tool_preset == preset { "✓ " } else { "   " };
-                            if ui.menu_item(&format!("{mark}{preset}    {desc}")).clicked() {
-                                shell.tool_preset = preset.to_string();
-                            }
-                        }
-                    });
+                    ui.tooltip(&preset_btn, format!("更改工具预设：{}", shell.tool_preset));
+                    if preset_btn.clicked() { shell.tool_menu_open = !shell.tool_menu_open; shell.thinking_menu_open = false; }
+                    if shell.tool_menu_open {
+                        ui.column().absolute().right(0).bottom(38).min_w(120).rounded(8)
+                            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+                            .children(|ui| {
+                                for (preset, desc) in [("configured","取自设置"),("chat-only","仅聊天"),("read-only","4 个只读内置工具"),("default","4 个内置工具"),("full","全部内置工具")] {
+                                    let active = shell.tool_preset == preset;
+                                    let (_, row) = ui.row().w_fill().px(12).py(7).gap(8).items_center()
+                                        .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
+                                        .hover(|s| s.bg(c(theme::HOVER())))
+                                        .children_with_response(|ui| {
+                                            ui.column().w(10).children(|ui| {
+                                                if active { ui.text("✓").text_size(10).text_color(c(theme::ACCENT())); }
+                                            });
+                                            ui.text(preset).text_size(12).text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                            ui.spacer();
+                                            ui.text(desc).text_size(11).text_color(c(theme::DIM()));
+                                        });
+                                    crate::components::settings_pages::ptr(ui, &row);
+                                    if row.clicked() { shell.tool_menu_open = false; shell.tool_preset = preset.to_string(); }
+                                }
+                            });
+                    }
                     let (_, compact_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
                         .items_center()
                         .hover(|s| s.bg(c(theme::HOVER())))

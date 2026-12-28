@@ -653,7 +653,7 @@ impl App for Shell {
                 // panel-resize-handle.sidebar-resize-handle: 6px drag
                 // strip, col-resize cursor, width clamped 180..480.
                 if self.sidebar_open {
-                    ui.column().w(2).ml(-1).h_fill().bg(theme::c(theme::BORDER())).children(|_| {});
+                    ui.column().w(2).ml(-2).h_fill().bg(theme::c(theme::BORDER())).children(|_| {});
                     let (_, hresp) = ui.column().w(12).ml(-12).h_fill()
                         .children_with_response(|_| {});
                     if hresp.hovered() || hresp.pressed() || self.dragging_sidebar {

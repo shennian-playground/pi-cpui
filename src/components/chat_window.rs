@@ -1855,10 +1855,18 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             let win_len = drows.len();
             let fold_toggled_cell = std::cell::RefCell::new(Vec::new());
+            let total_msgs = messages.len();
             let list = if messages.is_empty() { None } else { Some(ui.list(win_len)
                 .estimated_row_height(36)
                 .stick_to_end()
                 .h(list_h)
+                // Stable row identity across prepends: distance from the
+                // end. Without keys the offset stays put when older rows
+                // load above, pinning the reader to the new top.
+                .row_key(|row| match &drows[row] {
+                    DRow::Msg(j) => (0u8, total_msgs - *j),
+                    DRow::Fold(u, _, _) => (1u8, total_msgs - *u),
+                })
                 .show(|ui, row| {
                     let (index, fold_label) = match &drows[row] {
                         DRow::Msg(j) => (*j, None),
@@ -1898,17 +1906,21 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             if win_start > 0 || shell.has_earlier {
                 if let Some(list) = &list {
                     thread_local! {
-                        static ARMED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+                        static FRAME: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+                        static LAST_LOAD: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
                     }
+                    let frame = FRAME.with(|f| { let v = f.get() + 1; f.set(v); v });
                     let top = ui.top_row(list).0;
-                    if top == 0 && ARMED.with(|a| a.get()) {
+                    // Cooldown, not leave-the-top re-arm: after a prepend
+                    // the reader is still at the top, so requiring them
+                    // to scroll away first deadlocks paging.
+                    if top <= 1 && frame - LAST_LOAD.with(|l| l.get()) >= 10 {
+                        LAST_LOAD.with(|l| l.set(frame));
                         shell.visible_count = shell.visible_count.saturating_add(50);
                         if shell.has_earlier && shell.visible_count + 50 >= messages.len() {
                             shell.load_older_page();
                         }
-                        ARMED.with(|a| a.set(false));
-                    } else if top > 2 {
-                        ARMED.with(|a| a.set(true));
+                        ui.request_repaint();
                     }
                 }
             }

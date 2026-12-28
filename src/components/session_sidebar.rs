@@ -9,6 +9,10 @@ use crate::lib::panel_layout::layout;
 use crate::lib::lib_i18n_messages_en::message;
 use crate::lib::session_tree::{row_height, SidebarLayout, SidebarRowKind, GROUP_VISIBLE_LIMIT};
 
+thread_local! {
+    static HOVERED_ROW: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
 /// pi-web lib/file-tree-visibility.ts HIDDEN_NAMES (+ .pyc suffix);
 /// .git/.DS_Store are never listed, the rest only with the eye on.
 pub fn is_hidden_entry(name: &str) -> bool {
@@ -605,15 +609,31 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                     .truncate()
                                                     .text_color(c(theme::DIM()));
                                             });
-                                            if selected {
-                                                if ui
-                                                    .button("")
-                                                    .icon(IconName::More)
-                                                    .ghost()
-                                                    .small()
-                                                    .w(28)
-                                                    .clicked()
-                                                {
+                                            // Hover actions (sidebar.css
+                                            // .session-tree-action): archive +
+                                            // more on row hover; more also on
+                                            // the selected row.
+                                            let hovered = HOVERED_ROW.with(|h| *h.borrow() == row.path) && !row.path.is_empty();
+                                            if hovered {
+                                                let (_, aresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                                    .hover(|s| s.bg(c(theme::SELECTED())))
+                                                    .children_with_response(|ui| {
+                                                        crate::icons::draw(ui, crate::icons::WebIcon::Archive, 14.0, c(theme::DIM()));
+                                                    });
+                                                crate::components::settings_pages::ptr(ui, &aresp);
+                                                if aresp.clicked() {
+                                                    let path = row.path.clone();
+                                                    shell.archive_session(&path);
+                                                }
+                                            }
+                                            if hovered || selected {
+                                                let (_, mresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                                    .hover(|s| s.bg(c(theme::SELECTED())))
+                                                    .children_with_response(|ui| {
+                                                        crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 14.0, c(theme::DIM()));
+                                                    });
+                                                crate::components::settings_pages::ptr(ui, &mresp);
+                                                if mresp.clicked() {
                                                     shell.row_menu_path = Some(row.path.clone());
                                                 }
                                             }
@@ -632,6 +652,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .children(|_| {});
                                 }
                             });
+                        if response.hovered() && !row.path.is_empty() {
+                            HOVERED_ROW.with(|h| *h.borrow_mut() = row.path.clone());
+                        }
                         crate::geom::record_first("session_row", response.rect()); crate::components::settings_pages::ptr(ui, &response); if (response.clicked() || row_response.map(|r| r.clicked()).unwrap_or(false)) && !row.path.is_empty() {
                             let path = row.path.clone();
                             shell.select_session(&path);

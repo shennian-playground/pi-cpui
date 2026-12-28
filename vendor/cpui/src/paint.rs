@@ -89,6 +89,7 @@ fn paint_range<A: App>(
     mut i: usize,
     end: usize,
 ) {
+    let start = i;
     while i < end {
         if ctx.layers[i] != layer {
             i += 1;
@@ -122,6 +123,19 @@ fn paint_range<A: App>(
             paint_node(ctx, frame, app, i, rect, clip, true);
         });
         i += 1;
+    }
+    // Per-side borders go over the subtree (child fills would cover them).
+    let mut j = start;
+    while j < end {
+        if ctx.layers[j] == layer
+            && ctx.tree.nodes[j].style.border_sides.iter().any(|b| b.is_some())
+        {
+            let style = &ctx.tree.nodes[j].style;
+            in_place(ctx, frame, j, |frame, rect, clip| {
+                paint_border_sides(frame, style, rect, clip);
+            });
+        }
+        j += 1;
     }
 }
 
@@ -690,7 +704,14 @@ fn decorate(frame: &mut Frame<'_>, style: &Style, rect: Rect, clip: Rect, inside
     if let Some((w, color)) = border.filter(|_| solid.is_none()) {
         paint_broken_border(frame, rect, radius, (w, color, style.border_style), clip);
     }
-    // Per-side borders: whole-physical-pixel strips inside the rect edges.
+}
+
+/// Per-side borders (CSS border-top/right/bottom/left): whole-physical-pixel
+/// strips inside the rect edges. Painted after the subtree, like a clipped
+/// container's border, so child backgrounds cannot cover them.
+fn paint_border_sides(frame: &mut Frame<'_>, style: &Style, rect: Rect, clip: Rect) {
+    let scale = frame.scale();
+    let rect = boxed(style, rect, scale);
     for (side, side_border) in style.border_sides.iter().enumerate() {
         if let Some((w, color)) = *side_border {
             let w = line_width(w, scale);

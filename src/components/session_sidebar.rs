@@ -830,15 +830,19 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .items_center()
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, if shell.files_collapsed { crate::icons::WebIcon::ChevronRight } else { crate::icons::WebIcon::ChevronDown }, 12.0, c(theme::DIM()));
-                            ui.text("文件")
-                                .truncate()
-                                .text_size(11)
-                                .font_semibold()
-                                .text_color(c(theme::MUTED()));
-                            if changes_count > 0 {
-                                ui.text(&format!("· {changes_count}"))
+                            // Squeezed: title drops entirely, chevron only
+                            // (no ellipsis) — web flex shrinks the label
+                            // to zero before the keys give up width.
+                            if key_w >= 24 {
+                                ui.text("文件")
                                     .text_size(11)
-                                    .text_color(c(theme::DIM()));
+                                    .font_semibold()
+                                    .text_color(c(theme::MUTED()));
+                                if changes_count > 0 {
+                                    ui.text(&format!("· {changes_count}"))
+                                        .text_size(11)
+                                        .text_color(c(theme::DIM()));
+                                }
                             }
                         });
                     crate::components::settings_pages::ptr(ui, &toggle); if toggle.clicked() {

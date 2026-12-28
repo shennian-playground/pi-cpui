@@ -1649,6 +1649,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         shell.search_query.clear();
                     }
                 }
+                vsep(ui);
                 if top_cell_web_active(ui, "", crate::icons::WebIcon::Clock, shell.list_recent, 36, 15.0) {
                     // sidebar.listRecent: projects <-> recent-by-date.
                     shell.list_recent = !shell.list_recent;

@@ -877,7 +877,24 @@ impl App for Shell {
                         self.load_older_page();
                         self.jump_row = Some(0);
                     }
-                    None => {}
+                    Some(view::MinimapAction::Close) | None => {}
+                }
+                if ui.window_size().0 <= 640.0 && self.mobile_minimap_open {
+                    match view::mobile_minimap_panel(ui, &previews, turns_before) {
+                        Some(view::MinimapAction::Jump(turn)) => {
+                            self.jump_row = turn_rows.get(turn).copied();
+                            self.mobile_minimap_open = false;
+                        }
+                        Some(view::MinimapAction::Earlier) => {
+                            self.visible_count = self.visible_count.saturating_add(200);
+                            self.load_older_page();
+                            self.jump_row = Some(0);
+                        }
+                        Some(view::MinimapAction::Close) => {
+                            self.mobile_minimap_open = false;
+                        }
+                        None => {}
+                    }
                 }
                 if locked != was_locked {
                     self.cfg.values.insert("minimap-locked", if locked { 1.0 } else { 0.0 });

@@ -42,6 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok("drawer") => app.sidebar_open_mobile = true,
         Ok("more") => app.mobile_more_open = true,
         Ok("controls") => app.mobile_controls_open = true,
+        Ok("minimap") => app.mobile_minimap_open = true,
         _ => {}
     }
     let want_session = std::env::var("PI_CPUI_SHOT_SESSION").is_ok();

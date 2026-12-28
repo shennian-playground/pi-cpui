@@ -5,7 +5,6 @@
 ## 移动端（2026-12-29 对比后剩余）
 - [ ] 抽屉滑入/滑出动画 0.25s + 阴影（现直接出现）
 - [ ] 背景 rgba(0,0,0,0.4) alpha 填充离屏不混合（抽屉/DirectoryPicker 同病），查 CPUI alpha 语义或换预混合色
-- [ ] minimap 目录按钮点开的面板渲染（状态位 mobile_minimap_open 已接，面板未画）
 - [ ] 输入框移动端 shell padding 6/6/6/12 核对；展开控件行高 32 vs web 44
 - [ ] 触摸行按钮 32（--row-button）落到侧栏行内按钮
 - [ ] 返回键关抽屉/面板（useBackToClose）、安全区 inset

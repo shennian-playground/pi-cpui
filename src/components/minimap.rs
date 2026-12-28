@@ -29,6 +29,7 @@ pub struct TurnPreview {
 pub enum MinimapAction {
     Jump(usize),
     Earlier,
+    Close,
 }
 
 fn clip(s: &str, n: usize) -> String {
@@ -375,4 +376,76 @@ mod minimap_depth_tests {
         assert_eq!(MINIMAP_PADDING_Y, 12.0);
         assert_eq!(MINIMAP_GAP, 18.0);
     }
+}
+
+/// MobileMinimap.tsx: full-screen panel (header 44, title 目录 14/600
+/// pl16, close 44) over the chat; body is the shared turns list.
+/// Returns Jump(turn) / Earlier like the desktop rail.
+pub fn mobile_minimap_panel(
+    ui: &mut Ui<'_>,
+    turns: &[TurnPreview],
+    turns_before: usize,
+) -> Option<MinimapAction> {
+    let (vw, vh) = ui.window_size();
+    let mut action = None;
+    ui.column().absolute().left(0).top(0).w(vw as i32).h(vh as i32)
+        .bg(c(theme::BG())).children(|ui| {
+            ui.row().w_fill().h(44).pl(16).items_center()
+                .bg(c(theme::PANEL())).border_b(1, c(theme::BORDER()))
+                .children(|ui| {
+                    ui.text("目录").text_size(14).font_bold().text_color(c(theme::TEXT()));
+                    ui.spacer();
+                    let (_, close) = ui.row().w(44).h(44).items_center().justify_center()
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::CloseX, 16.0, c(theme::MUTED()));
+                        });
+                    ui.tooltip(&close, "关闭目录");
+                    if close.clicked() {
+                        action = Some(MinimapAction::Close);
+                    }
+                });
+            let rows = turns.len() + usize::from(turns_before > 0);
+            let clicked = std::cell::RefCell::new(None);
+            ui.list(rows).w(vw as i32).estimated_row_height(76).h((vh as i32 - 44).max(0))
+                .row_key(|row| row)
+                .show(|ui, row| {
+                    if turns_before > 0 && row == 0 {
+                        let (_, resp) = ui.row().w_fill().h(44).items_center().justify_center()
+                            .children_with_response(|ui| {
+                                ui.text(format!("更早的 {turns_before} 轮还没加载，点击加载"))
+                                    .text_size(11).text_color(c(theme::DIM()));
+                            });
+                        if resp.clicked() {
+                            *clicked.borrow_mut() = Some(MinimapAction::Earlier);
+                        }
+                        ui.separator();
+                        return;
+                    }
+                    let idx = row - usize::from(turns_before > 0);
+                    let Some(turn) = turns.get(idx) else { return };
+                    let (_, resp) = ui.row().w_fill().px(16).py(8).gap(10)
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            ui.text(format!("{}", turns_before + idx + 1))
+                                .text_size(10).mono().text_color(c(theme::DIM()));
+                            ui.column().w_fill().gap(2).children(|ui| {
+                                ui.text(clip(&turn.user, 80)).text_size(14)
+                                    .truncate().text_color(c(theme::TEXT()));
+                                if !turn.assistant.is_empty() {
+                                    ui.text(clip(&turn.assistant, 100)).text_size(13)
+                                        .truncate().text_color(c(theme::MUTED()));
+                                }
+                            });
+                        });
+                    if resp.clicked() {
+                        *clicked.borrow_mut() = Some(MinimapAction::Jump(idx));
+                    }
+                    ui.separator();
+                });
+            if action.is_none() {
+                action = clicked.into_inner();
+            }
+        });
+    action
 }

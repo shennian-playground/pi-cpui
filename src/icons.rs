@@ -57,6 +57,8 @@ pub enum WebIcon {
     MessagePlus,
     Bot,
     Trash,
+    Lock,
+    Unlock,
     // ChatInput send (14 grid, stroke 2)
     Send,
     // AppShell stats (10 grid, stroke 1.2)
@@ -371,6 +373,15 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             poly(p, k, S, color, &[(4.0, 7.0), (20.0, 7.0)], false);
             poly(p, k, S, color, &[(6.0, 7.0), (7.0, 20.0), (17.0, 20.0), (18.0, 7.0)], false);
             poly(p, k, S, color, &[(9.0, 7.0), (9.5, 4.0), (14.5, 4.0), (15.0, 7.0)], false);
+        }
+        WebIcon::Lock => {
+            // lucide lock: rect + shackle.
+            poly(p, k, S, color, &[(5.0, 11.0), (19.0, 11.0), (19.0, 21.0), (5.0, 21.0)], true);
+            poly(p, k, S, color, &[(8.0, 11.0), (8.0, 7.0), (9.5, 4.5), (12.0, 3.5), (14.5, 4.5), (16.0, 7.0), (16.0, 11.0)], false);
+        }
+        WebIcon::Unlock => {
+            poly(p, k, S, color, &[(5.0, 11.0), (19.0, 11.0), (19.0, 21.0), (5.0, 21.0)], true);
+            poly(p, k, S, color, &[(8.0, 11.0), (8.0, 7.0), (9.5, 4.5), (12.0, 3.5), (14.5, 4.5), (16.0, 7.0)], false);
         }
         WebIcon::Clock => {
             circle(p, k, S, color, 12.0, 12.0, 9.0);

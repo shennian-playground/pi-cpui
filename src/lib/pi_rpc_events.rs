@@ -779,6 +779,9 @@ pub struct FamilyMember {
     pub profile: String,
     pub status: String,
     pub modified_ms: f64,
+    pub model: String,
+    pub thinking: String,
+    pub created_ms: f64,
 }
 
 fn header_id(path: &str) -> String {
@@ -820,7 +823,18 @@ pub fn family_members(root_path: &str) -> Vec<FamilyMember> {
             let mut profile = String::new();
             let mut description = String::new();
             let mut name = String::new();
+            let mut model = String::new();
+            let mut thinking = String::new();
             for line in std::io::BufReader::new(file).lines().take(40).map_while(Result::ok) {
+                if line.contains("model_change") || line.contains("thinking_level_change") {
+                    if let Ok(root) = crate::lib::global_settings_file::parse_json_value(&line) {
+                        let m = text_of(field(&root, "modelId"));
+                        if !m.is_empty() { model = m; }
+                        let t = text_of(field(&root, "thinkingLevel"));
+                        if !t.is_empty() { thinking = t; }
+                    }
+                    continue;
+                }
                 if !line.contains("pi-web:") && !line.contains("session_info") { continue }
                 let Ok(root) = crate::lib::global_settings_file::parse_json_value(&line) else { continue };
                 let ty = text_of(field(&root, "type"));
@@ -874,6 +888,9 @@ pub fn family_members(root_path: &str) -> Vec<FamilyMember> {
             } else {
                 "Subagent".to_string()
             };
+            let created_ms = entry.metadata().and_then(|m| m.created()).ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as f64).unwrap_or(modified_ms);
             members.push(FamilyMember {
                 path: path_str,
                 kind,
@@ -881,7 +898,20 @@ pub fn family_members(root_path: &str) -> Vec<FamilyMember> {
                 profile: if profile.is_empty() { "general-purpose".into() } else { profile },
                 status,
                 modified_ms,
+                model,
+                thinking,
+                created_ms,
             });
+        }
+    }
+    // sideChatTitle: unnamed side chats numbered by creation order.
+    let mut unnamed: Vec<usize> = members.iter().enumerate()
+        .filter(|(_, m)| m.kind == "side" && m.title == "Side chat")
+        .map(|(i, _)| i).collect();
+    unnamed.sort_by(|&a, &b| members[a].created_ms.partial_cmp(&members[b].created_ms).unwrap_or(std::cmp::Ordering::Equal));
+    if unnamed.len() > 1 {
+        for (n, i) in unnamed.into_iter().enumerate() {
+            members[i].title = format!("Side chat {}", n + 1);
         }
     }
     members.sort_by(|a, b| b.modified_ms.partial_cmp(&a.modified_ms).unwrap_or(std::cmp::Ordering::Equal));

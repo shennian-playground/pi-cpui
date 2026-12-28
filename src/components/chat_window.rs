@@ -3206,8 +3206,9 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
             ui.column().w(1).h(16).bg(c(theme::BORDER())).children(|_| {});
             let (_, lock_resp) = ui.column().w(24).h(24).items_center().justify_center()
                 .children_with_response(|ui| {
-                    ui.text(if locked { "🔒" } else { "🔓" }).text_size(12)
-                        .text_color(c(if locked { theme::ACCENT() } else { theme::DIM() }));
+                    crate::icons::draw(ui,
+                        if locked { crate::icons::WebIcon::Lock } else { crate::icons::WebIcon::Unlock },
+                        14.0, c(if locked { theme::ACCENT() } else { theme::DIM() }));
                 });
             crate::components::settings_pages::ptr(ui, &lock_resp);
             if lock_resp.clicked() {
@@ -3356,8 +3357,19 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     ui.column().gap(2).children(|ui| {
                                         ui.text(&member.title).text_size(12)
                                             .text_color(c(theme::TEXT()));
-                                        ui.text(if member.kind == "side" { "Side chat" } else { &member.profile })
-                                            .text_size(11).truncate().text_color(c(theme::DIM()));
+                                        let subline = if member.kind == "side" {
+                                            let mins = (((std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)) - member.modified_ms) / 60000.0).max(0.0);
+                                            if mins < 1.0 { "刚刚".to_string() }
+                                            else if mins < 60.0 { format!("{} 分钟前", mins as i64) }
+                                            else if mins < 1440.0 { format!("{} 小时前", (mins / 60.0) as i64) }
+                                            else { format!("{} 天前", (mins / 1440.0) as i64) }
+                                        } else {
+                                            let mut parts = vec![member.profile.clone()];
+                                            if !member.model.is_empty() { parts.push(member.model.clone()); }
+                                            if !member.thinking.is_empty() { parts.push(member.thinking.clone()); }
+                                            parts.join(" · ")
+                                        };
+                                        ui.text(&subline).text_size(11).truncate().text_color(c(theme::DIM()));
                                         if m_active > 0.0 || m_tokens > 0 {
                                             ui.row().gap(10).items_center().children(|ui| {
                                                 if m_active > 0.0 {

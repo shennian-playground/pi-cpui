@@ -838,11 +838,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .text_size(11)
                                     .font_semibold()
                                     .text_color(c(theme::MUTED()));
-                                if changes_count > 0 {
-                                    ui.text(&format!("· {changes_count}"))
-                                        .text_size(11)
-                                        .text_color(c(theme::DIM()));
-                                }
                             }
                         });
                     crate::components::settings_pages::ptr(ui, &toggle); if toggle.clicked() {

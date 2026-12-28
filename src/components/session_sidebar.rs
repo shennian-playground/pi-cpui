@@ -925,7 +925,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let (_, key) = key_row.children_with_response(|ui| {
                                 crate::icons::draw(ui, shown, 13.0, c(if disabled { theme::BORDER() } else { theme::DIM() }));
                             });
-                            if key.hovered() {
+                            {
                                 let tip = match icon {
                                     crate::icons::WebIcon::Terminal => "打开工作区终端",
                                     crate::icons::WebIcon::Upload => "上传到项目根目录",
@@ -935,12 +935,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     crate::icons::WebIcon::Changes => "变更文件",
                                     _ => "搜索文件",
                                 };
-                                let r = key.rect();
-                                ui.row().absolute().left((r.x as i32).max(4)).top(r.y as i32 + 26)
-                                    .px(8).py(4).rounded(6).bg(c(theme::SELECTED()))
-                                    .children(|ui| {
-                                        ui.text(tip).text_size(11).text_color(c(theme::TEXT()));
-                                    });
+                                ui.tooltip(&key, tip);
                             }
                             if icon == crate::icons::WebIcon::Upload { upload_key = Some(key); }
                             if !disabled { crate::components::settings_pages::ptr(ui, &key); }

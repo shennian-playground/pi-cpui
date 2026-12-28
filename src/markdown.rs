@@ -498,7 +498,11 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                             });
                         ui.separator();
                         if lang == "mermaid" {
-                            if let Some(edges) = mermaid_edges(lines) {
+                            if let Some((draws, w, h)) = flowchart_draws(lines) {
+                                ui.column().w_fill().px(13).py(11).children(|ui| {
+                                    paint_draws(ui, draws, w, h, 0.0);
+                                });
+                            } else if let Some(edges) = mermaid_edges(lines) {
                                 ui.column().w_fill().px(13).py(11).gap(6).children(|ui| {
                                     for (a, b) in &edges {
                                         ui.row().gap(8).items_center().children(|ui| {
@@ -1149,6 +1153,39 @@ impl TexParser<'_> {
                             atom(&d.to_string(), size * 1.3)
                         }
                     }
+                    "hat" | "bar" | "vec" | "dot" | "tilde" | "overline" => {
+                        let inner = TexParser { chars: self.chars.clone(), pos: self.pos, size, _src: "" }.group_at(self);
+                        let mark = match name.as_str() {
+                            "hat" => "^",
+                            "vec" => "→",
+                            "dot" => "˙",
+                            "tilde" => "~",
+                            _ => "¯",
+                        };
+                        let mut items = inner.items.clone();
+                        items.push(Draw::Text {
+                            x: (inner.w - text_w(mark, size)) / 2.0,
+                            y: -inner.asc - size * 0.55,
+                            size,
+                            text: mark.to_string(),
+                        });
+                        MBox { w: inner.w, asc: inner.asc + size * 0.45, desc: inner.desc, items }
+                    }
+                    "binom" => {
+                        let top = TexParser { chars: self.chars.clone(), pos: self.pos, size: size * 0.85, _src: "" }.group_at(self);
+                        let bot = TexParser { chars: self.chars.clone(), pos: self.pos, size: size * 0.85, _src: "" }.group_at(self);
+                        let w = top.w.max(bot.w) + size * 0.4;
+                        let (top_w, bot_w) = (top.w, bot.w);
+                        let top = shift(top, (w - top_w) / 2.0 + size * 0.3, -size * 0.55);
+                        let bot = shift(bot, (w - bot_w) / 2.0 + size * 0.3, size * 0.75);
+                        let mut items = vec![
+                            Draw::Text { x: 0.0, y: size * 0.45, size: size * 1.9, text: "(".into() },
+                            Draw::Text { x: w + size * 0.35, y: size * 0.45, size: size * 1.9, text: ")".into() },
+                        ];
+                        items.extend(top.items);
+                        items.extend(bot.items);
+                        MBox { w: w + size * 0.9, asc: size * 1.15, desc: size * 1.0, items }
+                    }
                     "quad" => MBox { w: size, ..Default::default() },
                     "qquad" => MBox { w: size * 2.0, ..Default::default() },
                     "," | ";" | " " => MBox { w: size * 0.25, ..Default::default() },
@@ -1223,6 +1260,11 @@ impl TexParser<'_> {
 }
 
 fn layout_math(tex: &str, size: f32) -> MBox {
+    if tex.contains("\\begin{") {
+        if let Some(b) = layout_env(tex, size) {
+            return b;
+        }
+    }
     let mut p = TexParser {
         chars: tex.trim().chars().collect(),
         pos: 0,
@@ -1397,6 +1439,240 @@ fn diagram_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
         return Some((items, max_w, y));
     }
     None
+}
+
+
+/// \begin{matrix|pmatrix|bmatrix|vmatrix|cases|aligned} grid layout.
+fn layout_env(tex: &str, size: f32) -> Option<MBox> {
+    let begin = tex.find("\\begin{")?;
+    let env_start = begin + 7;
+    let env_end = tex[env_start..].find('}')? + env_start;
+    let env = &tex[env_start..env_end];
+    let end_marker = format!("\\end{{{env}}}");
+    let body_end = tex.find(&end_marker)?;
+    let body = &tex[env_end + 1..body_end];
+    let rows: Vec<Vec<MBox>> = body
+        .split("\\\\")
+        .map(|row| {
+            row.split('&')
+                .map(|cell| layout_math(cell.trim().trim_start_matches('=').trim(), size * 0.92))
+                .collect()
+        })
+        .filter(|r: &Vec<MBox>| !r.is_empty())
+        .collect();
+    if rows.is_empty() {
+        return None;
+    }
+    let cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
+    let col_w: Vec<f32> = (0..cols)
+        .map(|c| {
+            rows.iter()
+                .filter_map(|r| r.get(c))
+                .map(|b| b.w)
+                .fold(0.0f32, f32::max)
+        })
+        .collect();
+    let row_h: Vec<f32> = rows
+        .iter()
+        .map(|r| r.iter().map(|b| b.asc + b.desc).fold(size, f32::max) + size * 0.35)
+        .collect();
+    let grid_w: f32 = col_w.iter().sum::<f32>() + (cols.saturating_sub(1)) as f32 * size * 0.8;
+    let grid_h: f32 = row_h.iter().sum();
+    let (open, close) = match env {
+        "pmatrix" => ("(", ")"),
+        "bmatrix" => ("[", "]"),
+        "vmatrix" => ("|", "|"),
+        "cases" => ("{", ""),
+        _ => ("", ""),
+    };
+    let bracket_w = if open.is_empty() { 0.0 } else { size * 0.55 };
+    let mut items: Vec<Draw> = Vec::new();
+    let top = -grid_h / 2.0;
+    if !open.is_empty() {
+        items.push(Draw::Text {
+            x: 0.0,
+            y: grid_h / 2.0 - size * 0.35,
+            size: grid_h * 0.92,
+            text: open.to_string(),
+        });
+    }
+    if !close.is_empty() {
+        items.push(Draw::Text {
+            x: bracket_w + grid_w + size * 0.2,
+            y: grid_h / 2.0 - size * 0.35,
+            size: grid_h * 0.92,
+            text: close.to_string(),
+        });
+    }
+    let mut y = top;
+    for (ri, row) in rows.into_iter().enumerate() {
+        let baseline = y + row_h[ri] * 0.68;
+        let mut x = bracket_w + size * 0.2;
+        for (ci, cell) in row.into_iter().enumerate() {
+            let cx = x + (col_w[ci] - cell.w) / 2.0;
+            let cell = shift(cell, cx, baseline);
+            items.extend(cell.items);
+            x += col_w[ci] + size * 0.8;
+        }
+        y += row_h[ri];
+    }
+    let total_w = bracket_w * 2.0 + grid_w + size * 0.4;
+    // Text before/after the environment.
+    let mut parts: Vec<MBox> = Vec::new();
+    let before = tex[..begin].trim();
+    if !before.is_empty() {
+        parts.push(layout_math(before, size));
+    }
+    parts.push(MBox {
+        w: total_w,
+        asc: grid_h / 2.0,
+        desc: grid_h / 2.0,
+        items,
+    });
+    let after = tex[body_end + end_marker.len()..].trim();
+    if !after.is_empty() {
+        parts.push(layout_math(after, size));
+    }
+    Some(hcat(parts, size * 0.15))
+}
+
+/// Layered flowchart layout: BFS layers from roots, boxes centered
+/// per layer, straight arrows between layers.
+fn flowchart_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
+    let first = lines.iter().find(|l| !l.trim().is_empty())?.trim();
+    if !(first.starts_with("flowchart") || first.starts_with("graph")) {
+        return None;
+    }
+    let lr = first.contains("LR") || first.contains("RL");
+    let label_of = |tok: &str| -> (String, String) {
+        let tok = tok.trim().trim_end_matches(';');
+        for (open, close) in [('[', ']'), ('{', '}'), ('(', ')')] {
+            if let Some(i) = tok.find(open) {
+                if let Some(j) = tok.rfind(close) {
+                    if j > i {
+                        return (
+                            tok[..i].trim().to_string(),
+                            tok[i + 1..j].trim_matches('"').to_string(),
+                        );
+                    }
+                }
+            }
+        }
+        (tok.to_string(), tok.to_string())
+    };
+    let mut nodes: Vec<(String, String)> = Vec::new();
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    let idx = |nodes: &mut Vec<(String, String)>, tok: &str| -> usize {
+        let (id, label) = label_of(tok);
+        if let Some(i) = nodes.iter().position(|(n, _)| *n == id) {
+            if label != id {
+                nodes[i].1 = label;
+            }
+            i
+        } else {
+            nodes.push((id, label));
+            nodes.len() - 1
+        }
+    };
+    for line in lines.iter().skip(1) {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with("subgraph") || line == "end" {
+            continue;
+        }
+        let mut found = false;
+        for arrow in ["-->", "---", "-.->", "==>", "--"] {
+            if let Some(i) = line.find(arrow) {
+                let a = idx(&mut nodes, &line[..i]);
+                let rest = &line[i + arrow.len()..];
+                let rest = rest.split('|').last().unwrap_or(rest);
+                let b = idx(&mut nodes, rest);
+                edges.push((a, b));
+                found = true;
+                break;
+            }
+        }
+        if !found && !line.contains(':') {
+            idx(&mut nodes, line);
+        }
+    }
+    if nodes.is_empty() {
+        return None;
+    }
+    // Layer by longest path from roots.
+    let mut layer = vec![0usize; nodes.len()];
+    for _ in 0..nodes.len() {
+        let mut changed = false;
+        for &(a, b) in &edges {
+            if layer[b] < layer[a] + 1 {
+                layer[b] = layer[a] + 1;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let layers = layer.iter().max().copied().unwrap_or(0) + 1;
+    let size = 12.0f32;
+    let box_w = |label: &str| text_w(label, size) + 24.0;
+    let box_h = 30.0f32;
+    let gap_main = 44.0f32;
+    let gap_cross = 24.0f32;
+    // Cross size per layer.
+    let mut layer_cross = vec![0.0f32; layers];
+    for (i, (_, label)) in nodes.iter().enumerate() {
+        layer_cross[layer[i]] += if lr { box_h } else { box_w(label) } + gap_cross;
+    }
+    let cross_total = layer_cross.iter().copied().fold(0.0f32, f32::max);
+    let main_total = layers as f32 * (if lr { 130.0 } else { box_h }) + (layers - 1) as f32 * gap_main;
+    let mut pos: Vec<(f32, f32)> = vec![(0.0, 0.0); nodes.len()];
+    let mut cursor = vec![0.0f32; layers];
+    for l in 0..layers {
+        cursor[l] = (cross_total - layer_cross[l]) / 2.0;
+    }
+    for (i, (_, label)) in nodes.iter().enumerate() {
+        let l = layer[i];
+        let main = l as f32 * ((if lr { 130.0 } else { box_h }) + gap_main);
+        let cross = cursor[l];
+        cursor[l] += if lr { box_h } else { box_w(label) } + gap_cross;
+        pos[i] = if lr { (main, cross) } else { (cross, main) };
+    }
+    let mut items: Vec<Draw> = Vec::new();
+    let center = |i: usize| -> (f32, f32) {
+        let (x, y) = pos[i];
+        (x + box_w(&nodes[i].1) / 2.0, y + box_h / 2.0)
+    };
+    for &(a, b) in &edges {
+        let (ax, ay) = center(a);
+        let (bx, by) = center(b);
+        let (x1, y1, x2, y2) = if lr {
+            (pos[a].0 + box_w(&nodes[a].1), ay, pos[b].0, by)
+        } else {
+            (ax, pos[a].1 + box_h, bx, pos[b].1)
+        };
+        items.push(Draw::Line { x1, y1, x2, y2 });
+        let (dx, dy) = (x2 - x1, y2 - y1);
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        let (ux, uy) = (dx / len, dy / len);
+        items.push(Draw::Line { x1: x2, y1: y2, x2: x2 - 8.0 * ux + 4.0 * uy, y2: y2 - 8.0 * uy - 4.0 * ux });
+        items.push(Draw::Line { x1: x2, y1: y2, x2: x2 - 8.0 * ux - 4.0 * uy, y2: y2 - 8.0 * uy + 4.0 * ux });
+    }
+    for (i, (_, label)) in nodes.iter().enumerate() {
+        let (x, y) = pos[i];
+        items.push(Draw::Rect { x, y, w: box_w(label), h: box_h, fill: false });
+        items.push(Draw::Text {
+            x: x + 12.0,
+            y: y + box_h / 2.0 - size * 0.75 + 4.0,
+            size,
+            text: label.clone(),
+        });
+    }
+    let (w, h) = if lr {
+        (main_total, cross_total)
+    } else {
+        (cross_total, main_total)
+    };
+    Some((items, w, h + 4.0))
 }
 
 #[cfg(test)]

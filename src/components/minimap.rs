@@ -14,7 +14,7 @@ pub const MINIMAP_PADDING_Y: f32 = 12.0;
 pub const MINIMAP_GAP: f32 = 18.0;
 pub const MINIMAP_DOT_COUNT: usize = 14;
 pub const MINIMAP_DOT_SIZE: f32 = 6.0;
-pub const MINIMAP_LOCK_SIZE: f32 = 14.0;
+pub const MINIMAP_LOCK_SIZE: f32 = 16.0;
 
 pub fn minimap_visible(window_width: f32) -> bool {
     window_width >= MINIMAP_MIN_WINDOW_WIDTH
@@ -83,7 +83,7 @@ pub fn minimap(
                         .h(8)
                         .rounded(2)
                         .bg(c(0x2e2e2e))
-                        .border(1, c(0x6a6a6a))
+                        .border(1, c(0x575757))
                         .children_with_response(|_| {});
                     crate::components::settings_pages::ptr(ui, &resp);
                     if resp.clicked() {
@@ -107,7 +107,7 @@ pub fn minimap(
                         ui.icon(IconName::Lock)
                             .size(MINIMAP_LOCK_SIZE)
                             .text_color(c(if *locked {
-                                theme::TEXT()
+                                theme::AMBER()
                             } else {
                                 theme::DIM()
                             }));
@@ -142,15 +142,16 @@ pub fn minimap(
             let (_, panel_resp) = ui
                 .column()
                 .absolute()
-                .left(-440)
+                .left(-320)
                 .top(0)
-                .w(440)
+                .w(320)
                 .h(win_h - 37)
-                .bg(c(theme::PANEL()))
+                .bg(c(theme::BG()))
                 .border(1, c(theme::BORDER()))
                 .children_with_response(|ui| {
                     let clicked = std::cell::RefCell::new(None);
                     ui.list(rows)
+                        .w(320)
                         .estimated_row_height(76)
                         .h(win_h - 37)
                         .row_key(|row| row)
@@ -158,16 +159,16 @@ pub fn minimap(
                             if turns_before > 0 && row == 0 {
                                 let (_, resp) = ui
                                     .row()
-                                    .w_fill()
-                                    .h(36)
+                                    .w(320)
+                                    .h(30)
                                     .items_center()
                                     .children_with_response(|ui| {
                                         ui.spacer();
                                         ui.text(format!(
                                             "更早的 {turns_before} 轮还没加载，点击加载"
                                         ))
-                                        .text_size(12)
-                                        .text_color(c(theme::MUTED()));
+                                        .text_size(11)
+                                        .text_color(c(theme::DIM()));
                                         ui.spacer();
                                     });
                                 crate::components::settings_pages::ptr(ui, &resp);
@@ -179,35 +180,80 @@ pub fn minimap(
                             }
                             let idx = row - usize::from(turns_before > 0);
                             let Some(turn) = turns.get(idx) else { return };
+                            // .turn grid 34px 1fr; .number mono 10px dim
+                            // centered, .toolBadge pill; .user 14px/500
+                            // lh18 padding 7px 10px 7px 40px clamp 4;
+                            // .assistant border-top, A mono 10px/600 dim,
+                            // .paragraph 14px muted lh18 padding 4/10/4/40.
                             let (_, resp) = ui
                                 .row()
-                                .w_fill()
-                                .px(12)
-                                .py(8)
-                                .gap(10)
+                                .w(320)
                                 .children_with_response(|ui| {
-                                    ui.column().w(34).children(|ui| {
-                                        ui.text(format!("{:02}", turns_before + idx + 1))
-                                            .text_size(12)
-                                            .text_color(c(theme::MUTED()));
-                                        if turn.tools > 0 {
-                                            ui.text(format!("{}", turn.tools.min(99)))
+                                    ui.column()
+                                        .w(34)
+                                        .items_center()
+                                        .children(|ui| {
+                                            ui.spacer();
+                                            ui.text(format!("{:02}", turns_before + idx + 1))
                                                 .text_size(10)
+                                                .mono()
                                                 .text_color(c(theme::DIM()));
-                                        }
-                                    });
-                                    ui.column().w_fill().gap(4).children(|ui| {
-                                        ui.text(clip(&turn.user, 110))
-                                            .text_size(13)
-                                            .text_color(c(theme::TEXT()));
+                                            if turn.tools > 0 {
+                                                ui.column()
+                                                    .rounded(999)
+                                                    .px(3)
+                                                    .bg(c(theme::TOOL_BG()))
+                                                    .items_center()
+                                                    .children(|ui| {
+                                                        ui.text(if turn.tools > 99 {
+                                                            "99+".to_string()
+                                                        } else {
+                                                            format!("{}", turn.tools)
+                                                        })
+                                                        .text_size(9)
+                                                        .mono()
+                                                        .text_color(c(theme::MUTED()));
+                                                    });
+                                            }
+                                            ui.spacer();
+                                        });
+                                    ui.column().w(286).children(|ui| {
+                                        ui.column()
+                                            .w(286)
+                                            .pt(7)
+                                            .pb(7)
+                                            .pl(6)
+                                            .pr(10)
+                                            .children(|ui| {
+                                                ui.text(clip(&turn.user, 76))
+                                                    .text_size(14)
+                                                    .line_height(18)
+                                                    .text_color(c(theme::TEXT()));
+                                            });
                                         if !turn.assistant.is_empty() {
-                                            ui.row().gap(8).children(|ui| {
-                                                ui.text("A")
-                                                    .text_size(12)
-                                                    .text_color(c(theme::MUTED()));
-                                                ui.text(clip(&turn.assistant, 80))
-                                                    .text_size(12)
-                                                    .text_color(c(theme::MUTED()));
+                                            ui.separator();
+                                            ui.row().w(286).children(|ui| {
+                                                ui.column()
+                                                    .w(24)
+                                                    .h(26)
+                                                    .items_center()
+                                                    .children(|ui| {
+                                                        ui.text("A")
+                                                            .text_size(10)
+                                                            .mono()
+                                                            .text_color(c(theme::DIM()));
+                                                    });
+                                                ui.column()
+                                                    .w(262)
+                                                    .pt(4)
+                                                    .pb(4)
+                                                    .pr(10)
+                                                    .children(|ui| {
+                                                        ui.text(clip(&turn.assistant, 120))
+                                                            .text_size(14)
+                                                            .line_height(18)
+                                                            .text_color(c(theme::MUTED()));
+                                                    });
                                             });
                                         }
                                     });
@@ -258,7 +304,7 @@ mod minimap_depth_tests {
     fn placeholder_geometry_is_fixed() {
         assert_eq!(MINIMAP_DOT_COUNT, 14);
         assert_eq!(MINIMAP_DOT_SIZE, 6.0);
-        assert_eq!(MINIMAP_LOCK_SIZE, 14.0);
+        assert_eq!(MINIMAP_LOCK_SIZE, 16.0);
         assert_eq!(MINIMAP_PADDING_Y, 12.0);
         assert_eq!(MINIMAP_GAP, 18.0);
     }

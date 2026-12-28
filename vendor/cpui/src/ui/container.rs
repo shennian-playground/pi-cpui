@@ -203,6 +203,10 @@ impl<'u, 'a> Container<'u, 'a> {
         rounded_br(radius: impl Length) => ".rounded(6).rounded_br(0)";
         rounded_bl(radius: impl Length) => ".rounded(6).rounded_bl(0)";
         border(width: impl Length, color: Color) => ".border(1, cpui::Color::hex(0xe4e4e7))";
+        border_t(width: impl Length, color: Color) => ".border_t(1, cpui::Color::hex(0xe4e4e7))";
+        border_r(width: impl Length, color: Color) => ".border_r(1, cpui::Color::hex(0xe4e4e7))";
+        border_b(width: impl Length, color: Color) => ".border_b(1, cpui::Color::hex(0xe4e4e7))";
+        border_l(width: impl Length, color: Color) => ".border_l(1, cpui::Color::hex(0xe4e4e7))";
         border_dashed() => ".border(1, cpui::Color::hex(0xa1a1aa)).border_dashed()";
         border_dotted() => ".border(2, cpui::Color::hex(0xa1a1aa)).border_dotted()";
         border_solid() => ".border(1, cpui::Color::hex(0xe4e4e7)).border_dashed().border_solid()";

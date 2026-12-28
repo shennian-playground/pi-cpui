@@ -1164,7 +1164,13 @@ fn top_cell_web(
     icon_size: f32,
 ) -> bool {
     let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
+    // sidebar.css cell borders: new left+right, debug left, others right.
     let row = ui.row().h(36).gap(6).items_center().justify_center();
+    let row = match icon {
+        crate::icons::WebIcon::Plus => row.border_l(1, c(theme::BORDER())).border_r(1, c(theme::BORDER())),
+        crate::icons::WebIcon::Debug => row.border_l(1, c(theme::BORDER())),
+        _ => row.border_r(1, c(theme::BORDER())),
+    };
     let row = if disabled { row } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
     let row = if fixed_w > 0 {
         row.w(fixed_w)
@@ -1214,10 +1220,13 @@ fn top_cell_web_state(
     } else {
         theme::MUTED()
     };
-    let (_, resp) = ui
-        .column()
-        .w(fixed_w)
-        .h(36)
+    let cell = ui.column().w(fixed_w).h(36);
+    let cell = match icon {
+        crate::icons::WebIcon::Search => cell,
+        crate::icons::WebIcon::Clock => cell.border_l(1, c(theme::BORDER())),
+        _ => cell.border_r(1, c(theme::BORDER())),
+    };
+    let (_, resp) = cell
         .bg(c(if active { theme::SELECTED() } else { theme::PANEL() }))
         .hover(|s| {
             if disabled {
@@ -1621,6 +1630,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .gap(0)
         .items_center()
         .bg(c(theme::PANEL()))
+        .border_b(1, c(theme::BORDER()))
         .children_with_response(|ui| {
             // Sidebar header zone (sidebar.css .sidebar-header): brand
             // (mono 15/700, margin-left 7, padding 2 4), spacer, then
@@ -1636,7 +1646,6 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // sidebar css: new 68 wide incl 1px borders (12+12+6+24+12
                 // content 66); search 36 borderless; list-mode 36 incl
                 // border-left. No line after the last cell.
-                vsep(ui);
                 let (new_label, new_w) = if lay.sidebar_w < 208 { ("", 36) } else { ("新建", 66) };
                 if top_cell_web(ui, new_label, crate::icons::WebIcon::Plus, false, new_w, 12.0) {
                     shell.new_session();
@@ -1649,7 +1658,6 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         shell.search_query.clear();
                     }
                 }
-                vsep(ui);
                 if top_cell_web_active(ui, "", crate::icons::WebIcon::Clock, shell.list_recent, 36, 15.0) {
                     // sidebar.listRecent: projects <-> recent-by-date.
                     shell.list_recent = !shell.list_recent;
@@ -1667,7 +1675,6 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             if top_cell_web(ui, "", sidebar_toggle_icon, false, 35, sidebar_toggle_size) {
                 toggle_sidebar(shell, is_mobile);
             }
-            vsep(ui);
             if !is_mobile {
                 // The chat's actions, then the panels they open. A compact bar
                 // keeps the icons and drops the words.
@@ -1716,7 +1723,6 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         cell_w,
                         cell_icon_size,
                     );
-                    vsep(ui);
                     if clicked {
                         match label {
                             "完整历史" => shell.reload_history(),
@@ -1749,7 +1755,6 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             if shows_debug_button(true) {
                 // Debug: 36 outer incl its 1px left border (spacer sits
                 // before it; the cell is right-aligned).
-                vsep(ui);
                 if top_cell_web(ui, "", crate::icons::WebIcon::Debug, false, 35, 13.0) {
                     let toggle =
                         toggle_top_panel(active_top_panel(), TopPanel::Debug, is_mobile, false, false);
@@ -1865,7 +1870,6 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             // Right panel toggle (AppShell renderMainFileToggle): 36 outer
             // incl its 1px left border; open = bg-selected + text color.
-            vsep(ui);
             if top_cell_web(ui, "", crate::icons::WebIcon::PanelRight, false, 35, 16.0) {
                 shell.toggle_right_panel(is_mobile);
             }

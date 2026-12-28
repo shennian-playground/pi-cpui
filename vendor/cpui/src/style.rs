@@ -637,6 +637,9 @@ pub struct Style {
     pub radius: Corners,
     /// Border width and color.
     pub border: Option<(f32, Color)>,
+    /// Per-side borders (top, right, bottom, left), drawn over the background
+    /// inside the node's rect, like CSS border-top/right/bottom/left.
+    pub border_sides: [Option<(f32, Color)>; 4],
     /// Whether the border is solid, dashed or dotted.
     pub border_style: BorderStyle,
     /// Whether children are clipped to the node.
@@ -704,6 +707,7 @@ impl Default for Style {
             background: None,
             gradient: None,
             radius: Corners::all(0.0),
+            border_sides: [None; 4],
             border_style: BorderStyle::Solid,
             border: None,
             clip: false,
@@ -1952,6 +1956,30 @@ impl Style {
     /// ```
     pub fn border(mut self, width: impl Length, color: Color) -> Style {
         self.border = Some((width.px(), color));
+        self
+    }
+
+    /// A border on the top side only, like CSS `border-top`.
+    pub fn border_t(mut self, width: impl Length, color: Color) -> Style {
+        self.border_sides[0] = Some((width.px(), color));
+        self
+    }
+
+    /// A border on the right side only, like CSS `border-right`.
+    pub fn border_r(mut self, width: impl Length, color: Color) -> Style {
+        self.border_sides[1] = Some((width.px(), color));
+        self
+    }
+
+    /// A border on the bottom side only, like CSS `border-bottom`.
+    pub fn border_b(mut self, width: impl Length, color: Color) -> Style {
+        self.border_sides[2] = Some((width.px(), color));
+        self
+    }
+
+    /// A border on the left side only, like CSS `border-left`.
+    pub fn border_l(mut self, width: impl Length, color: Color) -> Style {
+        self.border_sides[3] = Some((width.px(), color));
         self
     }
 

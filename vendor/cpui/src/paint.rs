@@ -690,6 +690,19 @@ fn decorate(frame: &mut Frame<'_>, style: &Style, rect: Rect, clip: Rect, inside
     if let Some((w, color)) = border.filter(|_| solid.is_none()) {
         paint_broken_border(frame, rect, radius, (w, color, style.border_style), clip);
     }
+    // Per-side borders: whole-physical-pixel strips inside the rect edges.
+    for (side, side_border) in style.border_sides.iter().enumerate() {
+        if let Some((w, color)) = *side_border {
+            let w = line_width(w, scale);
+            let strip = match side {
+                0 => Rect { x: rect.x, y: rect.y, w: rect.w, h: w },
+                1 => Rect { x: rect.x + rect.w - w, y: rect.y, w, h: rect.h },
+                2 => Rect { x: rect.x, y: rect.y + rect.h - w, w: rect.w, h: w },
+                _ => Rect { x: rect.x, y: rect.y, w, h: rect.h },
+            };
+            frame.rect_clipped(strip, 0.0, color, clip);
+        }
+    }
 }
 
 /// The width of a solid border, which a gradient stays inside; dashes and dots are drawn over it.

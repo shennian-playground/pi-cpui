@@ -399,7 +399,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         Vec::new()
     };
 
-    let (_, sidebar_resp) = ui.column()
+    let (_, sidebar_resp) = ui.column().border_r(1, c(theme::BORDER()))
         .w(lay.sidebar_w)
         .layout_priority(10.0)
         .h_fill()

@@ -435,7 +435,7 @@ impl Shell {
 
     pub fn set_thinking(&mut self, level: &str) {
         if let Some(agent) = &self.agent {
-            let fields = vec![("level".to_string(), format!("\"{level}\""))];
+            let fields = format!("\"level\":{}", crate::lib::builtin_extensions::json_string(level));
             let _ = agent.send_command("set_thinking_level", &fields);
         }
         self.thinking_level = level.to_string();

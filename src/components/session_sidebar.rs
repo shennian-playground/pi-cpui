@@ -799,6 +799,23 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .truncate()
                                         .text_color(c(theme::MUTED()));
                                 });
+                            if item.hovered() {
+                                // sidebar.restore: hover chip overlays the
+                                // row end (no squeeze), click restores.
+                                let r = item.rect();
+                                let (_, restore) = ui.row().absolute()
+                                    .left((r.x + r.w - 52.0) as i32).top((r.y + 2.0) as i32)
+                                    .w(44).h(20).rounded(5).items_center().justify_center()
+                                    .bg(c(theme::PANEL())).border(1, c(theme::BORDER()))
+                                    .hover(|s| s.bg(c(theme::HOVER())))
+                                    .children_with_response(|ui| {
+                                        ui.text("恢复").text_size(11).text_color(c(theme::TEXT()));
+                                    });
+                                ui.tooltip(&restore, "恢复");
+                                if restore.clicked() {
+                                    shell.unarchive_session(&path);
+                                }
+                            }
                             crate::components::settings_pages::ptr(ui, &item); if item.clicked() {
                                 shell.unarchive_session(&path);
                             }

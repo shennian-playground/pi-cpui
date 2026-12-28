@@ -11,6 +11,7 @@ use crate::lib::session_tree::{row_height, SidebarLayout, SidebarRowKind, GROUP_
 
 thread_local! {
     static HOVERED_ROW: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static HOVERED_FILE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
 /// pi-web lib/file-tree-visibility.ts HIDDEN_NAMES (+ .pyc suffix);
@@ -1235,7 +1236,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .truncate()
                                         .text_color(c(theme::TEXT()));
                                 });
-                            if inner_resp.hovered() {
+                            if inner_resp.hovered() { HOVERED_FILE.with(|h| *h.borrow_mut() = full.clone()); }
+                            if HOVERED_FILE.with(|h| *h.borrow() == *full) {
                                 ui.row().absolute().right(4).top(0).h(24).gap(0).items_center()
                                     .bg(c(theme::HOVER()))
                                     .children(|ui| {
@@ -1301,6 +1303,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, icon, 14.0, c(theme::MUTED()));
                             ui.text(label).text_size(12).text_color(c(theme::MUTED()));
                         });
+                    ui.tooltip(&key, label);
                     crate::components::settings_pages::ptr(ui, &key); if key.clicked() {
                         shell.toggle_sidebar_panel(panel);
                     }

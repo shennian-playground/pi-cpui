@@ -2011,6 +2011,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             #[derive(Clone)]
             enum DRow { Msg(usize), Fold(usize, String, bool) }
             let mut drows: Vec<DRow> = Vec::new();
+            let mut written_map: std::collections::HashMap<usize, Vec<String>> = std::collections::HashMap::new();
             {
                 // Start at the turn boundary before the window, else a
                 // mid-turn window shows raw process rows plus the next
@@ -2026,6 +2027,29 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     while end < messages.len() && messages[end].role != crate::model::Role::User { end += 1; }
                     let final_idx = (user_idx + 1..end).rev().find(|j| messages[*j].role == crate::model::Role::Assistant && !messages[*j].text.trim().is_empty());
                     let live = end == messages.len() && (waiting || streaming);
+                    // TurnWrittenFiles: the finished turn's write/edit tool
+                    // rows (detail = path), deduped first-seen, resolved
+                    // against cwd; chips ride the final answer.
+                    if let Some(f) = final_idx {
+                        if !live {
+                            let mut files: Vec<String> = Vec::new();
+                            for m in &messages[user_idx + 1..end] {
+                                if m.role != crate::model::Role::Tool { continue; }
+                                let mut parts = m.text.splitn(3, '|');
+                                let (Some(name), Some(detail), Some(duration)) =
+                                    (parts.next(), parts.next(), parts.next()) else { continue };
+                                if duration == "\u{8fd0}\u{884c}\u{4e2d}" || detail.is_empty() { continue; }
+                                if !crate::lib::turn_written_files::is_write_or_edit(name) { continue; }
+                                let path = if detail.starts_with('/') {
+                                    detail.to_string()
+                                } else {
+                                    format!("{}/{detail}", shell.files_cwd())
+                                };
+                                if !files.contains(&path) { files.push(path); }
+                            }
+                            if !files.is_empty() { written_map.insert(f, files); }
+                        }
+                    }
                     match final_idx {
                         Some(f) if !live && f > user_idx + 1 => {
                             drows.push(DRow::Msg(user_idx));
@@ -2054,6 +2078,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             let win_len = drows.len();
             let fold_toggled_cell = std::cell::RefCell::new(Vec::new());
+            let open_file_cell = std::cell::RefCell::new(Vec::new());
             let total_msgs = messages.len();
             let list = if messages.is_empty() { None } else { Some(ui.list(win_len)
                 .estimated_row_height(36)
@@ -2090,8 +2115,13 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let own_model = if msg.model.is_empty() { &model_label } else { &msg.model };
                             let header_label = if msg.role == crate::model::Role::Tool && index > 0 && messages[index - 1].role == crate::model::Role::Tool { "" } else { own_model };
                             let process_label = String::new(); // fold header is DRow::Fold now
-                            if message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking, &process_label, lay.content_w, &msg.image) {
+                            let written: &[String] = written_map.get(&index).map(|v| &v[..]).unwrap_or(&[]);
+                            let (msg_toggled, open_path) = message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking, &process_label, lay.content_w, &msg.image, written);
+                            if msg_toggled {
                                 toggled_cell.borrow_mut().push(index);
+                            }
+                            if let Some(path) = open_path {
+                                open_file_cell.borrow_mut().push(path);
                             }
                         });
                         ui.spacer();
@@ -2133,6 +2163,9 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
             }
             toggled.extend(toggled_cell.into_inner());
+            for path in open_file_cell.into_inner() {
+                shell.open_file(&path);
+            }
             for user_idx in fold_toggled_cell.into_inner() {
                 if !shell.expanded_turns.remove(&user_idx) {
                     shell.expanded_turns.insert(user_idx);

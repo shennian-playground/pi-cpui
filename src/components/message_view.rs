@@ -3943,15 +3943,15 @@ impl Json {
 
 /// One message row: the user's bubble, the assistant's header and blocks, a
 /// tool card. Returns whether the tool card was clicked to expand.
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str) -> bool {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String]) -> (bool, Option<String>) {
     match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms, content_w);
-            false
+            (false, None)
         }
         Role::Assistant => {
-            assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking, process_label);
-            false
+            let open = assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking, process_label, written_files, content_w);
+            (false, open)
         }
         Role::Tool => {
             // The toolcall lives inside an assistant entry in pi-web,
@@ -3977,7 +3977,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                     }
                 }
             });
-            toggled
+            (toggled, None)
         }
     }
 }
@@ -4080,7 +4080,12 @@ thread_local! {
 }
 
 /// The assistant's bubble: its header line, its markdown, its stats line.
-fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str, process_label: &str) {
+fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str, process_label: &str, written_files: &[String], content_w: i32) -> Option<String> {
+    thread_local! {
+        static COPIED: std::cell::RefCell<(String, std::time::Instant)> =
+            std::cell::RefCell::new((String::new(), std::time::Instant::now()));
+    }
+    let mut open_file: Option<String> = None;
     ui.column().w_fill().gap(4).children(|ui| {
         // AssistantMessageHeader: 11px dim, min-height 1.5em+2, mb 4.
         // Display name is provider/model (drop a routing prefix).
@@ -4133,6 +4138,90 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             }
         }
         markdown::render(ui, &text_block_content(text));
+        // TurnWrittenFiles (TurnWrittenFiles.tsx): chips of the files this
+        // turn wrote, flex-wrap gap 6 marginTop 6; chip mono 12 on
+        // --bg-subtle, border, radius 6; open button padding 2 6 2 8 gap 4
+        // with a 12px file icon; copy button w22 with a left border.
+        if !written_files.is_empty() {
+            let subtle = if theme::is_dark() {
+                cpui::Color::hex(0xffffff).alpha(0.04)
+            } else {
+                cpui::Color::hex(0x000000).alpha(0.03)
+            };
+            let chip_w = |path: &str| -> i32 {
+                let name = path.rsplit('/').next().unwrap_or(path);
+                8 + 12 + 4 + (name.chars().count() as i32) * 7 + 6 + 22 + 2
+            };
+            let mut rows: Vec<Vec<&String>> = vec![Vec::new()];
+            let mut row_w = 0;
+            for path in written_files {
+                let w = chip_w(path);
+                if row_w > 0 && row_w + 6 + w > content_w {
+                    rows.push(Vec::new());
+                    row_w = 0;
+                }
+                if row_w > 0 { row_w += 6; }
+                row_w += w;
+                rows.last_mut().unwrap().push(path);
+            }
+            ui.column().mt(6).gap(6).children(|ui| {
+                for row in rows {
+                    ui.row().gap(6).items_center().children(|ui| {
+                        for path in row {
+                            let name = path.rsplit('/').next().unwrap_or(path).to_string();
+                            ui.row().items_center().rounded(6)
+                                .border(1, c(theme::BORDER())).bg(subtle)
+                                .children(|ui| {
+                                    let (_, open_resp) = ui.row().pl(8).pr(6).py(2)
+                                        .gap(4).items_center()
+                                        .children_with_response(|ui| {
+                                            crate::icons::draw(ui, crate::icons::WebIcon::File, 12.0, c(theme::MUTED()));
+                                            ui.text(name.clone()).text_size(12).mono()
+                                                .text_color(c(theme::TEXT()));
+                                        });
+                                    crate::components::settings_pages::ptr(ui, &open_resp);
+                                    ui.tooltip(&open_resp, path.clone());
+                                    if open_resp.clicked() {
+                                        open_file = Some(path.clone());
+                                    }
+                                    let copied = COPIED.with(|cell| {
+                                        let (p, at) = &*cell.borrow();
+                                        p == path && at.elapsed().as_millis() < 1500
+                                    });
+                                    let (_, copy_resp) = ui.row().w(22).py(2)
+                                        .justify_center().items_center()
+                                        .border_l(1, c(theme::BORDER()))
+                                        .children_with_response(|ui| {
+                                            if copied {
+                                                crate::icons::draw(ui, crate::icons::WebIcon::Check, 11.0, c(theme::ACCENT()));
+                                            } else {
+                                                crate::icons::draw(ui, crate::icons::WebIcon::Copy, 11.0, c(theme::DIM()));
+                                            }
+                                        });
+                                    crate::components::settings_pages::ptr(ui, &copy_resp);
+                                    ui.tooltip(&copy_resp, if copied { "已复制路径" } else { "复制路径" });
+                                    if copy_resp.clicked() {
+                                        COPIED.with(|cell| *cell.borrow_mut() =
+                                            (path.clone(), std::time::Instant::now()));
+                                        let text = path.clone();
+                                        std::thread::spawn(move || {
+                                            use std::io::Write;
+                                            if let Ok(mut child) = std::process::Command::new("xclip")
+                                                .args(["-selection", "clipboard"])
+                                                .stdin(std::process::Stdio::piped()).spawn() {
+                                                if let Some(stdin) = child.stdin.as_mut() {
+                                                    let _ = stdin.write_all(text.as_bytes());
+                                                }
+                                                let _ = child.wait();
+                                            }
+                                        });
+                                    }
+                                });
+                        }
+                    });
+                }
+            });
+        }
         // Stats line (MessageView formatUsage): up/down/R counts at
         // 11px dim, the timestamp right at 10px.
         let mut parts: Vec<String> = Vec::new();
@@ -4153,6 +4242,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             ui.text(&format_message_time(timestamp_ms)).text_size(10).text_color(c(theme::DIM()));
         });
     });
+    open_file
 }
 
 /// pi-web formatTime: today HH:MM, else "M月D日 HH:MM" (zh short date).

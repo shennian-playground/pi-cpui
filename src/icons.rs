@@ -47,6 +47,7 @@ pub enum WebIcon {
     External,
     MoreDots,
     Check,
+    Copy,
     File,
     Models,
     Skills,
@@ -399,6 +400,11 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         }
         WebIcon::Check => {
             poly(p, k, S, color, &[(20.0, 6.0), (9.0, 17.0), (4.0, 12.0)], false);
+        }
+        WebIcon::Copy => {
+            // SidebarIcons CopyIcon: rect 9 9 13 13 rx2 + back sheet path.
+            rrect(p, k, S, color, 9.0, 9.0, 13.0, 13.0, 2.0);
+            poly(p, k, S, color, &[(5.0, 15.0), (4.0, 15.0), (4.0, 4.0), (15.0, 4.0), (15.0, 5.0)], false);
         }
         WebIcon::MoreDots => {
             // AppShell mobile more: 3 filled dots r1.5 at x 5/12/19 y12.

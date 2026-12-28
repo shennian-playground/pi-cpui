@@ -1614,8 +1614,8 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
                     ui, msg.role, &msg.text, expanded, header,
                     msg.input_tokens, msg.output_tokens, msg.cache_read,
                     msg.timestamp_ms, &msg.tool_output, &msg.thinking, "",
-                    content_w, &msg.image,
-                ) {
+                    content_w, &msg.image, &[],
+                ).0 {
                     toggled.push(index);
                 }
                 if let Some(label) = folds.get(&index) {

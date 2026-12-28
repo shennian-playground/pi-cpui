@@ -519,8 +519,8 @@ pub fn fill_model_info(cfg: &mut CfgState) -> String {
         }
     }
     let Ok(text) = std::fs::read_to_string(&cache) else { return "填入失败：无目录缓存".to_string() };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return "填入失败：目录解析失败".to_string() };
-    let entries = crate::lib::model_catalog::flatten_models_dev(&v);
+    let Ok(v) = crate::lib::jsonc::parse_jsonc_config(&text) else { return "填入失败：目录解析失败".to_string() };
+    let entries = crate::lib::model_catalog::flatten_models_dev_catalog(&v);
     let id = cfg.texts.get("model:sel:ID").cloned().unwrap_or_default();
     let (provider_hint, base_url) = cfg.texts.get("model:selected").cloned()
         .and_then(|sel| sel.split_once('/').map(|(p, _)| p.to_string()))
@@ -531,7 +531,7 @@ pub fn fill_model_info(cfg: &mut CfgState) -> String {
                 .unwrap_or_default();
             (prov, base)
         }).unwrap_or_default();
-    let rec = crate::lib::model_catalog::recommend(&entries, &id, &provider_hint, &base_url);
+    let rec = crate::lib::model_catalog::recommend_model_catalog_preset(&entries, &id, &provider_hint, &base_url);
     if rec.exact_matches == 0 {
         return format!("models.dev 无 {id} 的精确记录");
     }
@@ -546,10 +546,11 @@ pub fn fill_model_info(cfg: &mut CfgState) -> String {
     if let Some(name) = &rec.preset.name { set_empty(cfg, "Name", name.clone()); }
     if let Some(n) = rec.preset.context_window { set_empty(cfg, "contextWindow", format!("{}", n as i64)); }
     if let Some(n) = rec.preset.max_tokens { set_empty(cfg, "maxTokens", format!("{}", n as i64)); }
-    if let Some(cost) = rec.preset.cost {
-        for (i, k) in ["cost:input", "cost:output", "cost:cacheRead", "cost:cacheWrite"].iter().enumerate() {
-            set_empty(cfg, k, format!("{}", cost[i]));
-        }
+    if let Some(cost) = &rec.preset.cost {
+        set_empty(cfg, "cost:input", format!("{}", cost.input));
+        set_empty(cfg, "cost:output", format!("{}", cost.output));
+        set_empty(cfg, "cost:cacheRead", format!("{}", cost.cache_read));
+        set_empty(cfg, "cost:cacheWrite", format!("{}", cost.cache_write));
     }
     if let Some(r) = rec.preset.reasoning {
         cfg.values.insert("model:sel:reasoning", if r { 1.0 } else { 0.0 });
@@ -558,11 +559,11 @@ pub fn fill_model_info(cfg: &mut CfgState) -> String {
         cfg.values.insert("model:sel:image", if input.iter().any(|x| x == "image") { 1.0 } else { 0.0 });
     }
     let price_note = match &rec.price {
-        crate::lib::model_catalog::PriceRec::Reliable { method, support, total, .. } =>
-            format!("价格 {method}（{support}/{total}）"),
-        crate::lib::model_catalog::PriceRec::Unreliable { reason, support, total } =>
-            format!("价格不可靠 {reason}（{support}/{total}）未填"),
+        crate::lib::model_catalog::ModelCatalogPriceRecommendation::Reliable { method, support, total, .. } =>
+            format!("价格 {}（{support}/{total}）", method.as_str()),
+        crate::lib::model_catalog::ModelCatalogPriceRecommendation::Unreliable { reason, support, total } =>
+            format!("价格不可靠 {}（{support}/{total}）未填", reason.as_str()),
     };
     format!("已填入 {filled} 个字段（{} 匹配 {} 条，{price_note}，保存后生效）",
-        rec.metadata_method, rec.exact_matches)
+        rec.metadata_method.as_str(), rec.exact_matches)
 }

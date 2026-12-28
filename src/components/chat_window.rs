@@ -3263,10 +3263,15 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.text(&members_all.len().to_string()).text_size(11).text_color(c(theme::DIM()));
                         }
                         ui.spacer();
-                        ui.row().gap(6).items_center().children(|ui| {
+                        let (_, usage_resp) = ui.row().gap(6).items_center().children_with_response(|ui| {
                             ui.text("合计").text_size(11).text_color(c(theme::DIM()));
                             usage_line(ui);
                         });
+                        if usage_resp.hovered() {
+                            let (inp, out, cache, _c) = crate::lib::pi_rpc_events::file_stats(&root_path).unwrap_or_default();
+                            ui.text(&format!("总活跃 {duration} · 输入 {inp} · 输出 {out} · 缓存 {cache} · 总计 {total_tokens}"))
+                                .text_size(10).text_color(c(theme::DIM()));
+                        }
                     });
                 ui.row().w_fill().bg(c(theme::SELECTED())).border_l(2, c(theme::ACCENT()))
                     .border_b(1, c(theme::BORDER()))

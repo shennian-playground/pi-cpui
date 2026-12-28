@@ -24,6 +24,7 @@ pub struct TabAgent {
     pub client: PiRpcClient,
     pub conversation: ConversationState,
     pub input: String,
+    pub unread: bool,
 }
 
 pub struct Shell {
@@ -601,9 +602,16 @@ impl Shell {
             if changed {
                 self.messages = rows_to_messages(&self.conversation.rows);
             }
+            let active_agent = self.active_file_tab.clone().unwrap_or_default();
             for tab in &mut self.tab_agents {
+                let was_running = tab.conversation.agent_running;
                 while let Some(record) = tab.client.try_next_record() {
                     tab.conversation.apply(&record);
+                }
+                if active_agent == format!("agent:{}", tab.path) {
+                    tab.unread = false;
+                } else if was_running && !tab.conversation.agent_running {
+                    tab.unread = true;
                 }
             }
             return;
@@ -651,6 +659,13 @@ impl App for Shell {
         self.last = now;
         crate::frame_log::record(dt_dur);
         let __ui_t0 = std::time::Instant::now();
+        {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            static RESTORED: AtomicBool = AtomicBool::new(false);
+            if !RESTORED.swap(true, Ordering::SeqCst) {
+                self.restore_agent_tabs();
+            }
+        }
         if crate::config_watch::take_changed() {
             let section = self.cfg.section;
             self.cfg = crate::components::settings_pages::CfgState::load();
@@ -1030,8 +1045,24 @@ impl Shell {
         }
         self.active_file_tab = Some(id);
         self.right_panel_open = true;
+        self.persist_agent_tabs();
         if !self.tab_agents.iter().any(|t| t.path == path) {
-            if let Some(client) = spawn_agent_cwd(PiBinary::Pi, Some(self.cwd.clone())) {
+            // Side chats run only SIDE_TOOLS (side-session.ts); the source
+            // keeps the parent list in the request for prompt cache and cuts
+            // runnable tools via a policy extension — same runnable set here
+            // via pi's --tools allowlist.
+            let is_side = std::fs::read_to_string(path).map(|t| t.contains("\"pi-web:side\"")).unwrap_or(false);
+            let client = if is_side {
+                let options = PiRpcOptions {
+                    cwd: Some(self.cwd.clone()),
+                    extra_args: vec!["--tools".into(), "read,bash,powershell,grep,find,ls".into()],
+                    ..Default::default()
+                };
+                PiRpcClient::spawn(&PiBinary::Pi, &options).ok()
+            } else {
+                spawn_agent_cwd(PiBinary::Pi, Some(self.cwd.clone()))
+            };
+            if let Some(client) = client {
                 let fields = format!(
                     "\"sessionPath\":{}",
                     crate::lib::builtin_extensions::json_string(path)
@@ -1043,7 +1074,29 @@ impl Shell {
                     client,
                     conversation: ConversationState { rows, ..Default::default() },
                     input: String::new(),
+                    unread: false,
                 });
+            }
+        }
+    }
+
+    pub fn persist_agent_tabs(&mut self) {
+        let tabs: Vec<&str> = self.file_tabs.iter()
+            .filter_map(|t| t.strip_prefix("agent:")).collect();
+        let dir = crate::agent_dir();
+        let _ = std::fs::write(format!("{dir}/pi-cpui-agent-tabs.txt"), tabs.join("\n"));
+    }
+
+    pub fn restore_agent_tabs(&mut self) {
+        let dir = crate::agent_dir();
+        if let Ok(text) = std::fs::read_to_string(format!("{dir}/pi-cpui-agent-tabs.txt")) {
+            for path in text.lines().filter(|l| !l.trim().is_empty()) {
+                if std::path::Path::new(path).exists() {
+                    self.open_agent_tab(path);
+                }
+            }
+            if !self.tab_agents.is_empty() {
+                self.right_panel_open = true;
             }
         }
     }
@@ -1080,6 +1133,7 @@ impl Shell {
     pub fn close_file_tab(&mut self, path: &str) {
         if let Some(agent_path) = path.strip_prefix("agent:") {
             self.tab_agents.retain(|t| t.path != agent_path);
+            self.persist_agent_tabs();
         }
         let Some(index) = self.file_tabs.iter().position(|p| p == path) else { return };
         self.file_tabs.remove(index);

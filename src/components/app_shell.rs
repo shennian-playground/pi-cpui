@@ -1532,7 +1532,11 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, _panel_w: i32)
                 ui.column().gap(2).children(|ui| {
                     ui.text(if *is_user { "你" } else { "Agent" }).text_size(11).font_bold()
                         .text_color(c(theme::MUTED()));
-                    ui.text(text).text_size(12).text_color(c(theme::TEXT()));
+                    if *is_user {
+                        ui.text(text).text_size(12).text_color(c(theme::TEXT()));
+                    } else {
+                        crate::markdown::render(ui, text);
+                    }
                 });
             }
             if running {

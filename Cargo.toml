@@ -45,7 +45,7 @@ lto = false
 codegen-units = 16
 
 # Winc-style: deps optimized even in dev (their measured target 1.4->0.9GB,
-# test build 29->24s); own crate stays opt0 for fastest iteration.
+# test build 29->24s); own crate and deps opt-level 3 for max runtime speed.
 [profile.dev.package."*"]
 opt-level = 3
 debug = false

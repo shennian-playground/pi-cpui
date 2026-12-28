@@ -3196,14 +3196,20 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
                 shell.select_session(&root.clone());
             }
             ui.column().w(1).h(16).bg(c(theme::BORDER())).children(|_| {});
-            for member in &members {
-                let current = member.path == shell.selected_path;
-                let icon = if member.kind == "side" { crate::icons::WebIcon::MessagePlus } else { crate::icons::WebIcon::Bot };
-                if chip(ui, &member.title.clone(), icon, current) && !current {
-                    shell.select_session(&member.path.clone());
+            // Member chips scroll sideways (AgentMiniStrip scroller).
+            let mut clicked_member: Option<String> = None;
+            ui.scroll().flex_row().w_fill().h(34).gap(6).items_center().children(|ui| {
+                for member in &members {
+                    let current = member.path == shell.selected_path;
+                    let icon = if member.kind == "side" { crate::icons::WebIcon::MessagePlus } else { crate::icons::WebIcon::Bot };
+                    if chip(ui, &member.title.clone(), icon, current) && !current {
+                        clicked_member = Some(member.path.clone());
+                    }
                 }
+            });
+            if let Some(path) = clicked_member {
+                shell.select_session(&path);
             }
-            ui.spacer();
             ui.column().w(1).h(16).bg(c(theme::BORDER())).children(|_| {});
             let (_, lock_resp) = ui.column().w(24).h(24).items_center().justify_center()
                 .children_with_response(|ui| {

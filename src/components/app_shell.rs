@@ -1101,7 +1101,7 @@ pub fn minimap_toggle_unavailable(show_chat: bool, has_turns: bool) -> bool {
 // ── Top bar (CPUI view) ──
 
 fn vsep(ui: &mut Ui<'_>) {
-    ui.column().w(2).ml(-2).h(36).bg(c(theme::BORDER())).children(|_| {});
+    ui.column().w(3).ml(-3).h(36).bg(c(theme::BORDER())).children(|_| {});
 }
 
 /// One top-bar cell (sidebar.css .sidebar-tab/.sidebar-new-button and

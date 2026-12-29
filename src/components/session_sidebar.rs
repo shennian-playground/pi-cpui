@@ -431,7 +431,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .h(29)
                         .px(10)
                         .items_center()
-                        .rounded(7)
+                        .rounded(ROW_RADIUS)
                         .border(1, c(theme::BORDER()))
                         .bg(c(theme::BG()))
                         .children(|ui| {
@@ -533,7 +533,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .pr(0)
                         .gap(3)
                         .items_center()
-                        .rounded(7)
+                        .rounded(ROW_RADIUS)
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
                             crate::icons::draw(
@@ -599,7 +599,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // Project menu (groupMenuItems subset wired to
                         // existing shell ops; pin/rename/move/archive
                         // stay in TODO).
-                        ui.column().ml(6).mr(10).p(4).rounded(8)
+                        ui.column().ml(ROW_ML).mr(ROW_MR).p(4).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
                             .children(|ui| {
                                 for (label, action) in [("置顶项目", 5), ("重命名项目", 6), ("上移", 7), ("下移", 8), ("在文件中打开", 0), ("展开全部项目", 1), ("折叠全部项目", 2), ("归档 7 天前的会话", 9), ("归档全部会话", 10), ("查看已归档", 3), ("复制项目路径", 4), ("删除项目会话…", 11)] {
@@ -646,7 +646,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if let Some((rcwd, _)) = shell.group_rename.clone() {
                         if rcwd == group.cwd {
                             let mut name = shell.group_rename.as_ref().map(|(_, n)| n.clone()).unwrap_or_default();
-                            ui.row().ml(6).mr(10).h(30).items_center().gap(6).children(|ui| {
+                            ui.row().ml(ROW_ML).mr(ROW_MR).h(30).items_center().gap(6).children(|ui| {
                                 ui.text_input(&mut name).w_fill();
                                 let (_, ok) = ui.row().w(44).h(24).items_center().justify_center().rounded(6)
                                     .bg(c(theme::SELECTED())).children_with_response(|ui| {
@@ -670,7 +670,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     }
                     if shell.group_delete_confirm.as_deref() == Some(&group.cwd) {
-                        ui.column().ml(6).mr(10).p(8).gap(6).rounded(8)
+                        ui.column().ml(ROW_ML).mr(ROW_MR).p(8).gap(6).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG())).children(|ui| {
                                 ui.text(format!("删除 {} 的 {} 个会话文件？不可恢复。", group.name, group.rows.len()))
                                     .text_size(12).text_color(c(theme::TEXT()));
@@ -703,20 +703,16 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // selected bg + accent bar 3x14 at the left edge.
                         let mut row_response: Option<cpui::Response> = None;
                         let (_, response) = ui
-                            .stack()
-                            .h(28)
-                            .w_fill()
-                            .ml(6)
-                            .mr(10)
+                            .stack().h(ROW_H).w_fill().ml(ROW_ML).mr(ROW_MR)
                             .children_with_response(|ui| {
                                 let (_, inner) = ui.row()
-                                    .h(28)
+                                    .h(ROW_H)
                                     .w((lay.sidebar_w - 16).max(0))
                                     .pl(20)
                                     .pr(4)
                                     .gap(6)
                                     .items_center()
-                                    .rounded(7)
+                                    .rounded(ROW_RADIUS)
                                     .bg(c(if selected {
                                         theme::SELECTED()
                                     } else {
@@ -827,7 +823,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .mr(6)
                             .pl(20)
                             .items_center()
-                            .rounded(7)
+                            .rounded(ROW_RADIUS)
                             .hover(|s| s.bg(c(theme::HOVER())))
                             .children_with_response(|ui| {
                                 ui.text(&format!("显示更多（还有 {}）", group.rows.len() - limit))
@@ -852,7 +848,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .pr(4)
                     .gap(3)
                     .items_center()
-                    .rounded(7)
+                    .rounded(ROW_RADIUS)
                     .hover(|s| s.bg(c(theme::HOVER())))
                     .children_with_response(|ui| {
                         crate::icons::draw(ui, crate::icons::WebIcon::FolderOpen, 12.0, c(theme::DIM()));
@@ -876,7 +872,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .mr(6)
                             .pl(20)
                             .items_center()
-                            .rounded(7)
+                            .rounded(ROW_RADIUS)
                             .hover(|s| s.bg(c(theme::HOVER())))
                             .children_with_response(|ui| {
                                 ui.text(&cwd).text_size(11).truncate().text_color(c(theme::MUTED()));
@@ -887,7 +883,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                     // 自定义路径…: web DirectoryPicker panel.
                     let (_, custom) = ui.row().h(24).w_fill().ml(6).mr(6).pl(20)
-                        .items_center().rounded(7)
+                        .items_center().rounded(ROW_RADIUS)
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
                             ui.text("+ 自定义路径…").text_size(12).text_color(c(theme::DIM()));
@@ -907,7 +903,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .pr(4)
                         .gap(3)
                         .items_center()
-                        .rounded(7)
+                        .rounded(ROW_RADIUS)
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::Archive, 12.0, c(theme::DIM()));
@@ -937,7 +933,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .mr(6)
                                 .pl(20)
                                 .items_center()
-                                .rounded(7)
+                                .rounded(ROW_RADIUS)
                                 .hover(|s| s.bg(c(theme::HOVER())))
                                 .children_with_response(|ui| {
                                     ui.text(&title)
@@ -1232,7 +1228,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .w_fill()
                             .px(10)
                             .items_center()
-                            .rounded(7)
+                            .rounded(ROW_RADIUS)
                             .bg(c(theme::HOVER()))
                             .border(1, c(theme::BORDER()))
                             .children(|ui| {

@@ -14,7 +14,7 @@
 - [ ] 项目菜单全量（置顶/重命名/移动/归档旧会话/删除项目会话；hover +/… 与子集菜单已接）
 - [ ] 会话行 hover 残留复查（移出无残影）
 - [ ] 右面板工具栏 svg 图标/高亮/tab 拖拽/中键关/diff/预览/watch、开关 0.2s 动画、拖拽柄 hover 线
-- [ ] minimap 定位高亮/面板阴影/最近放大/轨道 scrub
+- [ ] minimap 当前回合定位高亮（activeIndex 随滚动位置；最近放大/scrub/面板阴影已接）
 
 ## 功能接线
 - [ ] thinking 星标点击真写全局 defaultThinkingLevel 桌面点验（隔离配置）

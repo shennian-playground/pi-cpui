@@ -77,17 +77,28 @@ pub fn minimap(
                 let height = ui.window_size().1 as i32;
                 let count = turns.len().max(1) as i32;
                 let gap = ((height - 36 - 48) / count).clamp(2, 50);
+                // Nearest node to pointer (ChatMinimap findNearestNode):
+                // scale 1.25 on hover; press-drag scrubs (jump nearest).
+                let nearest = ui.pointer().and_then(|(px, py)| {
+                    let vw = ui.window_size().0;
+                    if px < vw - theme::MINIMAP_W as f32 - 4.0 { return None; }
+                    let rel = py - 37.0 - 12.0;
+                    let idx = ((rel + gap as f32 / 2.0) / gap as f32).floor() as i32;
+                    if idx >= 0 && (idx as usize) < turns.len() { Some(idx as usize) } else { None }
+                });
                 for turn in 0..turns.len() {
+                    let is_nearest = nearest == Some(turn);
+                    let sz = if is_nearest { 10 } else { 8 };
                     let (_, resp) = ui
                         .column()
-                        .w(8)
-                        .h(8)
+                        .w(sz)
+                        .h(sz)
                         .rounded(2)
-                        .bg(c(0x2e2e2e))
-                        .border(1, c(0x575757))
+                        .bg(c(if is_nearest { 0x4a4a4a } else { 0x2e2e2e }))
+                        .border(1, c(if is_nearest { 0x8a8a8a } else { 0x575757 }))
                         .children_with_response(|_| {});
                     crate::components::settings_pages::ptr(ui, &resp);
-                    if resp.clicked() {
+                    if resp.clicked() || (resp.pressed() && is_nearest) {
                         action = Some(MinimapAction::Jump(turn));
                     }
                     if turn + 1 < turns.len() {
@@ -149,6 +160,7 @@ pub fn minimap(
                 .h(win_h - 37)
                 .bg(c(theme::BG()))
                 .border(1, c(theme::BORDER()))
+                .shadow(26, 0, cpui::Color::hex(0x000000).alpha(0.07))
                 .children_with_response(|ui| {
                     let clicked = std::cell::RefCell::new(None);
                     ui.list(rows)

@@ -704,6 +704,129 @@ pub fn render_classic_project_menu(
     action
 }
 
+/// Actions of the classic worktree menu (ProjectWorktreePicker worktree
+/// menu): switch checkout, open the create form, submit/cancel it.
+pub enum WorktreeMenuAction {
+    Pick(String),
+    NewWorktree,
+    Create,
+    Cancel,
+}
+
+/// The classic worktree menu (sidebar-menu is-classic): rows with a 10px
+/// check slot (accent on the current checkout), mono 11px branch or display
+/// path, 10px dim "主分支" note on the main checkout, bottom border, then the
+/// "新建 worktree…" row with Plus, and the create form below the list when
+/// open (input border accent, mono 11, Create/Cancel 23px pills, danger
+/// error line).
+pub fn render_classic_worktree_menu(
+    ui: &mut cpui::Ui<'_>,
+    worktrees: &[crate::lib::worktree::WorktreeInfo],
+    current_path: Option<&str>,
+    home_dir: Option<&str>,
+    menu_w: i32,
+    create_open: bool,
+    branch: &mut String,
+    error: &str,
+    busy: bool,
+) -> Option<WorktreeMenuAction> {
+    use crate::icons::{self, WebIcon};
+    use crate::theme;
+    let inner_w = (menu_w - 2).max(0);
+    let mut action: Option<WorktreeMenuAction> = None;
+    for worktree in worktrees {
+        let checked = current_path == Some(worktree.path.as_str());
+        let label = worktree_item_label(true, worktree.branch.as_deref(), &worktree.path, home_dir, "");
+        let note = worktree_item_note(true, worktree.is_main);
+        let note_w = if note.is_some() { 38 } else { 0 };
+        let label_w = (inner_w - 20 - 10 - 7 - note_w).max(0);
+        let (_, item) = ui.row().w(inner_w).h(32).px(10).gap(7).items_center()
+            .border_b(1, theme::c(theme::BORDER()))
+            .hover(|s| s.bg(theme::c(theme::HOVER())))
+            .children_with_response(|ui| {
+                ui.row().w(10).justify_center().children(|ui| {
+                    if checked {
+                        icons::draw(ui, WebIcon::Check, 10.0, theme::c(theme::ACCENT()));
+                    }
+                });
+                let color = if checked { theme::TEXT() } else { theme::MUTED() };
+                ui.text(label.as_str()).w(label_w).text_size(11).mono().truncate()
+                    .text_color(theme::c(color));
+                if let Some(note) = note {
+                    let label = crate::lib::lib_i18n_messages_zh_cn::message(note).unwrap_or(note);
+                    ui.text(label).text_size(10).text_color(theme::c(theme::DIM()));
+                }
+            });
+        crate::components::settings_pages::ptr(ui, &item);
+        ui.tooltip(&item, worktree.path.as_str());
+        if item.clicked() && !checked {
+            action = Some(WorktreeMenuAction::Pick(worktree.path.clone()));
+        }
+    }
+    if !create_open {
+        let (_, item) = ui.row().w(inner_w).h(32).px(10).gap(7).items_center()
+            .hover(|s| s.bg(theme::c(theme::HOVER())))
+            .children_with_response(|ui| {
+                ui.row().w(10).justify_center().children(|ui| {
+                    icons::draw(ui, WebIcon::Plus, 10.0, theme::c(theme::MUTED()));
+                });
+                ui.text("新建 worktree…").text_size(11).truncate()
+                    .text_color(theme::c(theme::MUTED()));
+            });
+        crate::components::settings_pages::ptr(ui, &item);
+        if item.clicked() {
+            action = Some(WorktreeMenuAction::NewWorktree);
+        }
+    } else {
+        let form_w = (inner_w - 16).max(0);
+        ui.column().w(inner_w).px(8).py(6).gap(0).children(|ui| {
+            ui.row().w(form_w).h(27).px(8).items_center().rounded(5)
+                .border(1, theme::c(theme::ACCENT()))
+                .bg(theme::c(theme::BG()))
+                .children(|ui| {
+                    let submitted = ui.text_input(branch).unframed()
+                        .w((form_w - 18).max(30)).mono()
+                        .placeholder("分支名称").submitted();
+                    if submitted && !busy && !branch.trim().is_empty() {
+                        action = Some(WorktreeMenuAction::Create);
+                    }
+                });
+            ui.row().w(form_w).mt(5).gap(5).children(|ui| {
+                let btn_w = ((form_w - 5) / 2).max(30);
+                let can_create = !busy && !branch.trim().is_empty();
+                let (_, create_btn) = ui.row().w(btn_w).h(23).items_center().justify_center()
+                    .rounded(5)
+                    .border(1, theme::c(if can_create { theme::ACCENT() } else { theme::BORDER() }))
+                    .bg(theme::c(if can_create { theme::ACCENT() } else { theme::PANEL() }))
+                    .children_with_response(|ui| {
+                        ui.text(if busy { "创建中…" } else { "创建" }).text_size(11)
+                            .font_semibold()
+                            .text_color(theme::c(if can_create { 0x182234 } else { theme::DIM() }));
+                    });
+                crate::components::settings_pages::ptr(ui, &create_btn);
+                if create_btn.clicked() && can_create {
+                    action = Some(WorktreeMenuAction::Create);
+                }
+                let (_, cancel_btn) = ui.row().w(btn_w).h(23).items_center().justify_center()
+                    .rounded(5).border(1, theme::c(theme::BORDER()))
+                    .bg(theme::c(theme::HOVER()))
+                    .children_with_response(|ui| {
+                        ui.text("取消").text_size(11).text_color(theme::c(theme::MUTED()));
+                    });
+                crate::components::settings_pages::ptr(ui, &cancel_btn);
+                if cancel_btn.clicked() {
+                    action = Some(WorktreeMenuAction::Cancel);
+                }
+            });
+            if !error.is_empty() {
+                ui.text(error).mt(5).w(form_w).text_size(11).line_height(14.85)
+                    .text_color(theme::c(theme::DANGER()));
+            }
+        });
+    }
+    action
+}
+
 // `useImperativeHandle`/`useId`, `SidebarMenu` and `SidebarIcons`,
 #[cfg(test)]
 mod tests {

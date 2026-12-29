@@ -31,6 +31,7 @@ pub enum WebIcon {
     Folder,
     FolderPlus,
     FolderOpen,
+    Branch,
     Archive,
     Terminal,
     Upload,
@@ -275,6 +276,13 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         }
         WebIcon::ChevronRight => {
             poly(p, k, S, color, &[(9.0, 6.0), (15.0, 12.0), (9.0, 18.0)], false);
+        }
+        WebIcon::Branch => {
+            // SidebarIcons BranchIcon.
+            line(p, k, S, color, (6.0, 3.0), (6.0, 15.0));
+            circle(p, k, S, color, 18.0, 6.0, 3.0);
+            circle(p, k, S, color, 6.0, 18.0, 3.0);
+            svg(p, k, S, color, "M18 9a9 9 0 0 1-9 9");
         }
         WebIcon::Folder => {
             // M3 8a2 2 0 0 1 2-2h3.4l1.9 1.9H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z

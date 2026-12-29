@@ -14,7 +14,6 @@
 
 ## 功能接线
 - [ ] 调试面板完整实现（web DebugPanel.tsx：本页面 SSE/轮询/Lease + 服务器连接/会话持有者/回收倒计时；现仅 fps/消息/排队占位）
-- [ ] hero 项目选择器 worktree（分支）按钮；切项目 draft/model 带过去与 web 对齐
 - [ ] 文件打开 modeHint diff / target 页行跳转 / sourceSessionId（非 chip 入口）
 - [ ] MCP OAuth 真授权人验（端点已通）
 - [ ] 拖拽快速移动桌面实测

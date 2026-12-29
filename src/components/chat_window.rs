@@ -1700,8 +1700,97 @@ pub fn context_usage_key(percent: Option<f64>, context_window: u64, tokens: Opti
 /// The hero project menu, rendered last in the chat stack so it paints
 /// over the composer (CPUI has no z-index; tree order is paint order).
 fn hero_project_panel(shell: &mut Shell, ui: &mut Ui<'_>, origin: (i32, i32)) {
-    if !shell.hero_project_menu_open { return; }
+    if !shell.hero_project_menu_open && !shell.hero_worktree_menu_open { return; }
     let hero_cwd = shell.files_cwd();
+    if shell.hero_worktree_menu_open {
+        let menu_w = crate::components::project_worktree_picker::picker_menu_width(
+            crate::components::project_worktree_picker::PickerLayout::Inline,
+            crate::components::project_worktree_picker::ProjectWorktreeControl::Worktree,
+            240.0,
+        ) as i32;
+        let rows_h = shell.worktrees.len() as i32 * 32
+            + if !shell.hero_worktree_create_open { 32 } else {
+                67 + if shell.hero_worktree_error.is_empty() { 0 } else { 20 }
+            };
+        let menu_h = rows_h + 2;
+        let mut px = shell.hero_worktree_rect.0 as i32 - origin.0;
+        let max_px = (ui.window_size().0 as i32 - origin.0 - menu_w - 8).max(8);
+        px = px.clamp(8, max_px);
+        let py = shell.hero_worktree_rect.1 as i32 + 30 - origin.1;
+        let mut outside = false;
+        if shell.hero_worktree_just_opened {
+            shell.hero_worktree_just_opened = false;
+        } else {
+            for (l, t, w, h) in [
+                (-3000, -3000, 6000, 3000 + py),
+                (-3000, py + menu_h, 6000, 3000),
+                (-3000, py, 3000 + px, menu_h),
+                (px + menu_w, py, 3000, menu_h),
+            ] {
+                let (_, strip) = ui.column().absolute().left(l).top(t).w(w).h(h)
+                    .children_with_response(|_| {});
+                if strip.clicked() { outside = true; }
+            }
+        }
+        if outside {
+            shell.hero_worktree_menu_open = false;
+            shell.hero_worktree_create_open = false;
+            shell.hero_worktree_branch.clear();
+            shell.hero_worktree_error.clear();
+            return;
+        }
+        if ui.key_pressed(cpui::Key::Escape) {
+            shell.hero_worktree_menu_open = false;
+            shell.hero_worktree_create_open = false;
+            shell.hero_worktree_branch.clear();
+            shell.hero_worktree_error.clear();
+            return;
+        }
+        let home = std::env::var("HOME").ok();
+        let worktrees = shell.worktrees.clone();
+        let current_path = shell.worktree_current_path.clone();
+        let create_open = shell.hero_worktree_create_open;
+        let busy = shell.hero_worktree_busy;
+        let error = shell.hero_worktree_error.clone();
+        let mut branch = std::mem::take(&mut shell.hero_worktree_branch);
+        let mut action = None;
+        ui.column().absolute().left(px).top(py).w(menu_w)
+            .rounded(8).border(1, c(theme::BORDER()))
+            .bg(c(theme::BG()))
+            .shadow(20, 6, cpui::Color::hex(0x000000).alpha(0.10))
+            .children(|ui| {
+                action = crate::components::project_worktree_picker::render_classic_worktree_menu(
+                    ui, &worktrees, current_path.as_deref(), home.as_deref(), menu_w,
+                    create_open, &mut branch, &error, busy);
+            });
+        shell.hero_worktree_branch = branch;
+        match action {
+            Some(crate::components::project_worktree_picker::WorktreeMenuAction::Pick(path)) => {
+                shell.hero_worktree_menu_open = false;
+                shell.hero_worktree_create_open = false;
+                if path != hero_cwd {
+                    shell.open_project(&path);
+                    shell.refresh_worktrees();
+                }
+            }
+            Some(crate::components::project_worktree_picker::WorktreeMenuAction::NewWorktree) => {
+                shell.hero_worktree_create_open = true;
+                shell.hero_worktree_branch.clear();
+                shell.hero_worktree_error.clear();
+            }
+            Some(crate::components::project_worktree_picker::WorktreeMenuAction::Cancel) => {
+                shell.hero_worktree_create_open = false;
+                shell.hero_worktree_branch.clear();
+                shell.hero_worktree_error.clear();
+            }
+            Some(crate::components::project_worktree_picker::WorktreeMenuAction::Create) => {
+                shell.create_hero_worktree();
+            }
+            None => {}
+        }
+        return;
+    }
+    if !shell.hero_project_menu_open { return; }
     let hero_projects = shell.project_roots();
     let menu_w = 260i32;
     let filter_extra = if hero_projects.len() >= crate::components::project_worktree_picker::PROJECT_FILTER_MIN_CHOICES_CLASSIC { 37 } else { 0 };
@@ -1857,6 +1946,23 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 }
                             }
                         }
+                        if shell.worktree_cwd != hero_cwd || !shell.worktree_loaded {
+                            shell.refresh_worktrees();
+                        }
+                        let show_worktree = shell.worktree_is_top_level && !shell.worktrees.is_empty();
+                        let home_dir = std::env::var("HOME").ok();
+                        let current_wt = shell.worktree_current_path.as_deref()
+                            .and_then(|path| shell.worktrees.iter().find(|w| w.path == path));
+                        let wt_branch = current_wt.and_then(|w| w.branch.clone())
+                            .or_else(|| shell.worktree_branch.clone());
+                        let wt_is_linked = current_wt.map(|w| !w.is_main).unwrap_or(false);
+                        let wt_label = crate::components::project_worktree_picker::worktree_button_label(
+                            wt_branch.as_deref(), shell.worktree_current_path.as_deref(),
+                            home_dir.as_deref());
+                        let wt_title = match shell.worktree_current_path.as_deref() {
+                            Some(path) => format!("Worktree：{path}"),
+                            None => "切换 worktree".to_string(),
+                        };
                         let (_, ctx_resp) = ui.row().w_fill().ml(-6).h(28).items_center()
                             .children_with_response(|ui| {
                                 ui.stack().children(|ui| {
@@ -1880,16 +1986,50 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     if proj_resp.clicked() {
                                         shell.hero_project_menu_open = !shell.hero_project_menu_open;
                                         shell.hero_project_just_opened = shell.hero_project_menu_open;
+                                        shell.hero_worktree_menu_open = false;
                                         if !shell.hero_project_menu_open {
                                             shell.hero_project_filter.clear();
                                         }
                                     }
-                                    if shell.hero_project_menu_open
-                                        && ui.key_pressed(cpui::Key::Escape) {
-                                        shell.hero_project_menu_open = false;
-                                        shell.hero_project_filter.clear();
-                                    }
                                 });
+                                if show_worktree {
+                                    ui.stack().children(|ui| {
+                                        let btn = ui.row().h(26).px(6).gap(4).items_center().rounded(6);
+                                        let btn = if shell.hero_worktree_menu_open {
+                                            btn.bg(c(theme::HOVER()))
+                                        } else {
+                                            btn.hover(|s| s.bg(c(theme::HOVER())))
+                                        };
+                                        let (_, wt_resp) = btn.children_with_response(|ui| {
+                                            crate::icons::draw(ui, crate::icons::WebIcon::Branch, 11.0,
+                                                c(if wt_is_linked { theme::ACCENT() } else { theme::DIM() }));
+                                            ui.text(&wt_label).text_size(12).mono()
+                                                .truncate().text_color(c(theme::DIM()));
+                                            crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 9.0, c(theme::DIM()));
+                                        });
+                                        crate::geom::record("hero_worktree", wt_resp.rect());
+                                        shell.hero_worktree_rect = (wt_resp.rect().x, wt_resp.rect().y);
+                                        crate::components::settings_pages::ptr(ui, &wt_resp);
+                                        ui.tooltip(&wt_resp, wt_title.clone());
+                                        if wt_resp.clicked() {
+                                            shell.hero_worktree_menu_open = !shell.hero_worktree_menu_open;
+                                            shell.hero_worktree_just_opened = shell.hero_worktree_menu_open;
+                                            shell.hero_project_menu_open = false;
+                                            shell.hero_worktree_create_open = false;
+                                            shell.hero_worktree_branch.clear();
+                                            shell.hero_worktree_error.clear();
+                                        }
+                                    });
+                                }
+                                if (shell.hero_project_menu_open || shell.hero_worktree_menu_open)
+                                    && ui.key_pressed(cpui::Key::Escape) {
+                                    shell.hero_project_menu_open = false;
+                                    shell.hero_project_filter.clear();
+                                    shell.hero_worktree_menu_open = false;
+                                    shell.hero_worktree_create_open = false;
+                                    shell.hero_worktree_branch.clear();
+                                    shell.hero_worktree_error.clear();
+                                }
                             });
                         crate::geom::record("hero_context", ctx_resp.rect());
                     });

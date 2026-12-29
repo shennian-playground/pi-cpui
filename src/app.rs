@@ -105,6 +105,20 @@ pub struct Shell {
     pub dir_picker_create_error: Option<String>,
     pub dir_picker_last: String,
     pub hero_project_just_opened: bool,
+    // Hero worktree switcher (ProjectWorktreePicker worktree button/menu).
+    pub worktree_cwd: String,
+    pub worktree_loaded: bool,
+    pub worktree_branch: Option<String>,
+    pub worktree_current_path: Option<String>,
+    pub worktree_is_top_level: bool,
+    pub worktrees: Vec<crate::lib::worktree::WorktreeInfo>,
+    pub hero_worktree_menu_open: bool,
+    pub hero_worktree_just_opened: bool,
+    pub hero_worktree_rect: (f32, f32),
+    pub hero_worktree_create_open: bool,
+    pub hero_worktree_branch: String,
+    pub hero_worktree_error: String,
+    pub hero_worktree_busy: bool,
     pub thinking_menu_just_opened: bool,
     pub tool_menu_just_opened: bool,
     pub models: Vec<(String, String)>,
@@ -247,6 +261,19 @@ impl Default for Shell {
             dir_picker_create_error: None,
             dir_picker_last: String::new(),
             hero_project_just_opened: false,
+            worktree_cwd: String::new(),
+            worktree_loaded: false,
+            worktree_branch: None,
+            worktree_current_path: None,
+            worktree_is_top_level: false,
+            worktrees: Vec::new(),
+            hero_worktree_menu_open: false,
+            hero_worktree_just_opened: false,
+            hero_worktree_rect: (0.0, 0.0),
+            hero_worktree_create_open: false,
+            hero_worktree_branch: String::new(),
+            hero_worktree_error: String::new(),
+            hero_worktree_busy: false,
             thinking_menu_just_opened: false,
             tool_menu_just_opened: false,
             models: Vec::new(),
@@ -300,10 +327,19 @@ fn spawn_agent(binary: PiBinary) -> Option<PiRpcClient> {
 }
 
 fn spawn_agent_cwd(binary: PiBinary, cwd: Option<String>) -> Option<PiRpcClient> {
+    spawn_agent_cwd_with(binary, cwd, None, None)
+}
+
+fn spawn_agent_cwd_with(
+    binary: PiBinary,
+    cwd: Option<String>,
+    provider: Option<String>,
+    model: Option<String>,
+) -> Option<PiRpcClient> {
     let options = PiRpcOptions {
         cwd,
-        model: std::env::var("PI_CPUI_MODEL").ok(),
-        provider: std::env::var("PI_CPUI_PROVIDER").ok(),
+        model: model.or_else(|| std::env::var("PI_CPUI_MODEL").ok()),
+        provider: provider.or_else(|| std::env::var("PI_CPUI_PROVIDER").ok()),
         ..Default::default()
     };
     PiRpcClient::spawn(&binary, &options).ok()
@@ -467,8 +503,115 @@ impl Shell {
         self.cwd = cwd.to_string();
         self.conversation = ConversationState::default();
         self.stats = None;
-        self.agent = spawn_agent_cwd(PiBinary::Pi, Some(cwd.to_string()));
-        self.model_label.clear();
+        // Carry the composer's draft and model pick over the project switch
+        // (NewSessionContextBar keeps draft/model picks when the composer
+        // remounts in the new folder).
+        let keep_provider = if self.model_provider.is_empty() { None } else { Some(self.model_provider.clone()) };
+        let keep_model = if self.model_id.is_empty() { None } else { Some(self.model_id.clone()) };
+        self.agent = spawn_agent_cwd_with(PiBinary::Pi, Some(cwd.to_string()), keep_provider, keep_model);
+        self.worktree_loaded = false;
+        self.hero_worktree_menu_open = false;
+        self.hero_worktree_create_open = false;
+        self.hero_worktree_error.clear();
+        self.hero_worktree_branch.clear();
+    }
+
+    /// Resolve the cwd's project identity and worktrees with git (worktree.ts
+    /// listWorktrees / resolveProject): top-level only, missing worktrees
+    /// dropped, first remaining is main. Cached until cwd changes or a
+    /// switch/create reloads it.
+    pub fn refresh_worktrees(&mut self) {
+        let cwd = self.files_cwd();
+        let run_git = |args: &[&str]| -> Option<String> {
+            let out = std::process::Command::new("git")
+                .arg("-C").arg(&cwd).args(args)
+                .output().ok()?;
+            if !out.status.success() { return None; }
+            Some(String::from_utf8_lossy(&out.stdout).into_owned())
+        };
+        let branch = run_git(&["rev-parse", "--abbrev-ref", "HEAD"])
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty() && s != "HEAD");
+        let toplevel = run_git(&["rev-parse", "--show-toplevel"])
+            .map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let real = |path: &str| std::fs::canonicalize(path)
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|_| path.to_string());
+        let real_cwd = real(&cwd);
+        let is_top = toplevel.as_deref().map(|t| real(t) == real_cwd).unwrap_or(false);
+        let mut worktrees: Vec<crate::lib::worktree::WorktreeInfo> = Vec::new();
+        let mut current_path: Option<String> = None;
+        if is_top {
+            if let Some(out) = run_git(&["worktree", "list", "--porcelain"]) {
+                let mut registered = crate::lib::worktree::parse_porcelain_worktrees(&out);
+                crate::lib::worktree::mark_missing_worktrees(&mut registered, |p| {
+                    std::path::Path::new(p).exists()
+                });
+                worktrees = crate::lib::worktree::list_worktrees_from_registered(registered);
+                current_path = crate::lib::worktree::find_current_worktree_path(
+                    &worktrees, &cwd,
+                    |a, b| real(a) == real(b),
+                    |p| real(p),
+                );
+            }
+        }
+        self.worktrees = worktrees;
+        self.worktree_branch = branch;
+        self.worktree_current_path = current_path;
+        self.worktree_is_top_level = is_top;
+        self.worktree_cwd = cwd;
+        self.worktree_loaded = true;
+    }
+
+    /// Create a worktree checkout from the hero's worktree menu
+    /// (addWorktree): validate branch, reject an existing folder/branch in
+    /// use, git worktree add (reusing an existing branch, else -b, preferring
+    /// refs/remotes/origin/<branch>), then open the new checkout.
+    pub fn create_hero_worktree(&mut self) {
+        if self.hero_worktree_busy { return; }
+        let trimmed = match crate::lib::worktree::validate_branch_name(&self.hero_worktree_branch) {
+            Ok(branch) => branch,
+            Err(error) => { self.hero_worktree_error = error; return; }
+        };
+        let current_cwd = self.files_cwd();
+        let project_root = self.worktrees.iter().find(|w| w.is_main)
+            .map(|w| w.path.clone()).unwrap_or_else(|| current_cwd.clone());
+        let suffix = std::env::var(crate::lib::worktree::WORKTREE_BASE_SUFFIX_ENV).ok();
+        let base = crate::lib::worktree::resolve_worktree_base_dir(&project_root, suffix.as_deref());
+        let dir_name = crate::lib::worktree::sanitize_branch_for_dir(&trimmed);
+        let path = format!("{}/{}", base.trim_end_matches('/'), dir_name);
+        if let Some(holder) = self.worktrees.iter().find(|w| w.branch.as_deref() == Some(trimmed.as_str())) {
+            self.hero_worktree_error = format!("分支「{trimmed}」已在 {} 检出。", holder.path);
+            return;
+        }
+        if std::path::Path::new(&path).exists() {
+            self.hero_worktree_error = crate::lib::worktree::worktree_path_exists_error(&path);
+            return;
+        }
+        let git_ok = |args: &[&str]| -> bool {
+            std::process::Command::new("git").arg("-C").arg(&project_root)
+                .args(args).output().map(|o| o.status.success()).unwrap_or(false)
+        };
+        let branch_exists = git_ok(&["show-ref", "--verify", "--quiet", &format!("refs/heads/{trimmed}")]);
+        let remote_tip_exists = !branch_exists && git_ok(&["show-ref", "--verify", "--quiet",
+            &format!("refs/remotes/origin/{trimmed}")]);
+        let _ = std::fs::create_dir_all(&base);
+        let args = crate::lib::worktree::worktree_add_args(&trimmed, &path, branch_exists, remote_tip_exists);
+        match std::process::Command::new("git").arg("-C").arg(&project_root).args(&args).output() {
+            Ok(out) if out.status.success() => {
+                self.hero_worktree_create_open = false;
+                self.hero_worktree_branch.clear();
+                self.hero_worktree_error.clear();
+                self.hero_worktree_menu_open = false;
+                self.open_project(&path);
+                self.refresh_worktrees();
+            }
+            Ok(out) => {
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                self.hero_worktree_error = if err.is_empty() { "创建 worktree 失败".to_string() } else { err };
+            }
+            Err(error) => { self.hero_worktree_error = format!("创建 worktree 失败：{error}"); }
+        }
     }
 
     /// DirectoryPicker (web components/DirectoryPicker.tsx): open at the

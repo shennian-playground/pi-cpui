@@ -2077,7 +2077,12 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             let stats_w = ((lay.width as i32) - lay.sidebar_w - 36 - actions_w - debug_w - 36)
                 .clamp(0, 340);
             if show_stats {
-            let (_, stats_resp) = ui.row().max_w(stats_w.max(0)).h_fill().px(12).gap(10).items_center().children_with_response(|ui| {
+            let stats_active = active_top_panel() == Some(TopPanel::Session);
+            let mut stats_row = ui.row().max_w(stats_w.max(0)).h_fill().px(12).gap(10).items_center();
+            if stats_active {
+                stats_row = stats_row.bg(c(theme::SELECTED())).border_t(2, c(theme::ACCENT()));
+            }
+            let (_, stats_resp) = stats_row.children_with_response(|ui| {
             if !is_mobile {
                 // pi-web renderSessionStatsButton desktop order:
                 // input, output, cacheRead, cost, context; 11px muted.
@@ -2144,6 +2149,10 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
             }
             });
+            if stats_resp.clicked() {
+                let toggle = toggle_top_panel(active_top_panel(), TopPanel::Session, is_mobile, false, false);
+                set_active_top_panel(toggle.panel);
+            }
             ui.tooltip(&stats_resp, "会话信息");
             }
             if is_mobile {

@@ -3896,22 +3896,25 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
 
 
 
-/// DebugPanel.tsx: header 调试 ●正常 + 复制 JSON; left 本页面
-/// (SSE chips / poll bars / stream + lease) and right 服务器
-/// (pages table + session groups with selected detail card).
+/// DebugPanel.tsx + app/debug-panel.css: header 8/16, body 10/16/12,
+/// page column 355 then server+sessions column (margin/padding-left 20,
+/// border-left). All text 11–12px: section titles 11/700, values 11 mono,
+/// rows 24px, idle bar 36x3, cards 4px radius.
 fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     let snap = debug_snapshot();
     ui.column().w_fill().bg(c(theme::PANEL())).border_b(1, c(theme::BORDER())).children(|ui| {
-        // header
-        ui.row().w_fill().h(50).px(16).gap(8).items_center()
+        // ── header ──
+        ui.row().w_fill().px(16).py(8).gap(12).items_center()
             .border_b(1, c(theme::BORDER())).children(|ui| {
-                ui.text("调试").text_size(15).font_bold().text_color(c(theme::TEXT()));
-                ui.text("●").text_size(11).text_color(c(0x22c55e));
-                ui.text("正常").text_size(13).text_color(c(theme::MUTED()));
+                ui.text("调试").text_size(12).font_bold().text_color(c(theme::TEXT()));
+                ui.row().gap(6).items_center().children(|ui| {
+                    ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
+                    ui.text("正常").text_size(12).text_color(c(theme::TEXT()));
+                });
                 ui.spacer();
-                let (_, cp) = ui.row().px(12).py(6).rounded(6).border(1, c(theme::BORDER()))
+                let (_, cp) = ui.row().px(8).py(2).rounded(4).border(1, c(theme::BORDER()))
                     .children_with_response(|ui| {
-                        ui.text("复制 JSON").text_size(13).text_color(c(theme::TEXT()));
+                        ui.text("复制 JSON").text_size(11).text_color(c(theme::MUTED()));
                     });
                 if cp.clicked() {
                     if let Some(j) = DEBUG_JSON.lock().unwrap().clone() {
@@ -3924,174 +3927,284 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                 }
             });
-        ui.row().w_fill().gap(0).items_start().children(|ui| {
-            // ── left: 本页面 ──
-            ui.column().w(420).px(16).py(14).gap(12).children(|ui| {
-                ui.text("本页面").text_size(14).font_bold().text_color(c(theme::TEXT()));
-                ui.row().h(22).gap(6).children(|ui| {
+        // ── body: page column | server + sessions column ──
+        ui.row().w_fill().items_start().px(16).pt(10).pb(12).children(|ui| {
+            // page column
+            ui.column().w(355).gap(8).children(|ui| {
+                ui.row().h(18).items_center().children(|ui| {
+                    ui.text("本页面").text_size(11).font_bold().text_color(c(theme::TEXT()));
+                });
+                // meter: 6 slots 32x18 gap 3
+                ui.row().gap(3).items_center().children(|ui| {
                     for i in 0..6 {
-                        let (_, chip) = ui.row().w(44).h(22).rounded(4)
-                            .items_center().justify_center()
-                            .bg(c(if i == 0 { 0x93c5fd } else { 0x262626 }))
-                            .border(1, c(theme::BORDER()))
-                            .children_with_response(|ui| {
-                                if i == 0 {
-                                    ui.text("SSE").text_size(11).font_bold().text_color(c(0x111111));
-                                }
+                        if i == 0 {
+                            ui.row().w(32).h(18).rounded(3).bg(c(theme::ACCENT()))
+                                .items_center().justify_center().children(|ui| {
+                                ui.text("SSE").text_size(10).font_bold().mono().text_color(c(0x1a1a1a));
                             });
-                        let _ = chip;
+                        } else {
+                            ui.row().w(32).h(18).rounded(3).border(1, c(theme::BORDER())).children(|_| {});
+                        }
                     }
                 });
-                let age = snap.as_ref().map(|s| s.age_sec).unwrap_or(0.0);
+                // measures: label 56 | 120 content | right value, gap 10
+                let age_ms = snap.as_ref().map(|s| s.age_sec * 1000.0).unwrap_or(0.0);
                 let conns = snap.as_ref().map(|s| s.conns).unwrap_or(0);
-                let poll_fill = ((shell.fps / 120.0) as f32).clamp(0.05, 1.0);
-                let frame_ms = 1000.0 / shell.fps.max(1.0);
-                debug_poll_row(ui, "调试轮询", &format!("{:.0} ms", frame_ms), poll_fill, None);
-                debug_poll_row(ui, "侧边栏轮询", "8 ms", 0.35, None);
-                debug_poll_row(ui, "SSE", &format!("{:.0}秒前有数据", age), 0.62,
-                    Some((&format!("已连接 · 事件 {}", conns), 0x22c55e)));
-                debug_poll_row(ui, "Lease", "1秒后续期", 0.72,
-                    Some(("上次续期 已应答 · 633 ms · 28秒前", theme::MUTED())));
+                let frame_ms = 1000.0 / shell.fps.max(1.0) as f64;
+                debug_measure(ui, "调试轮询", None, frame_ms, &format!("{:.0} ms", frame_ms), None);
+                debug_measure(ui, "侧边栏轮询", None, 8.0, "8 ms", None);
+                let stream_sub = format!("已连接 · 事件 {}", conns);
+                debug_measure(ui, "SSE", Some((0.62, theme::DIM())), 0.0,
+                    &format!("{}前有数据", fmt_seconds(age_ms, false)), Some((&stream_sub, true)));
+                let lease_sub = "上次续期 已应答 · 633 ms · 28秒前";
+                debug_measure(ui, "Lease", Some((0.72, theme::DIM())), 0.0, "1秒后续期", Some((lease_sub, false)));
             });
-            // ── right: 服务器 ──
-            ui.column().w_fill().px(16).py(14).gap(8)
-                .border_l(1, c(theme::BORDER())).children(|ui| {
+            // server + sessions column
+            ui.column().w(560).ml(20).pl(20).border_l(1, c(theme::BORDER())).gap(8).children(|ui| {
                 let Some(snap) = snap else {
-                    ui.text("服务器数据加载中…").text_size(13).text_color(c(theme::MUTED()));
+                    ui.text("服务器数据加载中…").text_size(11).text_color(c(theme::DIM()));
                     return;
                 };
-                ui.row().w_fill().gap(8).items_center().children(|ui| {
-                    ui.text("服务器").text_size(14).font_bold().text_color(c(theme::TEXT()));
-                    crate::icons::draw(ui, crate::icons::WebIcon::System, 13.0, c(theme::MUTED()));
-                    ui.text(&format!("运行时长 {}", fmt_up(snap.up_secs)))
-                        .text_size(13).text_color(c(theme::MUTED()));
+                // server head
+                ui.row().h(18).gap(8).items_center().children(|ui| {
+                    ui.text("服务器").text_size(11).font_bold().text_color(c(theme::TEXT()));
+                    ui.row().gap(4).items_center().children(|ui| {
+                        crate::icons::draw(ui, crate::icons::WebIcon::System, 12.0, c(theme::DIM()));
+                        ui.text(&format!("运行时长 {}", fmt_duration(snap.up_secs as f64 * 1000.0)))
+                            .text_size(11).text_color(c(theme::DIM()));
+                    });
                 });
-                ui.row().w_fill().justify_between().children(|ui| {
-                    ui.text(&format!("连接的页面 {}", snap.pages.len()))
-                        .text_size(13).text_color(c(theme::MUTED()));
-                    ui.text(&format!("SSE 共 {} 个", snap.sse_total))
-                        .text_size(13).text_color(c(theme::MUTED()));
+                // pages list head (font 10 dim, min-height 18)
+                ui.row().w_fill().h(18).px(4).items_center().children(|ui| {
+                    ui.text(&format!("连接的页面 {}", snap.pages.len())).text_size(10).text_color(c(theme::DIM()));
+                    ui.spacer();
+                    ui.text(&format!("SSE 共 {} 个", snap.sse_total)).text_size(10).text_color(c(theme::DIM()));
                 });
                 for (pi, pg) in snap.pages.iter().enumerate() {
-                    ui.row().w_fill().h(30).px(8).gap(8).items_center().rounded(5)
-                        .bg(c(0x2a2a2a)).children(|ui| {
-                        ui.row().w(2).h(18).bg(c(if pi == 0 { theme::ACCENT() } else { 0x4a4a4a }))
-                            .children(|_| {});
-                        crate::icons::draw(ui, crate::icons::WebIcon::Terminal, 13.0, c(theme::MUTED()));
-                        ui.text(&pg.client).text_size(13).font_semibold().text_color(c(theme::TEXT()));
-                        ui.spacer();
-                        ui.text(&pg.address).text_size(13).text_color(c(theme::MUTED()));
-                        ui.spacer();
-                        ui.text(if pi == 0 { "本页面" } else { "" })
-                            .text_size(13).text_color(c(theme::MUTED()));
-                        ui.spacer();
-                        ui.text(&pg.agent.to_string()).text_size(13).text_color(c(theme::MUTED()));
+                    let current = pi == 0;
+                    let mut r = ui.row().w_fill().h(22).px(4).gap(8).items_center().rounded(4);
+                    if current { r = r.bg(c(theme::SELECTED())); }
+                    r.children(|ui| {
+                        ui.row().w(3).h(14).rounded(2)
+                            .bg(c(if current { theme::ACCENT() } else { theme::BORDER() })).children(|_| {});
+                        ui.row().w(30).gap(3).items_center().children(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::Agents, 12.0, c(theme::MUTED()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::Terminal, 12.0, c(theme::MUTED()));
+                        });
+                        ui.row().w(120).children(|ui| {
+                            ui.text(&pg.client).text_size(11).truncate().text_color(c(theme::TEXT()));
+                        });
+                        ui.row().w(120).children(|ui| {
+                            ui.text(&pg.address).text_size(11).mono().truncate().text_color(c(theme::MUTED()));
+                        });
+                        ui.row().w_fill().children(|ui| {
+                            if current {
+                                ui.text("本页面").text_size(11).text_color(c(theme::DIM()));
+                            }
+                        });
+                        ui.row().w(32).justify_end().children(|ui| {
+                            ui.text(&pg.agent.to_string()).text_size(11).mono().text_color(c(theme::MUTED()));
+                        });
                     });
                 }
-                ui.row().w_fill().px(4).pt(6).pb(2).children(|ui| {
-                    ui.row().w(250).children(|ui| {
-                        ui.text("会话").text_size(12).text_color(c(theme::DIM()));
+                // sessions below server (container query <=1239: padding-top 10)
+                ui.column().w_fill().pt(2).gap(0).children(|ui| {
+                    // list head 10 dim min-height 18
+                    ui.row().w_fill().h(18).px(4).gap(6).items_center().children(|ui| {
+                        ui.row().w(14).children(|_| {});
+                        ui.row().w_fill().children(|ui| {
+                            ui.text("会话").text_size(10).text_color(c(theme::DIM()));
+                        });
+                        ui.row().w(150).justify_end().children(|ui| {
+                            ui.text("持有者").text_size(10).text_color(c(theme::DIM()));
+                        });
+                        ui.row().w(104).justify_end().children(|ui| {
+                            ui.text("回收倒计时").text_size(10).text_color(c(theme::DIM()));
+                        });
                     });
-                    ui.row().w(150).children(|ui| {
-                        ui.text("持有者").text_size(12).text_color(c(theme::DIM()));
-                    });
-                    ui.spacer();
-                    ui.text("回收倒计时").text_size(12).text_color(c(theme::DIM()));
-                });
-                let selected_path = shell.selected_path.clone();
-                for (i, (gname, rows)) in shell.groups.iter().enumerate() {
-                    let visible: Vec<_> = rows.iter().filter(|r| !r.hidden).collect();
-                    if visible.is_empty() { continue; }
-                    ui.row().w_fill().pt(8).pb(2).gap(6).items_center().children(|ui| {
-                        crate::icons::draw(ui, crate::icons::WebIcon::Folder, 13.0, c(theme::MUTED()));
-                        ui.text(gname).text_size(12).font_semibold().text_color(c(theme::MUTED()));
-                        ui.text(&visible.len().to_string()).text_size(12).text_color(c(theme::DIM()));
-                    });
-                    for row in visible {
-                        let short = key8(&row.id);
-                        let st = snap.sessions.iter().find(|s| key8(&s.id) == short);
-                        let is_sel = !selected_path.is_empty() && row.path == selected_path;
-                        let bracket = st.map(|s| fmt_countdown(s.next_idle - snap.now)).unwrap_or_default();
-                        let frac = st.map(|s| {
-                            let idle = s.idle_timeout.max(1.0);
-                            (1.0 - ((s.next_idle - snap.now) / idle)).clamp(0.0, 1.0) as f32
-                        }).unwrap_or(0.0);
-                        let running = st.map(|s| s.running).unwrap_or(false);
-                        let starts = st.map(|s| s.starts).unwrap_or(0);
-                        if is_sel {
-                            ui.column().w_fill().rounded(8).bg(c(0x2a2a2a))
-                                .px(12).py(10).gap(6).border_l(2, c(theme::ACCENT()))
-                                .children(|ui| {
-                                ui.row().w_fill().gap(8).items_center().children(|ui| {
-                                    debug_state_icon(ui, running);
-                                    ui.row().w_fill().gap(8).items_center().children(|ui| {
-                                        ui.text(&row.title).text_size(14).font_semibold()
-                                            .truncate().text_color(c(theme::TEXT()));
-                                        ui.text(&format!("v{}", starts)).text_size(12).text_color(c(theme::DIM()));
-                                    });
-                                    ui.row().w(196).gap(8).items_center().justify_end().children(|ui| {
-                                        ui.row().px(7).py(2).rounded(4).bg(c(0x93c5fd)).children(|ui| {
-                                            ui.text("SSE").text_size(11).font_bold().text_color(c(0x111111));
+                    let selected_path = shell.selected_path.clone();
+                    for (_gname, rows) in shell.groups.iter() {
+                        let visible: Vec<_> = rows.iter().filter(|r| !r.hidden).collect();
+                        if visible.is_empty() { continue; }
+                        ui.row().w_fill().h(22).px(4).gap(5).items_center().children(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::Folder, 12.0, c(theme::DIM()));
+                            ui.text(_gname).text_size(11).font_semibold().text_color(c(theme::DIM()));
+                            ui.text(&visible.len().to_string()).text_size(10).mono().text_color(c(theme::DIM()));
+                        });
+                        for row in visible {
+                            let st = snap.sessions.iter()
+                                .find(|s| key8(&s.id) == key8(&row.id));
+                            let is_sel = !selected_path.is_empty() && row.path == selected_path;
+                            let remaining = st.map(|s| s.next_idle - snap.now).unwrap_or(0.0);
+                            let idle_frac = st.map(|s| {
+                                (remaining / s.idle_timeout.max(1.0)).clamp(0.0, 1.0) as f32
+                            }).unwrap_or(0.0);
+                            let running = st.map(|s| s.running).unwrap_or(false);
+                            let starts = st.map(|s| s.starts).unwrap_or(0);
+                            let streams = st.map(|s| s.event_streams).unwrap_or(0);
+                            let idle_text = if st.is_some() { fmt_seconds(remaining, false) } else { String::new() };
+                            if is_sel {
+                                // current row + detail card, bg-selected
+                                ui.column().w_fill().bg(c(theme::SELECTED())).rounded(4)
+                                    .children(|ui| {
+                                    ui.row().w_fill().h(24).px(4).gap(6).items_center().children(|ui| {
+                                        debug_status_cell(ui, running);
+                                        ui.row().w_fill().gap(4).items_center().children(|ui| {
+                                            ui.text(&row.title).text_size(12).font_semibold()
+                                                .truncate().text_color(c(theme::TEXT()));
+                                            if starts > 1 {
+                                                ui.text(&format!("↻{}", starts)).text_size(10).mono()
+                                                    .text_color(c(theme::DIM()));
+                                            }
                                         });
-                                        ui.row().w(64).h(5).rounded(3).bg(c(0x4a4a4a)).children(|ui| {
-                                            ui.row().w((64.0 * frac).max(2.0)).h(5).rounded(3)
-                                                .bg(c(0xd4d4d4)).children(|_| {});
-                                        });
-                                        ui.text(&bracket).text_size(13).text_color(c(theme::TEXT()));
-                                    });
-                                });
-                                ui.text(&row.id.chars().take(8).collect::<String>())
-                                    .text_size(12).text_color(c(theme::DIM()));
-                                if let Some(d) = debug_detail(&row.id) {
-                                    ui.text(&format!("启动 {} · 上次事件 {} {} · 上次命令 {} {}",
-                                        fmt_ago(snap.now - d.started),
-                                        d.last_event_type, fmt_ago(snap.now - d.last_event_at),
-                                        d.last_cmd_type, fmt_ago(snap.now - d.last_cmd_at)))
-                                        .text_size(12).text_color(c(theme::MUTED()));
-                                    if !d.mcp.is_empty() {
-                                        ui.row().w_fill().gap(10).items_center().children(|ui| {
-                                            ui.text("MCP").text_size(12).font_semibold()
-                                                .text_color(c(theme::TEXT()));
-                                            for (name, state) in &d.mcp {
-                                                ui.row().gap(4).items_center().children(|ui| {
-                                                    ui.text("●").text_size(9).text_color(c(
-                                                        if state == "connected" { 0x22c55e } else { 0xef4444 }));
-                                                    ui.text(name).text_size(12).text_color(c(theme::TEXT()));
+                                        ui.row().w(150).gap(8).items_center().justify_end().children(|ui| {
+                                            for _ in 0..streams.min(3) {
+                                                ui.row().h(16).px(4).rounded(3).border(1, c(theme::ACCENT()))
+                                                    .bg(c(theme::ACCENT())).items_center().children(|ui| {
+                                                    ui.text("SSE").text_size(10).font_bold().mono()
+                                                        .text_color(c(0x1a1a1a));
                                                 });
                                             }
                                         });
-                                    }
-                                    ui.row().w_fill().gap(8).items_center().pt(2).children(|ui| {
-                                        ui.row().w(96).h(5).rounded(3).bg(c(0x4a4a4a)).children(|ui| {
-                                            ui.row().w(48).h(5).rounded(3).bg(c(0xd4d4d4)).children(|_| {});
+                                        ui.row().w(104).gap(4).items_center().justify_end().children(|ui| {
+                                            if st.is_some() {
+                                                debug_idle_bar(ui, idle_frac);
+                                                ui.text(&idle_text).text_size(11).mono().text_color(c(theme::DIM()));
+                                            }
                                         });
-                                        ui.text(&format!("空闲释放: {}后",
-                                            fmt_countdown(d.next_check - snap.now)))
-                                            .text_size(12).text_color(c(theme::MUTED()));
                                     });
-                                }
-                            });
-                        } else {
-                            ui.row().w_fill().h(34).px(6).gap(6).items_center().children(|ui| {
-                                debug_state_icon(ui, running);
-                                ui.row().w_fill().gap(6).items_center().children(|ui| {
-                                    ui.text(&row.title).text_size(13).truncate().text_color(c(theme::TEXT()));
-                                    ui.text(&format!("v{}", starts)).text_size(12).text_color(c(theme::DIM()));
-                                });
-                                ui.row().w(136).gap(8).items_center().justify_end().children(|ui| {
-                                    ui.row().w(64).h(5).rounded(3).bg(c(0x4a4a4a)).children(|ui| {
-                                        ui.row().w((64.0 * frac).max(2.0)).h(5).rounded(3)
-                                            .bg(c(0xd4d4d4)).children(|_| {});
+                                    ui.column().w_fill().pl(24).pr(4).pb(5).gap(4).children(|ui| {
+                                        ui.text(&row.id.chars().take(8).collect::<String>())
+                                            .text_size(11).mono().text_color(c(theme::DIM()));
+                                        if let Some(d) = debug_detail(&row.id) {
+                                            ui.text(&format!("启动 {} · 上次事件 {} {} · 上次命令 {} {}",
+                                                fmt_ago(snap.now - d.started),
+                                                d.last_event_type, fmt_ago(snap.now - d.last_event_at),
+                                                d.last_cmd_type, fmt_ago(snap.now - d.last_cmd_at)))
+                                                .text_size(11).mono().text_color(c(theme::DIM()));
+                                            if !d.mcp.is_empty() {
+                                                ui.row().gap(6).items_center().children(|ui| {
+                                                    ui.text("MCP").text_size(11).font_bold().text_color(c(theme::TEXT()));
+                                                    ui.row().gap(10).items_center().children(|ui| {
+                                                        for (name, state) in &d.mcp {
+                                                            ui.row().gap(4).items_center().children(|ui| {
+                                                                let ok = state == "connected";
+                                                                if ok {
+                                                                    ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
+                                                                } else {
+                                                                    ui.row().w(8).h(8).rounded(4).border(1, c(theme::DIM())).children(|_| {});
+                                                                }
+                                                                ui.text(name).text_size(11).text_color(c(theme::TEXT()));
+                                                            });
+                                                        }
+                                                    });
+                                                });
+                                            }
+                                            if let Some(release) = d.mcp_release {
+                                                let rel = release - snap.now;
+                                                let frac = (rel / 600000.0).clamp(0.0, 1.0) as f32;
+                                                ui.row().gap(8).items_center().children(|ui| {
+                                                    debug_bar(ui, 80.0, 4.0, frac, theme::DIM());
+                                                    ui.text(&format!("空闲释放：{}", fmt_countdown(rel)))
+                                                        .text_size(11).mono().text_color(c(theme::MUTED()));
+                                                });
+                                            }
+                                        }
                                     });
-                                    ui.text(&bracket).text_size(13).text_color(c(theme::MUTED()));
                                 });
-                            });
+                            } else {
+                                ui.row().w_fill().h(24).px(4).gap(6).items_center().children(|ui| {
+                                    debug_status_cell(ui, running);
+                                    ui.row().w_fill().gap(4).items_center().children(|ui| {
+                                        ui.text(&row.title).text_size(12).truncate().text_color(c(theme::TEXT()));
+                                        if starts > 1 {
+                                            ui.text(&format!("↻{}", starts)).text_size(10).mono()
+                                                .text_color(c(theme::DIM()));
+                                        }
+                                    });
+                                    ui.row().w(150).gap(8).items_center().justify_end().children(|ui| {
+                                        for _ in 0..streams.min(3) {
+                                            ui.row().h(16).px(4).rounded(3).border(1, c(theme::MUTED()))
+                                                .items_center().children(|ui| {
+                                                ui.text("SSE").text_size(10).font_bold().mono()
+                                                    .text_color(c(theme::MUTED()));
+                                            });
+                                        }
+                                    });
+                                    ui.row().w(104).gap(4).items_center().justify_end().children(|ui| {
+                                        if st.is_some() {
+                                            debug_idle_bar(ui, idle_frac);
+                                            ui.text(&idle_text).text_size(11).mono().text_color(c(theme::DIM()));
+                                        }
+                                    });
+                                });
+                            }
                         }
                     }
-                    let _ = i;
-                }
+                });
             });
         });
+    });
+}
+
+/// One measure row of the page table: label 11/56 | 120px sparkline or bar | value 11 mono right.
+fn debug_measure(ui: &mut Ui<'_>, label: &str, bar: Option<(f32, u32)>, _spark: f64,
+    value: &str, sub: Option<(&str, bool)>) {
+    ui.column().w_fill().gap(2).children(|ui| {
+        ui.row().w_fill().items_center().gap(10).children(|ui| {
+            ui.row().w(56).children(|ui| {
+                ui.text(label).text_size(11).text_color(c(theme::DIM()));
+            });
+            match bar {
+                Some((frac, tone)) => debug_bar(ui, 120.0, 4.0, frac, tone),
+                None => {
+                    ui.column().w(120).h(15).justify_end().gap(4).children(|ui| {
+                        ui.row().w_fill().h(1).bg(c(theme::DIM())).children(|_| {});
+                        ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
+                    });
+                }
+            }
+            ui.spacer();
+            ui.text(value).text_size(11).mono().text_color(c(theme::MUTED()));
+        });
+        if let Some((sub_text, dot)) = sub {
+            ui.row().w_fill().pl(66).items_center().gap(6).children(|ui| {
+                if dot {
+                    ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
+                }
+                ui.row().w_fill().children(|ui| {
+                    ui.text(sub_text).text_size(11).mono().truncate().text_color(c(theme::DIM()));
+                });
+            });
+        }
+    });
+}
+
+fn debug_bar(ui: &mut Ui<'_>, w: f32, h: f32, frac: f32, tone: u32) {
+    ui.row().w(w).h(h).rounded(2).bg(c(theme::BORDER())).children(|ui| {
+        let fill = (w * frac.clamp(0.0, 1.0)).max(if frac > 0.0 { 1.0 } else { 0.0 });
+        if fill > 0.0 {
+            ui.row().w(fill).h(h).rounded(2).bg(c(tone)).children(|_| {});
+        }
+    });
+}
+
+fn debug_idle_bar(ui: &mut Ui<'_>, frac: f32) {
+    ui.row().w(36).h(3).rounded(2).bg(c(theme::BORDER())).children(|ui| {
+        let fill = (36.0 * frac.clamp(0.0, 1.0)).max(if frac > 0.0 { 1.0 } else { 0.0 });
+        if fill > 0.0 {
+            ui.row().w(fill).h(3).rounded(2).bg(c(theme::DIM())).children(|_| {});
+        }
+    });
+}
+
+fn debug_status_cell(ui: &mut Ui<'_>, running: bool) {
+    ui.row().w(14).justify_center().children(|ui| {
+        if running {
+            crate::icons::draw(ui, crate::icons::WebIcon::Refresh, 12.0, c(theme::ACCENT()));
+        } else {
+            ui.row().w(7).h(7).rounded(4).border(1, c(theme::DIM())).children(|_| {});
+        }
     });
 }
 
@@ -4105,51 +4218,34 @@ fn key8(id: &str) -> &str {
     id
 }
 
-fn debug_poll_row(ui: &mut Ui<'_>, name: &str, value: &str, fill: f32, sub: Option<(&str, u32)>) {
-    ui.column().w_fill().gap(6).children(|ui| {
-        ui.row().w_fill().justify_between().items_center().children(|ui| {
-            ui.text(name).text_size(13).text_color(c(theme::MUTED()));
-            ui.text(value).text_size(13).text_color(c(theme::MUTED()));
-        });
-        let bar_h = if sub.is_some() { 5.0 } else { 4.0 };
-        ui.row().w(180).h(bar_h).rounded(2).bg(c(0x3a3a3a)).children(|ui| {
-            ui.row().w(180.0 * fill).h(bar_h).rounded(2).bg(c(0x9a9a9a)).children(|_| {});
-        });
-        if let Some((label, color)) = sub {
-            ui.row().gap(6).items_center().children(|ui| {
-                ui.text("●").text_size(10).text_color(c(color));
-                ui.text(label).text_size(12).text_color(if color == theme::MUTED() {
-                    c(theme::MUTED())
-                } else {
-                    c(theme::TEXT())
-                });
-            });
-        }
-    });
-}
-
-fn debug_state_icon(ui: &mut Ui<'_>, running: bool) {
-    if running {
-        crate::icons::draw(ui, crate::icons::WebIcon::Refresh, 12.0, c(theme::MUTED()));
-    } else {
-        ui.column().w(8).h(8).rounded(4).border(1, c(theme::MUTED())).children(|_| {});
+/// formatDebugDuration: "350 ms", "42秒", "8分05秒", "2小时03分", "3天4小时".
+fn fmt_duration(ms: f64) -> String {
+    let v = if ms.is_finite() { ms.max(0.0) } else { 0.0 };
+    if v < 1000.0 { return format!("{} ms", v.floor() as i64); }
+    let secs = (v / 1000.0).floor() as i64;
+    if secs < 60 { return format!("{}秒", secs); }
+    if v < 3_600_000.0 {
+        return format!("{}分{:02}秒", (v / 60000.0) as i64, ((v % 60000.0) / 1000.0) as i64);
     }
+    if v < 86_400_000.0 {
+        return format!("{}小时{:02}分", (v / 3_600_000.0) as i64, ((v % 3_600_000.0) / 60000.0) as i64);
+    }
+    format!("{}天{}小时", (v / 86_400_000.0) as i64, ((v % 86_400_000.0) / 3_600_000.0) as i64)
 }
 
-fn fmt_up(secs: i64) -> String {
-    format!("{}天{}小时", secs / 86400, (secs % 86400) / 3600)
+/// formatDebugSeconds: whole seconds, <60 → "42秒", else duration.
+fn fmt_seconds(ms: f64, ceil: bool) -> String {
+    let v = if ms.is_finite() { ms.max(0.0) } else { 0.0 };
+    let s = if ceil { (v / 1000.0).ceil() as i64 } else { (v / 1000.0).floor() as i64 };
+    if s < 60 { format!("{}秒", s) } else { fmt_duration(s as f64 * 1000.0) }
 }
 
 fn fmt_ago(ms: f64) -> String {
-    let s = (ms / 1000.0).max(0.0) as i64;
-    if s < 60 { format!("{}秒前", s) }
-    else if s < 3600 { format!("{}分{}秒前", s / 60, s % 60) }
-    else { format!("{}时{}分前", s / 3600, (s % 3600) / 60) }
+    format!("{}前", fmt_duration(ms))
 }
 
 fn fmt_countdown(ms: f64) -> String {
-    let s = (ms / 1000.0).max(0.0).ceil() as i64;
-    format!("{}分{:02}秒", s / 60, s % 60)
+    if ms > 0.0 { format!("{}后", fmt_duration(ms)) } else { "已到期".to_string() }
 }
 
 #[derive(Clone)]
@@ -4168,7 +4264,7 @@ struct DbgSession {
 struct DbgDetail {
     started: f64, last_event_type: String, last_event_at: f64,
     last_cmd_type: String, last_cmd_at: f64, next_check: f64,
-    mcp: Vec<(String, String)>,
+    mcp: Vec<(String, String)>, mcp_release: Option<f64>,
 }
 
 static DEBUG_CACHE: std::sync::Mutex<Option<(std::time::Instant, Option<DbgSnap>)>> = std::sync::Mutex::new(None);
@@ -4265,6 +4361,7 @@ fn debug_detail(session_id: &str) -> Option<DbgDetail> {
                                 s["name"].as_str().unwrap_or("?").to_string(),
                                 s["state"].as_str().unwrap_or("?").to_string(),
                             )).collect()).unwrap_or_default(),
+                            mcp_release: d["mcp"]["idleReleaseAt"].as_f64(),
                         });
                     }
                 }

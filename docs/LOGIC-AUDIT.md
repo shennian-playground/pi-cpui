@@ -4,9 +4,9 @@
 
 假/半假（待修，按优先级）：
 1. 附件按钮：选文件只把 @路径 塞进输入框，图片靠发送时 @token 解析 base64（能发图），但无附件预览/移除/非图片文件处理，web 是 attachedImages 状态机。
-2. 文件行 … 按钮：直接打开文件，web 是菜单（重命名/删除/在文件管理器显示等，FileExplorer.tsx:223）。
+2. ~~文件行 … 按钮~~ 已接真 1e62dea：菜单七项（插入路径/复制绝对路径/下载/文件管理器显示/重命名/新建文件夹/删除确认）。
 3. 终端按钮：开系统终端，web 是右面板 terminal tab（注释自认 stand-in；右面板已有 tab 框架但无 terminal 实现）。
-4. 主题色板：点选只切明暗，命名主题（雾青/松夜等）颜色不生效（theme.rs 只有 light/dark 两套）；名字已持久化（本轮修 load 丢名）。
+4. ~~主题色板~~ 已接真 9732b18：13 套 palette 从 globals.css data-theme 机械提取。
 5. 语言选择：只记 cfg.selected，不切 i18n、不持久化生效。
 6. 生成标题：往会话发真 prompt 污染上下文，web 走独立标题生成；本轮加空会话/运行中守卫。
 7. 声音开关：本轮起持久化（cfg sound-enabled，对 web localStorage pi-sound-enabled）。

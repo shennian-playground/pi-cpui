@@ -1276,7 +1276,7 @@ pub fn general_lang(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
                 ui.text(name).text_size(12).text_color(c(theme::TEXT()));
                 ui.text(code).text_size(10).mono().text_color(c(theme::MUTED()));
             });
-            ptr(ui, &resp); if resp.clicked() { cfg.selected.insert("语言", i); }
+            ptr(ui, &resp); if resp.clicked() { cfg.selected.insert("语言", i); cfg.save(); }
         }
     });
 }

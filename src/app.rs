@@ -1057,6 +1057,21 @@ impl App for Shell {
                     });
             }
         }
+        // Top panel dropdown (AppShell topPanelPos): fixed under the top bar,
+        // spanning the main area from the sidebar edge to the window edge,
+        // above the chat and right panel.
+        {
+            let (vw, _) = ui.window_size();
+            let lay = crate::lib::panel_layout::layout(ui, self);
+            if crate::components::app_shell::active_top_panel().is_some() {
+                let left = if lay.mobile { 0 } else { lay.sidebar_w };
+                let top = if lay.mobile { 45 } else { crate::theme::TOP_BAR_H + 1 };
+                ui.column().absolute().left(left).top(top)
+                    .w((vw as i32 - left).max(0)).children(|ui| {
+                        crate::components::chat_window::top_panel_strip(self, ui);
+                    });
+            }
+        }
         let (vw, vh) = ui.window_size();
         let __t = std::time::Instant::now(); crate::components::settings_dialog::settings_dialog(self, ui, vw as i32, vh as i32); crate::frame_log::section("settings", __t.elapsed());
         crate::components::directory_picker::directory_picker(self, ui, vw as i32, vh as i32);

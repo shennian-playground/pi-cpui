@@ -2213,9 +2213,6 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .children(|_| {});
         }
     });
-    ui.column().absolute().left(0).top(0).w_fill().children(|ui| {
-        top_panel_strip(shell, ui);
-    });
     hero_project_panel(shell, ui, (lay.sidebar_w, 37));
     });
     for index in toggled {
@@ -3471,7 +3468,7 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
     true
 }
 
-fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
+pub(crate) fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
     use crate::components::app_shell::active_top_panel;
     use crate::lib::top_panel_dismiss::TopPanel;
     let Some(panel) = active_top_panel() else {
@@ -3921,6 +3918,7 @@ fn session_info_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     let tok_w = (avail - left_w - msg_w).max(190.0);
     let view = session_stats_view(shell);
     ui.column().w_fill().bg(c(theme::PANEL())).border_b(1, c(theme::BORDER()))
+        .shadow(28, 10, cpui::Color::hex(0x000000).alpha(0.10))
         .px(16).py(12).children(|ui| {
         let Some(view) = view else {
             ui.text(&t("session.load")).text_size(12).text_color(c(theme::MUTED()));
@@ -3952,11 +3950,12 @@ fn session_info_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                 ui.text(title).text_size(11).font_bold().text_color(c(theme::TEXT()));
                 ui.column().w(w).gap(8).children(|ui| {
                     for r in rows {
+                        let value_w = (w - label_w - 12.0 - 12.0 - 22.0).max(40.0);
                         ui.row().w(w).gap(12).items_start().children(|ui| {
                             ui.row().w(label_w).children(|ui| {
                                 ui.text(&r.label).text_size(12).text_color(c(theme::DIM()));
                             });
-                            ui.row().w_fill().children(|ui| {
+                            ui.row().w(value_w).children(|ui| {
                                 ui.text(&r.value).text_size(12).mono().text_color(c(theme::MUTED()));
                             });
                             match r.copy_field {
@@ -3989,7 +3988,7 @@ fn session_info_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.row().w(label_w).children(|ui| {
                                 ui.text(label).text_size(12).text_color(c(theme::DIM()));
                             });
-                            ui.row().w_fill().children(|ui| {
+                            ui.row().w((msg_w - label_w - 12.0).max(40.0)).children(|ui| {
                                 ui.text(value).text_size(12).mono().text_color(c(theme::MUTED()));
                             });
                         });
@@ -4008,7 +4007,9 @@ fn session_info_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.text(label).text_size(12).text_color(c(theme::DIM()));
                             });
                             ui.spacer();
-                            ui.text(value).text_size(12).mono().text_color(c(theme::MUTED()));
+                            ui.row().w((tok_w - label_w - 14.0).max(30.0)).children(|ui| {
+                                ui.text(value).text_size(12).mono().text_color(c(theme::MUTED()));
+                            });
                         });
                     }
                 });
@@ -4107,7 +4108,9 @@ fn fmt_thousands(n: u64) -> String {
 /// rows 24px, idle bar 36x3, cards 4px radius.
 fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     let snap = debug_snapshot();
-    ui.column().w_fill().bg(c(theme::PANEL())).border_b(1, c(theme::BORDER())).children(|ui| {
+    ui.column().w_fill().bg(c(theme::PANEL())).border_b(1, c(theme::BORDER()))
+        .shadow(28, 10, cpui::Color::hex(0x000000).alpha(0.10))
+        .children(|ui| {
         // ── header ──
         ui.row().w_fill().px(16).py(8).gap(12).items_center()
             .border_b(1, c(theme::BORDER())).children(|ui| {

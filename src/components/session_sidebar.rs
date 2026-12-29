@@ -748,7 +748,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // frame viewport render as a spacer only.
                         let row_y = SB_ROW_Y.with(|y| { let v = y.get(); y.set(v + row_h(lay.mobile) as f32); v });
                         let (off, vh) = SB_SCROLL.with(|c| c.get());
-                        if row_y + 200.0 < off || row_y > off + vh + 200.0 {
+                        if row_y + 56.0 < off || row_y > off + vh + 56.0 {
                             ui.column().h(row_h(lay.mobile)).children(|_| {});
                             continue;
                         }

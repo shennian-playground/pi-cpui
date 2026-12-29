@@ -510,7 +510,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // gap 3, name 12px/600 muted (current: text).
                     // sidebar.css:42 inset-left 6, inset-right
                     // max(0,6-scrollbar10)=0; rows end at 250 (w244).
-                    let (_, header) = ui
+                    let header = ui
+                        .stack()
+                        .h(28)
+                        .children_with_response(|ui| {
+                        let (_, header) = ui
                         .row()
                         .h(28)
                         .w_fill()
@@ -543,8 +547,79 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     theme::MUTED()
                                 }));
                         });
-                    crate::geom::record_first("group_header", header.rect()); crate::components::settings_pages::ptr(ui, &header); if header.clicked() {
+                    crate::geom::record_first("group_header", header.rect());
+                    if header.hovered() && shell.group_hover != group.name {
+                        shell.group_hover = group.name.clone();
+                        ui.request_repaint();
+                    }
+                    // Group actions (SessionTree.tsx): + new session,
+                    // ... project menu; shown on hover / menu open,
+                    // overlaying the header end (28px buttons).
+                    if shell.group_hover == group.name || shell.group_menu.as_deref() == Some(&group.name) {
+                        ui.row().absolute().right(2).top(0).h(28).items_center().children(|ui| {
+                            let (_, plus) = ui.row().w(28).h(28).items_center().justify_center().rounded(8)
+                                .hover(|s| s.bg(c(theme::SELECTED())))
+                                .children_with_response(|ui| {
+                                    crate::icons::draw(ui, crate::icons::WebIcon::Plus, 16.0, c(theme::DIM()));
+                                });
+                            crate::components::settings_pages::ptr(ui, &plus);
+                            ui.tooltip(&plus, format!("在 {} 新建会话", group.name));
+                            if plus.clicked() && !group.cwd.is_empty() {
+                                shell.group_menu = None;
+                                shell.open_project(&group.cwd.clone());
+                            }
+                            let (_, more) = ui.row().w(28).h(28).items_center().justify_center().rounded(8)
+                                .hover(|s| s.bg(c(theme::SELECTED())))
+                                .children_with_response(|ui| {
+                                    crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 13.0, c(theme::DIM()));
+                                });
+                            crate::components::settings_pages::ptr(ui, &more);
+                            ui.tooltip(&more, format!("{} 的操作", group.name));
+                            if more.clicked() {
+                                shell.group_menu = if shell.group_menu.as_deref() == Some(&group.name) { None } else { Some(group.name.clone()) };
+                            }
+                        });
+                    }
+                    header
+                        }).1;
+                    crate::components::settings_pages::ptr(ui, &header); if header.clicked() {
                         shell.group_expansion.insert(group.name.clone(), !expanded);
+                    }
+                    if shell.group_menu.as_deref() == Some(&group.name) {
+                        // Project menu (groupMenuItems subset wired to
+                        // existing shell ops; pin/rename/move/archive
+                        // stay in TODO).
+                        ui.column().ml(6).mr(10).p(4).rounded(8)
+                            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+                            .children(|ui| {
+                                for (label, action) in [("在文件中打开", 0), ("展开全部项目", 1), ("折叠全部项目", 2), ("查看已归档", 3), ("复制项目路径", 4)] {
+                                    let (_, item) = ui.row().h(28).px(8).items_center().rounded(6)
+                                        .hover(|s| s.bg(c(theme::HOVER())))
+                                        .children_with_response(|ui| {
+                                            ui.text(label).text_size(12).text_color(c(theme::TEXT()));
+                                        });
+                                    crate::components::settings_pages::ptr(ui, &item);
+                                    if item.clicked() {
+                                        shell.group_menu = None;
+                                        match action {
+                                            0 => { if !group.cwd.is_empty() { shell.open_project(&group.cwd.clone()); } shell.right_panel_open = true; }
+                                            1 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, true); } }
+                                            2 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, false); } }
+                                            3 => { shell.sidebar_panel = Some("归档"); }
+                                            _ => {
+                                                let path = group.cwd.clone();
+                                                std::thread::spawn(move || {
+                                                    use std::io::Write;
+                                                    if let Ok(mut child) = std::process::Command::new("xclip").args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
+                                                        if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(path.as_bytes()); }
+                                                        let _ = child.wait();
+                                                    }
+                                                });
+                                            }
+                                        }
+                                    }
+                                }
+                            });
                     }
                     if !expanded {
                         continue;

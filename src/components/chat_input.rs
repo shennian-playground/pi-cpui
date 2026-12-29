@@ -239,10 +239,13 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
                                     let star = if is_default { star } else {
                                         star.hover(|s| s.bg(c(theme::HOVER())))
                                     };
+                                    let show_star = is_default || shell.model_row_hover == option.model_id;
                                     let (_, sresp) = star.children_with_response(|ui| {
+                                        if show_star {
                                         ui.text(if is_default { "★" } else { "☆" })
                                             .text_size(10)
                                             .text_color(c(if is_default { theme::DIM() } else { theme::MUTED() }));
+                                        }
                                     });
                                     star_resp = Some(sresp);
                                 }
@@ -251,6 +254,10 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
                                 crate::components::settings_pages::ptr(ui, sresp);
                             }
                             crate::components::settings_pages::ptr(ui, &resp);
+                            if resp.hovered() && shell.model_row_hover != option.model_id {
+                                shell.model_row_hover = option.model_id.clone();
+                                ui.request_repaint();
+                            }
                             let star_clicked = star_resp.as_ref().is_some_and(|r| r.clicked());
                             if resp.clicked() || star_clicked {
                                 // Nested star response loses to the row; the

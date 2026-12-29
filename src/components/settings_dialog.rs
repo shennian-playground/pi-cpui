@@ -336,7 +336,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                     });
                                                     if tile_resp.clicked() {
                                                         shell.cfg.theme_name = name;
-                                                        theme::set_dark(row_idx == 1);
+                                                        theme::set_theme(name);
                                                     }
                                                 }
                                             });
@@ -359,7 +359,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 });
                                                 if wresp.clicked() {
                                                     shell.cfg.theme_name = name;
-                                                    theme::set_dark(name != "高对比浅色");
+                                                    theme::set_theme(name);
                                                 }
                                             }
                                         });

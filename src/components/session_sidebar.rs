@@ -890,6 +890,49 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 if restore.clicked() {
                                     shell.unarchive_session(&path);
                                 }
+                                let (_, more) = ui.row().absolute()
+                                    .left((r.x + r.w - 80.0) as i32).top((r.y + 2.0) as i32)
+                                    .w(24).h(20).rounded(5).items_center().justify_center()
+                                    .bg(c(theme::PANEL())).border(1, c(theme::BORDER()))
+                                    .hover(|s| s.bg(c(theme::HOVER())))
+                                    .children_with_response(|ui| {
+                                        crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 12.0, c(theme::DIM()));
+                                    });
+                                ui.tooltip(&more, "已归档会话操作");
+                                if more.clicked() {
+                                    shell.archived_menu = if shell.archived_menu.as_deref() == Some(&path) { None } else { Some(path.clone()) };
+                                }
+                            }
+                            if shell.archived_menu.as_deref() == Some(&path) {
+                                ui.column().ml(26).mr(6).p(4).rounded(8)
+                                    .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+                                    .children(|ui| {
+                                        for (label, action) in [("恢复", 0), ("打开会话", 1), ("复制会话路径", 2)] {
+                                            let (_, mi) = ui.row().h(26).px(8).items_center().rounded(6)
+                                                .hover(|s| s.bg(c(theme::HOVER())))
+                                                .children_with_response(|ui| {
+                                                    ui.text(label).text_size(12).text_color(c(theme::TEXT()));
+                                                });
+                                            crate::components::settings_pages::ptr(ui, &mi);
+                                            if mi.clicked() {
+                                                shell.archived_menu = None;
+                                                match action {
+                                                    0 => shell.unarchive_session(&path),
+                                                    1 => { shell.unarchive_session(&path); shell.select_session(&path); }
+                                                    _ => {
+                                                        let p2 = path.clone();
+                                                        std::thread::spawn(move || {
+                                                            use std::io::Write;
+                                                            if let Ok(mut child) = std::process::Command::new("xclip").args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
+                                                                if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(p2.as_bytes()); }
+                                                                let _ = child.wait();
+                                                            }
+                                                        });
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    });
                             }
                             crate::components::settings_pages::ptr(ui, &item); if item.clicked() {
                                 shell.unarchive_session(&path);

@@ -942,7 +942,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 // row end (no squeeze), click restores.
                                 let r = item.rect();
                                 let (_, restore) = ui.row().absolute()
-                                    .left((r.x + r.w - 52.0) as i32).top((r.y + 2.0) as i32)
+                                    .left((r.w - 46.0) as i32).top(2)
                                     .w(44).h(20).rounded(5).items_center().justify_center()
                                     .bg(c(theme::PANEL())).border(1, c(theme::BORDER()))
                                     .hover(|s| s.bg(c(theme::HOVER())))
@@ -954,7 +954,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     shell.unarchive_session(&path);
                                 }
                                 let (_, more) = ui.row().absolute()
-                                    .left((r.x + r.w - 80.0) as i32).top((r.y + 2.0) as i32)
+                                    .left((r.w - 74.0) as i32).top(2)
                                     .w(24).h(20).rounded(5).items_center().justify_center()
                                     .bg(c(theme::PANEL())).border(1, c(theme::BORDER()))
                                     .hover(|s| s.bg(c(theme::HOVER())))

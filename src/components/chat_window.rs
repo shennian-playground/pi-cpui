@@ -2202,8 +2202,8 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // 30% of the viewport is approximated from the top row.
                 let (top_row, offset_in_row) = ui.top_row(list);
                 let focus_row = (top_row as f32 + offset_in_row / 36.0 + 0.3 * (list_h as f32 / 36.0)) as usize;
-                let active = turn_row_starts.iter().enumerate()
-                    .min_by_key(|&(_, row)| (row as isize - focus_row as isize).unsigned_abs())
+                let active = turn_row_starts.iter().copied().enumerate()
+                    .min_by_key(|(_, row)| (*row as isize - focus_row as isize).unsigned_abs())
                     .map(|(index, _)| index).unwrap_or(0);
                 shell.active_turn = Some(active);
             } else {

@@ -4225,14 +4225,25 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // measures: label 56 | 120 content | right value, gap 10
                 let age_ms = snap.as_ref().map(|s| s.age_sec * 1000.0).unwrap_or(0.0);
                 let conns = snap.as_ref().map(|s| s.conns).unwrap_or(0);
-                let frame_ms = 1000.0 / shell.fps.max(1.0) as f64;
-                debug_measure(ui, "调试轮询", None, frame_ms, &format!("{:.0} ms", frame_ms), None);
-                debug_measure(ui, "侧边栏轮询", None, 8.0, "8 ms", None);
+                // Real round-trip samples (DebugPanel.tsx Sparkline): debug poll
+                // measured in debug_fetch, sidebar poll in running_poll.
+                let poll_samples = DEBUG_SAMPLES.lock().unwrap().clone();
+                let run_samples = crate::lib::running_poll::samples();
+                let last_val = |v: &[(f64, bool)]| match v.last() {
+                    Some((ms, false)) => fmt_duration(*ms),
+                    _ => "—".to_string(),
+                };
+                debug_measure(ui, "调试轮询", None, &poll_samples, &last_val(&poll_samples), None);
+                debug_measure(ui, "侧边栏轮询", None, &run_samples, &last_val(&run_samples), None);
                 let stream_sub = format!("已连接 · 事件 {}", conns);
-                debug_measure(ui, "SSE", Some((0.62, theme::DIM())), 0.0,
+                // FreshnessCells: barFraction(ageMs, staleAfterMs); cpui has no
+                // page stream, age is the debug snapshot age vs heartbeatMs.
+                let heartbeat = snap.as_ref().map(|s| s.heartbeat_ms).unwrap_or(30000.0).max(1.0);
+                let fresh_frac = (age_ms / heartbeat).clamp(0.0, 1.0) as f32;
+                debug_measure(ui, "SSE", Some((fresh_frac, theme::DIM())), &[],
                     &format!("{}前有数据", fmt_seconds(age_ms, false)), Some((&stream_sub, true)));
-                let lease_sub = "上次续期 已应答 · 633 ms · 28秒前";
-                debug_measure(ui, "Lease", Some((0.72, theme::DIM())), 0.0, "1秒后续期", Some((lease_sub, false)));
+                // LeaseRows: no lease holder in the native client -> debug.lease.noHolder.
+                debug_measure(ui, "Lease", None, &[], "尚无", None);
             });
             // server + sessions column
             ui.column().w(560).ml(20).pl(20).border_l(1, c(theme::BORDER())).gap(8).children(|ui| {
@@ -4473,7 +4484,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
 }
 
 /// One measure row of the page table: label 11/56 | 120px sparkline or bar | value 11 mono right.
-fn debug_measure(ui: &mut Ui<'_>, label: &str, bar: Option<(f32, u32)>, _spark: f64,
+fn debug_measure(ui: &mut Ui<'_>, label: &str, bar: Option<(f32, u32)>, spark: &[(f64, bool)],
     value: &str, sub: Option<(&str, bool)>) {
     ui.column().w_fill().gap(2).children(|ui| {
         ui.row().w_fill().items_center().gap(10).children(|ui| {
@@ -4483,9 +4494,19 @@ fn debug_measure(ui: &mut Ui<'_>, label: &str, bar: Option<(f32, u32)>, _spark: 
             match bar {
                 Some((frac, tone)) => debug_bar(ui, 120.0, 4.0, frac, tone),
                 None => {
-                    ui.column().w(120).h(15).justify_end().gap(4).children(|ui| {
-                        ui.row().w_fill().h(1).bg(c(theme::DIM())).children(|_| {});
-                        ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
+                    // Sparkline (DebugPanel.tsx): 120x15, bars 3 wide step 4,
+                    // newest right, height max(1, round(sparkHeight(ms)*14)),
+                    // failed = full 14, baseline 1px border below.
+                    ui.column().w(120).h(15).children(|ui| {
+                        ui.row().w(120).h(14).items_end().justify_end().gap(1).children(|ui| {
+                            for (ms, failed) in spark.iter() {
+                                let h = if *failed { 14 } else {
+                                    ((crate::components::debug_panel_state::spark_height(*ms) * 14.0).round() as i32).max(1)
+                                };
+                                ui.row().w(3).h(h).bg(c(if *failed { 0xef4444 } else { theme::DIM() })).children(|_| {});
+                            }
+                        });
+                        ui.row().w(120).h(1).bg(c(theme::BORDER())).children(|_| {});
                     });
                 }
             }
@@ -4575,7 +4596,7 @@ fn fmt_countdown(ms: f64) -> String {
 
 #[derive(Clone)]
 struct DbgSnap {
-    now: f64, age_sec: f64, up_secs: i64, sse_total: i64, conns: i64,
+    now: f64, age_sec: f64, up_secs: i64, sse_total: i64, conns: i64, heartbeat_ms: f64,
     pages: Vec<DbgPage>, sessions: Vec<DbgSession>,
 }
 #[derive(Clone)]
@@ -4597,6 +4618,7 @@ static DEBUG_INFLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 static DEBUG_DETAIL: std::sync::Mutex<Option<(String, std::time::Instant, Option<DbgDetail>)>> = std::sync::Mutex::new(None);
 static DEBUG_DETAIL_INFLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DEBUG_JSON: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static DEBUG_SAMPLES: std::sync::Mutex<Vec<(f64, bool)>> = std::sync::Mutex::new(Vec::new());
 
 fn debug_snapshot() -> Option<DbgSnap> {
     let mut guard = DEBUG_CACHE.lock().unwrap();
@@ -4616,6 +4638,7 @@ fn debug_snapshot() -> Option<DbgSnap> {
 }
 
 fn debug_fetch() {
+    let started = std::time::Instant::now();
     let out = std::process::Command::new("curl")
         .args(["-s", "--max-time", "2", "http://127.0.0.1:30141/api/agent/debug"])
         .output();
@@ -4646,11 +4669,17 @@ fn debug_fetch() {
                     up_secs: ((now - srv["startedAt"].as_f64().unwrap_or(now)) / 1000.0) as i64,
                     sse_total: srv["sseTotal"].as_i64().unwrap_or(0),
                     conns: sessions.iter().map(|s| s.event_streams).sum(),
+                    heartbeat_ms: srv["heartbeatMs"].as_f64().unwrap_or(30000.0),
                     pages,
                     sessions,
                 });
             }
         }
+    }
+    {
+        let mut v = DEBUG_SAMPLES.lock().unwrap();
+        v.push((started.elapsed().as_secs_f64() * 1000.0, snap.is_none()));
+        if v.len() > 30 { let excess = v.len() - 30; v.drain(..excess); }
     }
     *DEBUG_CACHE.lock().unwrap() = Some((std::time::Instant::now(), snap));
     DEBUG_INFLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);

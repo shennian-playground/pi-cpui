@@ -18,6 +18,11 @@ const POLL_MS: u128 = 2500;
 
 static CACHE: Mutex<Option<(Instant, RunningSnapshot)>> = Mutex::new(None);
 static INFLIGHT: AtomicBool = AtomicBool::new(false);
+/// Round-trip samples (ms, failed), newest last, capped at DEBUG_SAMPLE_COUNT=30
+/// (DebugPanel.tsx Sparkline samples.running).
+static SAMPLES: Mutex<Vec<(f64, bool)>> = Mutex::new(Vec::new());
+
+pub fn samples() -> Vec<(f64, bool)> { SAMPLES.lock().unwrap().clone() }
 
 pub fn snapshot() -> RunningSnapshot {
     let mut guard = CACHE.lock().unwrap();
@@ -27,6 +32,7 @@ pub fn snapshot() -> RunningSnapshot {
     };
     if stale && !INFLIGHT.swap(true, Ordering::SeqCst) {
         std::thread::spawn(|| {
+            let started = Instant::now();
             let base = std::env::var("PI_CPUI_WEB_URL")
                 .unwrap_or_else(|_| "http://127.0.0.1:30141".to_string());
             let url = format!("{}/api/agent/running", base.trim_end_matches('/'));
@@ -49,6 +55,12 @@ pub fn snapshot() -> RunningSnapshot {
                     snap.running = ids("runningSessionIds");
                     snap.awaiting = ids("awaitingInputSessionIds");
                 }
+            }
+            let failed = snap.running.is_empty() && snap.awaiting.is_empty();
+            {
+                let mut v = SAMPLES.lock().unwrap();
+                v.push((started.elapsed().as_secs_f64() * 1000.0, failed));
+                if v.len() > 30 { let excess = v.len() - 30; v.drain(..excess); }
             }
             *CACHE.lock().unwrap() = Some((Instant::now(), snap));
             INFLIGHT.store(false, Ordering::SeqCst);

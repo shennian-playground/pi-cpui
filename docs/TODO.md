@@ -11,7 +11,7 @@
 - [ ] 会话行 hover 残留复查（移出无残影）
 
 ## 功能接线
-- [ ] 调试面板完整实现（web DebugPanel.tsx：本页面 SSE/轮询/Lease + 服务器连接/会话持有者/回收倒计时；现仅 fps/消息/排队占位）
+- [ ] 调试面板剩余差距（web DebugPanel.tsx：FreshnessCells notches/BadgeRun/RunChips/容器宽度 <=1239 布局/持有者列语义；轮询 spark 真样本、Lease 尚无、服务器/会话卡已接）
 - [ ] 文件打开 target 页行跳转 / sourceSessionId（非 chip 入口）
 - [ ] MCP OAuth 真授权人验（端点已通）
 - [ ] 拖拽快速移动桌面实测

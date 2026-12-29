@@ -3477,6 +3477,10 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
     let Some(panel) = active_top_panel() else {
         return;
     };
+        if panel == TopPanel::Debug {
+            debug_panel(shell, ui);
+            return;
+        }
         if panel == TopPanel::Agents {
             // AgentSessionPanel: header min-height 44, padding 7px 12px,
             // bottom border; title 12/600, right 合计 + UsageLine (clock +
@@ -3890,6 +3894,44 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
         });
 }
 
+
+
+/// DebugPanel.tsx layout: header 调试 ●正常 + 复制 JSON;
+/// left 本页面, right 服务器 (pages / sessions / recycle countdown).
+fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
+    let lines = debug_lines(shell);
+    ui.column().w_fill().bg(c(theme::PANEL())).border_b(1, c(theme::BORDER())).children(|ui| {
+        ui.row().w_fill().px(16).py(10).gap(8).items_center()
+            .border_b(1, c(theme::BORDER())).children(|ui| {
+                ui.text("调试").text_size(14).font_bold().text_color(c(theme::TEXT()));
+                ui.text("●").text_size(10).text_color(c(0x22c55e));
+                ui.text("正常").text_size(12).text_color(c(theme::MUTED()));
+                ui.spacer();
+                ui.row().px(10).py(5).rounded(6).border(1, c(theme::BORDER())).children(|ui| {
+                    ui.text("复制 JSON").text_size(12).text_color(c(theme::MUTED()));
+                });
+            });
+        ui.row().w_fill().children(|ui| {
+            ui.column().w(420).px(16).py(12).gap(8).children(|ui| {
+                ui.text("本页面").text_size(13).font_bold().text_color(c(theme::TEXT()));
+                ui.row().gap(6).children(|ui| {
+                    ui.row().px(8).py(3).rounded(4).bg(c(0x93c5fd)).children(|ui| {
+                        ui.text("SSE").text_size(11).font_bold().text_color(c(0x111111));
+                    });
+                });
+                ui.text(&format!("fps {:.0}", shell.fps)).text_size(12).text_color(c(theme::MUTED()));
+                ui.text(&format!("消息 {} 条 · 排队 {} 条", shell.messages.len(), shell.queue.len()))
+                    .text_size(12).text_color(c(theme::MUTED()));
+                ui.text("● 已连接").text_size(12).text_color(c(0x22c55e));
+            });
+            ui.column().w_fill().px(16).py(12).gap(6).border_l(1, c(theme::BORDER())).children(|ui| {
+                for line in lines.iter().skip(1) {
+                    ui.text(line).text_size(12).text_color(c(theme::MUTED()));
+                }
+            });
+        });
+    });
+}
 
 /// Debug panel (web DebugPanel.tsx): local page stats plus
 /// GET /api/agent/debug server snapshot, refreshed in background.

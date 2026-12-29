@@ -233,10 +233,15 @@ pub fn row_btn(mobile: bool) -> i32 { if mobile { 32 } else { 24 } }
 thread_local! {
     /// Rows built this frame (windowing budget).
     static ROW_BUDGET: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Previous frame sessions scroll offset / viewport height, for
+    /// visible-window row building.
+    static SB_SCROLL: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 600.0)) };
+    static SB_ROW_Y: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
 }
 
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     ROW_BUDGET.with(|b| b.set(120));
+    SB_ROW_Y.with(|y| y.set(0.0));
     let lay = layout(ui, shell);
     if lay.sidebar_w == 0 {
         return;
@@ -739,6 +744,14 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     let build = limit.min(budget);
                     ROW_BUDGET.with(|b| b.set(budget - build));
                     for row in group.rows.iter().take(build) {
+                        // Visible-window: rows far outside the previous
+                        // frame viewport render as a spacer only.
+                        let row_y = SB_ROW_Y.with(|y| { let v = y.get(); y.set(v + row_h(lay.mobile) as f32); v });
+                        let (off, vh) = SB_SCROLL.with(|c| c.get());
+                        if row_y + 200.0 < off || row_y > off + vh + 200.0 {
+                            ui.column().h(row_h(lay.mobile)).children(|_| {});
+                            continue;
+                        }
                         let selected = !row.path.is_empty() && shell.selected_path == row.path;
                         // Session row: inset 6, padding 0 4 0 20, radius 7;
                         // selected bg + accent bar 3x14 at the left edge.
@@ -1022,6 +1035,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
             });
             crate::geom::record("sessions_panel", sessions_resp.rect());
+            SB_SCROLL.with(|c| c.set((ui.scroll_offset(&sessions_resp), sessions_h as f32)));
             // panel-resize-handle.sidebar-files-resize-handle: 12px
             // strip over the section's top edge, drag up/down changes
             // the files height (growthDirection up, min 220, sessions

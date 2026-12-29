@@ -525,10 +525,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                         let (_, header) = ui
                         .row()
-                        .h(28)
-                        .w_fill()
-                        .ml(6)
-                        .mr(10)
+                        .h(ROW_H)
+                        .w((lay.sidebar_w - 16).max(0))
+                        .ml(ROW_ML)
+                        .mr(ROW_MR)
                         .pl(5)
                         .pr(0)
                         .gap(3)

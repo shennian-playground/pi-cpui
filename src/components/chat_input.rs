@@ -994,12 +994,14 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         });
                                     }
                                     crate::components::settings_pages::ptr(ui, &resp);
-                                    if resp.clicked() {
+                                    let star_clicked = star_resp.as_ref()
+                                        .is_some_and(|r| r.clicked());
+                                    if resp.clicked() || star_clicked {
                                         // Nested star loses to the row; the 36px
                                         // gutter decides by pointer x (model panel).
                                         let rect = resp.rect();
-                                        let in_gutter = level != "auto" && ui.pointer()
-                                            .is_some_and(|(x, _)| x >= rect.x + rect.w - 36.0);
+                                        let in_gutter = level != "auto" && (star_clicked || ui.pointer()
+                                            .is_some_and(|(x, _)| x >= rect.x + rect.w - 36.0));
                                         if in_gutter {
                                             if !is_default { save_default = Some(level); }
                                         } else {

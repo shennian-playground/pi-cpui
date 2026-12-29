@@ -26,6 +26,9 @@ pub enum ConversationRow {
         is_error: bool,
         duration_ms: u64,
         started_ms: u64,
+        /// apply_patch: patch document text and the files it wrote.
+        patch_text: String,
+        written_files: Vec<String>,
     },
 }
 
@@ -86,6 +89,93 @@ fn tool_detail(args: Option<&SettingsValue>) -> String {
         }
     }
     String::new()
+}
+
+/// Apply-patch input text from a tool call's arguments (`input.input` or a
+/// string argument) — getApplyPatchInputText.
+fn apply_patch_input_text(args: Option<&SettingsValue>) -> String {
+    match args {
+        Some(SettingsValue::String(text)) => text.clone(),
+        Some(args) => text_of(field(args, "input")),
+        None => String::new(),
+    }
+}
+
+/// Fallback paths from a V4A patch document: parseApplyPatchInput ->
+/// SplitDiffFile::newPath (deletes have none).
+fn apply_patch_input_paths(patch_text: &str) -> Vec<String> {
+    match crate::lib::apply_patch::parse_apply_patch_input(patch_text) {
+        Some(files) => files.into_iter().filter_map(|file| file.new_path).collect(),
+        None => Vec::new(),
+    }
+}
+
+/// Collect the delete paths from details.preview.files and the patch text
+/// (collectApplyPatchDeletePaths), as a set.
+fn apply_patch_deleted_paths(patch_text: &str, details: Option<&SettingsValue>) -> Vec<String> {
+    let mut deleted: Vec<String> = Vec::new();
+    if let Some(details) = details {
+        if let Some(SettingsValue::Array(files)) = field(details, "preview")
+            .and_then(|preview| field(preview, "files"))
+        {
+            for entry in files {
+                if text_of(field(entry, "operation")) == "delete" {
+                    let path = text_of(field(entry, "filePath"));
+                    if !path.is_empty() && !deleted.contains(&path) {
+                        deleted.push(path);
+                    }
+                }
+            }
+        }
+    }
+    for line in patch_text.lines() {
+        if let Some(rest) = line.strip_prefix("*** Delete File: ") {
+            let path = rest.trim();
+            if !path.is_empty() && !deleted.contains(&path.to_string()) {
+                deleted.push(path.to_string());
+            }
+        }
+    }
+    deleted
+}
+
+/// The paths an apply_patch result wrote (readApplyPatchPaths): prefer
+/// details.result.appliedFiles, then failures -> nothing, then
+/// details.preview.files' new paths, then the patch document.
+fn apply_patch_result_paths(patch_text: &str, result: Option<&SettingsValue>) -> Vec<String> {
+    let details = result.and_then(|r| field(r, "details"));
+    let deleted = apply_patch_deleted_paths(patch_text, details);
+    if let Some(applied) = crate::lib::apply_patch::get_apply_patch_applied_files(details) {
+        return applied.into_iter().filter(|p| !deleted.contains(p)).collect();
+    }
+    if crate::lib::apply_patch::apply_patch_result_has_failures(details) {
+        return Vec::new();
+    }
+    if let Some(details) = details {
+        if let Some(SettingsValue::Array(files)) = field(details, "preview")
+            .and_then(|preview| field(preview, "files"))
+        {
+            let preview: Vec<crate::lib::apply_patch::ApplyPatchPreviewFile> = files.iter().map(|entry| {
+                let opt = |k: &str| {
+                    let s = text_of(field(entry, k));
+                    if s.is_empty() { None } else { Some(s) }
+                };
+                crate::lib::apply_patch::ApplyPatchPreviewFile {
+                    file_path: opt("filePath"),
+                    move_path: opt("movePath"),
+                    operation: opt("operation"),
+                    diff: opt("diff"),
+                }
+            }).collect();
+            if let Some(files) = crate::lib::apply_patch::apply_patch_preview_to_files(Some(&preview)) {
+                let written: Vec<String> = files.into_iter().filter_map(|file| file.new_path).collect();
+                if !written.is_empty() {
+                    return written;
+                }
+            }
+        }
+    }
+    apply_patch_input_paths(patch_text)
 }
 
 impl ConversationState {
@@ -191,15 +281,24 @@ impl ConversationState {
                 }
             }
             "tool_execution_start" => {
+                let name = text_of(field(&event, "toolName"));
+                let args = field(&event, "args");
+                let patch_text = if crate::lib::tool_names::is_apply_patch_tool_name(&name) {
+                    apply_patch_input_text(args)
+                } else { String::new() };
+                let written_files = if patch_text.is_empty() { Vec::new() }
+                    else { apply_patch_input_paths(&patch_text) };
                 self.rows.push(ConversationRow::Tool { image: String::new(), model: String::new(),
                     tool_call_id: text_of(field(&event, "toolCallId")),
-                    name: text_of(field(&event, "toolName")),
-                    detail: tool_detail(field(&event, "args")),
-                    output: edit_diff(field(&event, "args")),
+                    detail: tool_detail(args),
+                    output: edit_diff(args),
                     running: true,
                     is_error: false,
                     duration_ms: 0,
                     started_ms: now_ms(),
+                    patch_text,
+                    written_files,
+                    name,
                 });
             }
             "tool_execution_update" | "tool_execution_end" => {
@@ -222,6 +321,8 @@ impl ConversationState {
                         is_error: row_error,
                         duration_ms,
                         started_ms,
+                        patch_text,
+                        written_files,
                         ..
                     } = row
                     {
@@ -235,6 +336,7 @@ impl ConversationState {
                                 if *started_ms > 0 {
                                     *duration_ms = now_ms().saturating_sub(*started_ms);
                                 }
+                                *written_files = apply_patch_result_paths(patch_text, result);
                             }
                             break;
                         }
@@ -356,15 +458,23 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                     for block in blocks {
                         if text_of(field(block, "type")) == "toolCall" {
                             let args = field(block, "arguments");
+                            let name = text_of(field(block, "name"));
+                            let patch_text = if crate::lib::tool_names::is_apply_patch_tool_name(&name) {
+                                apply_patch_input_text(args)
+                            } else { String::new() };
+                            let written_files = if patch_text.is_empty() { Vec::new() }
+                                else { apply_patch_input_paths(&patch_text) };
                             rows.push(ConversationRow::Tool { image: String::new(), model: text_of(field(message, "model")),
                                 tool_call_id: text_of(field(block, "id")),
-                                name: text_of(field(block, "name")),
                                 detail: tool_detail(args),
                                 output: String::new(),
                                 running: false,
                                 is_error: false,
                                 duration_ms: 0,
                                 started_ms: timestamp_ms(message),
+                                patch_text,
+                                written_files,
+                                name,
                             });
                         }
                     }
@@ -372,12 +482,15 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
             }
             "toolResult" => {
                 let id = text_of(field(message, "toolCallId"));
-                if let Some(ConversationRow::Tool { output, is_error, duration_ms, started_ms, image, .. }) = rows
+                if let Some(ConversationRow::Tool { output, is_error, duration_ms, started_ms, image, patch_text, written_files, .. }) = rows
                     .iter_mut()
                     .rev()
                     .find(|row| matches!(row, ConversationRow::Tool { tool_call_id, .. } if *tool_call_id == id))
                 {
                     *output = message_text(message);
+                    if !patch_text.is_empty() {
+                        *written_files = apply_patch_result_paths(patch_text, Some(message));
+                    }
                     if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
                         for block in blocks {
                             if text_of(field(block, "type")) == "image" {
@@ -401,6 +514,21 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
 #[cfg(test)]
 mod history_tests {
     use super::*;
+
+    #[test]
+    fn apply_patch_rows_carry_detail_applied_files() {
+        let line = r#"{"id":"9","type":"response","command":"get_messages","success":true,"data":{"messages":[{"role":"assistant","content":[{"type":"toolCall","id":"c1","name":"apply_patch","arguments":{"input":"*** Begin Patch\n*** Add File: a.ts\n+x\n*** Update File: old.ts\n*** Move to: b.ts\n*** Delete File: gone.ts\n*** End Patch"}}]},{"role":"toolResult","toolCallId":"c1","content":[{"type":"text","text":"ok"}],"details":{"result":{"appliedFiles":["a.ts","b.ts","gone.ts"],"failures":[]},"preview":{"files":[{"filePath":"gone.ts","operation":"delete"}]}},"isError":false}]}}"#;
+        let rows = rows_from_get_messages(line);
+        assert!(matches!(&rows[0], ConversationRow::Tool { written_files, .. }
+            if written_files == &vec!["a.ts".to_string(), "b.ts".to_string()]));
+    }
+
+    #[test]
+    fn apply_patch_rows_fall_back_to_patch_document_and_failures_clear() {
+        let line = r#"{"id":"9","type":"response","command":"get_messages","success":true,"data":{"messages":[{"role":"assistant","content":[{"type":"toolCall","id":"c1","name":"apply_patch","arguments":{"input":"*** Begin Patch\n*** Update File: old.ts\n*** Move to: new.ts\n*** End Patch"}}]},{"role":"toolResult","toolCallId":"c1","content":[{"type":"text","text":"patch failed"}],"details":{"result":{"failures":[{"filePath":"old.ts","message":"boom"}]}},"isError":false}]}}"#;
+        let rows = rows_from_get_messages(line);
+        assert!(matches!(&rows[0], ConversationRow::Tool { written_files, .. } if written_files.is_empty()));
+    }
 
     #[test]
     fn backfills_history_rows() {

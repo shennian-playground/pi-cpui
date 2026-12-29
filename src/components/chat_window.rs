@@ -1946,6 +1946,13 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 if parts.next() == Some("1") { continue; }
                                 if duration == "\u{8fd0}\u{884c}\u{4e2d}" || detail.is_empty() { continue; }
                                 if name == "apply_patch" {
+                                    // details.result.appliedFiles / preview / patch
+                                    // document paths carried on the tool row.
+                                    for raw in &m.written_files {
+                                        let path = if raw.starts_with('/') { raw.clone() }
+                                            else { format!("{}/{raw}", shell.files_cwd()) };
+                                        if !files.contains(&path) { files.push(path); }
+                                    }
                                     for line in detail.lines() {
                                         for prefix in ["*** Add File: ", "*** Update File: "] {
                                             if let Some(raw) = line.strip_prefix(prefix) {

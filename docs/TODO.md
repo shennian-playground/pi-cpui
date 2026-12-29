@@ -9,11 +9,10 @@
 
 ## 交互/hover
 - [ ] 会话行 hover 残留复查（移出无残影）
-- [ ] 右面板 diff/预览（watch/开关 0.2s 动画/拖拽柄 hover 线已接）
 
 ## 功能接线
 - [ ] 调试面板完整实现（web DebugPanel.tsx：本页面 SSE/轮询/Lease + 服务器连接/会话持有者/回收倒计时；现仅 fps/消息/排队占位）
-- [ ] 文件打开 modeHint diff / target 页行跳转 / sourceSessionId（非 chip 入口）
+- [ ] 文件打开 target 页行跳转 / sourceSessionId（非 chip 入口）
 - [ ] MCP OAuth 真授权人验（端点已通）
 - [ ] 拖拽快速移动桌面实测
 - [ ] 原生 select 下拉菜单（自绘近似，待核对）

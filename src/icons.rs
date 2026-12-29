@@ -68,6 +68,11 @@ pub enum WebIcon {
     Trash,
     Lock,
     Unlock,
+    // FileViewer toolbar (24 grid, stroke 2 / 2.2)
+    FileEdit,
+    Wrap,
+    Mention,
+    Download,
     // ChatInput send (14 grid, stroke 2)
     Send,
     // AppShell stats (10 grid, stroke 1.2)
@@ -533,6 +538,29 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         WebIcon::Spinner => {
             // SidebarIcons SpinnerIcon: M21 12a9 9 0 1 1-3.8-7.4, stroke 2.8.
             svg(p, k, 2.8, color, "M21 12a9 9 0 1 1-3.8-7.4");
+        }
+        WebIcon::FileEdit => {
+            // FileViewer edit action.
+            svg(p, k, S, color, "M12 20h9");
+            svg(p, k, S, color, "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z");
+        }
+        WebIcon::Wrap => {
+            // FileViewer wrap toggle.
+            svg(p, k, S, color, "M3 6h18");
+            svg(p, k, S, color, "M3 12h15a3 3 0 1 1 0 6h-4");
+            svg(p, k, S, color, "m16 16-2 2 2 2");
+            svg(p, k, S, color, "M3 18h7");
+        }
+        WebIcon::Mention => {
+            // SidebarIcons MentionIcon (14px, stroke 2.2 via draw_sw).
+            circle(p, k, S, color, 12.0, 12.0, 4.0);
+            svg(p, k, S, color, "M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8");
+        }
+        WebIcon::Download => {
+            // FileViewer DownloadLink (stroke 2.2 via draw_sw).
+            svg(p, k, S, color, "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4");
+            poly(p, k, S, color, &[(7.0, 10.0), (12.0, 15.0), (17.0, 10.0)], false);
+            line(p, k, S, color, (12.0, 15.0), (12.0, 3.0));
         }
         WebIcon::Send => {
             // viewBox 14: line 2 7 11 7 / polyline 7.5 3 12 7 7.5 11

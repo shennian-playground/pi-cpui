@@ -50,6 +50,7 @@ pub struct Shell {
     pub tab_agents: Vec<TabAgent>,
     pub active_file_tab: Option<String>,
     pub file_wrap: bool,
+    pub file_view_mode: String,
     pub file_editing: bool,
     pub file_draft: String,
     pub dragging_sidebar: bool,
@@ -216,6 +217,7 @@ impl Default for Shell {
             tab_agents: Vec::new(),
             active_file_tab: None,
             file_wrap: false,
+            file_view_mode: "source".to_string(),
             file_editing: false,
             file_draft: String::new(),
             dragging_sidebar: false,
@@ -1625,6 +1627,13 @@ impl Shell {
     /// AppShell handleOpenFile: one tab per path, activate it, open
     /// the right panel.
     pub fn open_file(&mut self, path: &str) {
+        self.open_file_mode(path, None);
+    }
+
+    /// handleOpenFile with options: modeHint "diff" (changes list), else the
+    /// file-kind default (Markdown/HTML/table/image open as Preview, code as
+    /// Source).
+    pub fn open_file_mode(&mut self, path: &str, mode_hint: Option<&str>) {
         let path = path.replace('\\', "/");
         if !self.file_tabs.contains(&path) {
             self.file_tabs.push(path.clone());
@@ -1632,6 +1641,10 @@ impl Shell {
         if self.active_file_tab.as_deref() != Some(path.as_str()) {
             self.file_editing = false;
         }
+        self.file_view_mode = match mode_hint {
+            Some(mode) => mode.to_string(),
+            None => crate::components::app_shell::default_file_view_mode(&path),
+        };
         self.active_file_tab = Some(path);
         self.right_panel_open = true;
     }

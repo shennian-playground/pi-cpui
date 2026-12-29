@@ -1269,14 +1269,21 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 let code_color = if code.contains('D') { theme::DANGER() }
                                     else if code.contains('?') || code.contains('A') { theme::SUCCESS() }
                                     else { theme::AMBER() };
-                                ui.row().h(24).ml(6).mr(6).pl(8 + depth * 14).pr(8).gap(4).items_center().rounded(4)
+                                let (_, crow) = ui.row().h(24).ml(6).mr(6).pl(8 + depth * 14).pr(8).gap(4).items_center().rounded(4)
                                     .hover(|s| s.bg(c(theme::HOVER())))
-                                    .children(|ui| {
+                                    .children_with_response(|ui| {
                                         crate::components::file_icons::draw_file_icon(ui, label, 14.0);
                                         ui.text(label).text_size(12).truncate().text_color(c(theme::TEXT()));
                                         ui.spacer();
                                         ui.text(code).text_size(11).mono().text_color(c(code_color));
                                     });
+                                crate::components::settings_pages::ptr(ui, &crow);
+                                if crow.clicked() {
+                                    // Changes rows open with modeHint "diff"
+                                    // (FileExplorer onOpenFile).
+                                    let full = format!("{}/{rel}", shell.files_cwd());
+                                    shell.open_file_mode(&full, Some("diff"));
+                                }
                             }
                         }
                         // Search results replace the tree while a query is

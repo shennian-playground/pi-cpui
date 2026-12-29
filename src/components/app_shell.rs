@@ -1564,6 +1564,9 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     if let Some(path) = select {
         if shell.active_file_tab.as_deref() != Some(path.as_str()) {
             shell.file_editing = false;
+            if !path.starts_with("agent:") {
+                shell.file_view_mode = default_file_view_mode(&path);
+            }
         }
         shell.active_file_tab = Some(path);
     }
@@ -1604,7 +1607,9 @@ fn file_cache_load(path: &str) -> (usize, bool, String) {
             };
             *cache = (path.to_string(), key, text, binary);
         }
-        let lines = if cache.3 { 0 } else { cache.2.lines().count() };
+        // sourceLines(content): content.split("\n") — a trailing newline
+        // is an empty final line (web counts README.md as 48 lines).
+        let lines = if cache.3 { 0 } else { cache.2.split('\n').count() };
         (lines, cache.3, String::new())
     })
 }
@@ -1775,46 +1780,225 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
     if stop { shell.tab_agent_stop(&path.to_string()); }
 }
 
+pub fn default_file_view_mode(path: &str) -> String {
+    use crate::components::file_viewer::{viewer_kind, ViewerKind};
+    if viewer_kind(path) == ViewerKind::Image { return "preview".to_string(); }
+    let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
+    if matches!(ext.as_str(), "md" | "markdown" | "mdx") { "preview".to_string() }
+    else { "source".to_string() }
+}
+
+fn git_output(root: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git").arg("-C").arg(root).args(args).output().ok()?;
+    if !out.status.success() { return None; }
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// `getGitFileDiff` (git-changes.ts): one file's working-tree diff against
+/// HEAD, or an added-file patch for an untracked file; None when unsupported
+/// or no hunk (unchanged / binary / outside a repository).
+fn compute_file_git_diff(cwd: &str, path: &str) -> Option<String> {
+    let root = git_output(cwd, &["rev-parse", "--show-toplevel"])?;
+    let root = root.trim().to_string();
+    if root.is_empty() { return None; }
+    let real_root = std::fs::canonicalize(&root)
+        .map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| root.clone());
+    let real_path = std::fs::canonicalize(path)
+        .map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| path.replace('\\', "/"));
+    let prefix = format!("{real_root}/");
+    let normalized = path.replace('\\', "/");
+    let rel = real_path.strip_prefix(&prefix)
+        .or_else(|| normalized.strip_prefix(&prefix))?
+        .to_string();
+    if rel.is_empty() { return None; }
+    if let Some(patch) = git_output(&real_root, &["diff", "--no-color", "HEAD", "--", &rel]) {
+        if patch.contains("\n@@ ") { return Some(patch); }
+    }
+    // Untracked file: an added-file patch from the current bytes.
+    let status = git_output(&real_root, &["status", "--porcelain", "--", &rel])?;
+    if !status.starts_with("??") { return None; }
+    let text = std::fs::read_to_string(path).ok()?;
+    if text.contains('\0') { return None; }
+    let lines: Vec<&str> = text.lines().collect();
+    let body: String = lines.iter().map(|line| format!("+{line}\n")).collect();
+    Some(format!(
+        "diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1,{} @@\n{body}",
+        lines.len()
+    ))
+}
+
+/// mtime+len key for the diff and image caches, shared with the file watch.
+fn file_meta_key(path: &str) -> u64 {
+    let meta = std::fs::metadata(path).ok();
+    let mtime = meta.as_ref().and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs()).unwrap_or(0);
+    let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+    mtime.wrapping_mul(1_000_003) ^ len
+}
+
+fn file_diff_cached(cwd: &str, path: &str) -> Option<String> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<(String, u64, Option<String>)> =
+            const { std::cell::RefCell::new((String::new(), 0, None)) };
+    }
+    let key = format!("{cwd}\0{path}");
+    let meta_key = file_meta_key(path);
+    if let Some(hit) = CACHE.with(|c| {
+        let c = c.borrow();
+        if c.0 == key && c.1 == meta_key { Some(c.2.clone()) } else { None }
+    }) {
+        return hit;
+    }
+    let value = compute_file_git_diff(cwd, path);
+    CACHE.with(|c| *c.borrow_mut() = (key, meta_key, value.clone()));
+    value
+}
+
+fn file_image_cached(path: &str) -> Option<&'static cpui::Bitmap> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<(String, u64, Option<&'static cpui::Bitmap>)> =
+            const { std::cell::RefCell::new((String::new(), 0, None)) };
+    }
+    let meta_key = file_meta_key(path);
+    if let Some(hit) = CACHE.with(|c| {
+        let c = c.borrow();
+        if c.0 == path && c.1 == meta_key { Some(c.2) } else { None }
+    }) {
+        return hit;
+    }
+    let bytes = std::fs::read(path).ok();
+    let decoded = bytes.and_then(|bytes| {
+        cpui::Bitmap::from_jpeg(&bytes).or_else(|_| cpui::Bitmap::from_png(&bytes)).ok()
+    }).map(|bmp| -> &'static cpui::Bitmap { Box::leak(Box::new(bmp)) });
+    CACHE.with(|c| *c.borrow_mut() = (path.to_string(), meta_key, decoded));
+    decoded
+}
+
 fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
-    let (line_count, binary, _) = file_cache_load(path);
+    use crate::components::file_viewer::{display_mode_label, format_size, viewer_kind, ViewerKind};
+    let (line_count, binary, text) = {
+        let (lines, binary, _) = file_cache_load(path);
+        let text = FILE_CACHE.with(|cache| cache.borrow().2.clone());
+        (lines, binary, text)
+    };
+    let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let cwd = shell.files_cwd();
     let rel = path.strip_prefix(&format!("{}/", cwd.trim_end_matches('/')))
         .unwrap_or(path).to_string();
+    let language = file_language(path);
+    let kind = viewer_kind(path);
+    let is_image = kind == ViewerKind::Image;
+    let has_preview = is_image || (!binary && language == "markdown");
+    let diff_patch = if binary { None } else { file_diff_cached(&cwd, path) };
+    let mut modes: Vec<&str> = vec!["source"];
+    if has_preview { modes.push("preview"); }
+    if diff_patch.is_some() { modes.push("diff"); }
+    let mut mode = shell.file_view_mode.clone();
+    if !modes.contains(&mode.as_str()) { mode = "source".to_string(); }
+    if shell.file_editing { mode = "source".to_string(); }
     let mut act = "";
-    ui.row().w(panel_w - 1).px(12).py(5).gap(8).items_center().children(|ui| {
+    let mut new_mode: Option<&str> = None;
+    let meta = format!("{language} · {line_count} lines · {}", format_size(size));
+    ui.row().w(panel_w - 1).h(35).px(12).gap(8).items_center().children(|ui| {
         ui.text(rel.clone()).text_size(11).mono().truncate()
             .text_color(c(theme::DIM()));
-        ui.text(format!("{} · {} lines", file_language(path), line_count))
-            .text_size(11).truncate().text_color(c(theme::DIM()));
-        ui.column().w(7).h(7).rounded(4).bg(c(theme::SUCCESS())).children(|_| {});
+        ui.text(meta.as_str()).text_size(11).truncate().text_color(c(theme::DIM()));
+        let (_, dot) = ui.column().w(7).h(7).rounded(4).bg(c(theme::SUCCESS())).children_with_response(|_| {});
+        ui.tooltip(&dot, "实时同步已启用");
         ui.spacer();
+        // Actions (web .file-viewer-actions order before the mode switch).
+        let mut icon_btn = |ui: &mut Ui<'_>, icon: crate::icons::WebIcon, title: &str, sw: f32, active: bool| -> bool {
+            let row = ui.row().w(24).h(24).rounded(5)
+                .border(1, c(theme::BORDER()))
+                .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
+                .items_center().justify_center()
+                .hover(|s| s.bg(c(theme::HOVER())));
+            let (_, resp) = row.children_with_response(|ui| {
+                crate::icons::draw_sw(ui, icon, 14.0,
+                    c(if active { theme::TEXT() } else { theme::MUTED() }), sw);
+            });
+            ui.tooltip(&resp, title);
+            crate::components::settings_pages::ptr(ui, &resp);
+            resp.clicked()
+        };
         if shell.file_editing {
-            let (_, cresp) = ui.row().h(28).px(9).rounded(5)
-                .hover(|s| s.bg(c(theme::HOVER())))
+            let dirty = shell.file_draft != text;
+            let (_, mode_toggle) = ui.row().h(24).rounded(5).border(1, c(theme::BORDER()))
                 .children_with_response(|ui| {
-                    ui.text("取消").text_size(12).text_color(c(theme::MUTED()));
+                    let (_, cbtn) = ui.row().h(22).px(8).items_center().justify_center()
+                        .children_with_response(|ui| {
+                            ui.text("取消").text_size(11).font_medium().text_color(c(theme::MUTED()));
+                        });
+                    crate::components::settings_pages::ptr(ui, &cbtn);
+                    if cbtn.clicked() { act = "cancel"; }
+                    let (_, sbtn) = ui.row().h(22).px(8).items_center().justify_center()
+                        .bg(c(if dirty { theme::ACCENT() } else { theme::BG() }))
+                        .children_with_response(|ui| {
+                            ui.text("保存").text_size(11).font_medium()
+                                .text_color(c(if dirty { 0x182234 } else { theme::MUTED() }));
+                        });
+                    crate::components::settings_pages::ptr(ui, &sbtn);
+                    if sbtn.clicked() { act = "save"; }
                 });
-            crate::components::settings_pages::ptr(ui, &cresp);
-            if cresp.clicked() { act = "cancel"; }
-            let (_, sresp) = ui.row().h(28).px(9).rounded(5)
-                .bg(c(theme::ACCENT()))
-                .children_with_response(|ui| {
-                    ui.text("保存").text_size(12).text_color(c(theme::BG()));
-                });
-            crate::components::settings_pages::ptr(ui, &sresp);
-            if sresp.clicked() { act = "save"; }
-        } else if !binary {
-            for (label, name) in [("编辑", "edit"), ("@", "mention"), ("换行", "wrap"), ("下载", "download")] {
-                let resp = ui.button(label).ghost().small().response();
-                crate::components::settings_pages::ptr(ui, &resp);
-                if resp.clicked() { act = name; }
+            let _ = mode_toggle;
+        } else {
+            if !binary && !is_image {
+                if icon_btn(ui, crate::icons::WebIcon::FileEdit, "编辑", 2.0, false) {
+                    act = "edit";
+                }
+            }
+            if !binary && !is_image {
+                if icon_btn(ui, crate::icons::WebIcon::Mention, "将路径插入聊天", 2.2, false) {
+                    act = "mention";
+                }
+            }
+            if !is_image && (mode == "source" || mode == "diff") {
+                if icon_btn(ui, crate::icons::WebIcon::Wrap,
+                    if shell.file_wrap { "禁用自动换行" } else { "启用自动换行" },
+                    2.0, shell.file_wrap) {
+                    act = "wrap";
+                }
+            }
+            if !is_image {
+                if icon_btn(ui, crate::icons::WebIcon::Download, "下载文件", 2.2, false) {
+                    act = "download";
+                }
+            }
+            if modes.len() > 1 {
+                let (_, switch) = ui.row().h(24).rounded(5).border(1, c(theme::BORDER()))
+                    .children_with_response(|ui| {
+                        for (index, m) in modes.iter().enumerate() {
+                            let active = mode == *m;
+                            let row = ui.row().h(22).px(8).items_center().justify_center();
+                            let row = if index > 0 { row.border_l(1, c(theme::BORDER())) } else { row };
+                            let (_, bresp) = row
+                                .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
+                                .children_with_response(|ui| {
+                                    ui.text(display_mode_label(m).unwrap_or(m)).text_size(11)
+                                        .font_medium()
+                                        .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                });
+                            crate::components::settings_pages::ptr(ui, &bresp);
+                            if *m == "diff" {
+                                ui.tooltip(&bresp, "比较工作区与 HEAD");
+                            }
+                            if bresp.clicked() { new_mode = Some(*m); }
+                        }
+                    });
+                let _ = switch;
             }
         }
     });
+    if let Some(m) = new_mode {
+        shell.file_view_mode = m.to_string();
+        act = "";
+        mode = m.to_string();
+    }
     ui.separator();
     match act {
         "edit" => {
-            shell.file_draft = FILE_CACHE.with(|cache| cache.borrow().2.clone());
+            shell.file_draft = text.clone();
             shell.file_editing = true;
         }
         "cancel" => shell.file_editing = false,
@@ -1842,7 +2026,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
         }
         _ => {}
     }
-    if binary {
+    if binary && !is_image {
         ui.column().w_fill().h_fill().items_center().justify_center().children(|ui| {
             ui.text("二进制文件，无法预览").text_size(12)
                 .text_color(c(theme::DIM()));
@@ -1855,24 +2039,150 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
         });
         return;
     }
+    if mode == "diff" {
+        if let Some(patch) = diff_patch.as_deref() {
+            let root = path; // diff rows carry their own line numbers
+            let parsed = crate::lib::patch::parse_unified_patch(patch).unwrap_or_default();
+            let mut rows: Vec<crate::lib::patch::UnifiedDiffRow> = Vec::new();
+            for file in &parsed {
+                rows.extend(crate::lib::patch::unified_diff_lines(file));
+            }
+            let wrap = shell.file_wrap;
+            let is_dark = theme::is_dark();
+            let added_bg = if is_dark { 0x1b2e22 } else { 0xe4f8ec };
+            let removed_bg = if is_dark { 0x372525 } else { 0xfeecec };
+            ui.scroll().w(panel_w - 1).h_fill().children(|ui| {
+                ui.column().w(panel_w - 1).children(|ui| {
+                    if rows.iter().all(|r| matches!(r,
+                        crate::lib::patch::UnifiedDiffRow::Line(l) if l.kind == "context")) {
+                        ui.row().px(16).py(12).children(|ui| {
+                            ui.text("没有更改").text_size(12).mono().text_color(c(theme::DIM()));
+                        });
+                    }
+                    for row in &rows {
+                        match row {
+                            crate::lib::patch::UnifiedDiffRow::Gap { count } => {
+                                let label = match count {
+                                    Some(count) => crate::lib::patch::diff_gap_label(*count, |key, count| {
+                                        let template = crate::lib::lib_i18n_messages_zh_cn::message(key).unwrap_or(key);
+                                        match count {
+                                            Some(n) => crate::lib::lib_i18n_format::interpolate_message(template, &[("count", &n.to_string())]),
+                                            None => template.to_string(),
+                                        }
+                                    }),
+                                    None => "⋯".to_string(),
+                                };
+                                let text = if count.is_none() { "⋯".to_string() } else { format!("⋯ {label}") };
+                                ui.row().w(panel_w - 1).px(16).py(2)
+                                    .bg(c(theme::PANEL())).border_t(1, c(theme::BORDER()))
+                                    .border_b(1, c(theme::BORDER())).children(|ui| {
+                                        ui.text(text).text_size(11).text_color(c(theme::DIM()));
+                                    });
+                            }
+                            crate::lib::patch::UnifiedDiffRow::Line(line) => {
+                                let bg = match line.kind {
+                                    "added" => added_bg,
+                                    "removed" => removed_bg,
+                                    _ => theme::BG(),
+                                };
+                                let border = match line.kind {
+                                    "added" => theme::SUCCESS(),
+                                    "removed" => theme::DANGER(),
+                                    _ => theme::BG(),
+                                };
+                                let prefix = match line.kind {
+                                    "added" => "+",
+                                    "removed" => "-",
+                                    _ => " ",
+                                };
+                                let prefix_color = match line.kind {
+                                    "added" => theme::SUCCESS(),
+                                    "removed" => theme::DANGER(),
+                                    _ => theme::DIM(),
+                                };
+                                let number = match line.kind {
+                                    "removed" => line.old_line_no.map(|n| n.to_string()).unwrap_or_default(),
+                                    _ => line.new_line_no.map(|n| n.to_string()).unwrap_or_default(),
+                                };
+                                ui.row().w(panel_w - 1).min_h(21).items_center()
+                                    .bg(c(bg))
+                                    .border_l(3, c(border))
+                                    .children(|ui| {
+                                        ui.row().w(48).h(21).items_center().justify_end().pr(8)
+                                            .bg(c(theme::PANEL())).border_r(1, c(theme::BORDER()))
+                                            .children(|ui| {
+                                                ui.text(number).text_size(11).mono()
+                                                    .text_color(c(theme::DIM()));
+                                            });
+                                        ui.row().w(24).h(21).items_center().justify_center().children(|ui| {
+                                            ui.text(prefix).text_size(13).mono().font_bold()
+                                                .text_color(c(prefix_color));
+                                        });
+                                        let content_w = (panel_w - 1 - 3 - 48 - 24 - 8).max(20);
+                                        let body = if line.text.is_empty() { " ".to_string() } else { line.text.clone() };
+                                        let t = ui.text(body).w(content_w).text_size(13).mono()
+                                            .line_height(20.8).text_color(c(theme::TEXT()));
+                                        if !wrap { t.truncate(); }
+                                    });
+                            }
+                        }
+                    }
+                });
+            });
+            let _ = root;
+        }
+        return;
+    }
+    if mode == "preview" && has_preview {
+        if is_image {
+            if let Some(bmp) = file_image_cached(path) {
+                let (bw, bh) = (bmp.size().0 as i32, bmp.size().1 as i32);
+                let avail_w = (panel_w - 1 - 48).max(40);
+                let w = bw.min(avail_w);
+                let h = if bw > 0 { bh * w / bw } else { 0 };
+                ui.scroll().w(panel_w - 1).h_fill().children(|ui| {
+                    ui.column().w(panel_w - 1).p(24).items_center().children(|ui| {
+                        ui.image(bmp).size(w, h).response();
+                    });
+                });
+            } else {
+                ui.column().w_fill().h_fill().items_center().justify_center().children(|ui| {
+                    ui.text("图片无法预览").text_size(12).text_color(c(theme::DIM()));
+                });
+            }
+        } else {
+            ui.scroll().w(panel_w - 1).h_fill().children(|ui| {
+                ui.column().w(panel_w - 1).px(32).py(24).children(|ui| {
+                    crate::markdown::render(ui, &text);
+                });
+            });
+        }
+        return;
+    }
+    // Source view: 13px mono, 20.8 line box, 48px pinned gutter (panel bg,
+    // right border, right-aligned 11px number), 16px right padding.
     let wrap = shell.file_wrap;
-    ui.scroll().w_fill().h_fill().children(|ui| {
-        FILE_CACHE.with(|cache| {
-            let cache = cache.borrow();
-            for (index, line) in cache.2.lines().take(2000).enumerate() {
+    ui.scroll().w(panel_w - 1).h_fill().children(|ui| {
+        ui.column().w(panel_w - 1).children(|ui| {
+            for (index, line) in crate::components::file_viewer::source_lines(&text).iter().take(2000).enumerate() {
                 let trimmed = line.trim_start();
                 let comment = trimmed.starts_with("//") || trimmed.starts_with('#')
                     || trimmed.starts_with("/*") || trimmed.starts_with('*');
-                ui.row().w_fill().h(18).items_center().children(|ui| {
-                    ui.row().w(48).pr(8).justify_end().children(|ui| {
-                        ui.text(format!("{}", index + 1)).text_size(11).mono()
-                            .text_color(c(theme::DIM()));
+                let content_w = (panel_w - 1 - 48 - 16).max(20);
+                ui.row().w(panel_w - 1).min_h(21).items_start().children(|ui| {
+                    ui.row().w(48).h(21).items_center().justify_end().pr(8)
+                        .bg(c(theme::PANEL())).border_r(1, c(theme::BORDER()))
+                        .children(|ui| {
+                            ui.text(format!("{}", index + 1)).text_size(11).mono()
+                                .line_height(20.8).text_color(c(theme::DIM()));
+                        });
+                    ui.row().w(panel_w - 1 - 48).pl(14).pr(2).items_start().children(|ui| {
+                        let body = if wrap { line.to_string() } else { format!("{line}\u{00a0}") };
+                        let t = ui.text(body).w(content_w).text_size(13).mono()
+                            .line_height(20.8)
+                            .text_color(c(if comment { 0x6a9955 } else { theme::TEXT() }));
+                        if !wrap { t.truncate(); }
                     });
-                    let text = ui.text(line.to_string()).text_size(12).mono()
-                        .text_color(c(if comment { 0x6a9955 } else { theme::TEXT() }));
-                    if !wrap {
-                        text.truncate();
-                    }
                 });
             }
             if line_count > 2000 {

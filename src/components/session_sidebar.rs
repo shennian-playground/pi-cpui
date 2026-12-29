@@ -1117,7 +1117,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.row().h(24).ml(6).mr(6).pl(8 + depth * 14).pr(8).gap(4).items_center().rounded(4)
                                     .hover(|s| s.bg(c(theme::HOVER())))
                                     .children(|ui| {
-                                        crate::icons::draw(ui, crate::icons::WebIcon::File, 14.0, c(theme::DIM()));
+                                        crate::components::file_icons::draw_file_icon(ui, label, 14.0);
                                         ui.text(label).text_size(12).truncate().text_color(c(theme::TEXT()));
                                         ui.spacer();
                                         ui.text(code).text_size(11).mono().text_color(c(code_color));
@@ -1138,7 +1138,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 let (_, rresp) = ui.row().h(24).ml(6).mr(6).pl(8).pr(8).gap(4).items_center().rounded(4)
                                     .hover(|s| s.bg(c(theme::HOVER())))
                                     .children_with_response(|ui| {
-                                        crate::icons::draw(ui, crate::icons::WebIcon::File, 14.0, c(theme::DIM()));
+                                        crate::components::file_icons::draw_file_icon(ui, rel, 14.0);
                                         ui.text(rel).text_size(12).truncate().text_color(c(theme::TEXT()));
                                     });
                                 crate::components::settings_pages::ptr(ui, &rresp);
@@ -1240,10 +1240,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .children_with_response(|ui| {
                                     if *is_dir {
                                         crate::icons::draw(ui, if shell.expanded_dirs.contains(full) { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 10.0, c(theme::DIM()));
-                                        crate::icons::draw(ui, crate::icons::WebIcon::Folder, 14.0, c(theme::MUTED()));
+                                        crate::components::file_icons::draw_folder_icon(ui, shell.expanded_dirs.contains(full), 14.0);
                                     } else {
                                         ui.column().w(10).children(|_| {});
-                                        crate::icons::draw(ui, crate::icons::WebIcon::File, 14.0, c(theme::DIM()));
+                                        crate::components::file_icons::draw_file_icon(ui, name, 14.0);
                                     }
                                     ui.text(name)
                                         .text_size(12)

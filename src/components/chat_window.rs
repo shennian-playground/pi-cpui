@@ -2035,9 +2035,10 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let mut files: Vec<String> = Vec::new();
                             for m in &messages[user_idx + 1..end] {
                                 if m.role != crate::model::Role::Tool { continue; }
-                                let mut parts = m.text.splitn(3, '|');
+                                let mut parts = m.text.splitn(4, '|');
                                 let (Some(name), Some(detail), Some(duration)) =
                                     (parts.next(), parts.next(), parts.next()) else { continue };
+                                if parts.next() == Some("1") { continue; }
                                 if duration == "\u{8fd0}\u{884c}\u{4e2d}" || detail.is_empty() { continue; }
                                 if !crate::lib::turn_written_files::is_write_or_edit(name) { continue; }
                                 let path = if detail.starts_with('/') {

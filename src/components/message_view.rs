@@ -4175,7 +4175,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                                     let (_, open_resp) = ui.row().pl(8).pr(6).py(2)
                                         .gap(4).items_center()
                                         .children_with_response(|ui| {
-                                            crate::icons::draw(ui, crate::icons::WebIcon::File, 12.0, c(theme::MUTED()));
+                                            crate::components::file_icons::draw_file_icon(ui, &name, 12.0);
                                             ui.text(name.clone()).text_size(12).mono()
                                                 .text_color(c(theme::TEXT()));
                                         });
@@ -4290,7 +4290,8 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
     let name = parts.next().unwrap_or("tool").to_owned();
     let detail = parts.next().unwrap_or("").to_owned();
     let duration = parts.next().unwrap_or("").to_owned();
-    let state = if detail.starts_with("error:") {
+    let is_error = parts.next() == Some("1");
+    let state = if is_error || detail.starts_with("error:") {
         ToolState::Error
     } else if detail.is_empty() {
         ToolState::Pending

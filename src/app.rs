@@ -277,16 +277,18 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 running,
                 duration_ms,
                 output,
+                is_error,
                 ..
             } => Message {
                 role: Role::Tool,
                 text: format!(
-                "{name}|{detail}|{}",
+                "{name}|{detail}|{}|{}",
                 if *running {
                     "运行中".to_string()
                 } else {
                     crate::lib::pi_rpc_events::format_duration_ms(*duration_ms)
-                }
+                },
+                if *is_error { "1" } else { "0" }
                 ),
                 output_tokens: 0,
                 input_tokens: 0,

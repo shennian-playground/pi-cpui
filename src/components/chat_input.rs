@@ -288,6 +288,19 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
     }
     if let Some(all) = scope_pick { shell.model_show_all = all; }
     if let Some((provider, id)) = save_default {
+        // shadowingProjectKeys: project .pi/settings.json wins over
+        // global; web refuses with 409 naming the file.
+        let proj_path = format!("{}/.pi/settings.json", shell.files_cwd());
+        let shadowed: Vec<&str> = std::fs::read_to_string(&proj_path).ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .map(|v| ["defaultProvider", "defaultModel"].into_iter().filter(|k| v.get(k).is_some()).collect())
+            .unwrap_or_default();
+        if !shadowed.is_empty() {
+            shell.file_notice = format!("{proj_path} 已为本项目设置 {}，全局默认不会在此生效。", shadowed.join(", "));
+            shell.model_menu_open = false;
+            shell.model_filter.clear();
+            shell.set_model(&provider, &id);
+        } else {
         // writeDefaultPreferences: global settings.json defaultProvider/defaultModel.
         let path = format!("{agent}/settings.json");
         let mut root = std::fs::read_to_string(&path).ok()
@@ -303,6 +316,7 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
         shell.model_menu_open = false;
         shell.model_filter.clear();
         shell.set_model(&provider, &id);
+        }
     } else if let Some((provider, id)) = pick {
         shell.model_menu_open = false;
         shell.model_filter.clear();
@@ -707,6 +721,9 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             // defaultThinkingLevel, and use it now. A project
                             // value shadows the global one (web refuses), so
                             // only write when the project does not pin it.
+                            if project_level.is_some() {
+                                shell.file_notice = format!("{}/.pi/settings.json 已为本项目设置 defaultThinkingLevel，全局默认不会在此生效。", shell.files_cwd());
+                            }
                             if project_level.is_none() {
                                 let path = format!("{agent}/settings.json");
                                 let mut root = std::fs::read_to_string(&path).ok()

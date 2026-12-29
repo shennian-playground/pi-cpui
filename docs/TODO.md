@@ -15,7 +15,6 @@
 - [ ] 会话行 hover 残留复查（移出无残影）
 - [ ] 右面板工具栏 svg 图标/高亮/tab 拖拽/中键关/diff/预览/watch、开关 0.2s 动画、拖拽柄 hover 线
 - [ ] minimap 定位高亮/面板阴影/最近放大/轨道 scrub
-- [ ] 项目设置阴影拒绝+提示（.pi/settings.json 遮蔽全局时）
 
 ## 功能接线
 - [ ] thinking 星标点击真写全局 defaultThinkingLevel 桌面点验（隔离配置）

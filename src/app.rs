@@ -111,6 +111,9 @@ pub struct Shell {
     pub group_menu: Option<String>,
     pub archived_menu: Option<String>,
     pub model_row_hover: String,
+    pub group_rename: Option<(String, String)>,
+    pub group_delete_confirm: Option<String>,
+    pub project_names: std::collections::HashMap<String, String>,
     pub sidebar_panel: Option<&'static str>,
     pub cfg: crate::components::settings_pages::CfgState,
     pub search_open: bool,
@@ -234,6 +237,9 @@ impl Default for Shell {
             group_menu: None,
             archived_menu: None,
             model_row_hover: String::new(),
+            group_rename: None,
+            group_delete_confirm: None,
+            project_names: project_names_std(),
             sidebar_panel: Some("文件"),
             cfg,
             search_open: false,
@@ -1478,6 +1484,25 @@ impl Shell {
     }
 }
 
+
+fn project_names_std() -> std::collections::HashMap<String, String> {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/pi-web-session-state.json");
+    let Ok(text) = std::fs::read_to_string(path) else { return Default::default() };
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else { return Default::default() };
+    let mut out = std::collections::HashMap::new();
+    if let crate::lib::codemode_settings::SettingsValue::Object(map) = &root {
+        if let Some(crate::lib::codemode_settings::SettingsValue::Object(names)) = map.get("projectNames") {
+            for (k, v) in names {
+                if let crate::lib::codemode_settings::SettingsValue::String(name) = v {
+                    out.insert(k.clone(), name.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
 impl Shell {
     /// Archive a session into pi-web's state file (archivedAt entry),
     /// keyed by the session file path pi-web uses.
@@ -1506,6 +1531,33 @@ impl Shell {
         let _ = std::fs::write(&path, settings_value_json(&crate::lib::codemode_settings::SettingsValue::Object(root)));
     }
     pub fn archive_session(&mut self, session_path: &str) { self.mark_session(session_path, "archivedAt"); }
+    pub fn save_project_state(&self) {
+        let agent = crate::agent_dir();
+        let path = format!("{agent}/pi-web-session-state.json");
+        let mut root = std::fs::read_to_string(&path).ok()
+            .and_then(|t| crate::lib::global_settings_file::parse_json_value(&t).ok())
+            .unwrap_or(crate::lib::codemode_settings::SettingsValue::Object(Default::default()));
+        if let crate::lib::codemode_settings::SettingsValue::Object(map) = &mut root {
+            map.insert("projectOrder".into(), crate::lib::codemode_settings::SettingsValue::Array(
+                self.project_order.iter().map(|s| crate::lib::codemode_settings::SettingsValue::String(s.clone())).collect()));
+            map.insert("projectNames".into(), crate::lib::codemode_settings::SettingsValue::Object(
+                self.project_names.iter().map(|(k, v)| (k.clone(), crate::lib::codemode_settings::SettingsValue::String(v.clone()))).collect()));
+        }
+        let _ = std::fs::write(&path, settings_value_json(&root));
+    }
+    pub fn pin_project(&mut self, cwd: &str) {
+        self.project_order.retain(|k| k != cwd);
+        self.project_order.insert(0, cwd.to_string());
+        self.save_project_state();
+    }
+    pub fn move_project(&mut self, cwd: &str, delta: i32, all_cwds: &[String]) {
+        if self.project_order.is_empty() { self.project_order = all_cwds.to_vec(); }
+        if let Some(i) = self.project_order.iter().position(|k| k == cwd) {
+            let j = (i as i32 + delta).clamp(0, self.project_order.len() as i32 - 1) as usize;
+            self.project_order.swap(i, j);
+            self.save_project_state();
+        }
+    }
     pub fn unarchive_session(&mut self, session_path: &str) {
         let agent = crate::agent_dir();
         let path = format!("{agent}/pi-web-session-state.json");

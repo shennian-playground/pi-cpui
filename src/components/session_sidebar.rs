@@ -537,7 +537,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 12.0,
                                 c(theme::DIM()),
                             );
-                            ui.text(&group.name)
+                            ui.text(shell.project_names.get(&group.cwd).cloned().unwrap_or_else(|| group.name.clone()))
                                 .text_size(12)
                                 .font_semibold()
                                 .truncate()
@@ -592,7 +592,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.column().ml(6).mr(10).p(4).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
                             .children(|ui| {
-                                for (label, action) in [("在文件中打开", 0), ("展开全部项目", 1), ("折叠全部项目", 2), ("查看已归档", 3), ("复制项目路径", 4)] {
+                                for (label, action) in [("置顶项目", 5), ("重命名项目", 6), ("上移", 7), ("下移", 8), ("在文件中打开", 0), ("展开全部项目", 1), ("折叠全部项目", 2), ("归档 7 天前的会话", 9), ("归档全部会话", 10), ("查看已归档", 3), ("复制项目路径", 4), ("删除项目会话…", 11)] {
                                     let (_, item) = ui.row().h(28).px(8).items_center().rounded(6)
                                         .hover(|s| s.bg(c(theme::HOVER())))
                                         .children_with_response(|ui| {
@@ -602,6 +602,18 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     if item.clicked() {
                                         shell.group_menu = None;
                                         match action {
+                                            5 => { shell.pin_project(&group.cwd.clone()); }
+                                            6 => { shell.group_rename = Some((group.cwd.clone(), group.name.clone())); }
+                                            7 | 8 => {
+                                                let all: Vec<String> = shell.groups.iter().filter_map(|(_, rows)| rows.first().map(|r| r.cwd.clone())).collect();
+                                                shell.move_project(&group.cwd.clone(), if action == 7 { -1 } else { 1 }, &all);
+                                            }
+                                            9 | 10 => {
+                                                let cutoff = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0) - 7 * 24 * 3600 * 1000;
+                                                let paths: Vec<String> = group.rows.iter().filter(|r| action == 10 || r.modified_ms < cutoff).map(|r| r.path.clone()).collect();
+                                                for path in paths { shell.archive_session(&path); }
+                                            }
+                                            11 => { shell.group_delete_confirm = Some(group.cwd.clone()); }
                                             0 => { if !group.cwd.is_empty() { shell.open_project(&group.cwd.clone()); } shell.right_panel_open = true; }
                                             1 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, true); } }
                                             2 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, false); } }
@@ -619,6 +631,55 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         }
                                     }
                                 }
+                            });
+                    }
+                    if let Some((rcwd, _)) = shell.group_rename.clone() {
+                        if rcwd == group.cwd {
+                            let mut name = shell.group_rename.as_ref().map(|(_, n)| n.clone()).unwrap_or_default();
+                            ui.row().ml(6).mr(10).h(30).items_center().gap(6).children(|ui| {
+                                ui.text_input(&mut name).w_fill();
+                                let (_, ok) = ui.row().w(44).h(24).items_center().justify_center().rounded(6)
+                                    .bg(c(theme::SELECTED())).children_with_response(|ui| {
+                                        ui.text("保存").text_size(11).text_color(c(theme::TEXT()));
+                                    });
+                                if ok.clicked() {
+                                    if name.trim().is_empty() { shell.project_names.remove(&group.cwd); }
+                                    else { shell.project_names.insert(group.cwd.clone(), name.trim().to_string()); }
+                                    shell.save_project_state();
+                                    shell.group_rename = None;
+                                }
+                                let (_, cancel) = ui.row().w(44).h(24).items_center().justify_center().rounded(6)
+                                    .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
+                                        ui.text("取消").text_size(11).text_color(c(theme::MUTED()));
+                                    });
+                                if cancel.clicked() { shell.group_rename = None; }
+                            });
+                            if shell.group_rename.is_some() {
+                                shell.group_rename = Some((group.cwd.clone(), name));
+                            }
+                        }
+                    }
+                    if shell.group_delete_confirm.as_deref() == Some(&group.cwd) {
+                        ui.column().ml(6).mr(10).p(8).gap(6).rounded(8)
+                            .border(1, c(theme::BORDER())).bg(c(theme::BG())).children(|ui| {
+                                ui.text(format!("删除 {} 的 {} 个会话文件？不可恢复。", group.name, group.rows.len()))
+                                    .text_size(12).text_color(c(theme::TEXT()));
+                                ui.row().gap(6).children(|ui| {
+                                    let (_, del) = ui.row().w(64).h(26).items_center().justify_center().rounded(6)
+                                        .bg(c(0x7f1d1d)).children_with_response(|ui| {
+                                            ui.text("删除").text_size(12).text_color(c(0xffffff));
+                                        });
+                                    if del.clicked() {
+                                        for row in &group.rows { let _ = std::fs::remove_file(&row.path); }
+                                        shell.group_delete_confirm = None;
+                                        shell.file_notice = format!("已删除 {} 的会话", group.name);
+                                    }
+                                    let (_, cancel) = ui.row().w(64).h(26).items_center().justify_center().rounded(6)
+                                        .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
+                                            ui.text("取消").text_size(12).text_color(c(theme::MUTED()));
+                                        });
+                                    if cancel.clicked() { shell.group_delete_confirm = None; }
+                                });
                             });
                     }
                     if !expanded {

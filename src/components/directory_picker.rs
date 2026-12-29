@@ -876,7 +876,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
     // Backdrop paint, then four strips around the panel for outside clicks
     // (a full click backdrop would swallow panel clicks too).
     ui.column().absolute().left(0).top(0).w(vw).h(vh)
-        .bg(cpui::Color::hex(0x000000).alpha(0.35)).children(|_| {});
+        .bg(cpui::Color::hex(if crate::theme::is_dark() { 0x111111 } else { 0xa6a6a6 })).children(|_| {});
     let mut outside = false;
     for (l, t, w, h) in [
         (0, 0, vw, panel_y),
@@ -1030,7 +1030,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
     // Create-directory dialog over the panel.
     if shell.dir_picker_create_open {
         ui.column().absolute().left(panel_x).top(panel_y).w(panel_w).h(panel_h)
-            .bg(cpui::Color::hex(0x000000).alpha(0.35)).children(|_| {});
+            .bg(cpui::Color::hex(if crate::theme::is_dark() { 0x111111 } else { 0xa6a6a6 })).children(|_| {});
         let dlg_w = 400.min(panel_w - 24).max(240);
         let dlg_h = if shell.dir_picker_create_error.is_some() { 212 } else { 188 };
         let dlg_x = panel_x + (panel_w - dlg_w) / 2;

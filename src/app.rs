@@ -990,7 +990,7 @@ impl App for Shell {
                 let drawer_w = 280.min((vw * 0.85) as i32);
                 let (_, bresp) = ui.column().absolute().left(drawer_w).top(0)
                     .w((vw as i32 - drawer_w).max(0)).h(vh as i32)
-                    .bg(cpui::Color::hex(0x000000).alpha(0.4))
+                    .bg(cpui::Color::hex(if crate::theme::is_dark() { 0x0f0f0f } else { 0x999999 }))
                     .children_with_response(|_| {});
                 if bresp.clicked() {
                     self.sidebar_open_mobile = false;

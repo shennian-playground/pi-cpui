@@ -510,6 +510,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // gap 3, name 12px/600 muted (current: text).
                     // sidebar.css:42 inset-left 6, inset-right
                     // max(0,6-scrollbar10)=0; rows end at 250 (w244).
+                    let mut header_clicked = false;
                     let header = ui
                         .stack()
                         .h(28)
@@ -548,6 +549,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 }));
                         });
                     crate::geom::record_first("group_header", header.rect());
+                    if header.clicked() { header_clicked = true; }
                     if header.hovered() && shell.group_hover != group.name {
                         shell.group_hover = group.name.clone();
                         ui.request_repaint();
@@ -582,7 +584,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                     header
                         }).1;
-                    crate::components::settings_pages::ptr(ui, &header); if header.clicked() {
+                    crate::components::settings_pages::ptr(ui, &header); if header.clicked() || header_clicked {
                         shell.group_expansion.insert(group.name.clone(), !expanded);
                     }
                     if shell.group_menu.as_deref() == Some(&group.name) {
@@ -751,9 +753,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     });
                                 row_response = Some(inner);
                                 {
-                                    let hovered = HOVERED_ROW.with(|h| *h.borrow() == row.path) && !row.path.is_empty();
+                                    let hovered = inner.hovered() && !row.path.is_empty();
                                     if (hovered || selected) && shell.row_menu_path.as_deref() != Some(&row.path) {
-                                        ui.row().absolute().right(4).top(2).h(24).gap(0).items_center()
+                                        ui.row().absolute().left((inner.rect().w as i32 - 52).max(0)).top(2).h(24).gap(0).items_center()
                                             .bg(c(if selected { theme::SELECTED() } else { theme::HOVER() }))
                                             .children(|ui| {
                                                 if hovered {
@@ -1434,7 +1436,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             if inner_resp.clicked() { row_clicked = true; }
                             if inner_resp.hovered() { HOVERED_FILE.with(|h| *h.borrow_mut() = full.clone()); }
                             if inner_resp.hovered() {
-                                ui.row().absolute().right(4).top(0).h(24).gap(0).items_center()
+                                ui.row().absolute().left((inner_resp.rect().w as i32 - 52).max(0)).top(0).h(24).gap(0).items_center()
                                     .bg(c(theme::HOVER()))
                                     .children(|ui| {
                                         let (_, aresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)

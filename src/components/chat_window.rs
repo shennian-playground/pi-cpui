@@ -4443,6 +4443,18 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                         }
                                                     });
                                                 }
+                                                if !d.chips.is_empty() {
+                                                    ui.row().gap(4).items_center().children(|ui| {
+                                                        for (label, warn) in &d.chips {
+                                                            ui.row().px(6).py(1).rounded(4)
+                                                                .bg(c(if *warn { 0x3a2f14 } else { theme::SELECTED() }))
+                                                                .children(|ui| {
+                                                                    ui.text(label).text_size(10)
+                                                                        .text_color(c(if *warn { 0xf59e0b } else { theme::MUTED() }));
+                                                                });
+                                                        }
+                                                    });
+                                                }
                                                 if let Some(release) = d.mcp_release {
                                                     let rel = release - snap.now;
                                                     let frac = (rel / 600000.0).clamp(0.0, 1.0) as f32;
@@ -4653,6 +4665,7 @@ struct DbgDetail {
     started: f64, last_event_type: String, last_event_at: f64,
     last_cmd_type: String, last_cmd_at: f64, next_check: f64,
     mcp: Vec<(String, String)>, mcp_release: Option<f64>,
+    chips: Vec<(String, bool)>,
 }
 
 static DEBUG_CACHE: std::sync::Mutex<Option<(std::time::Instant, Option<DbgSnap>)>> = std::sync::Mutex::new(None);
@@ -4758,6 +4771,29 @@ fn debug_detail(session_id: &str) -> Option<DbgDetail> {
                                 s["state"].as_str().unwrap_or("?").to_string(),
                             )).collect()).unwrap_or_default(),
                             mcp_release: d["mcp"]["idleReleaseAt"].as_f64(),
+                            chips: {
+                                // RunChips (DebugPanel.tsx): dim + warning.
+                                let run = &d["wrapper"]["run"];
+                                let mut chips: Vec<(String, bool)> = Vec::new();
+                                let mut push = |on: bool, label: String, warn: bool| {
+                                    if on { chips.push((label, warn)); }
+                                };
+                                push(run["streaming"].as_bool() == Some(true), "流式输出".into(), false);
+                                push(run["promptRunning"].as_bool() == Some(true), "提示词运行中".into(), false);
+                                push(run["bashRunning"].as_bool() == Some(true), "! 命令".into(), false);
+                                push(run["compacting"].as_bool() == Some(true), "压缩中".into(), false);
+                                let q = run["queuedMessages"].as_i64().unwrap_or(0);
+                                push(q > 0, format!("{q} 条排队消息"), false);
+                                let t = run["runningTools"].as_i64().unwrap_or(0);
+                                push(t > 0, format!("{t} 个工具运行中"), false);
+                                let m = run["mutatingCommands"].as_i64().unwrap_or(0);
+                                push(m > 0, format!("{m} 个修改命令"), false);
+                                let pp = run["pendingPrompts"].as_i64().unwrap_or(0);
+                                push(pp > 0, format!("另有 {pp} 个提示词进行中"), true);
+                                push(run["retrying"].as_bool() == Some(true), "重试中".into(), true);
+                                push(run["waitingForMcp"].as_bool() == Some(true), "等待 MCP".into(), true);
+                                chips
+                            },
                         });
                     }
                 }

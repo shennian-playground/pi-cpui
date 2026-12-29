@@ -3,7 +3,7 @@
 规则：只留没做的真功能/真差距；做完直接删行，不勾选留尸。2026-12-29 晚逐项对代码审计：调试面板本体、返回键、FileViewer、斜杠面板、icons 原 path、worktree、minimap 高亮等已落地，旧措辞已清。
 
 ## 真没做（代码缺口）
-- [ ] 调试面板剩余差距：RunChips、持有者列语义（notches/BadgeRun cap/<=1239 已接）
+- [ ] 调试面板剩余差距：持有者列语义（notches/BadgeRun cap/RunChips/<=1239 已接）
 - [ ] 原生 select 下拉菜单（现自绘 select_box 近似，未与 web 原生核对）
 - [ ] 滚动整帧 <16.7ms（ui_build 17-26ms）；顶栏子项计时、启动尖峰 ~953ms
 

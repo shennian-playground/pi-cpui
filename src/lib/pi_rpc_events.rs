@@ -1463,3 +1463,22 @@ mod family_tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 }
+
+
+/// Append a session_info name entry (auto-name result).
+pub fn append_session_name(path: &str, name: &str) {
+    let Ok(content) = std::fs::read_to_string(path) else { return };
+    let last_id = content.lines().rev().find_map(|l| {
+        crate::lib::global_settings_file::parse_json_value(l).ok()
+            .map(|r| text_of(field(&r, "id"))).filter(|id| !id.is_empty())
+    }).unwrap_or_default();
+    let esc = crate::lib::builtin_extensions::json_string;
+    let entry = format!(
+        "{{\"type\":\"session_info\",\"id\":{},\"parentId\":{},\"timestamp\":{},\"name\":{}}}\n",
+        esc(&random_hex(4)), esc(&last_id), esc(&iso_now()), esc(name)
+    );
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(path) {
+        let _ = f.write_all(entry.as_bytes());
+    }
+}

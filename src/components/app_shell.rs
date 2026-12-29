@@ -2315,7 +2315,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // keeps the icons and drops the words.
                 let actions: [(&str, IconName, Option<TopPanel>); 6] = [
                     ("完整历史", IconName::History, None),
-                    ("生成标题", IconName::Edit, None),
+                    (match shell.auto_name_status.as_str() { "naming" => "生成中…", "success" => "已更新", x if x.starts_with("error") => "生成失败", _ => "生成标题" }, IconName::Edit, None),
                     ("Agents", IconName::Cpu, Some(TopPanel::Agents)),
                     ("分支", IconName::GitBranch, Some(TopPanel::Branches)),
                     ("系统", IconName::FileText, Some(TopPanel::System)),
@@ -2342,14 +2342,14 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // border: content = outer - 1, then vsep.
                     let cell_w = if is_mobile { cell_outer } else if compact_cells { 36 } else { match label {
                         "完整历史" => 86,
-                        "生成标题" => 87,
+                        match shell.auto_name_status.as_str() { "naming" => "生成中…", "success" => "已更新", x if x.starts_with("error") => "生成失败", _ => "生成标题" } => 87,
                         "Agents" => 77,
                         _ => 64,
                     } };
                     let cell_active = panel.is_some() && active_top_panel() == panel;
                     let cell_icon = match label {
                         "完整历史" => crate::icons::WebIcon::History,
-                        "生成标题" => crate::icons::WebIcon::Edit,
+                        match shell.auto_name_status.as_str() { "naming" => "生成中…", "success" => "已更新", x if x.starts_with("error") => "生成失败", _ => "生成标题" } => crate::icons::WebIcon::Edit,
                         "分支" => crate::icons::WebIcon::Changes,
                         "Agents" => crate::icons::WebIcon::Agents,
                         "系统" => crate::icons::WebIcon::System,
@@ -2372,7 +2372,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if clicked {
                         match label {
                             "完整历史" => shell.reload_history(),
-                            "生成标题" => shell.generate_title(),
+                            match shell.auto_name_status.as_str() { "naming" => "生成中…", "success" => "已更新", x if x.starts_with("error") => "生成失败", _ => "生成标题" } => shell.generate_title(),
                             _ => {}
                         }
                         if let Some(panel) = panel {
@@ -2556,7 +2556,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             .children(|ui| {
                 let strip: [(&str, crate::icons::WebIcon, Option<TopPanel>); 6] = [
                     ("完整历史", crate::icons::WebIcon::History, None),
-                    ("生成标题", crate::icons::WebIcon::Edit, None),
+                    (match shell.auto_name_status.as_str() { "naming" => "生成中…", "success" => "已更新", x if x.starts_with("error") => "生成失败", _ => "生成标题" }, crate::icons::WebIcon::Edit, None),
                     ("分支", crate::icons::WebIcon::Changes, Some(TopPanel::Branches)),
                     ("系统", crate::icons::WebIcon::System, Some(TopPanel::System)),
                     ("工具", crate::icons::WebIcon::Tools, Some(TopPanel::Tools)),
@@ -2567,7 +2567,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if top_cell_web_state_h(ui, "", icon, shell.messages.is_empty(), active, 44, 16.0, 44) {
                         match label {
                             "完整历史" => shell.reload_history(),
-                            "生成标题" => shell.generate_title(),
+                            match shell.auto_name_status.as_str() { "naming" => "生成中…", "success" => "已更新", x if x.starts_with("error") => "生成失败", _ => "生成标题" } => shell.generate_title(),
                             _ => {}
                         }
                         if let Some(panel) = panel {

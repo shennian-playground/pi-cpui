@@ -181,6 +181,10 @@ pub struct Shell {
     pub group_expansion: std::collections::HashMap<String, bool>,
     last_scan: Instant,
     scan_rx: Option<std::sync::mpsc::Receiver<Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>>>,
+    /// autoNameStatus: idle/naming/success/error + when it settles.
+    pub auto_name_status: String,
+    auto_name_rx: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    auto_name_until: Option<std::time::Instant>,
     conversation: ConversationState,
 }
 
@@ -340,6 +344,9 @@ impl Default for Shell {
             group_expansion: Default::default(),
             last_scan: Instant::now(),
             scan_rx: None,
+            auto_name_status: String::new(),
+            auto_name_rx: None,
+            auto_name_until: None,
             conversation: ConversationState::default(),
         }
     }
@@ -939,6 +946,27 @@ impl Shell {
     }
 
     fn advance_stream(&mut self) {
+        if let Some(rx) = &self.auto_name_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.auto_name_rx = None;
+                match result {
+                    Ok(title) => {
+                        crate::lib::pi_rpc_events::append_session_name(&self.selected_path.clone(), &title);
+                        self.auto_name_status = "success".to_string();
+                        self.auto_name_until = Some(std::time::Instant::now() + std::time::Duration::from_millis(1800));
+                        self.last_scan = std::time::Instant::now() - std::time::Duration::from_secs(10);
+                    }
+                    Err(e) => {
+                        self.auto_name_status = format!("error:{e}");
+                        self.auto_name_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
+                    }
+                }
+            }
+        }
+        if self.auto_name_until.map(|t| std::time::Instant::now() >= t).unwrap_or(false) {
+            self.auto_name_status.clear();
+            self.auto_name_until = None;
+        }
         if let Some(rx) = &self.scan_rx {
             if let Ok(groups) = rx.try_recv() {
                 self.groups = groups;
@@ -1689,18 +1717,38 @@ impl Shell {
         }
     }
 
-    /// 生成标题: ask the agent for a short title (real prompt round).
+    /// 生成标题: web POST /api/sessions/{id}/auto-name (server-side, does
+    /// not touch the conversation). Native equivalent: ephemeral pi -p
+    /// --no-session run over an excerpt, then append session_info.
     pub fn generate_title(&mut self) {
         if self.messages.is_empty() || self.conversation.agent_running { return; }
-        if let Some(agent) = &self.agent {
-            let fields = format!(
-                "\"message\":{}",
-                crate::lib::builtin_extensions::json_string(
-                    "用不超过20个字给这个会话起个标题，只回标题本身"
-                )
-            );
-            let _ = agent.send_command("prompt", &fields);
+        if self.auto_name_status == "naming" { return; }
+        let mut excerpt = String::new();
+        for m in self.messages.iter().take(6) {
+            let role = match m.role { crate::model::Role::User => "用户", crate::model::Role::Assistant => "助手", _ => continue };
+            let text: String = m.text.chars().take(500).collect();
+            if !text.trim().is_empty() { excerpt.push_str(&format!("{role}：{text}\\n")); }
         }
+        if excerpt.trim().is_empty() { return; }
+        self.auto_name_status = "naming".to_string();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.auto_name_rx = Some(rx);
+        std::thread::spawn(move || {
+            let prompt = format!("用不超过20个字给下面这段会话起个标题，只回标题本身，不要标点包裹：\\n{excerpt}");
+            let out = std::process::Command::new("pi")
+                .args(["-p", "--no-session", "--no-tools", "--no-extensions", "--no-skills", "--no-context-files"])
+                .arg(&prompt)
+                .output();
+            let result = match out {
+                Ok(o) if o.status.success() => {
+                    let title = String::from_utf8_lossy(&o.stdout).trim().lines().next().unwrap_or("").trim().trim_matches(|ch| ch == '"' || ch == '《' || ch == '》').to_string();
+                    if title.is_empty() { Err("empty title".to_string()) } else { Ok(title.chars().take(40).collect()) }
+                }
+                Ok(o) => Err(format!("pi exit {}", o.status)),
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = tx.send(result);
+        });
     }
 }
 

@@ -128,3 +128,17 @@ pub fn set_chat_font_offset(px: i32) {
 pub fn chat_font_offset() -> i32 {
     CHAT_FONT_OFFSET.load(std::sync::atomic::Ordering::Relaxed)
 }
+
+
+/// env(safe-area-inset-*) equivalent: phone notch / home indicator
+/// insets. Desktop windows report none; PI_CPUI_SAFE_AREA="t,r,b,l"
+/// overrides for device testing.
+pub fn safe_insets() -> (i32, i32, i32, i32) {
+    static CACHE: std::sync::OnceLock<(i32, i32, i32, i32)> = std::sync::OnceLock::new();
+    *CACHE.get_or_init(|| {
+        let raw = std::env::var("PI_CPUI_SAFE_AREA").unwrap_or_default();
+        let mut it = raw.split(',').map(|v| v.trim().parse::<i32>().unwrap_or(0).max(0));
+        (it.next().unwrap_or(0), it.next().unwrap_or(0),
+         it.next().unwrap_or(0), it.next().unwrap_or(0))
+    })
+}

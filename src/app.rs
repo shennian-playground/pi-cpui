@@ -1301,7 +1301,9 @@ impl App for Shell {
         } else { 0 };
         let left_w = (ui.window_size().0 as i32 - rp_display_w).max(0);
         ui.row().fill().children(|ui| {
-        ui.column().w(left_w).fill().bg(theme::c(theme::BG())).children(|ui| {
+        let (sa_t, sa_r, sa_b, sa_l) = theme::safe_insets();
+        ui.column().w(left_w).fill().bg(theme::c(theme::BG()))
+            .pt(sa_t).pr(sa_r).pb(sa_b).pl(sa_l).children(|ui| {
             let __t = std::time::Instant::now(); view::topbar(self, ui); crate::frame_log::section("topbar", __t.elapsed());
             ui.row().fill().children(|ui| {
                 // Mobile: sidebar is a fixed overlay drawer (below),

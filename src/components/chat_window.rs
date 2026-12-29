@@ -4205,7 +4205,8 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
         // ── body: page column | server + sessions column ──
         ui.row().w_fill().items_start().px(16).pt(10).pb(12).children(|ui| {
             // page column
-            ui.column().w(355).gap(8).children(|ui| {
+            let page_w = if ui.window_size().0 <= 1239.0 { 280 } else { 355 };
+            ui.column().w(page_w).gap(8).children(|ui| {
                 ui.row().h(18).items_center().children(|ui| {
                     ui.text("本页面").text_size(11).font_bold().text_color(c(theme::TEXT()));
                 });
@@ -4246,7 +4247,8 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                 debug_measure(ui, "Lease", None, &[], "尚无", None);
             });
             // server + sessions column
-            ui.column().w(560).ml(20).pl(20).border_l(1, c(theme::BORDER())).gap(8).children(|ui| {
+            let server_w = if ui.window_size().0 <= 1239.0 { 420 } else { 560 };
+            ui.column().w(server_w).ml(20).pl(20).border_l(1, c(theme::BORDER())).gap(8).children(|ui| {
                 let Some(snap) = snap else {
                     ui.text("服务器数据加载中…").text_size(11).text_color(c(theme::DIM()));
                     return;
@@ -4424,7 +4426,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                     ui.row().gap(6).items_center().children(|ui| {
                                                         ui.text("MCP").text_size(11).font_bold().text_color(c(theme::TEXT()));
                                                         ui.row().gap(10).items_center().children(|ui| {
-                                                            for (name, state) in &d.mcp {
+                                                            for (name, state) in d.mcp.iter().take(4) {
                                                                 ui.row().gap(4).items_center().children(|ui| {
                                                                     if state == "connected" {
                                                                         ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
@@ -4435,6 +4437,10 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                                 });
                                                             }
                                                         });
+                                                        if d.mcp.len() > 4 {
+                                                            ui.text(&format!("+{}", d.mcp.len() - 4))
+                                                                .text_size(11).text_color(c(theme::DIM()));
+                                                        }
                                                     });
                                                 }
                                                 if let Some(release) = d.mcp_release {

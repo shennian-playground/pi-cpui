@@ -230,7 +230,13 @@ pub const ROW_H: i32 = 28;
 pub fn row_h(mobile: bool) -> i32 { if mobile { 44 } else { ROW_H } }
 pub fn row_btn(mobile: bool) -> i32 { if mobile { 32 } else { 24 } }
 
+thread_local! {
+    /// Rows built this frame (windowing budget).
+    static ROW_BUDGET: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
+    ROW_BUDGET.with(|b| b.set(300));
     let lay = layout(ui, shell);
     if lay.sidebar_w == 0 {
         return;
@@ -728,7 +734,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                     let limit =
                         GROUP_VISIBLE_LIMIT + shell.more_shown.get(&group.name).copied().unwrap_or(0);
-                    for row in group.rows.iter().take(limit) {
+                    let budget = ROW_BUDGET.with(|b| b.get());
+                    let build = limit.min(budget);
+                    ROW_BUDGET.with(|b| b.set(budget - build));
+                    for row in group.rows.iter().take(build) {
                         let selected = !row.path.is_empty() && shell.selected_path == row.path;
                         // Session row: inset 6, padding 0 4 0 20, radius 7;
                         // selected bg + accent bar 3x14 at the left edge.

@@ -817,10 +817,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if group.rows.len() > limit {
                         let (_, more) = ui
                             .row()
-                            .h(24)
+                            .h(ROW_H)
                             .w_fill()
-                            .ml(6)
-                            .mr(6)
+                            .ml(ROW_ML)
+                            .mr(ROW_MR)
                             .pl(20)
                             .items_center()
                             .rounded(ROW_RADIUS)

@@ -259,8 +259,7 @@ pub fn filter_slash_commands(
         .collect();
     let by_name: Vec<(usize, u8)> = ranked.iter().filter(|(_, rank)| *rank < 3).cloned().collect();
     let matches: Vec<(usize, u8)> = if !by_name.is_empty() {
-        let best = by_name.iter().map(|(_, rank)| *rank).min().unwrap_or(0);
-        by_name.into_iter().filter(|(_, rank)| *rank == best).collect()
+        by_name
     } else {
         ranked
             .into_iter()
@@ -458,8 +457,8 @@ mod tests {
             command("skill:copy-text", SlashCommandSource::Skill, "Copy things"),
         ];
         let filtered = filter_slash_commands(&commands, "copy", &t);
-        assert_eq!(filtered.len(), 1);
-        assert_eq!(filtered[0].name, "copy");
+        assert_eq!(filtered.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            vec!["copy", "skill:copy-text"]);
         let by_description = filter_slash_commands(&commands, "things", &t);
         assert_eq!(by_description.len(), 1);
         assert_eq!(by_description[0].name, "skill:copy-text");

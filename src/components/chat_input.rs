@@ -19,6 +19,12 @@ use cpui::{IconName, Ui};
 
 use crate::app::Shell;
 use crate::lib::lib_i18n_messages_en::message;
+use crate::lib::composer_menus::show_completion_menu;
+use crate::lib::composer_slash_commands::{
+    build_slash_command_layout, builtin_slash_commands, filter_slash_commands,
+    submits_slash_command_on_enter, SlashCommandLayoutGroup, SlashCommandPaletteItem,
+    SlashCommandSource,
+};
 use crate::lib::panel_layout::layout;
 use crate::theme::{self, c};
 
@@ -324,6 +330,205 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
     }
 }
 
+fn slash_desc(command: &SlashCommandPaletteItem) -> String {
+    let tr = |key: &str| -> String {
+        crate::lib::lib_i18n_messages_zh_cn::message(key)
+            .unwrap_or(key).to_string()
+    };
+    crate::lib::composer_slash_commands::get_slash_description(command, &tr)
+}
+
+fn slash_grid_cols(box_w: i32) -> usize {
+    let avail = (box_w - 22).max(1);
+    (((avail + 8) / (220 + 8)).max(1)) as usize
+}
+
+fn slash_card_w(box_w: i32, cols: usize) -> i32 {
+    let avail = (box_w - 22).max(1);
+    ((avail - (cols as i32 - 1) * 8) / cols as i32).max(40)
+}
+
+fn slash_desc_lines(text: &str, inner_w: i32) -> i32 {
+    if text.is_empty() { return 0; }
+    let limit = inner_w.max(1) as f32;
+    let mut width = 0.0f32;
+    let mut lines = 1;
+    for ch in text.chars() {
+        let cw = if ch.is_ascii() { 6.1 } else { 11.0 };
+        if width > 0.0 && width + cw > limit {
+            lines += 1;
+            width = cw;
+        } else {
+            width += cw;
+        }
+    }
+    lines
+}
+
+fn slash_card_h(command: &SlashCommandPaletteItem, card_w: i32) -> i32 {
+    let lines = slash_desc_lines(&slash_desc(command), card_w - 22).min(2);
+    let h = 18.0 + 19.5 + if lines > 0 { 4.0 + lines as f32 * 14.85 } else { 0.0 };
+    h.max(58.0).ceil() as i32
+}
+
+/// The composer's slash palette (ChatInput.tsx slashMenuOpen): absolutely
+/// above the composer box, width of the box, radius 8, border, bg, shadow
+/// `0 -6px 20px rgba(0,0,0,0.12)`, maxHeight `min(72.8vh, 598px)`.
+/// Header `padding: 8px 10px` with count label left and mono Tab / Enter
+/// right; body padding 10, sections per source with sticky-style uppercase
+/// 10px group label, `repeat(auto-fit, minmax(220px, 1fr))` grid gap 8, cards
+/// min-height 58, padding 8px 10px, radius 7, gap 4, mono 13px `/name` and
+/// 11px/1.35 clamped-2 description.
+fn draw_slash_palette(
+    shell: &mut Shell,
+    ui: &mut Ui<'_>,
+    box_w: i32,
+    composer_h: i32,
+    query: &str,
+    groups: &[SlashCommandLayoutGroup],
+    commands: &[SlashCommandPaletteItem],
+    loading: bool,
+    displayed: &[SlashCommandPaletteItem],
+) {
+    let header_h = 34;
+    let vh = ui.window_size().1 as f64;
+    let max_h = ((vh * 0.728).floor() as i32).min(598).max(80);
+    let cols = slash_grid_cols(box_w);
+    let card_w = slash_card_w(box_w, cols);
+    let grid_w = (box_w - 22).max(1);
+    let mut body_total = 20i32; // padding 10 top/bottom
+    if groups.is_empty() {
+        if !loading {
+            body_total += 24;
+        }
+    } else {
+        for group in groups {
+            let rows: Vec<&[crate::lib::composer_slash_commands::SlashCommandLayoutItem]> =
+                group.items.chunks(cols).collect();
+            let mut rows_h = 0;
+            for (ri, row) in rows.iter().enumerate() {
+                let row_h = row.iter()
+                    .map(|item| slash_card_h(&item.command, card_w))
+                    .max().unwrap_or(58);
+                rows_h += row_h + if ri > 0 { 8 } else { 0 };
+            }
+            // group header 4+15+6 = 25, section marginBottom 12
+            body_total += 25 + rows_h + 12;
+        }
+    }
+    let shell_h = (header_h + body_total).min(max_h);
+    let body_h = (shell_h - header_h - 2).max(0);
+    let border = c(theme::BORDER());
+    let (_, shell_resp) = ui.column()
+        .absolute().left(0).bottom(composer_h + 8)
+        .w(box_w).h(shell_h)
+        .rounded(8).border(1, border).bg(c(theme::BG()))
+        .shadow(20, -6, cpui::Color::hex(0x000000).alpha(0.12))
+        .children_with_response(|ui| {
+            let n = commands.len();
+            let count_label = if n == 1 {
+                if query.is_empty() { "1 个命令".to_string() } else { "1 个匹配项".to_string() }
+            } else if query.is_empty() {
+                format!("{n} 个命令")
+            } else {
+                format!("{n} 个匹配项")
+            };
+            let header_left = if loading {
+                "正在加载命令...".to_string()
+            } else {
+                format!("斜杠命令 · {count_label}")
+            };
+            ui.row().w(box_w - 2).h(33).px(10).gap(8).items_center()
+                .justify_between().children(|ui| {
+                    ui.text(&header_left).text_size(11).line_height(16.5)
+                        .text_color(c(theme::DIM()));
+                    ui.text("Tab / Enter").text_size(11).mono().line_height(16.5)
+                        .text_color(c(theme::DIM()));
+                });
+            ui.row().w(box_w - 2).h(1).bg(border).children(|_| {});
+            ui.scroll().w(box_w - 2).h(body_h).children(|ui| {
+                ui.column().w(box_w - 2).p(10).children(|ui| {
+                    if groups.is_empty() {
+                        if !loading {
+                            ui.row().w(grid_w).px(2).pt(2).pb(4).children(|ui| {
+                                ui.text("未找到扩展、提示词或技能命令").text_size(12)
+                                    .line_height(18).text_color(c(theme::DIM()));
+                            });
+                        }
+                        return;
+                    }
+                    for group in groups {
+                        ui.column().w(grid_w).gap(0).children(|ui| {
+                            ui.row().w(grid_w).pt(4).pb(6).gap(8).items_center()
+                                .justify_between().children(|ui| {
+                                    let label = match group.source {
+                                        SlashCommandSource::Builtin => "内置",
+                                        SlashCommandSource::Extension => "扩展",
+                                        SlashCommandSource::Prompt => "提示词",
+                                        SlashCommandSource::Skill => "技能",
+                                    };
+                                    ui.text(label).text_size(10).font_semibold()
+                                        .line_height(15).text_color(c(theme::DIM()));
+                                    ui.text(&group.items.len().to_string()).text_size(10)
+                                        .mono().line_height(15).text_color(c(theme::DIM()));
+                                });
+                            let rows: Vec<&[crate::lib::composer_slash_commands::SlashCommandLayoutItem]> =
+                                group.items.chunks(cols).collect();
+                            for (ri, row) in rows.iter().enumerate() {
+                                let row_h = row.iter()
+                                    .map(|item| slash_card_h(&item.command, card_w))
+                                    .max().unwrap_or(58);
+                                ui.row().w(grid_w).mt(if ri == 0 { 0 } else { 8 })
+                                    .gap(8).items_stretch().children(|ui| {
+                                        for item in row.iter() {
+                                            let cmd = &item.command;
+                                            let active = item.index == shell.slash_active;
+                                            let bd = c(if active { theme::ACCENT() } else { theme::BORDER() });
+                                            let bg = c(if active { theme::SELECTED() } else { theme::PANEL() });
+                                            let (_, card) = ui.column()
+                                                .w(card_w).min_h(row_h)
+                                                .px(10).py(8).gap(4).items_start()
+                                                .rounded(7).border(1, bd).bg(bg)
+                                                .children_with_response(|ui| {
+                                                    ui.text(format!("/{}", cmd.name))
+                                                        .w(card_w - 22)
+                                                        .text_size(13).mono().line_height(19.5)
+                                                        .text_color(c(theme::TEXT()));
+                                                    let desc = slash_desc(cmd);
+                                                    if !desc.is_empty() {
+                                                        ui.text(&desc).w(card_w - 22)
+                                                            .text_size(11).line_height(14.85)
+                                                            .line_clamp(2)
+                                                            .text_color(c(theme::DIM()));
+                                                    }
+                                                });
+                                            crate::components::settings_pages::ptr(ui, &card);
+                                            if card.hovered() && !active {
+                                                shell.slash_active = item.index;
+                                                ui.request_repaint();
+                                            }
+                                            if card.clicked() {
+                                                shell.input = format!("/{} ", cmd.name);
+                                                shell.slash_requested = false;
+                                                shell.slash_loading = false;
+                                                shell.slash_active = 0;
+                                                shell.slash_last_query.clear();
+                                                shell.slash_dismissed = false;
+                                                ui.request_repaint();
+                                            }
+                                        }
+                                    });
+                            }
+                            ui.row().w(grid_w).h(12).children(|_| {});
+                        });
+                    }
+                });
+            });
+        });
+    crate::geom::record("slash_palette", shell_resp.rect());
+    let _ = displayed;
+}
+
 pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let streaming = shell.stream.is_some();
@@ -352,6 +557,83 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
         - if lay.mobile { 32 } else { 16 + 52 + scrollbar }).max(280);
     let box_w = lay.content_w.min(inner);
     let pr = if lay.mobile { 16 } else { 52 + scrollbar - if minimap_col { 36 } else { 0 } };
+    // Slash palette state: query from the draft, commands = builtins +
+    // get_commands entries, filtered/grouped by the translated pure helpers.
+    let slash_q = slash_query(&shell.input, false, false);
+    if let Some(q) = &slash_q {
+        if shell.slash_last_query != *q {
+            shell.slash_last_query = q.clone();
+            shell.slash_active = 0;
+            shell.slash_dismissed = false;
+        }
+        shell.ensure_slash_commands();
+    } else {
+        shell.slash_requested = false;
+        shell.slash_loading = false;
+        shell.slash_active = 0;
+        shell.slash_dismissed = false;
+        shell.slash_last_query.clear();
+    }
+    let slash_commands: Vec<SlashCommandPaletteItem> = if let Some(q) = slash_q.as_deref() {
+        let builtin: Vec<SlashCommandPaletteItem> = builtin_slash_commands()
+            .into_iter()
+            .filter(|cmd| !streaming || cmd.available_while_streaming)
+            .collect();
+        let mut all = builtin;
+        all.extend(shell.agent_commands.iter().cloned());
+        let tr = |key: &str| -> String {
+            crate::lib::lib_i18n_messages_zh_cn::message(key)
+                .unwrap_or(key).to_string()
+        };
+        filter_slash_commands(&all, q, &tr)
+    } else { Vec::new() };
+    let slash_layout = if let Some(q) = slash_q.as_deref() {
+        build_slash_command_layout(&slash_commands, &std::collections::HashMap::new(), q)
+    } else {
+        build_slash_command_layout(&[], &std::collections::HashMap::new(), "")
+    };
+    let slash_open = slash_q.is_some() && !shell.slash_dismissed
+        && shell.extension_ui.is_empty()
+        && show_completion_menu(slash_q.as_deref(), slash_commands.len(), shell.slash_loading);
+    if slash_open {
+        let len = slash_commands.len();
+        if len > 0 {
+            let active = shell.slash_active.min(len - 1);
+            shell.slash_active = active;
+            if ui.take_key(cpui::Key::Down) {
+                shell.slash_active = (active + 1) % len;
+            }
+            if ui.take_key(cpui::Key::Up) {
+                shell.slash_active = (active + len - 1) % len;
+            }
+            if ui.take_key(cpui::Key::Left) {
+                shell.slash_active = active.saturating_sub(1);
+            }
+            if ui.take_key(cpui::Key::Right) {
+                shell.slash_active = (active + 1).min(len - 1);
+            }
+            let tab = ui.take_key(cpui::Key::Tab);
+            let enter = ui.take_key(cpui::Key::Enter);
+            if tab || enter {
+                let cmd = &slash_commands[shell.slash_active.min(len - 1)];
+                let send_now = enter && !tab
+                    && submits_slash_command_on_enter(&shell.input, cmd, streaming);
+                if send_now {
+                    shell.enqueue();
+                } else {
+                    shell.input = format!("/{} ", cmd.name);
+                }
+                shell.slash_requested = false;
+                shell.slash_loading = false;
+                shell.slash_active = 0;
+                shell.slash_last_query.clear();
+                ui.request_repaint();
+            }
+        }
+        if ui.take_key(cpui::Key::Escape) {
+            shell.slash_dismissed = true;
+        }
+    }
     let (_, composer_resp) = ui.row().w_fill().justify_center().pl(16).pr(pr).pt(0).pb(8).children_with_response(|ui| {
         // web: composer_row bottom 752, controls y760 h32 (gap 8).
         ui.column().w(box_w).gap(if lay.mobile { 4 } else { 8 }).children(|ui| {
@@ -389,9 +671,11 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             // 70% border (amber while streaming); textarea flexes,
             // the send key sits at the row's end, bottom-aligned.
             let has_text = !shell.input.trim().is_empty();
+            let composer_h = if lay.mobile { 50 } else { 55 };
+            let (_, box_resp) = ui.stack().w(box_w).h(composer_h).children_with_response(|ui| {
             let (_, box_resp) = ui.row()
-                .w_fill()
-                .h(if lay.mobile { 50 } else { 55 })
+                .w(box_w)
+                .h(composer_h)
                 .pl(if lay.mobile { 12 } else { 14 })
                 .pr(if lay.mobile { 6 } else { 10 })
                 .py(if lay.mobile { 6 } else { 10 })
@@ -466,6 +750,14 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     }
                 });
+            if slash_open {
+                let slash_loading = shell.slash_loading;
+                draw_slash_palette(shell, ui, box_w, composer_h,
+                    slash_q.as_deref().unwrap_or(""), &slash_layout.groups,
+                    &slash_commands, slash_loading, &slash_layout.commands);
+            }
+            box_resp
+            });
             crate::geom::record("composer_row", box_resp.rect());
             if let Some(paths) = ui.file_dialog_result("attach-images").map(|p| p.to_vec()) {
                 for path in &paths {

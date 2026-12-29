@@ -568,6 +568,40 @@ pub fn commands_from_response(line: &str) -> Vec<String> {
         .collect()
 }
 
+/// Slash command catalogue from a get_commands response: each entry's
+/// name, description, source and sourceInfo.path (lib/composer-slash-commands).
+pub fn slash_commands_from_response(line: &str) -> Vec<crate::lib::composer_slash_commands::SlashCommandPaletteItem> {
+    use crate::lib::composer_slash_commands::{SlashCommandPaletteItem, SlashCommandSource};
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else {
+        return Vec::new();
+    };
+    let Some(data) = field(&root, "data") else { return Vec::new() };
+    let Some(crate::lib::codemode_settings::SettingsValue::Array(commands)) =
+        field(data, "commands") else { return Vec::new() };
+    commands.iter().filter_map(|command| {
+        let name = text_of(field(command, "name"));
+        if name.is_empty() { return None; }
+        let source = match text_of(field(command, "source")).as_str() {
+            "prompt" => SlashCommandSource::Prompt,
+            "skill" => SlashCommandSource::Skill,
+            _ => SlashCommandSource::Extension,
+        };
+        let description = text_of(field(command, "description"));
+        let path = field(command, "sourceInfo").and_then(|si| field(si, "path"));
+        let source_info_path = {
+            let p = text_of(path);
+            if p.is_empty() { None } else { Some(p) }
+        };
+        Some(SlashCommandPaletteItem {
+            name,
+            description,
+            source,
+            available_while_streaming: false,
+            source_info_path,
+        })
+    }).collect()
+}
+
 /// Edit/write args as a +/- diff preview for the tool card.
 fn edit_diff(args: Option<&SettingsValue>) -> String {
     let old = text_of(args.and_then(|args| field(args, "oldText")));

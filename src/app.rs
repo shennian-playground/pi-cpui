@@ -128,6 +128,13 @@ pub struct Shell {
     pub search_query: String,
     pub sound_on: bool,
     pub commands: Vec<String>,
+    /// get_commands entries (extension/prompt/skill) for the slash palette.
+    pub agent_commands: Vec<crate::lib::composer_slash_commands::SlashCommandPaletteItem>,
+    pub slash_requested: bool,
+    pub slash_loading: bool,
+    pub slash_active: usize,
+    pub slash_last_query: String,
+    pub slash_dismissed: bool,
     pub archived_ids: std::collections::HashMap<String, f64>,
     pub pinned_ids: std::collections::HashSet<String>,
     pub cwd: String,
@@ -259,6 +266,12 @@ impl Default for Shell {
             search_query: String::new(),
             sound_on: true,
             commands: Vec::new(),
+            agent_commands: Vec::new(),
+            slash_requested: false,
+            slash_loading: false,
+            slash_active: 0,
+            slash_last_query: String::new(),
+            slash_dismissed: false,
             archived_ids: archived_ids_std(),
             pinned_ids: pinned_ids_std(),
             cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| ".".into())),
@@ -580,6 +593,8 @@ impl Shell {
     pub fn select_session(&mut self, path: &str) {
         self.selected_path = path.to_string();
         self.session_stats = None;
+        self.agent_commands.clear();
+        self.reset_slash_commands();
         // Current project follows the selected session (session-tree current).
         for (_, rows) in &self.groups {
             if let Some(row) = rows.iter().find(|r| r.path == path) {
@@ -780,6 +795,9 @@ impl Shell {
                     if line.contains("\"command\":\"get_commands\"") {
                         self.commands =
                             crate::lib::pi_rpc_events::commands_from_response(line);
+                        self.agent_commands =
+                            crate::lib::pi_rpc_events::slash_commands_from_response(line);
+                        self.slash_loading = false;
                     }
                     if line.contains("\"command\":\"get_available_models\"") {
                         self.models = crate::lib::pi_rpc_events::models_from_response(line);
@@ -1352,6 +1370,27 @@ impl Shell {
         self.files_collapsed = collapsed;
         self.cfg.values.insert("files-collapsed", if collapsed { 1.0 } else { 0.0 });
         self.cfg.save();
+    }
+
+    /// Lazy get_commands request when the slash palette first opens
+    /// (ChatInput.tsx effect on slashQuery). Without an agent the built-in
+    /// commands still render immediately.
+    pub fn ensure_slash_commands(&mut self) {
+        if self.slash_requested { return; }
+        self.slash_requested = true;
+        if let Some(agent) = &self.agent {
+            self.slash_loading = true;
+            let _ = agent.send_command("get_commands", "");
+        }
+    }
+
+    /// applySlashCommand / closing the palette: next open asks again.
+    pub fn reset_slash_commands(&mut self) {
+        self.slash_requested = false;
+        self.slash_loading = false;
+        self.slash_active = 0;
+        self.slash_last_query.clear();
+        self.slash_dismissed = false;
     }
 
     pub fn toggle_sidebar_panel(&mut self, name: &'static str) {

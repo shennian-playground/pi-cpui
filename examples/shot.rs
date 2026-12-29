@@ -43,6 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok("more") => app.mobile_more_open = true,
         Ok("controls") => app.mobile_controls_open = true,
         Ok("minimap") => app.mobile_minimap_open = true,
+        Ok("debug") => pi_cpui::components::app_shell::set_active_top_panel(Some(pi_cpui::lib::top_panel_dismiss::TopPanel::Debug)),
         _ => {}
     }
     let want_session = std::env::var("PI_CPUI_SHOT_SESSION").is_ok();

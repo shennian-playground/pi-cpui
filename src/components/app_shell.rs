@@ -3643,10 +3643,12 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
     if ui.take_key(cpui::Key::Backspace) { send.push(0x7f); }
     if ui.take_key(cpui::Key::Tab) { send.push(b'\t'); }
     if ui.take_key(cpui::Key::Escape) { send.push(0x1b); }
-    if ui.take_key(cpui::Key::Up) { send.extend_from_slice(b"\x1b[A"); }
-    if ui.take_key(cpui::Key::Down) { send.extend_from_slice(b"\x1b[B"); }
-    if ui.take_key(cpui::Key::Right) { send.extend_from_slice(b"\x1b[C"); }
-    if ui.take_key(cpui::Key::Left) { send.extend_from_slice(b"\x1b[D"); }
+    let app_cursor = shell.terminals.iter().find(|t| t.id == id).map(|t| t.grid.app_cursor).unwrap_or(false);
+    let arrow = |last: u8| -> Vec<u8> { if app_cursor { vec![0x1b, b'O', last] } else { vec![0x1b, b'[', last] } };
+    if ui.take_key(cpui::Key::Up) { send.extend(arrow(b'A')); }
+    if ui.take_key(cpui::Key::Down) { send.extend(arrow(b'B')); }
+    if ui.take_key(cpui::Key::Right) { send.extend(arrow(b'C')); }
+    if ui.take_key(cpui::Key::Left) { send.extend(arrow(b'D')); }
     if !send.is_empty() {
         if let Some(term) = shell.terminals.iter_mut().find(|t| t.id == id) {
             term.write(&send);
@@ -3662,19 +3664,33 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
     ui.column().w(panel_w - 1).h_fill().bg(c(0x1a1a1a)).px(8).py(6).children(|ui| {
         ui.scroll().w_fill().h_fill().children(|ui| {
             ui.column().w_fill().children(|ui| {
-                for row in &lines[start..] {
-                    // group runs by fg/bold
-                    let mut runs: Vec<(String, u32, bool)> = Vec::new();
-                    for cell in row {
+                for (ri, row) in lines[start..].iter().enumerate() {
+                    // group runs by fg/bold/italic/underline; wide spacer
+                    // cells carry no glyph (the wide char covers 2 cells).
+                    let grid_row = start + ri;
+                    let cursor_here = grid.cursor_visible
+                        && grid_row == lines.len() - grid.rows + grid.cy;
+                    let mut runs: Vec<(String, u32, bool, bool, bool)> = Vec::new();
+                    for (ci, cell) in row.iter().enumerate() {
+                        if cell.wide_spacer { continue; }
+                        let (ch, fg) = if cursor_here && ci == grid.cx {
+                            (if cell.ch == ' ' { '█' } else { cell.ch }, 0x1a1a1a)
+                        } else {
+                            (cell.ch, cell.fg)
+                        };
+                        let bg = if cursor_here && ci == grid.cx { 0xe8e8e8 } else { cell.bg };
+                        let _ = bg;
                         match runs.last_mut() {
-                            Some((text, fg, bold)) if *fg == cell.fg && *bold == cell.bold => text.push(cell.ch),
-                            _ => runs.push((cell.ch.to_string(), cell.fg, cell.bold)),
+                            Some((text, f, b, i, u)) if *f == fg && *b == cell.bold && *i == cell.italic && *u == cell.underline => text.push(ch),
+                            _ => runs.push((ch.to_string(), fg, cell.bold, cell.italic, cell.underline)),
                         }
                     }
                     ui.row().w_fill().h(cell_h).items_center().children(|ui| {
-                        for (text, fg, bold) in &runs {
-                            let t = ui.text(text.trim_end_matches(' ')).text_size(12).mono().line_height(15.0).text_color(c(*fg));
-                            if *bold { t.font_bold(); }
+                        for (text, fg, bold, italic, _underline) in &runs {
+                            let mut t = ui.text(text.trim_end_matches(' ')).text_size(12).mono().line_height(15.0).text_color(c(*fg));
+                            if *bold { t = t.font_bold(); }
+                            if *italic { t = t.italic(); }
+                            let _ = t;
                         }
                     });
                 }

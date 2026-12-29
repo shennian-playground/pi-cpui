@@ -2045,6 +2045,7 @@ dependencies = [
  "serde_yml",
  "svgtypes",
  "syntect",
+ "unicode-width",
  "ureq",
  "vte",
 ]

@@ -11,11 +11,14 @@ pub struct Cell {
     pub fg: u32,
     pub bg: u32,
     pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub wide_spacer: bool,
 }
 
 impl Default for Cell {
     fn default() -> Self {
-        Cell { ch: ' ', fg: 0xe8e8e8, bg: 0x1a1a1a, bold: false }
+        Cell { ch: ' ', fg: 0xe8e8e8, bg: 0x1a1a1a, bold: false, italic: false, underline: false, wide_spacer: false }
     }
 }
 
@@ -47,7 +50,23 @@ pub struct Grid {
     fg: u32,
     bg: u32,
     bold: bool,
+    italic: bool,
+    underline: bool,
+    reverse: bool,
     saved: (usize, usize),
+    pub alt: bool,
+    main_cells: Vec<Vec<Cell>>,
+    main_cursor: (usize, usize),
+    pub cursor_visible: bool,
+    pub app_cursor: bool,
+    pub bracketed_paste: bool,
+    pub mouse: bool,
+    insert_mode: bool,
+    scroll_top: usize,
+    scroll_bottom: usize,
+    pub title: String,
+    pub responses: Vec<u8>,
+    last_char: char,
 }
 
 impl Grid {
@@ -62,26 +81,81 @@ impl Grid {
             fg: 0xe8e8e8,
             bg: 0x1a1a1a,
             bold: false,
+            italic: false,
+            underline: false,
+            reverse: false,
             saved: (0, 0),
+            alt: false,
+            main_cells: Vec::new(),
+            main_cursor: (0, 0),
+            cursor_visible: true,
+            app_cursor: false,
+            bracketed_paste: false,
+            mouse: false,
+            insert_mode: false,
+            scroll_top: 0,
+            scroll_bottom: rows.saturating_sub(1),
+            title: String::new(),
+            responses: Vec::new(),
+            last_char: ' ',
         }
     }
     fn blank(&self) -> Cell {
-        Cell { ch: ' ', fg: self.fg, bg: self.bg, bold: false }
+        Cell { ch: ' ', fg: self.fg, bg: self.bg, bold: false, italic: false, underline: false, wide_spacer: false }
     }
     fn scroll_up(&mut self, n: usize) {
-        for _ in 0..n.min(self.rows) {
-            let row = self.cells.remove(0);
-            self.scrollback.push(row);
-            if self.scrollback.len() > 2000 {
-                self.scrollback.remove(0);
+        let (top, bottom) = (self.scroll_top, self.scroll_bottom.min(self.rows - 1));
+        for _ in 0..n.min(bottom + 1 - top) {
+            let row = self.cells.remove(top);
+            if top == 0 && !self.alt {
+                self.scrollback.push(row);
+                if self.scrollback.len() > 2000 {
+                    self.scrollback.remove(0);
+                }
             }
-            self.cells.push(vec![self.blank(); self.cols]);
+            self.cells.insert(bottom, vec![self.blank(); self.cols]);
+        }
+    }
+    fn scroll_down(&mut self, n: usize) {
+        let (top, bottom) = (self.scroll_top, self.scroll_bottom.min(self.rows - 1));
+        for _ in 0..n.min(bottom + 1 - top) {
+            self.cells.remove(bottom);
+            self.cells.insert(top, vec![self.blank(); self.cols]);
+        }
+    }
+    fn set_alternate(&mut self, on: bool, save_cursor: bool, clear: bool) {
+        if on == self.alt {
+            return;
+        }
+        if on {
+            if save_cursor {
+                self.main_cursor = (self.cx, self.cy);
+            }
+            self.main_cells = std::mem::replace(
+                &mut self.cells,
+                vec![vec![Cell::default(); self.cols]; self.rows],
+            );
+            self.alt = true;
+            if clear {
+                self.cx = 0;
+                self.cy = 0;
+            }
+        } else {
+            self.cells = std::mem::replace(&mut self.main_cells, Vec::new());
+            if self.cells.len() != self.rows {
+                self.cells = vec![vec![Cell::default(); self.cols]; self.rows];
+            }
+            self.alt = false;
+            if save_cursor {
+                self.cx = self.main_cursor.0.min(self.cols - 1);
+                self.cy = self.main_cursor.1.min(self.rows - 1);
+            }
         }
     }
     fn newline(&mut self) {
-        if self.cy + 1 >= self.rows {
+        if self.cy == self.scroll_bottom.min(self.rows - 1) {
             self.scroll_up(1);
-        } else {
+        } else if self.cy + 1 < self.rows {
             self.cy += 1;
         }
     }
@@ -105,13 +179,45 @@ impl Grid {
 
 impl vte::Perform for Grid {
     fn print(&mut self, ch: char) {
-        if self.cx >= self.cols {
+        use unicode_width::UnicodeWidthChar;
+        let w = ch.width().unwrap_or(0).min(2);
+        if w == 0 {
+            return;
+        }
+        if self.cx + w > self.cols {
             self.cx = 0;
             self.newline();
         }
-        let cell = Cell { ch, fg: self.fg, bg: self.bg, bold: self.bold };
-        self.cells[self.cy][self.cx] = cell;
-        self.cx += 1;
+        if self.insert_mode {
+            let row = &mut self.cells[self.cy];
+            for _ in 0..w {
+                row.insert(self.cx, Cell::default());
+                row.truncate(self.cols);
+            }
+        }
+        let (fg, bg) = if self.reverse { (self.bg, self.fg) } else { (self.fg, self.bg) };
+        self.cells[self.cy][self.cx] = Cell {
+            ch,
+            fg,
+            bg,
+            bold: self.bold,
+            italic: self.italic,
+            underline: self.underline,
+            wide_spacer: false,
+        };
+        if w == 2 && self.cx + 1 < self.cols {
+            self.cells[self.cy][self.cx + 1] = Cell {
+                ch: ' ',
+                fg,
+                bg,
+                bold: self.bold,
+                italic: self.italic,
+                underline: self.underline,
+                wide_spacer: true,
+            };
+        }
+        self.last_char = ch;
+        self.cx += w;
     }
     fn execute(&mut self, byte: u8) {
         match byte {
@@ -131,6 +237,31 @@ impl vte::Perform for Grid {
         let p = |i: usize, def: i64| -> i64 {
             ps.get(i).copied().filter(|v| *v != 0).unwrap_or(def)
         };
+        let private = _intermediates.contains(&b'?');
+        if private && (action == 'h' || action == 'l') {
+            let on = action == 'h';
+            for mode in &ps {
+                match mode {
+                    1 => self.app_cursor = on,
+                    25 => self.cursor_visible = on,
+                    47 => self.set_alternate(on, false, false),
+                    1047 => self.set_alternate(on, false, true),
+                    1048 => {
+                        if on {
+                            self.saved = (self.cx, self.cy);
+                        } else {
+                            self.cx = self.saved.0.min(self.cols - 1);
+                            self.cy = self.saved.1.min(self.rows - 1);
+                        }
+                    }
+                    1049 => self.set_alternate(on, true, true),
+                    2004 => self.bracketed_paste = on,
+                    1000 | 1002 | 1003 => self.mouse = on,
+                    _ => {}
+                }
+            }
+            return;
+        }
         match action {
             'A' => self.cy = self.cy.saturating_sub(p(0, 1) as usize),
             'B' => self.cy = (self.cy + p(0, 1) as usize).min(self.rows - 1),
@@ -200,7 +331,13 @@ impl vte::Perform for Grid {
                             self.bold = false;
                         }
                         1 => self.bold = true,
+                        3 => self.italic = true,
+                        4 => self.underline = true,
+                        7 => self.reverse = true,
                         22 => self.bold = false,
+                        23 => self.italic = false,
+                        24 => self.underline = false,
+                        27 => self.reverse = false,
                         30..=37 => self.fg = PALETTE[(ps[i] - 30) as usize],
                         38 => {
                             if ps.get(i + 1) == Some(&5) {
@@ -244,6 +381,97 @@ impl vte::Perform for Grid {
                     i += 1;
                 }
             }
+            'L' => {
+                let n = p(0, 1) as usize;
+                if self.cy >= self.scroll_top && self.cy <= self.scroll_bottom {
+                    for _ in 0..n.min(self.scroll_bottom + 1 - self.cy) {
+                        self.cells.remove(self.scroll_bottom.min(self.rows - 1));
+                        self.cells.insert(self.cy, vec![self.blank(); self.cols]);
+                    }
+                }
+            }
+            'M' => {
+                let n = p(0, 1) as usize;
+                if self.cy >= self.scroll_top && self.cy <= self.scroll_bottom {
+                    for _ in 0..n.min(self.scroll_bottom + 1 - self.cy) {
+                        self.cells.remove(self.cy);
+                        self.cells.insert(self.scroll_bottom.min(self.rows - 1), vec![self.blank(); self.cols]);
+                    }
+                }
+            }
+            'P' => {
+                let n = p(0, 1) as usize;
+                let (cx, cols, blank) = (self.cx, self.cols, self.blank());
+                let row = &mut self.cells[self.cy];
+                for _ in 0..n.min(cols - cx) {
+                    if cx < row.len() {
+                        row.remove(cx);
+                        row.push(blank);
+                    }
+                }
+            }
+            '@' => {
+                let n = p(0, 1) as usize;
+                let (cx, cols, blank) = (self.cx, self.cols, self.blank());
+                let row = &mut self.cells[self.cy];
+                for _ in 0..n {
+                    row.insert(cx, blank);
+                    row.truncate(cols);
+                }
+            }
+            'X' => {
+                let n = p(0, 1) as usize;
+                for x in self.cx..(self.cx + n).min(self.cols) {
+                    self.cells[self.cy][x] = self.blank();
+                }
+            }
+            'T' => self.scroll_down(p(0, 1) as usize),
+            'I' => {
+                for _ in 0..p(0, 1) {
+                    self.cx = (((self.cx / 8) + 1) * 8).min(self.cols - 1);
+                }
+            }
+            'Z' => {
+                for _ in 0..p(0, 1) {
+                    self.cx = if self.cx == 0 { 0 } else { ((self.cx - 1) / 8) * 8 };
+                }
+            }
+            'b' => {
+                let ch = self.last_char;
+                for _ in 0..p(0, 1) {
+                    self.print(ch);
+                }
+            }
+            'c' => {
+                if _intermediates.contains(&b'>') {
+                    self.responses.extend_from_slice(b"\x1b[>1;10;0c");
+                } else {
+                    self.responses.extend_from_slice(b"\x1b[?62;22c");
+                }
+            }
+            'n' => match ps.first().copied().unwrap_or(0) {
+                5 => self.responses.extend_from_slice(b"\x1b[0n"),
+                6 => {
+                    let r = format!("\x1b[{};{}R", self.cy + 1, self.cx + 1);
+                    self.responses.extend_from_slice(r.as_bytes());
+                }
+                _ => {}
+            },
+            'r' => {
+                let top = (p(0, 1) as usize).saturating_sub(1);
+                let bottom = (p(1, self.rows as i64) as usize).saturating_sub(1).min(self.rows - 1);
+                if top < bottom {
+                    self.scroll_top = top;
+                    self.scroll_bottom = bottom;
+                    self.cx = 0;
+                    self.cy = 0;
+                }
+            }
+            'h' | 'l' => {
+                if ps.contains(&4) {
+                    self.insert_mode = action == 'h';
+                }
+            }
             's' => self.saved = (self.cx, self.cy),
             'u' => {
                 self.cx = self.saved.0.min(self.cols - 1);
@@ -252,9 +480,20 @@ impl vte::Perform for Grid {
             _ => {}
         }
     }
+    fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
+        if params.len() >= 2 && (params[0] == b"0" || params[0] == b"2") {
+            self.title = String::from_utf8_lossy(params[1]).to_string();
+        }
+    }
     fn esc_dispatch(&mut self, _intermediates: &[u8], _ignore: bool, byte: u8) {
         match byte {
-            b'M' => self.cy = self.cy.saturating_sub(1),
+            b'M' => {
+                if self.cy == self.scroll_top {
+                    self.scroll_down(1);
+                } else {
+                    self.cy = self.cy.saturating_sub(1);
+                }
+            }
             b'D' => self.newline(),
             b'E' => {
                 self.cx = 0;
@@ -327,6 +566,10 @@ impl Terminal {
         while let Ok(bytes) = self.rx.try_recv() {
             any = true;
             self.parser.advance(&mut self.grid, &bytes);
+        }
+        if !self.grid.responses.is_empty() {
+            let resp = std::mem::take(&mut self.grid.responses);
+            self.write(&resp);
         }
         any
     }

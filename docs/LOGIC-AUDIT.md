@@ -8,8 +8,8 @@
 3. 终端按钮：开系统终端，web 是右面板 terminal tab（注释自认 stand-in；右面板已有 tab 框架但无 terminal 实现）。
 4. ~~主题色板~~ 已接真 9732b18：13 套 palette 从 globals.css data-theme 机械提取。
 5. 语言选择：只记 cfg.selected，不切 i18n、不持久化生效。
-6. 生成标题：往会话发真 prompt 污染上下文，web 走独立标题生成；本轮加空会话/运行中守卫。
+6. ~~生成标题~~ 已接真 bbc05e7：ephemeral pi -p --no-session、session_info 追加、状态标签。
 7. 声音开关：本轮起持久化（cfg sound-enabled，对 web localStorage pi-sound-enabled）。
 8. 无 agent 发送：原 mock 假回复，本轮改恢复草稿+错误横幅。
 
-未逐个深挖：settings_dialog 26 处、settings_pages 11 处多为配置表单（保存路径已验模型页，其余页待逐页核对写回）、directory_picker/minimap/worktree 已有真逻辑。
+settings 核完（2026-12-30）：cfg 变更即持久化；模型/MCP/插件保存真写文件；chat-width 真驱动栏宽。存了但没消费的：默认展开思考块/选中文字浮窗/发送按键（CPUI 无 modifier API）/引导后续送达方式/提示四开关/文件浏览器位置/内置工具/网络代理/字体名与字号；注册推送无原生等价。reset 按钮已接真。

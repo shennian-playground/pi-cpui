@@ -1051,13 +1051,15 @@ fn slider_row(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str, width: i32
     }
 }
 
-fn reset_button(ui: &mut Ui<'_>) {
-    ui.row().w(28).h(28).rounded(5).items_center().justify_center()
+fn reset_button(ui: &mut Ui<'_>) -> bool {
+    let (_, resp) = ui.row().w(28).h(28).rounded(5).items_center().justify_center()
         .hover(|s| s.bg(c(theme::HOVER())))
-        .children(|ui| {
+        .children_with_response(|ui| {
             // settings-chat-reset ghost icon: Refresh 14, stroke 1.8, dim.
             crate::icons::draw_sw(ui, crate::icons::WebIcon::Refresh, 14.0, c(theme::DIM()), 1.8);
         });
+    ptr(ui, &resp);
+    resp.clicked()
 }
 
 fn serif_input(ui: &mut Ui<'_>, cfg: &mut CfgState, width: i32, h: i32, mono: bool, placeholder: &str) {
@@ -1093,7 +1095,10 @@ pub fn general_typography(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, phone
                     ui.row().w(out_w).justify_end().items_center().children(|ui| {
                         ui.text("常规").text_size(11).text_color(c(theme::MUTED()));
                     });
-                    reset_button(ui);
+                    if reset_button(ui) {
+                        cfg.texts.remove(if mono { "font:mono" } else { "font:ui" });
+                        cfg.values.remove(if mono { "mono-weight" } else { "ui-weight" });
+                    }
                 });
                 slider_row(ui, cfg, if mono { "mono-weight" } else { "ui-weight" }, opt_w, 0.6);
             });
@@ -1114,7 +1119,7 @@ pub fn general_typography(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, phone
                     ui.text(label).text_size(12).truncate().text_color(c(theme::TEXT()));
                     ui.spacer();
                     ui.text(value.clone()).text_size(11).text_color(c(theme::MUTED()));
-                    reset_button(ui);
+                    if reset_button(ui) { cfg.values.remove(key); }
                 });
                 slider_row(ui, cfg, key, opt_w, pct);
             });

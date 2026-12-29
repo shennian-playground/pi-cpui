@@ -62,6 +62,7 @@ pub struct Shell {
     // Files section (SessionSidebar.tsx): fold, search field, changes
     // view, new-folder inline row, refresh check, upload notice.
     pub files_collapsed: bool, pub file_search_open: bool,
+    pub sidebar_files_tab: bool,
     // Fold motion (useSidebarMotion SIDEBAR_MOTION_MS=180): shown
     // height, where the current fold started, and when.
     pub files_h_shown: f32, pub files_fold_from: f32,
@@ -248,6 +249,7 @@ impl Default for Shell {
             show_ignored: cfg.values.get("show-ignored").map(|v| *v > 0.5).unwrap_or(false),
             file_search: String::new(),
             files_collapsed: cfg.values.get("files-collapsed").map(|v| *v > 0.5).unwrap_or(false),
+            sidebar_files_tab: false,
             file_search_open: false,
             files_h_shown: 0.0, files_fold_from: 0.0, files_fold_start: None,
             changes_open: false, changes_tree: false,
@@ -955,6 +957,9 @@ impl Shell {
 
     fn advance_stream(&mut self) {
         crate::components::message_view::set_thinking_default_expanded(self.cfg.toggle("general:默认展开思考块", false));
+        crate::theme::set_chat_font_offset(
+            ((12.0 + self.cfg.values.get("chat-font-size").copied().unwrap_or(2.0 / 12.0) * 12.0).round() as i32) - 14,
+        );
         for t in &mut self.terminals { t.pump(); }
         if let Some(rx) = &self.auto_name_rx {
             if let Ok(result) = rx.try_recv() {

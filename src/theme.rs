@@ -117,3 +117,14 @@ pub const SIDEBAR_W: i32 = 260;
 pub const CONTENT_W: i32 = 820;
 /// pi-web ChatMinimap column.
 pub const MINIMAP_W: i32 = 36;
+
+static CHAT_FONT_OFFSET: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// --chat-font-size-offset: chat content size minus 14 (globals.css).
+pub fn set_chat_font_offset(px: i32) {
+    CHAT_FONT_OFFSET.store(px, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn chat_font_offset() -> i32 {
+    CHAT_FONT_OFFSET.load(std::sync::atomic::Ordering::Relaxed)
+}

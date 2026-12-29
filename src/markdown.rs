@@ -558,7 +558,7 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 ui.row().w_fill().my(3).pl(*nest).children(|ui| {
                     ui.column().w(22).items_center().children(|ui| {
                         ui.text(marker.clone())
-                            .text_size(14)
+                            .text_size((14 + crate::theme::chat_font_offset()).max(8) as u32)
                             .line_height(24)
                             .font_semibold()
                             .text_color(c(mix(theme::ACCENT(), theme::MUTED(), 0.72)));

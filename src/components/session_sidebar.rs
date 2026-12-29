@@ -272,8 +272,21 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         target_h
     };
     let files_h = files_h.clamp(0.0, panel_h);
+    // Files placement (useFilesPlacement): "tab" puts the browser
+    // behind its own tab on desktop; phones always use tabs there,
+    // here the stacked layout stays on mobile widths.
+    let tab_mode = !lay.mobile
+        && shell.cfg.selected.get("文件浏览器").copied().unwrap_or(0) == 1;
+    let (files_h, sessions_h) = if tab_mode {
+        if shell.sidebar_files_tab {
+            (panel_h - 36.0, 0.0)
+        } else {
+            (0.0, panel_h - 36.0)
+        }
+    } else {
+        (files_h, (panel_h - files_h).max(0.0))
+    };
     shell.files_h_shown = files_h;
-    let sessions_h = (panel_h - files_h).max(0.0);
 
     // Visible groups in pi-web order: groups with no live session are
     // out (unless current), ordered by the state file's projectOrder,
@@ -441,6 +454,20 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .autofocus()
                                 .placeholder("搜索所有对话...");
                         });
+                });
+            }
+            if tab_mode {
+                ui.row().w_fill().h(36).px(8).gap(4).items_center().children(|ui| {
+                    for (label, files) in [("会话", false), ("文件", true)] {
+                        let active = shell.sidebar_files_tab == files;
+                        let row = ui.row().h(26).px(10).rounded(6).items_center().justify_center();
+                        let row = if active { row.bg(c(theme::SELECTED())) } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                        let (_, resp) = row.children_with_response(|ui| {
+                            ui.text(label).text_size(12)
+                                .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                        });
+                        if resp.clicked() { shell.sidebar_files_tab = files; }
+                    }
                 });
             }
             let (_, sessions_resp) = ui.scroll().w_fill().h(sessions_h).children_with_response(|ui| {

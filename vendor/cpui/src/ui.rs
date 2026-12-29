@@ -627,6 +627,12 @@ impl<'a> Ui<'a> {
         self.ctx.input.pointer
     }
 
+    /// The text currently selected in a selectable label or rich text,
+    /// if any. (pi-cpui patch.)
+    pub fn selected_text(&self) -> Option<String> {
+        self.ctx.selected_text()
+    }
+
     /// Starts or stops timing frames, keeping the last 120 of them for
     /// [`frame_times`](Self::frame_times) and [`frame_trace`](Self::frame_trace). Off by default;
     /// turning it off forgets the frames kept. The clock is read only while frames are timed, so

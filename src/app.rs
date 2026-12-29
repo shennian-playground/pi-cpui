@@ -1590,6 +1590,41 @@ impl App for Shell {
         }
         let (vw, vh) = ui.window_size();
         let __t = std::time::Instant::now(); crate::components::settings_dialog::settings_dialog(self, ui, vw as i32, vh as i32); crate::frame_log::section("settings", __t.elapsed());
+        // Quote-selection popover (QuoteSelectionPopover): while text
+        // is selected and the setting is on, a small bar near the
+        // pointer offers 引用, inserting the selection as a quote.
+        if self.cfg.toggle("general:选中文字时显示操作浮窗", true) {
+            if let (Some(selected), Some((px, py))) = (ui.selected_text(), ui.pointer()) {
+                let left = (px as i32).clamp(8, (vw as i32 - 180).max(8));
+                let top = (py as i32 - 44).max(8);
+                let mut quote = false;
+                ui.row().absolute().top(top).left(left)
+                    .px(4).py(4).gap(2).items_center().rounded(8)
+                    .bg(cpui::Color::hex(theme::PANEL()))
+                    .border(1, cpui::Color::hex(theme::BORDER()))
+                    .shadow(16, 4, cpui::Color::hex(0x000000).alpha(0.35))
+                    .children(|ui| {
+                        let row = ui.row().h(26).px(10).rounded(6).items_center()
+                            .hover(|s| s.bg(cpui::Color::hex(theme::HOVER())));
+                        let (_, resp) = row.children_with_response(|ui| {
+                            ui.text("引用").text_size(12)
+                                .text_color(cpui::Color::hex(theme::TEXT()));
+                        });
+                        if resp.clicked() { quote = true; }
+                    });
+                if quote {
+                    let quoted = selected.lines()
+                        .map(|l| format!("> {l}"))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    if !self.input.is_empty() && !self.input.ends_with('\n') {
+                        self.input.push('\n');
+                    }
+                    self.input.push_str(&quoted);
+                    self.input.push_str("\n\n");
+                }
+            }
+        }
         // GUI notification (native push equivalent): blue dot + text,
         // top-right, auto-dismiss after 5s.
         if let Some((text, since)) = self.gui_notice.clone() {

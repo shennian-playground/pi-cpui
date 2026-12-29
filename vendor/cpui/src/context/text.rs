@@ -512,6 +512,25 @@ impl Context {
         }
     }
 
+    /// The current label/rich-text selection as owned text, if any.
+    /// (pi-cpui patch: quote-selection popover needs the selected
+    /// text, like the browser's window.getSelection().toString().)
+    pub(crate) fn selected_text(&self) -> Option<String> {
+        let (id, cursor) = self.text_selection?;
+        if !cursor.has_selection() {
+            return None;
+        }
+        let node = self.selectables.iter().find(|(i, _)| *i == id).map(|&(_, n)| n)?;
+        let text = self.text_of_node(node);
+        let range = cursor.selection();
+        let text = text.get(range)?;
+        if text.is_empty() {
+            None
+        } else {
+            Some(text.to_owned())
+        }
+    }
+
     fn text_of_node(&self, node: u32) -> &str {
         match &self.elements[node as usize] {
             Content::Text { text, .. } | Content::Rich { text, .. } => {

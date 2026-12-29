@@ -1064,6 +1064,41 @@ impl Shell {
 
 impl App for Shell {
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        // useBackToClose: the touch Back gesture closes the sheet/panel that
+        // opened last (hero menus, settings/picker, mobile minimap, right
+        // panel on a phone, then the sidebar drawer).
+        if ui.back_pressed() {
+            let phone = ui.window_size().0 <= 640.0;
+            if self.hero_worktree_menu_open {
+                self.hero_worktree_menu_open = false;
+                self.hero_worktree_create_open = false;
+                self.hero_worktree_branch.clear();
+                self.hero_worktree_error.clear();
+            } else if self.hero_project_menu_open {
+                self.hero_project_menu_open = false;
+                self.hero_project_filter.clear();
+            } else if self.sidebar_panel == Some("项目") {
+                self.sidebar_panel = None;
+            } else if self.dir_picker_open {
+                if self.dir_picker_create_open {
+                    self.dir_picker_create_open = false;
+                    self.dir_picker_create_error = None;
+                } else {
+                    self.dir_picker_open = false;
+                }
+            } else if matches!(self.sidebar_panel,
+                Some("模型" | "技能" | "设置" | "子代理" | "插件" | "MCP"))
+            {
+                self.sidebar_panel = None;
+            } else if self.mobile_minimap_open {
+                self.mobile_minimap_open = false;
+            } else if phone && self.right_panel_open {
+                self.right_panel_open = false;
+                self.right_panel_expanded = false;
+            } else if phone && self.sidebar_open_mobile {
+                self.sidebar_open_mobile = false;
+            }
+        }
         if self.right_panel_open {
             if let Some(path) = self.active_file_tab.clone() {
                 if !path.starts_with("agent:")

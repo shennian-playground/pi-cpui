@@ -218,6 +218,14 @@ fn search_hits(shell: &Shell) -> Vec<(String, String, String, String, String, bo
     })
 }
 
+/// Unified sidebar row geometry (web sidebar.css): every row kind
+/// (session / archived / file / group header) shares inset, radius
+/// and full-width hover highlight. Change here, not per row.
+pub const ROW_ML: i32 = 6;
+pub const ROW_MR: i32 = 10;
+pub const ROW_RADIUS: i32 = 7;
+pub const ROW_H: i32 = 28;
+
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     if lay.sidebar_w == 0 {
@@ -1410,7 +1418,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let fresp = ui.stack().h(24).children_with_response(|ui| {
                             let (_, inner_resp) = ui.row()
                                 .h(24)
-                                .w((lay.sidebar_w - 12).max(0))
+                                .w((lay.sidebar_w - 16).max(0))
                                 .ml(6)
                                 .mr(6)
                                 .pl(8 + depth * 14)

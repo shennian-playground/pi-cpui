@@ -303,6 +303,13 @@ impl<'a> Ui<'a> {
             });
         let anchor = if focus_trigger.is_some() {
             ctx.visible_anchor(target.id, keyboard || rested)
+        } else if hovered {
+            // pi-web title behaviour: tooltip follows the pointer,
+            // not the widget centre. Anchor at pointer x, widget y.
+            match ctx.input.pointer {
+                Some(pt) => Some(crate::Rect::new(pt.0, target.last_rect.y, 0.0, target.last_rect.h)),
+                None => Some(target.last_rect),
+            }
         } else {
             Some(target.last_rect)
         };

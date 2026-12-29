@@ -2040,6 +2040,19 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     (parts.next(), parts.next(), parts.next()) else { continue };
                                 if parts.next() == Some("1") { continue; }
                                 if duration == "\u{8fd0}\u{884c}\u{4e2d}" || detail.is_empty() { continue; }
+                                if name == "apply_patch" {
+                                    for line in detail.lines() {
+                                        for prefix in ["*** Add File: ", "*** Update File: "] {
+                                            if let Some(raw) = line.strip_prefix(prefix) {
+                                                let raw = raw.trim();
+                                                let path = if raw.starts_with('/') { raw.to_string() }
+                                                    else { format!("{}/{raw}", shell.files_cwd()) };
+                                                if !files.contains(&path) { files.push(path); }
+                                            }
+                                        }
+                                    }
+                                    continue;
+                                }
                                 if !crate::lib::turn_written_files::is_write_or_edit(name) { continue; }
                                 let path = if detail.starts_with('/') {
                                     detail.to_string()

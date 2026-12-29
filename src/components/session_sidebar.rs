@@ -555,8 +555,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // Group actions (SessionTree.tsx): + new session,
                     // ... project menu; shown on hover / menu open,
                     // overlaying the header end (28px buttons).
-                    if shell.group_hover == group.name || shell.group_menu.as_deref() == Some(&group.name) {
-                        ui.row().absolute().right(2).top(0).h(28).items_center().children(|ui| {
+                    if header.hovered() || shell.group_menu.as_deref() == Some(&group.name) {
+                        ui.row().absolute().left((header.rect().w as i32 - 54).max(0)).top(0).h(28).items_center().children(|ui| {
                             let (_, plus) = ui.row().w(28).h(28).items_center().justify_center().rounded(8)
                                 .hover(|s| s.bg(c(theme::SELECTED())))
                                 .children_with_response(|ui| {
@@ -1404,6 +1404,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         for (name, is_dir, full, depth) in &flat {
                             // File row: h24, pl 8, gap 4, chevron 10,
                             // icon 14, name 12px.
+                            let mut row_clicked = false;
                             let fresp = ui.stack().h(24).children_with_response(|ui| {
                             let (_, inner_resp) = ui.row()
                                 .h(24)
@@ -1430,8 +1431,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .text_color(c(theme::TEXT()));
                                 });
                             ui.tooltip(&inner_resp, full.as_str());
+                            if inner_resp.clicked() { row_clicked = true; }
                             if inner_resp.hovered() { HOVERED_FILE.with(|h| *h.borrow_mut() = full.clone()); }
-                            if HOVERED_FILE.with(|h| *h.borrow() == *full) {
+                            if inner_resp.hovered() {
                                 ui.row().absolute().right(4).top(0).h(24).gap(0).items_center()
                                     .bg(c(theme::HOVER()))
                                     .children(|ui| {
@@ -1460,9 +1462,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             });
                             let fresp = fresp.1;
                             crate::components::settings_pages::ptr(ui, &fresp);
-                            if fresp.clicked() && *is_dir {
+                            if (fresp.clicked() || row_clicked) && *is_dir {
                                 if let Some(i) = shell.expanded_dirs.iter().position(|x| x == full) { shell.expanded_dirs.remove(i); } else { shell.expanded_dirs.push(full.clone()); }
-                            } else if fresp.clicked() {
+                            } else if fresp.clicked() || row_clicked {
                                 // FileExplorer onOpenFile -> AppShell
                                 // handleOpenFile: right-panel file tab.
                                 shell.open_file(full);

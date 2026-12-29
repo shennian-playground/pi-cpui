@@ -44,7 +44,10 @@ pub struct Grid {
     pub cols: usize,
     pub rows: usize,
     pub cells: Vec<Vec<Cell>>,
+    pub wrapped: Vec<bool>,
     pub scrollback: Vec<Vec<Cell>>,
+    pub scrollback_wrapped: Vec<bool>,
+    pub clipboard: Option<String>,
     pub cx: usize,
     pub cy: usize,
     fg: u32,
@@ -75,7 +78,10 @@ impl Grid {
             cols,
             rows,
             cells: vec![vec![Cell::default(); cols]; rows],
+            wrapped: vec![false; rows],
             scrollback: Vec::new(),
+            scrollback_wrapped: Vec::new(),
+            clipboard: None,
             cx: 0,
             cy: 0,
             fg: 0xe8e8e8,
@@ -107,20 +113,26 @@ impl Grid {
         let (top, bottom) = (self.scroll_top, self.scroll_bottom.min(self.rows - 1));
         for _ in 0..n.min(bottom + 1 - top) {
             let row = self.cells.remove(top);
+            let wrapped = self.wrapped.remove(top);
             if top == 0 && !self.alt {
                 self.scrollback.push(row);
+                self.scrollback_wrapped.push(wrapped);
                 if self.scrollback.len() > 2000 {
                     self.scrollback.remove(0);
+                    self.scrollback_wrapped.remove(0);
                 }
             }
             self.cells.insert(bottom, vec![self.blank(); self.cols]);
+            self.wrapped.insert(bottom, false);
         }
     }
     fn scroll_down(&mut self, n: usize) {
         let (top, bottom) = (self.scroll_top, self.scroll_bottom.min(self.rows - 1));
         for _ in 0..n.min(bottom + 1 - top) {
             self.cells.remove(bottom);
+            self.wrapped.remove(bottom);
             self.cells.insert(top, vec![self.blank(); self.cols]);
+            self.wrapped.insert(top, false);
         }
     }
     fn set_alternate(&mut self, on: bool, save_cursor: bool, clear: bool) {
@@ -136,6 +148,7 @@ impl Grid {
                 vec![vec![Cell::default(); self.cols]; self.rows],
             );
             self.alt = true;
+            self.wrapped = vec![false; self.rows];
             if clear {
                 self.cx = 0;
                 self.cy = 0;
@@ -146,6 +159,7 @@ impl Grid {
                 self.cells = vec![vec![Cell::default(); self.cols]; self.rows];
             }
             self.alt = false;
+            self.wrapped = vec![false; self.rows];
             if save_cursor {
                 self.cx = self.main_cursor.0.min(self.cols - 1);
                 self.cy = self.main_cursor.1.min(self.rows - 1);
@@ -163,17 +177,117 @@ impl Grid {
         if cols == self.cols && rows == self.rows {
             return;
         }
-        let mut cells = vec![vec![Cell::default(); cols]; rows];
-        for (y, row) in self.cells.iter().enumerate().take(rows) {
-            for (x, cell) in row.iter().enumerate().take(cols) {
-                cells[y][x] = *cell;
+        if self.alt {
+            // Alt screen: plain crop/pad (full-screen apps redraw).
+            let mut cells = vec![vec![Cell::default(); cols]; rows];
+            for (y, row) in self.cells.iter().enumerate().take(rows) {
+                for (x, cell) in row.iter().enumerate().take(cols) {
+                    cells[y][x] = *cell;
+                }
+            }
+            self.cells = cells;
+            self.wrapped = vec![false; rows];
+            self.cols = cols;
+            self.rows = rows;
+            self.cx = self.cx.min(cols.saturating_sub(1));
+            self.cy = self.cy.min(rows.saturating_sub(1));
+            self.scroll_bottom = rows.saturating_sub(1);
+            return;
+        }
+        // Reflow (after winc reflow.rs): join soft-wrapped rows into
+        // logical lines across scrollback+screen, rewrap at new width,
+        // cursor follows its cell; shrink pushes top into scrollback,
+        // grow pulls back.
+        let mut all: Vec<(Vec<Cell>, bool)> = Vec::new();
+        for (i, row) in self.scrollback.iter().enumerate() {
+            all.push((row.clone(), self.scrollback_wrapped.get(i).copied().unwrap_or(false)));
+        }
+        let screen_start = all.len();
+        for (i, row) in self.cells.iter().enumerate() {
+            all.push((row.clone(), self.wrapped.get(i).copied().unwrap_or(false)));
+        }
+        let cursor_abs = screen_start + self.cy;
+        let mut logical: Vec<Vec<Cell>> = Vec::new();
+        let mut cursor_logical = (0usize, 0usize);
+        let mut cur: Vec<Cell> = Vec::new();
+        for (i, (row, wrapped)) in all.iter().enumerate() {
+            if i == cursor_abs {
+                cursor_logical = (logical.len(), cur.len() + self.cx);
+            }
+            cur.extend(row.iter().copied());
+            if !wrapped {
+                // trim trailing blanks of logical line
+                while cur.last().map(|c| c.ch == ' ' && !c.wide_spacer).unwrap_or(false) {
+                    cur.pop();
+                }
+                logical.push(std::mem::take(&mut cur));
             }
         }
+        if !cur.is_empty() {
+            logical.push(cur);
+        }
+        let mut out: Vec<(Vec<Cell>, bool)> = Vec::new();
+        let mut new_cursor = (0usize, 0usize);
+        for (li, line) in logical.iter().enumerate() {
+            if line.is_empty() {
+                if li == cursor_logical.0 {
+                    new_cursor = (out.len(), 0);
+                }
+                out.push((vec![Cell::default(); cols], false));
+                continue;
+            }
+            let mut pos = 0usize;
+            loop {
+                let take = (line.len() - pos).min(cols);
+                let mut row: Vec<Cell> = line[pos..pos + take].to_vec();
+                row.resize(cols, Cell::default());
+                let more = pos + take < line.len();
+                if li == cursor_logical.0
+                    && cursor_logical.1 >= pos
+                    && cursor_logical.1 < pos + take.max(1)
+                {
+                    new_cursor = (out.len(), (cursor_logical.1 - pos).min(cols - 1));
+                }
+                out.push((row, more));
+                pos += take;
+                if !more {
+                    break;
+                }
+            }
+        }
+        // split into scrollback + screen (last `rows` lines are screen,
+        // but keep cursor visible)
+        let total = out.len();
+        let screen_begin = total.saturating_sub(rows).min(new_cursor.0);
+        let mut scrollback = Vec::new();
+        let mut scrollback_wrapped = Vec::new();
+        for (row, w) in out.iter().take(screen_begin) {
+            scrollback.push(row.clone());
+            scrollback_wrapped.push(*w);
+        }
+        if scrollback.len() > 2000 {
+            let excess = scrollback.len() - 2000;
+            scrollback.drain(..excess);
+            scrollback_wrapped.drain(..excess);
+        }
+        let mut cells: Vec<Vec<Cell>> = out[screen_begin..].iter().map(|(r, _)| r.clone()).collect();
+        let mut wrapped: Vec<bool> = out[screen_begin..].iter().map(|(_, w)| *w).collect();
+        while cells.len() < rows {
+            cells.push(vec![Cell::default(); cols]);
+            wrapped.push(false);
+        }
+        cells.truncate(rows);
+        wrapped.truncate(rows);
+        self.scrollback = scrollback;
+        self.scrollback_wrapped = scrollback_wrapped;
         self.cells = cells;
+        self.wrapped = wrapped;
         self.cols = cols;
         self.rows = rows;
-        self.cx = self.cx.min(cols.saturating_sub(1));
-        self.cy = self.cy.min(rows.saturating_sub(1));
+        self.cy = (new_cursor.0 - screen_begin).min(rows - 1);
+        self.cx = new_cursor.1.min(cols - 1);
+        self.scroll_top = 0;
+        self.scroll_bottom = rows - 1;
     }
 }
 
@@ -185,6 +299,7 @@ impl vte::Perform for Grid {
             return;
         }
         if self.cx + w > self.cols {
+            self.wrapped[self.cy] = true;
             self.cx = 0;
             self.newline();
         }
@@ -484,6 +599,14 @@ impl vte::Perform for Grid {
         if params.len() >= 2 && (params[0] == b"0" || params[0] == b"2") {
             self.title = String::from_utf8_lossy(params[1]).to_string();
         }
+        if params.len() >= 3 && params[0] == b"52" {
+            // OSC 52: params[1] = selection, params[2] = base64 (1MiB cap)
+            if params[2].len() <= 1 << 20 && params[2] != b"?" {
+                if let Some(text) = decode_base64(params[2]) {
+                    self.clipboard = Some(text);
+                }
+            }
+        }
     }
     fn esc_dispatch(&mut self, _intermediates: &[u8], _ignore: bool, byte: u8) {
         match byte {
@@ -567,6 +690,17 @@ impl Terminal {
             any = true;
             self.parser.advance(&mut self.grid, &bytes);
         }
+        if let Some(text) = self.grid.clipboard.take() {
+            if let Ok(mut child) = std::process::Command::new("xclip")
+                .args(["-selection", "clipboard"])
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+            {
+                if let Some(mut stdin) = child.stdin.take() {
+                    let _ = stdin.write_all(text.as_bytes());
+                }
+            }
+        }
         if !self.grid.responses.is_empty() {
             let resp = std::mem::take(&mut self.grid.responses);
             self.write(&resp);
@@ -588,4 +722,34 @@ impl Terminal {
             self.grid.resize(cols as usize, rows as usize);
         }
     }
+}
+
+
+fn decode_base64(data: &[u8]) -> Option<String> {
+    let val = |b: u8| -> Option<u32> {
+        match b {
+            b'A'..=b'Z' => Some((b - b'A') as u32),
+            b'a'..=b'z' => Some((b - b'a' + 26) as u32),
+            b'0'..=b'9' => Some((b - b'0' + 52) as u32),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let clean: Vec<u8> = data.iter().copied().filter(|b| !b.is_ascii_whitespace() && *b != b'=').collect();
+    let mut out = Vec::new();
+    for chunk in clean.chunks(4) {
+        let mut acc = 0u32;
+        for (i, b) in chunk.iter().enumerate() {
+            acc |= val(*b)? << (18 - 6 * i);
+        }
+        out.push((acc >> 16) as u8);
+        if chunk.len() > 2 {
+            out.push((acc >> 8) as u8);
+        }
+        if chunk.len() > 3 {
+            out.push(acc as u8);
+        }
+    }
+    String::from_utf8(out).ok()
 }

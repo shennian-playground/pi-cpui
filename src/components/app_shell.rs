@@ -3673,7 +3673,13 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
                     let mut runs: Vec<(String, u32, bool, bool, bool)> = Vec::new();
                     for (ci, cell) in row.iter().enumerate() {
                         if cell.wide_spacer { continue; }
-                        let (ch, fg) = if cursor_here && ci == grid.cx {
+                        let in_sel = shell.term_sel.map(|(r0, c0, r1, c1)| {
+                            let (a, b) = if (r0, c0) <= (r1, c1) { ((r0, c0), (r1, c1)) } else { ((r1, c1), (r0, c0)) };
+                            (grid_row, ci) >= a && (grid_row, ci) <= b
+                        }).unwrap_or(false);
+                        let (ch, fg) = if in_sel {
+                            (cell.ch, 0x1a1a1a)
+                        } else if cursor_here && ci == grid.cx {
                             (if cell.ch == ' ' { '█' } else { cell.ch }, 0x1a1a1a)
                         } else {
                             (cell.ch, cell.fg)
@@ -3685,7 +3691,7 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
                             _ => runs.push((ch.to_string(), fg, cell.bold, cell.italic, cell.underline)),
                         }
                     }
-                    ui.row().w_fill().h(cell_h).items_center().children(|ui| {
+                    let (_, row_resp) = ui.row().w_fill().h(cell_h).items_center().children_with_response(|ui| {
                         for (text, fg, bold, italic, _underline) in &runs {
                             let mut t = ui.text(text.trim_end_matches(' ')).text_size(12).mono().line_height(15.0).text_color(c(*fg));
                             if *bold { t = t.font_bold(); }
@@ -3693,6 +3699,50 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
                             let _ = t;
                         }
                     });
+                    if row_resp.pressed() {
+                        if let Some((px, _)) = ui.pointer() {
+                            let r = row_resp.rect();
+                            let col = (((px - r.x) / 7.5).floor().max(0.0)) as usize;
+                            shell.term_sel = Some((grid_row, col, grid_row, col));
+                        }
+                    }
+                    if row_resp.hovered() {
+                        if let (Some(sel), Some((px, _))) = (shell.term_sel, ui.pointer()) {
+                            let r = row_resp.rect();
+                            let col = (((px - r.x) / 7.5).floor().max(0.0)) as usize;
+                            if sel.2 != grid_row || sel.3 != col {
+                                shell.term_sel = Some((sel.0, sel.1, grid_row, col));
+                            }
+                        }
+                    }
+                    if row_resp.released() {
+                        if let Some((r0, c0, r1, c1)) = shell.term_sel {
+                            if (r0, c0) != (r1, c1) {
+                                let (a, b) = if (r0, c0) <= (r1, c1) { ((r0, c0), (r1, c1)) } else { ((r1, c1), (r0, c0)) };
+                                let mut text = String::new();
+                                for (ri2, row2) in lines.iter().enumerate() {
+                                    if ri2 < a.0 || ri2 > b.0 { continue; }
+                                    let from = if ri2 == a.0 { a.1 } else { 0 };
+                                    let to = if ri2 == b.0 { b.1 } else { row2.len().saturating_sub(1) };
+                                    let line: String = row2.iter().enumerate()
+                                        .filter(|(ci2, cell)| *ci2 >= from && *ci2 <= to && !cell.wide_spacer)
+                                        .map(|(_, cell)| cell.ch).collect();
+                                    if !text.is_empty() { text.push('\n'); }
+                                    text.push_str(line.trim_end());
+                                }
+                                if !text.is_empty() {
+                                    if let Ok(mut child) = std::process::Command::new("xclip")
+                                        .args(["-selection", "clipboard"])
+                                        .stdin(std::process::Stdio::piped()).spawn() {
+                                        use std::io::Write;
+                                        if let Some(mut stdin) = child.stdin.take() {
+                                            let _ = stdin.write_all(text.as_bytes());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 // capture field at end: typing goes to the PTY
                 ui.row().w_fill().h(18).children(|ui| {

@@ -764,8 +764,12 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .max_rows(10)
                         .w_fill()
                         .unframed();
-                    // Enter sends (steer): consume the trailing newline.
-                    if shell.input.ends_with('\n') {
+                    // Send key setting: Enter, or Ctrl/Cmd+Enter
+                    // (plain Enter then inserts a newline).
+                    let ctrl_enter = shell.cfg.selected.get("发送按键") == Some(&1);
+                    if shell.input.ends_with('\n')
+                        && (!ctrl_enter || ui.command_held())
+                    {
                         shell.input.pop();
                         shell.steer();
                     }

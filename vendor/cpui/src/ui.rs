@@ -633,6 +633,16 @@ impl<'a> Ui<'a> {
         self.ctx.selected_text()
     }
 
+    /// Shift held this frame. (pi-cpui patch.)
+    pub fn shift_held(&self) -> bool {
+        self.ctx.input.shift
+    }
+
+    /// Command (macOS) or Control held this frame. (pi-cpui patch.)
+    pub fn command_held(&self) -> bool {
+        self.ctx.input.command
+    }
+
     /// Starts or stops timing frames, keeping the last 120 of them for
     /// [`frame_times`](Self::frame_times) and [`frame_trace`](Self::frame_trace). Off by default;
     /// turning it off forgets the frames kept. The clock is read only while frames are timed, so

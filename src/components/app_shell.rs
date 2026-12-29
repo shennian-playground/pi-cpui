@@ -3701,7 +3701,17 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
                         if let Some((px, _)) = ui.pointer() {
                             let r = row_resp.rect();
                             let col = (((px - r.x) / 7.5).floor().max(0.0)) as usize;
-                            shell.term_sel = Some((grid_row, col, grid_row, col));
+                            let mouse = shell.terminals.iter().find(|t| t.id == id).map(|t| t.mouse_report()).unwrap_or(false);
+                            if mouse {
+                                let history = lines.len().saturating_sub(40);
+                                let srow = grid_row.saturating_sub(history) + 1;
+                                let seq = format!("\x1b[<0;{};{}M", col + 1, srow);
+                                if let Some(term) = shell.terminals.iter_mut().find(|t| t.id == id) {
+                                    term.write(seq.as_bytes());
+                                }
+                            } else {
+                                shell.term_sel = Some((grid_row, col, grid_row, col));
+                            }
                         }
                     }
                     if row_resp.hovered() {
@@ -3714,6 +3724,19 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
                         }
                     }
                     if row_resp.released() {
+                        let mouse = shell.terminals.iter().find(|t| t.id == id).map(|t| t.mouse_report()).unwrap_or(false);
+                        if mouse {
+                            if let Some((px, _)) = ui.pointer() {
+                                let r = row_resp.rect();
+                                let col = (((px - r.x) / 7.5).floor().max(0.0)) as usize;
+                                let history = lines.len().saturating_sub(40);
+                                let srow = grid_row.saturating_sub(history) + 1;
+                                let seq = format!("\x1b[<0;{};{}m", col + 1, srow);
+                                if let Some(term) = shell.terminals.iter_mut().find(|t| t.id == id) {
+                                    term.write(seq.as_bytes());
+                                }
+                            }
+                        }
                         if let Some((r0, c0, r1, c1)) = shell.term_sel {
                             if (r0, c0) != (r1, c1) {
                                 let (a, b) = if (r0, c0) <= (r1, c1) { ((r0, c0), (r1, c1)) } else { ((r1, c1), (r0, c0)) };
@@ -3753,7 +3776,12 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
     if !shell.term_input.is_empty() {
         let text = std::mem::take(&mut shell.term_input);
         if let Some(term) = shell.terminals.iter_mut().find(|t| t.id == id) {
-            term.write(text.as_bytes());
+            if text.len() > 1 && term.bracketed_paste() {
+                let wrapped = format!("\x1b[200~{}\x1b[201~", text.replace("\x1b[201~", ""));
+                term.write(wrapped.as_bytes());
+            } else {
+                term.write(text.as_bytes());
+            }
         }
     }
 }

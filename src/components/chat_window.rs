@@ -4240,7 +4240,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // page stream, age is the debug snapshot age vs heartbeatMs.
                 let heartbeat = snap.as_ref().map(|s| s.heartbeat_ms).unwrap_or(30000.0).max(1.0);
                 let fresh_frac = (age_ms / heartbeat).clamp(0.0, 1.0) as f32;
-                debug_measure(ui, "SSE", Some((fresh_frac, theme::DIM())), &[],
+                debug_measure_notched(ui, "SSE", fresh_frac, &[1.0 / 3.0, 2.0 / 3.0],
                     &format!("{}前有数据", fmt_seconds(age_ms, false)), Some((&stream_sub, true)));
                 // LeaseRows: no lease holder in the native client -> debug.lease.noHolder.
                 debug_measure(ui, "Lease", None, &[], "尚无", None);
@@ -4526,11 +4526,47 @@ fn debug_measure(ui: &mut Ui<'_>, label: &str, bar: Option<(f32, u32)>, spark: &
     });
 }
 
+fn debug_measure_notched(ui: &mut Ui<'_>, label: &str, frac: f32, notches: &[f32],
+    value: &str, sub: Option<(&str, bool)>) {
+    ui.column().w_fill().gap(2).children(|ui| {
+        ui.row().w_fill().items_center().gap(10).children(|ui| {
+            ui.row().w(56).children(|ui| {
+                ui.text(label).text_size(11).text_color(c(theme::DIM()));
+            });
+            debug_bar_notched(ui, 120.0, 4.0, frac, theme::DIM(), notches);
+            ui.spacer();
+            ui.text(value).text_size(11).mono().text_color(c(theme::MUTED()));
+        });
+        if let Some((sub_text, dot)) = sub {
+            ui.row().w_fill().pl(66).items_center().gap(6).children(|ui| {
+                if dot {
+                    ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
+                }
+                ui.row().w_fill().children(|ui| {
+                    ui.text(sub_text).text_size(11).mono().truncate().text_color(c(theme::DIM()));
+                });
+            });
+        }
+    });
+}
+
 fn debug_bar(ui: &mut Ui<'_>, w: f32, h: f32, frac: f32, tone: u32) {
-    ui.row().w(w).h(h).rounded(2).bg(c(theme::BORDER())).children(|ui| {
-        let fill = (w * frac.clamp(0.0, 1.0)).max(if frac > 0.0 { 1.0 } else { 0.0 });
-        if fill > 0.0 {
-            ui.row().w(fill).h(h).rounded(2).bg(c(tone)).children(|_| {});
+    debug_bar_notched(ui, w, h, frac, tone, &[]);
+}
+
+/// Bar with heartbeat notches (FreshnessCells: ticks at each
+/// heartbeatMs multiple of staleAfterMs, capped at 12).
+fn debug_bar_notched(ui: &mut Ui<'_>, w: f32, h: f32, frac: f32, tone: u32, notches: &[f32]) {
+    ui.stack().w(w).h(h).children(|ui| {
+        ui.row().w(w).h(h).rounded(2).bg(c(theme::BORDER())).children(|ui| {
+            let fill = (w * frac.clamp(0.0, 1.0)).max(if frac > 0.0 { 1.0 } else { 0.0 });
+            if fill > 0.0 {
+                ui.row().w(fill).h(h).rounded(2).bg(c(tone)).children(|_| {});
+            }
+        });
+        for at in notches {
+            ui.row().absolute().left((w * at) as i32).top(0).w(1).h(h)
+                .bg(c(theme::BG())).children(|_| {});
         }
     });
 }

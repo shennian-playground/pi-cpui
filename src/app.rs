@@ -1113,7 +1113,14 @@ impl App for Shell {
         let streaming = self.streaming();
 
         ui.stack().fill().children(|ui| {
-        ui.column().fill().bg(theme::c(theme::BG())).children(|ui| {
+        let (rp_overlay, rp_full_w) = crate::components::app_shell::right_panel_desktop_metrics(self, ui);
+        let rp_visible = (self.right_panel_open || self.right_panel_anim > 0.001) && !rp_overlay;
+        let rp_display_w = if rp_visible {
+            ((rp_full_w as f32) * self.right_panel_anim.clamp(0.0, 1.0)).round() as i32
+        } else { 0 };
+        let left_w = (ui.window_size().0 as i32 - rp_display_w).max(0);
+        ui.row().fill().children(|ui| {
+        ui.column().w(left_w).fill().bg(theme::c(theme::BG())).children(|ui| {
             let __t = std::time::Instant::now(); view::topbar(self, ui); crate::frame_log::section("topbar", __t.elapsed());
             ui.row().fill().children(|ui| {
                 // Mobile: sidebar is a fixed overlay drawer (below),
@@ -1214,50 +1221,53 @@ impl App for Shell {
                     self.cfg.values.insert("minimap-locked", if locked { 1.0 } else { 0.0 });
                     self.cfg.save();
                 }
-                let rp_overlay = self.right_panel_expanded || ui.window_size().0 < 960.0;
-                if (self.right_panel_open || self.right_panel_anim > 0.001) && !rp_overlay {
-                    // panel-resize-handle.right-panel-resize-handle: 6px
-                    // drag strip on the panel's left edge, width clamped
-                    // RIGHT_PANEL_MIN_WIDTH..MAX (lib/panel_layout).
-                    if !self.right_panel_expanded {
-                        let (_, hresp) = ui.column().w(12).ml(-6).mr(-6).h_fill()
-                            .children_with_response(|_| {});
-                        let target = if hresp.hovered() || hresp.pressed() || self.dragging_right_panel {
-                            1.0
-                        } else { 0.0 };
-                        self.right_handle_hover = hresp.hovered();
-                        if (self.right_handle_anim - target).abs() > 0.001 {
-                            // background 0.12s ease
-                            let step = adt / 0.12;
-                            self.right_handle_anim += (target - self.right_handle_anim)
-                                .clamp(-step, step);
-                            ui.request_repaint();
-                        }
-                        if hresp.hovered() || hresp.pressed() || self.dragging_right_panel {
-                            ui.set_cursor(cpui::CursorIcon::ResizeColumn);
-                        }
-                        if hresp.pressed() {
-                            if let Some((px, _)) = ui.pointer() {
-                                let max_w = crate::lib::panel_layout::get_right_panel_max_width(
-                                    ui.window_size().0 as f64, self.sidebar_open,
-                                    if self.sidebar_open { 260.0 } else { 0.0 });
-                                let w = (ui.window_size().0 as f64 - px as f64)
-                                    .clamp(300.0, max_w.max(300.0));
-                                self.right_panel_width = Some(w);
-                                self.cfg.values.insert("right-panel-width", w as f32);
-                                self.dragging_right_panel = true;
-                                self.right_handle_anim = 1.0;
-                            }
-                        } else if self.dragging_right_panel {
-                            self.dragging_right_panel = false;
-                            self.cfg.save();
-                        }
-                    }
-                    let __t = std::time::Instant::now();
-                    crate::components::app_shell::right_panel(self, ui);
-                    crate::frame_log::section("right_panel", __t.elapsed());
-                }
             });
+        });
+        if rp_visible {
+        let rp_overlay = self.right_panel_expanded || ui.window_size().0 < 960.0;
+        if (self.right_panel_open || self.right_panel_anim > 0.001) && !rp_overlay {
+            // panel-resize-handle.right-panel-resize-handle: 6px
+            // drag strip on the panel's left edge, width clamped
+            // RIGHT_PANEL_MIN_WIDTH..MAX (lib/panel_layout).
+            if !self.right_panel_expanded {
+                let (_, hresp) = ui.column().w(12).ml(-6).mr(-6).h_fill()
+                    .children_with_response(|_| {});
+                let target = if hresp.hovered() || hresp.pressed() || self.dragging_right_panel {
+                    1.0
+                } else { 0.0 };
+                self.right_handle_hover = hresp.hovered();
+                if (self.right_handle_anim - target).abs() > 0.001 {
+                    // background 0.12s ease
+                    let step = adt / 0.12;
+                    self.right_handle_anim += (target - self.right_handle_anim)
+                        .clamp(-step, step);
+                    ui.request_repaint();
+                }
+                if hresp.hovered() || hresp.pressed() || self.dragging_right_panel {
+                    ui.set_cursor(cpui::CursorIcon::ResizeColumn);
+                }
+                if hresp.pressed() {
+                    if let Some((px, _)) = ui.pointer() {
+                        let max_w = crate::lib::panel_layout::get_right_panel_max_width(
+                            ui.window_size().0 as f64, self.sidebar_open,
+                            if self.sidebar_open { 260.0 } else { 0.0 });
+                        let w = (ui.window_size().0 as f64 - px as f64)
+                            .clamp(300.0, max_w.max(300.0));
+                        self.right_panel_width = Some(w);
+                        self.cfg.values.insert("right-panel-width", w as f32);
+                        self.dragging_right_panel = true;
+                        self.right_handle_anim = 1.0;
+                    }
+                } else if self.dragging_right_panel {
+                    self.dragging_right_panel = false;
+                    self.cfg.save();
+                }
+            }
+            let __t = std::time::Instant::now();
+            crate::components::app_shell::right_panel(self, ui);
+            crate::frame_log::section("right_panel", __t.elapsed());
+        }
+        }
         });
 
         // Mobile sidebar drawer (globals.css max-width:640px):

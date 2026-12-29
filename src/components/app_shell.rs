@@ -1370,6 +1370,21 @@ fn toggle_sidebar(shell: &mut Shell, is_mobile: bool) {
 /// centred, 12px text-dim. Width: dragged width or
 /// getDefaultRightPanelWidth, clamped 300..getRightPanelMaxWidth;
 /// expanded takes everything right of the sidebar.
+/// Desktop flex-sibling right panel metrics for the root split: overlay
+/// (expanded / <960px) takes no layout width; otherwise the clamped width.
+pub fn right_panel_desktop_metrics(shell: &Shell, ui: &Ui<'_>) -> (bool, i32) {
+    let lay = layout(ui, shell);
+    let vw = lay.width as f64;
+    let overlay = shell.right_panel_expanded || lay.width < 960.0;
+    if overlay { return (true, 0); }
+    let max_w = crate::lib::panel_layout::get_right_panel_max_width(
+        vw, shell.sidebar_open, lay.sidebar_w as f64);
+    let want = shell.right_panel_width.unwrap_or_else(|| {
+        crate::lib::panel_layout::get_default_right_panel_width(vw)
+    });
+    (false, want.clamp(300.0, max_w.max(300.0)) as i32)
+}
+
 /// `panel-resize-handle::after` background: transparent -> color-mix(
 /// text-muted 70%, border), interpolated by the 0.12s hover/resize fade.
 pub fn panel_handle_color(anim: f32) -> cpui::Color {
@@ -1432,6 +1447,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
         ui.column().w(width - 1).h_fill().bg(c(theme::BG())).children(|ui| {
             // Tab bar.
             ui.row().w_fill().h(theme::TOP_BAR_H).bg(c(theme::PANEL()))
+                .border_b(1, c(theme::BORDER()))
                 .items_center().children(|ui| {
                 for tab in &tabs {
                     let is_active = active.as_deref() == Some(tab.as_str());
@@ -1539,7 +1555,6 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     hide = true;
                 }
             });
-            ui.row().w(width - 1).h(1).bg(c(theme::BORDER())).children(|_| {});
             match &active {
                 None => {
                     ui.column().w_fill().h_fill().items_center().justify_center()
@@ -1556,7 +1571,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
         });
         if handle_anim > 0.001 && !shell.right_panel_expanded && vw >= 960 {
             // panel-resize-handle::after centered on the panel's left edge.
-            ui.column().absolute().left(0).top(0).w(2).h_fill()
+            ui.column().absolute().left(-1).top(0).w(2).h_fill()
                 .bg(panel_handle_color(handle_anim)).children(|_| {});
         }
     });
@@ -1916,7 +1931,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
         sum + (modes.len() as i32 - 1) + 2
     } else { 0 };
     let controls_w = actions_w + if actions_w > 0 && mode_w > 0 { 6 } else { 0 } + mode_w;
-    let meta_w = (meta.chars().count() as i32 * 5).clamp(40, 220);
+    let meta_w = (meta.chars().count() as i32 * 5 + 14).clamp(40, 240);
     let path_w = (panel_w - 1 - 24 - 8 * 3 - meta_w - 7 - controls_w).max(48);
     let icon_btn = |ui: &mut Ui<'_>, icon: crate::icons::WebIcon, title: &str, sw: f32, active: bool| -> bool {
         let row = ui.row().w(24).h(24).rounded(5)
@@ -1932,7 +1947,8 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
         crate::components::settings_pages::ptr(ui, &resp);
         resp.clicked()
     };
-    ui.row().w(panel_w - 1).h(35).px(12).gap(8).items_center().children(|ui| {
+    ui.row().w(panel_w - 1).h(35).px(12).gap(8).items_center()
+        .border_b(1, c(theme::BORDER())).children(|ui| {
         ui.text(rel.clone()).w(path_w).text_size(11).mono().truncate()
             .text_color(c(theme::DIM()));
         ui.text(meta.as_str()).w(meta_w).text_size(11).truncate().text_color(c(theme::DIM()));
@@ -2013,7 +2029,6 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
         act = "";
         mode = m.to_string();
     }
-    ui.row().w(panel_w - 1).h(1).bg(c(theme::BORDER())).children(|_| {});
     match act {
         "edit" => {
             shell.file_draft = text.clone();

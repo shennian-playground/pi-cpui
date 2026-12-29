@@ -854,43 +854,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         crate::icons::draw(ui, crate::icons::WebIcon::FolderOpen, 12.0, c(theme::DIM()));
                         ui.text("打开其他项目…").text_size(12).text_color(c(theme::DIM()));
                     });
-                crate::geom::record_first("open_project", open.rect()); crate::components::settings_pages::ptr(ui, &open); if open.clicked() {
+                crate::geom::record_first("open_project", open.rect()); crate::components::settings_pages::ptr(ui, &open);
+                if open.clicked() {
                     shell.toggle_sidebar_panel("项目");
                 }
                 if shell.sidebar_panel == Some("项目") {
-                    let cwds: Vec<String> = shell
-                        .groups
-                        .iter()
-                        .filter_map(|(_, rows)| rows.first().map(|r| r.cwd.clone()))
-                        .collect();
-                    for cwd in cwds {
-                        let (_, item) = ui
-                            .row()
-                            .h(24)
-                            .w_fill()
-                            .ml(6)
-                            .mr(6)
-                            .pl(20)
-                            .items_center()
-                            .rounded(ROW_RADIUS)
-                            .hover(|s| s.bg(c(theme::HOVER())))
-                            .children_with_response(|ui| {
-                                ui.text(&cwd).text_size(11).truncate().text_color(c(theme::MUTED()));
-                            });
-                        crate::components::settings_pages::ptr(ui, &item); if item.clicked() {
-                            shell.open_project(&cwd);
-                        }
-                    }
-                    // 自定义路径…: web DirectoryPicker panel.
-                    let (_, custom) = ui.row().h(24).w_fill().ml(6).mr(6).pl(20)
-                        .items_center().rounded(ROW_RADIUS)
-                        .hover(|s| s.bg(c(theme::HOVER())))
-                        .children_with_response(|ui| {
-                            ui.text("+ 自定义路径…").text_size(12).text_color(c(theme::DIM()));
-                        });
-                    crate::components::settings_pages::ptr(ui, &custom); if custom.clicked() {
-                        shell.open_dir_picker();
-                    }
+                    let r = open.rect();
+                    shell.project_menu_anchor = (r.x, r.y, r.w, r.h);
                 }
                 if archived_count > 0 {
                     let (_, archived) = ui

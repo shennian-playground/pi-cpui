@@ -553,6 +553,158 @@ pub fn picker_menu_title(
 // `errorMessage` (lib/errors) — React rendering and those lookups are not
 // translated here.
 
+
+/// What a pick from the project menu asks the owner to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProjectMenuAction {
+    /// Switch to this project root (`cwd`).
+    Pick(String),
+    /// `sidebar.useDefaultDirectory`: today's default directory.
+    DefaultDirectory,
+    /// `sidebar.customPath`: open the DirectoryPicker.
+    CustomPath,
+}
+
+fn menu_badge_width(running: u32, awaiting: u32, unread: u32) -> i32 {
+    let part = |n: u32, glyph: i32| -> i32 {
+        if n == 0 { 0 } else { glyph + 3 + (n.to_string().len() as i32) * 6 }
+    };
+    let mut w = 0;
+    let mut count = 0;
+    for (n, glyph) in [(running, 10), (awaiting, 6), (unread, 6)] {
+        if n > 0 {
+            if count > 0 { w += 8; }
+            w += part(n, glyph);
+            count += 1;
+        }
+    }
+    w
+}
+
+/// ProjectWorktreePicker's classic project menu body (SidebarMenu is-classic):
+/// choices with whole paths (home as ~), check 10 accent, activity badges,
+/// divider lines under choices, a 1px separator then the two folder actions.
+/// Returns the clicked action (the owner closes the menu and performs it).
+pub fn render_classic_project_menu(
+    ui: &mut cpui::Ui<'_>,
+    projects: &[String],
+    current_cwd: &str,
+    home_dir: Option<&str>,
+    activity: &dyn Fn(&str) -> (u32, u32, u32),
+    filter: &mut String,
+    menu_w: i32,
+) -> Option<ProjectMenuAction> {
+    use crate::icons::{self, WebIcon};
+    use crate::theme;
+    let inner_w = (menu_w - 2).max(0);
+    let mut action: Option<ProjectMenuAction> = None;
+    let classic_filter = projects.len() >= PROJECT_FILTER_MIN_CHOICES_CLASSIC;
+    if classic_filter {
+        ui.row().w(inner_w).px(8).py(6).children(|ui| {
+            ui.row().w((inner_w - 16).max(0)).h(24).px(8).items_center()
+                .rounded(5).border(1, theme::c(theme::BORDER()))
+                .bg(theme::c(theme::PANEL()))
+                .children(|ui| {
+                    ui.text_input(filter).unframed().w_fill()
+                        .placeholder("筛选项目…");
+                });
+        });
+    }
+    let query = if classic_filter { filter.trim().to_lowercase() } else { String::new() };
+    let shown: Vec<&String> = projects.iter().filter(|cwd| {
+        if query.is_empty() { return true; }
+        let label = display_path(cwd, home_dir).to_lowercase();
+        label.contains(&query) || cwd.to_lowercase().contains(&query)
+    }).collect();
+    if shown.is_empty() && classic_filter {
+        let (_, empty) = ui.row().w(inner_w).px(10).py(8).children_with_response(|ui| {
+            ui.text("没有匹配的项目").text_size(11).text_color(theme::c(theme::DIM()));
+        });
+        let _ = empty;
+    }
+    for cwd in &shown {
+        let checked = cwd.as_str() == current_cwd;
+        let label = display_path(cwd, home_dir);
+        let (running, awaiting, unread) = activity(cwd);
+        let badge_w = menu_badge_width(running, awaiting, unread);
+        let trailing = if badge_w > 0 { badge_w + 7 } else { 0 };
+        let label_w = (inner_w - 20 - 10 - 7 - trailing).max(0);
+        let (_, item) = ui.row().w(inner_w).h(32).px(10).gap(7).items_center()
+            .border_b(1, theme::c(theme::BORDER()))
+            .hover(|s| s.bg(theme::c(theme::HOVER())))
+            .children_with_response(|ui| {
+                ui.row().w(10).justify_center().children(|ui| {
+                    if checked {
+                        icons::draw(ui, WebIcon::Check, 10.0, theme::c(theme::ACCENT()));
+                    }
+                });
+                let color = if checked { theme::TEXT() } else { theme::MUTED() };
+                ui.text(label.as_str()).w(label_w).text_size(11).mono().truncate()
+                    .text_color(theme::c(color));
+                if badge_w > 0 {
+                    ui.row().gap(8).items_center().children(|ui| {
+                        if running > 0 {
+                            ui.row().gap(3).items_center().children(|ui| {
+                                icons::draw(ui, WebIcon::Spinner, 10.0, theme::c(theme::ACCENT()));
+                                ui.text(&running.to_string()).text_size(11)
+                                    .text_color(theme::c(theme::DIM()));
+                            });
+                        }
+                        if awaiting > 0 {
+                            ui.row().gap(3).items_center().children(|ui| {
+                                ui.canvas(6.0, 6.0).pointer_events_none().paint(|p| {
+                                    p.rounded(cpui::Rect::new(0.0, 0.0, 6.0, 6.0), 3.0,
+                                        cpui::Color::hex(0xd97706));
+                                });
+                                ui.text(&awaiting.to_string()).text_size(11)
+                                    .text_color(theme::c(theme::DIM()));
+                            });
+                        }
+                        if unread > 0 {
+                            ui.row().gap(3).items_center().children(|ui| {
+                                ui.canvas(6.0, 6.0).pointer_events_none().paint(|p| {
+                                    p.rounded(cpui::Rect::new(0.0, 0.0, 6.0, 6.0), 3.0,
+                                        cpui::Color::hex(0x0891b2));
+                                });
+                                ui.text(&unread.to_string()).text_size(11)
+                                    .text_color(theme::c(theme::DIM()));
+                            });
+                        }
+                    });
+                }
+            });
+        crate::components::settings_pages::ptr(ui, &item);
+        ui.tooltip(&item, cwd.as_str());
+        if item.clicked() {
+            action = Some(ProjectMenuAction::Pick(cwd.to_string()));
+        }
+    }
+    if project_separator_shown(projects.len()) {
+        // The menu's separator (sidebar-menu-separator) after the last
+        // choice's own bottom border: a double line before the folder actions.
+        ui.column().w(inner_w).h(1).bg(theme::c(theme::BORDER())).children(|_| {});
+    }
+    for (icon, label, act) in [
+        (WebIcon::Folder, "使用默认目录", ProjectMenuAction::DefaultDirectory),
+        (WebIcon::Plus, "自定义路径…", ProjectMenuAction::CustomPath),
+    ] {
+        let (_, item) = ui.row().w(inner_w).h(32).px(10).gap(7).items_center()
+            .hover(|s| s.bg(theme::c(theme::HOVER())))
+            .children_with_response(|ui| {
+                ui.row().w(10).justify_center().children(|ui| {
+                    icons::draw(ui, icon, 10.0, theme::c(theme::MUTED()));
+                });
+                ui.text(label).text_size(11).truncate().text_color(theme::c(theme::MUTED()));
+            });
+        crate::components::settings_pages::ptr(ui, &item);
+        if item.clicked() {
+            action = Some(act);
+        }
+    }
+    action
+}
+
+// `useImperativeHandle`/`useId`, `SidebarMenu` and `SidebarIcons`,
 #[cfg(test)]
 mod tests {
     use super::*;

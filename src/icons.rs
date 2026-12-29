@@ -50,6 +50,7 @@ pub enum WebIcon {
     CloseX,
     Check,
     Copy,
+    Spinner,
     File,
     Models,
     Skills,
@@ -608,6 +609,13 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             path.line_to(3.0 * k, 8.0 * k);
             p.stroke_path(&path, stroke(S * k), color);
             poly(p, k, S, color, &[(3.0, 3.0), (3.0, 8.0), (8.0, 8.0)], false);
+        }
+        WebIcon::Spinner => {
+            // SidebarIcons SpinnerIcon: M21 12a9 9 0 1 1-3.8-7.4, stroke 2.8.
+            let mut path = Path::new();
+            let end = (-7.4_f32).atan2(5.2).rem_euclid(std::f32::consts::TAU);
+            path.arc((12.0 * k, 12.0 * k), 9.0 * k, 0.0, end);
+            p.stroke_path(&path, stroke(2.8 * k), color);
         }
         WebIcon::Send => {
             // viewBox 14: line 2 7 11 7 / polyline 7.5 3 12 7 7.5 11

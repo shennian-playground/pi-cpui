@@ -86,6 +86,10 @@ pub struct Shell {
     pub hero_project_menu_open: bool,
     pub hero_project_filter: String,
     pub hero_project_rect: (f32, f32),
+    /// Sidebar 打开其他项目… popup (ProjectWorktreePicker classic project
+    /// menu): opener rect (x, y, w, h) and its filter query.
+    pub project_menu_anchor: (f32, f32, f32, f32),
+    pub project_menu_filter: String,
     pub dir_picker_open: bool,
     pub dir_picker_current: String,
     pub dir_picker_parent: Option<String>,
@@ -215,6 +219,8 @@ impl Default for Shell {
             hero_project_menu_open: false,
             hero_project_filter: String::new(),
             hero_project_rect: (0.0, 0.0),
+            project_menu_anchor: (0.0, 0.0, 0.0, 0.0),
+            project_menu_filter: String::new(),
             dir_picker_open: false,
             dir_picker_current: String::new(),
             dir_picker_parent: None,
@@ -390,6 +396,50 @@ impl Shell {
     }
 
     /// 引导: send now; while streaming it steers (interrupts current reply).
+    /// Project roots for the project menu, in sidebar group order.
+    pub fn project_roots(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (_, rows) in &self.groups {
+            for row in rows {
+                if !row.cwd.is_empty() && !out.contains(&row.cwd) {
+                    out.push(row.cwd.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// Project activity (running, awaiting, unread) for one project root,
+    /// from GET /api/agent/running (pi-web useSessionCatalog poll).
+    pub fn project_activity(&self, cwd: &str) -> (u32, u32, u32) {
+        let snap = crate::lib::running_poll::snapshot();
+        let (mut running, mut awaiting) = (0u32, 0u32);
+        for (_, rows) in &self.groups {
+            for row in rows {
+                if row.cwd != cwd { continue; }
+                let id8: String = row.id.chars().take(8).collect();
+                if id8.is_empty() { continue; }
+                let hit = |id: &String| id == &row.id || id.starts_with(&id8);
+                if snap.running.iter().any(hit) { running += 1; }
+                if snap.awaiting.iter().any(hit) { awaiting += 1; }
+            }
+        }
+        (running, awaiting, 0)
+    }
+
+    /// `sidebar.useDefaultDirectory`: today's ~/pi-cwd/<YYYYMMDD>, created.
+    pub fn open_default_project_dir(&mut self) {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let offset_min: i64 = std::env::var("PI_CPUI_TZ_OFFSET_MIN")
+            .ok().and_then(|v| v.parse().ok()).unwrap_or(480);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64).unwrap_or(0);
+        let dir = crate::lib::default_cwd::default_cwd_path(&home, now, offset_min * 60);
+        let _ = std::fs::create_dir_all(&dir);
+        if dir != self.files_cwd() { self.open_project(&dir); }
+    }
+
     pub fn open_project(&mut self, cwd: &str) {
         self.cwd = cwd.to_string();
         self.conversation = ConversationState::default();
@@ -1055,6 +1105,63 @@ impl App for Shell {
                     .children(|ui| {
                         crate::components::app_shell::right_panel(self, ui);
                     });
+            }
+        }
+        // Sidebar project menu (ProjectWorktreePicker project menu on the
+        // 打开其他项目… row): SidebarMenu portaled at z-index 400, classic
+        // look (rows divided by lines, whole paths, 10px check accent).
+        if self.sidebar_panel == Some("项目") {
+            let (vw, vh) = ui.window_size();
+            let (ax, ay, aw, ah) = self.project_menu_anchor;
+            let projects = self.project_roots();
+            let menu_w = (aw.round() as i32).max(220).min((vw as i32 - 16).max(220));
+            let filter_extra = if projects.len() >= crate::components::project_worktree_picker::PROJECT_FILTER_MIN_CHOICES_CLASSIC { 37 } else { 0 };
+            let est_h = (projects.len() as i32) * 32
+                + if projects.is_empty() { 0 } else { 1 }
+                + 64 + filter_extra;
+            let max_left = (vw as i32 - menu_w - 8).max(8);
+            let left = (ax.round() as i32).clamp(8, max_left);
+            let below = ay.round() as i32 + ah.round() as i32 + 4;
+            let above = ay.round() as i32 - 4 - est_h;
+            let top = if below + est_h > vh as i32 - 8 && above >= 8 { above } else { below };
+            let top = top.clamp(8, (vh as i32 - est_h - 8).max(8));
+            let (_, backdrop) = ui.column().absolute().left(0).top(0)
+                .w(vw as i32).h(vh as i32).children_with_response(|_| {});
+            if backdrop.clicked() {
+                self.sidebar_panel = None;
+                self.project_menu_filter.clear();
+            }
+            let mut filter = std::mem::take(&mut self.project_menu_filter);
+            let current = self.files_cwd();
+            let home = std::env::var("HOME").ok();
+            let mut act = None;
+            ui.column().absolute().left(left).top(top).w(menu_w)
+                .rounded(8).border(1, theme::c(theme::BORDER()))
+                .bg(theme::c(theme::BG()))
+                .shadow(20, 6, cpui::Color::hex(0x000000).alpha(0.10))
+                .children(|ui| {
+                    let activity = |cwd: &str| self.project_activity(cwd);
+                    act = crate::components::project_worktree_picker::render_classic_project_menu(
+                        ui, &projects, &current, home.as_deref(), &activity, &mut filter, menu_w);
+                });
+            self.project_menu_filter = filter;
+            match act {
+                Some(crate::components::project_worktree_picker::ProjectMenuAction::Pick(cwd)) => {
+                    self.sidebar_panel = None;
+                    self.project_menu_filter.clear();
+                    if cwd != current { self.open_project(&cwd); }
+                }
+                Some(crate::components::project_worktree_picker::ProjectMenuAction::DefaultDirectory) => {
+                    self.sidebar_panel = None;
+                    self.project_menu_filter.clear();
+                    self.open_default_project_dir();
+                }
+                Some(crate::components::project_worktree_picker::ProjectMenuAction::CustomPath) => {
+                    self.sidebar_panel = None;
+                    self.project_menu_filter.clear();
+                    self.open_dir_picker();
+                }
+                None => {}
             }
         }
         // Top panel dropdown (AppShell topPanelPos): fixed under the top bar,

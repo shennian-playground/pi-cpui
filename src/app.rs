@@ -155,6 +155,8 @@ pub struct Shell {
     pub compact_result: Option<(String, std::time::Instant)>,
     /// Generic send/agent error banner (web send-recovery restores draft).
     pub notice_error: Option<String>,
+    /// Attached images (web attachedImages): (path, mime), max 10, 10MB each.
+    pub attached_images: Vec<(String, String)>,
     pub commands: Vec<String>,
     /// get_commands entries (extension/prompt/skill) for the slash palette.
     pub agent_commands: Vec<crate::lib::composer_slash_commands::SlashCommandPaletteItem>,
@@ -317,6 +319,7 @@ impl Default for Shell {
             compact_error: None,
             compact_result: None,
             notice_error: None,
+            attached_images: Vec::new(),
             commands: Vec::new(),
             agent_commands: Vec::new(),
             slash_requested: false,
@@ -438,10 +441,34 @@ fn images_field(text: &str) -> String {
 }
 
 fn message_fields(text: &str) -> String {
+    message_fields_attached(text, &[])
+}
+
+fn message_fields_attached(text: &str, attached: &[(String, String)]) -> String {
+    let mut extra = images_field(text);
+    if !attached.is_empty() {
+        let mut images = Vec::new();
+        for (path, mime) in attached {
+            if let Ok(data) = std::fs::read(path) {
+                images.push(format!(
+                    "{{\"type\":\"image\",\"data\":\"{}\",\"mimeType\":\"{mime}\"}}",
+                    base64_encode(&data)
+                ));
+            }
+        }
+        if !images.is_empty() {
+            // Merge with any @token images already in extra.
+            if extra.is_empty() {
+                extra = format!(",\"images\":[{}]", images.join(","));
+            } else {
+                extra = format!("{},{}]", &extra[..extra.len() - 1], images.join(","));
+            }
+        }
+    }
     format!(
         "\"message\":{}{}",
         crate::lib::builtin_extensions::json_string(text),
-        images_field(text)
+        extra
     )
 }
 
@@ -721,27 +748,30 @@ impl Shell {
 
     pub fn steer(&mut self) {
         let text = self.input.trim().to_owned();
-        if text.is_empty() {
+        if text.is_empty() && self.attached_images.is_empty() {
             return;
         }
         self.input.clear();
+        let attached = std::mem::take(&mut self.attached_images);
         crate::lib::pi_rpc_events::rename_side_on_first_message(&self.selected_path.clone(), &text);
         if let Some(agent) = &self.agent {
-            let fields = message_fields(&text);
+            let fields = message_fields_attached(&text, &attached);
             let _ = agent.send_command("steer", &fields);
             return;
         }
         self.stream = None;
+        self.attached_images = attached;
         self.start_reply(text);
     }
 
     /// 后续消息: queue behind the current reply.
     pub fn enqueue(&mut self) {
         let text = self.input.trim().to_owned();
-        if text.is_empty() {
+        if text.is_empty() && self.attached_images.is_empty() {
             return;
         }
         self.input.clear();
+        let attached = std::mem::take(&mut self.attached_images);
         crate::lib::pi_rpc_events::rename_side_on_first_message(&self.selected_path.clone(), &text);
         if let Some(agent) = &self.agent {
             let command = if self.conversation.agent_running {
@@ -749,10 +779,11 @@ impl Shell {
             } else {
                 "prompt"
             };
-            let fields = message_fields(&text);
+            let fields = message_fields_attached(&text, &attached);
             let _ = agent.send_command(command, &fields);
             return;
         }
+        self.attached_images = attached;
         if self.stream.is_some() {
             self.queue.push(text);
         } else {

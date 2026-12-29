@@ -651,6 +651,33 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         });
                 }
             }
+            if !shell.attached_images.is_empty() {
+                // Image previews (ChatInput.tsx:2076): 56x56 cover, radius 6,
+                // border, remove x 16 circle at top -4 right -4.
+                let imgs = shell.attached_images.clone();
+                let mut remove_idx: Option<usize> = None;
+                ui.row().w(box_w).gap(6).mb(6).children(|ui| {
+                    for (i, (path, _mime)) in imgs.iter().enumerate() {
+                        let (_, resp) = ui.stack().w(60).h(60).children_with_response(|ui| {
+                            ui.row().absolute().left(0).top(4).w(56).h(56).rounded(6)
+                                .border(1, c(theme::BORDER())).children(|ui| {
+                                    if let Some(bmp) = attach_bitmap(path) {
+                                        ui.image(bmp).size(56, 56).response();
+                                    }
+                                });
+                            let (_, x) = ui.row().absolute().left(44).top(0).w(16).h(16).rounded(8)
+                                .bg(c(theme::PANEL())).border(1, c(theme::BORDER()))
+                                .items_center().justify_center()
+                                .children_with_response(|ui| {
+                                    ui.text("×").text_size(10).text_color(c(theme::MUTED()));
+                                });
+                            if x.clicked() { remove_idx = Some(i); }
+                        });
+                        let _ = resp;
+                    }
+                });
+                if let Some(i) = remove_idx { shell.attached_images.remove(i); }
+            }
             if let Some(err) = shell.notice_error.clone() {
                 ui.row().w(box_w).pl(10).pr(3).py(3).gap(6).items_start().rounded(6)
                     .bg(c(if theme::is_dark() { 0x2a1717 } else { 0xfdf0f0 }))
@@ -802,8 +829,18 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             });
             crate::geom::record("composer_row", box_resp.rect());
             if let Some(paths) = ui.file_dialog_result("attach-images").map(|p| p.to_vec()) {
+                // processImageFiles: image/* only, <=10MB, max 10 total.
                 for path in &paths {
-                    shell.input.push_str(&format!("@{} ", path.display()));
+                    if shell.attached_images.len() >= 10 { break; }
+                    let p = path.to_string_lossy().to_lowercase();
+                    let mime = if p.ends_with(".png") { "image/png" }
+                        else if p.ends_with(".jpg") || p.ends_with(".jpeg") { "image/jpeg" }
+                        else if p.ends_with(".gif") { "image/gif" }
+                        else if p.ends_with(".webp") { "image/webp" }
+                        else { continue };
+                    let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+                    if size > 10 * 1024 * 1024 { continue; }
+                    shell.attached_images.push((path.to_string_lossy().into_owned(), mime.to_string()));
                 }
             }
             // Bottom bar (ChatInput.tsx:2715): marginTop 8 (4 mobile), gap 6,
@@ -3478,4 +3515,21 @@ mod dropdown_rows_tests {
         assert!(!preset_click_changes(true));
         assert!(preset_click_changes(false));
     }
+}
+
+
+fn attach_bitmap(path: &str) -> Option<&'static cpui::Bitmap> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<std::collections::HashMap<String, Option<&'static cpui::Bitmap>>> =
+            const { std::cell::RefCell::new(std::collections::HashMap::new()) };
+    }
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some(hit) = c.get(path) { return *hit; }
+        let decoded = std::fs::read(path).ok().and_then(|bytes| {
+            cpui::Bitmap::from_png(&bytes).or_else(|_| cpui::Bitmap::from_jpeg(&bytes)).ok()
+        }).map(|bmp| -> &'static cpui::Bitmap { Box::leak(Box::new(bmp)) });
+        c.insert(path.to_string(), decoded);
+        decoded
+    })
 }

@@ -1539,7 +1539,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     hide = true;
                 }
             });
-            ui.separator();
+            ui.row().w(width - 1).h(1).bg(c(theme::BORDER())).children(|_| {});
             match &active {
                 None => {
                     ui.column().w_fill().h_fill().items_center().justify_center()
@@ -1900,102 +1900,120 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
     let mut act = "";
     let mut new_mode: Option<&str> = None;
     let meta = format!("{language} · {line_count} lines · {}", format_size(size));
+    let editing = shell.file_editing;
+    let n_actions: i32 = if editing { 0 } else {
+        (if !binary && !is_image { 2 } else { 0 })
+            + if !is_image && (mode == "source" || mode == "diff") { 1 } else { 0 }
+            + if !is_image { 1 } else { 0 }
+    };
+    let actions_w = if n_actions > 0 { n_actions * 24 + (n_actions - 1) * 4 } else { 0 };
+    let mode_w: i32 = if editing {
+        98
+    } else if modes.len() > 1 {
+        let sum: i32 = modes.iter().map(|m| {
+            display_mode_label(m).unwrap_or(m).chars().count() as i32 * 6 + 16
+        }).sum();
+        sum + (modes.len() as i32 - 1) + 2
+    } else { 0 };
+    let controls_w = actions_w + if actions_w > 0 && mode_w > 0 { 6 } else { 0 } + mode_w;
+    let meta_w = (meta.chars().count() as i32 * 5).clamp(40, 220);
+    let path_w = (panel_w - 1 - 24 - 8 * 3 - meta_w - 7 - controls_w).max(48);
+    let icon_btn = |ui: &mut Ui<'_>, icon: crate::icons::WebIcon, title: &str, sw: f32, active: bool| -> bool {
+        let row = ui.row().w(24).h(24).rounded(5)
+            .border(1, c(theme::BORDER()))
+            .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
+            .items_center().justify_center()
+            .hover(|s| s.bg(c(theme::HOVER())));
+        let (_, resp) = row.children_with_response(|ui| {
+            crate::icons::draw_sw(ui, icon, 14.0,
+                c(if active { theme::TEXT() } else { theme::MUTED() }), sw);
+        });
+        ui.tooltip(&resp, title);
+        crate::components::settings_pages::ptr(ui, &resp);
+        resp.clicked()
+    };
     ui.row().w(panel_w - 1).h(35).px(12).gap(8).items_center().children(|ui| {
-        ui.text(rel.clone()).text_size(11).mono().truncate()
+        ui.text(rel.clone()).w(path_w).text_size(11).mono().truncate()
             .text_color(c(theme::DIM()));
-        ui.text(meta.as_str()).text_size(11).truncate().text_color(c(theme::DIM()));
+        ui.text(meta.as_str()).w(meta_w).text_size(11).truncate().text_color(c(theme::DIM()));
         let (_, dot) = ui.column().w(7).h(7).rounded(4).bg(c(theme::SUCCESS())).children_with_response(|_| {});
         ui.tooltip(&dot, "实时同步已启用");
-        ui.spacer();
-        // Actions (web .file-viewer-actions order before the mode switch).
-        let mut icon_btn = |ui: &mut Ui<'_>, icon: crate::icons::WebIcon, title: &str, sw: f32, active: bool| -> bool {
-            let row = ui.row().w(24).h(24).rounded(5)
-                .border(1, c(theme::BORDER()))
-                .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
-                .items_center().justify_center()
-                .hover(|s| s.bg(c(theme::HOVER())));
-            let (_, resp) = row.children_with_response(|ui| {
-                crate::icons::draw_sw(ui, icon, 14.0,
-                    c(if active { theme::TEXT() } else { theme::MUTED() }), sw);
-            });
-            ui.tooltip(&resp, title);
-            crate::components::settings_pages::ptr(ui, &resp);
-            resp.clicked()
-        };
-        if shell.file_editing {
-            let dirty = shell.file_draft != text;
-            let (_, mode_toggle) = ui.row().h(24).rounded(5).border(1, c(theme::BORDER()))
-                .children_with_response(|ui| {
-                    let (_, cbtn) = ui.row().h(22).px(8).items_center().justify_center()
-                        .children_with_response(|ui| {
-                            ui.text("取消").text_size(11).font_medium().text_color(c(theme::MUTED()));
-                        });
-                    crate::components::settings_pages::ptr(ui, &cbtn);
-                    if cbtn.clicked() { act = "cancel"; }
-                    let (_, sbtn) = ui.row().h(22).px(8).items_center().justify_center()
-                        .bg(c(if dirty { theme::ACCENT() } else { theme::BG() }))
-                        .children_with_response(|ui| {
-                            ui.text("保存").text_size(11).font_medium()
-                                .text_color(c(if dirty { 0x182234 } else { theme::MUTED() }));
-                        });
-                    crate::components::settings_pages::ptr(ui, &sbtn);
-                    if sbtn.clicked() { act = "save"; }
-                });
-            let _ = mode_toggle;
-        } else {
-            if !binary && !is_image {
-                if icon_btn(ui, crate::icons::WebIcon::FileEdit, "编辑", 2.0, false) {
-                    act = "edit";
-                }
-            }
-            if !binary && !is_image {
-                if icon_btn(ui, crate::icons::WebIcon::Mention, "将路径插入聊天", 2.2, false) {
-                    act = "mention";
-                }
-            }
-            if !is_image && (mode == "source" || mode == "diff") {
-                if icon_btn(ui, crate::icons::WebIcon::Wrap,
-                    if shell.file_wrap { "禁用自动换行" } else { "启用自动换行" },
-                    2.0, shell.file_wrap) {
-                    act = "wrap";
-                }
-            }
-            if !is_image {
-                if icon_btn(ui, crate::icons::WebIcon::Download, "下载文件", 2.2, false) {
-                    act = "download";
-                }
-            }
-            if modes.len() > 1 {
-                let (_, switch) = ui.row().h(24).rounded(5).border(1, c(theme::BORDER()))
+        ui.row().gap(6).items_center().children(|ui| {
+            if editing {
+                let dirty = shell.file_draft != text;
+                let (_, _toggle) = ui.row().h(24).rounded(5).border(1, c(theme::BORDER()))
                     .children_with_response(|ui| {
-                        for (index, m) in modes.iter().enumerate() {
-                            let active = mode == *m;
-                            let row = ui.row().h(22).px(8).items_center().justify_center();
-                            let row = if index > 0 { row.border_l(1, c(theme::BORDER())) } else { row };
-                            let (_, bresp) = row
-                                .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
-                                .children_with_response(|ui| {
-                                    ui.text(display_mode_label(m).unwrap_or(m)).text_size(11)
-                                        .font_medium()
-                                        .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
-                                });
-                            crate::components::settings_pages::ptr(ui, &bresp);
-                            if *m == "diff" {
-                                ui.tooltip(&bresp, "比较工作区与 HEAD");
-                            }
-                            if bresp.clicked() { new_mode = Some(*m); }
-                        }
+                        let (_, cbtn) = ui.row().h(22).px(8).items_center().justify_center()
+                            .children_with_response(|ui| {
+                                ui.text("取消").text_size(11).font_medium().text_color(c(theme::MUTED()));
+                            });
+                        crate::components::settings_pages::ptr(ui, &cbtn);
+                        if cbtn.clicked() { act = "cancel"; }
+                        let (_, sbtn) = ui.row().h(22).px(8).items_center().justify_center()
+                            .bg(c(if dirty { theme::ACCENT() } else { theme::BG() }))
+                            .children_with_response(|ui| {
+                                ui.text("保存").text_size(11).font_medium()
+                                    .text_color(c(if dirty { 0x182234 } else { theme::MUTED() }));
+                            });
+                        crate::components::settings_pages::ptr(ui, &sbtn);
+                        if sbtn.clicked() { act = "save"; }
                     });
-                let _ = switch;
+            } else {
+                ui.row().gap(4).items_center().children(|ui| {
+                    if !binary && !is_image {
+                        if icon_btn(ui, crate::icons::WebIcon::FileEdit, "编辑", 2.0, false) {
+                            act = "edit";
+                        }
+                    }
+                    if !binary && !is_image {
+                        if icon_btn(ui, crate::icons::WebIcon::Mention, "将路径插入聊天", 2.2, false) {
+                            act = "mention";
+                        }
+                    }
+                    if !is_image && (mode == "source" || mode == "diff") {
+                        if icon_btn(ui, crate::icons::WebIcon::Wrap,
+                            if shell.file_wrap { "禁用自动换行" } else { "启用自动换行" },
+                            2.0, shell.file_wrap) {
+                            act = "wrap";
+                        }
+                    }
+                    if !is_image {
+                        if icon_btn(ui, crate::icons::WebIcon::Download, "下载文件", 2.2, false) {
+                            act = "download";
+                        }
+                    }
+                });
+                if modes.len() > 1 {
+                    let (_, _switch) = ui.row().h(24).rounded(5).border(1, c(theme::BORDER()))
+                        .children_with_response(|ui| {
+                            for (index, m) in modes.iter().enumerate() {
+                                let active = mode == *m;
+                                let row = ui.row().h(22).px(8).items_center().justify_center();
+                                let row = if index > 0 { row.border_l(1, c(theme::BORDER())) } else { row };
+                                let (_, bresp) = row
+                                    .bg(c(if active { theme::SELECTED() } else { theme::BG() }))
+                                    .children_with_response(|ui| {
+                                        ui.text(display_mode_label(m).unwrap_or(m)).text_size(11)
+                                            .font_medium()
+                                            .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
+                                    });
+                                crate::components::settings_pages::ptr(ui, &bresp);
+                                if *m == "diff" {
+                                    ui.tooltip(&bresp, "比较工作区与 HEAD");
+                                }
+                                if bresp.clicked() { new_mode = Some(*m); }
+                            }
+                        });
+                }
             }
-        }
+        });
     });
     if let Some(m) = new_mode {
         shell.file_view_mode = m.to_string();
         act = "";
         mode = m.to_string();
     }
-    ui.separator();
+    ui.row().w(panel_w - 1).h(1).bg(c(theme::BORDER())).children(|_| {});
     match act {
         "edit" => {
             shell.file_draft = text.clone();

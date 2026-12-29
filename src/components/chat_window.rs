@@ -2056,6 +2056,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             #[derive(Clone)]
             enum DRow { Msg(usize), Fold(usize, String, bool) }
             let mut drows: Vec<DRow> = Vec::new();
+            let mut turn_row_starts: Vec<usize> = Vec::new();
             let mut written_map: std::collections::HashMap<usize, Vec<String>> = std::collections::HashMap::new();
             {
                 // Start at the turn boundary before the window, else a
@@ -2068,6 +2069,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                         drows.push(DRow::Msg(i)); i += 1; continue;
                     }
                     let user_idx = i;
+                    turn_row_starts.push(drows.len());
                     let mut end = i + 1;
                     while end < messages.len() && messages[end].role != crate::model::Role::User { end += 1; }
                     let final_idx = (user_idx + 1..end).rev().find(|j| messages[*j].role == crate::model::Role::Assistant && !messages[*j].text.trim().is_empty());
@@ -2193,7 +2195,20 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.spacer();
                     });
                 })) };
-            if let Some(list) = &list { crate::geom::record("chat_list", list.rect()); }
+            if let Some(list) = &list {
+                crate::geom::record("chat_list", list.rect());
+                // activeIndex (useTurnNavigation syncActiveNode): the turn
+                // containing the top of the viewport; nearest-turn focus at
+                // 30% of the viewport is approximated from the top row.
+                let (top_row, offset_in_row) = ui.top_row(list);
+                let focus_row = (top_row as f32 + offset_in_row / 36.0 + 0.3 * (list_h as f32 / 36.0)) as usize;
+                let active = turn_row_starts.iter().enumerate()
+                    .min_by_key(|(_, row)| (*row as isize - focus_row as isize).unsigned_abs())
+                    .map(|(index, _)| index).unwrap_or(0);
+                shell.active_turn = Some(active);
+            } else {
+                shell.active_turn = None;
+            }
             // Lazy window (chat-lazy-load.ts): +50 per approach to the
             // top, not per frame. Web uses a sentinel; here require the
             // reader to leave the top before the next page can load,

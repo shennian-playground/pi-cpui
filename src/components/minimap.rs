@@ -46,6 +46,7 @@ pub fn minimap(
     turns: &[TurnPreview],
     turns_before: usize,
     locked: &mut bool,
+    active: Option<usize>,
 ) -> Option<MinimapAction> {
     if !minimap_visible(ui.window_size().0) || (turns.is_empty() && turns_before == 0) {
         return None;
@@ -88,14 +89,22 @@ pub fn minimap(
                 });
                 for turn in 0..turns.len() {
                     let is_nearest = nearest == Some(turn);
+                    let is_active = active == Some(turn);
                     let sz = if is_nearest { 10 } else { 8 };
+                    // node_paint: idle rgba(128,128,128,.16)/.58, active
+                    // rgba(128,128,128,.42)/.95 over panel #242424.
+                    let (bg, border) = if is_active {
+                        (0x4b4b4bu32, 0x7b7b7bu32)
+                    } else {
+                        (0x333333u32, 0x595959u32)
+                    };
                     let (_, resp) = ui
                         .column()
                         .w(sz)
                         .h(sz)
                         .rounded(2)
-                        .bg(c(if is_nearest { 0x4a4a4a } else { 0x2e2e2e }))
-                        .border(1, c(if is_nearest { 0x8a8a8a } else { 0x575757 }))
+                        .bg(c(bg))
+                        .border(1, c(border))
                         .children_with_response(|_| {});
                     crate::components::settings_pages::ptr(ui, &resp);
                     if resp.clicked() || (resp.pressed() && is_nearest) {
@@ -397,6 +406,7 @@ pub fn mobile_minimap_panel(
     ui: &mut Ui<'_>,
     turns: &[TurnPreview],
     turns_before: usize,
+    active: Option<usize>,
 ) -> Option<MinimapAction> {
     let (vw, vh) = ui.window_size();
     let mut action = None;
@@ -436,11 +446,15 @@ pub fn mobile_minimap_panel(
                     }
                     let idx = row - usize::from(turns_before > 0);
                     let Some(turn) = turns.get(idx) else { return };
-                    let (_, resp) = ui.row().w_fill().px(16).py(8).gap(10)
-                        .hover(|s| s.bg(c(theme::HOVER())))
+                    let is_active = active == Some(idx);
+                    let row = ui.row().w_fill().px(16).py(8).gap(10);
+                    let row = if is_active { row.bg(c(theme::SELECTED())) }
+                        else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                    let (_, resp) = row
                         .children_with_response(|ui| {
                             ui.text(format!("{}", turns_before + idx + 1))
-                                .text_size(10).mono().text_color(c(theme::DIM()));
+                                .text_size(10).mono()
+                                .text_color(c(if is_active { theme::ACCENT() } else { theme::DIM() }));
                             ui.column().w_fill().gap(2).children(|ui| {
                                 ui.text(clip(&turn.user, 80)).text_size(14)
                                     .truncate().text_color(c(theme::TEXT()));

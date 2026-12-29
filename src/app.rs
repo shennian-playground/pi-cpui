@@ -128,6 +128,9 @@ pub struct Shell {
     pub model_show_all: bool,
     pub archived_count: usize,
     pub selected_path: String,
+    /// Active turn for the minimap (useTurnNavigation activeIndex): the turn
+    /// containing the top of the transcript viewport.
+    pub active_turn: Option<usize>,
     pub project_order: Vec<String>,
     pub row_menu_path: Option<String>,
     pub group_hover: String,
@@ -283,6 +286,7 @@ impl Default for Shell {
             model_show_all: false,
             archived_count: archived_count_std(),
             selected_path: String::new(),
+            active_turn: None,
             project_order: project_order_std(),
             row_menu_path: None,
             group_hover: String::new(),
@@ -1176,7 +1180,7 @@ impl App for Shell {
                 };
                 let mut locked = self.cfg.values.get("minimap-locked").copied().unwrap_or(0.0) > 0.5;
                 let was_locked = locked;
-                match view::minimap(ui, &previews, turns_before, &mut locked) {
+                match view::minimap(ui, &previews, turns_before, &mut locked, self.active_turn) {
                     Some(view::MinimapAction::Jump(turn)) => {
                         self.jump_row = turn_rows.get(turn).copied();
                     }
@@ -1188,7 +1192,7 @@ impl App for Shell {
                     Some(view::MinimapAction::Close) | None => {}
                 }
                 if ui.window_size().0 <= 640.0 && self.mobile_minimap_open {
-                    match view::mobile_minimap_panel(ui, &previews, turns_before) {
+                    match view::mobile_minimap_panel(ui, &previews, turns_before, self.active_turn) {
                         Some(view::MinimapAction::Jump(turn)) => {
                             self.jump_row = turn_rows.get(turn).copied();
                             self.mobile_minimap_open = false;

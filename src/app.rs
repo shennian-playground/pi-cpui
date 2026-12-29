@@ -202,6 +202,7 @@ impl Default for Shell {
         let cfg = crate::components::settings_pages::CfgState::load();
         let sidebar_width = cfg.values.get("sidebar-width").map(|v| *v as f64);
         let files_share = cfg.values.get("files-share").copied();
+        let sound_on = cfg.values.get("sound-enabled").map(|v| *v > 0.5).unwrap_or(true);
         Self {
             selected: 2, // muse1, as in the target screenshot
             input: String::new(),
@@ -311,7 +312,7 @@ impl Default for Shell {
             search_open: false,
             list_recent: false,
             search_query: String::new(),
-            sound_on: cfg.values.get("sound-enabled").map(|v| *v > 0.5).unwrap_or(true),
+            sound_on,
             is_compacting: false,
             compact_error: None,
             compact_result: None,

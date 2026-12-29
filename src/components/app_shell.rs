@@ -1416,12 +1416,17 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .bg(c(if is_active { theme::BG() } else { theme::PANEL() }))
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            crate::icons::draw(ui, if tab.starts_with("agent:") { crate::icons::WebIcon::MessagePlus } else { crate::icons::WebIcon::File }, 14.0,
-                                c(if is_active { theme::TEXT() } else { theme::DIM() }));
+                            if tab.starts_with("agent:") {
+                                crate::icons::draw(ui, crate::icons::WebIcon::MessagePlus, 14.0,
+                                    c(if is_active { theme::TEXT() } else { theme::DIM() }));
+                            } else {
+                                crate::components::file_icons::draw_file_icon(ui, &name, 13.0);
+                            }
                             ui.text(&name).text_size(12).truncate()
                                 .text_color(c(if is_active { theme::TEXT() } else { theme::MUTED() }));
                         });
                     crate::components::settings_pages::ptr(ui, &resp);
+                    ui.tooltip(&resp, tab.clone());
                     if resp.clicked() {
                         select = Some(tab.clone());
                     }

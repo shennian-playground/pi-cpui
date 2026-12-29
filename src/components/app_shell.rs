@@ -3775,6 +3775,16 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
     });
     if !shell.term_input.is_empty() {
         let text = std::mem::take(&mut shell.term_input);
+        // Ctrl+letter sends the control byte (Ctrl+C = 0x03, ...).
+        if ui.command_held() && text.len() == 1 {
+            let b = text.as_bytes()[0];
+            if b.is_ascii_alphabetic() {
+                if let Some(term) = shell.terminals.iter_mut().find(|t| t.id == id) {
+                    term.write(&[b & 0x1f]);
+                }
+                return;
+            }
+        }
         if let Some(term) = shell.terminals.iter_mut().find(|t| t.id == id) {
             if text.len() > 1 && term.bracketed_paste() {
                 let wrapped = format!("\x1b[200~{}\x1b[201~", text.replace("\x1b[201~", ""));

@@ -2,7 +2,7 @@
 //! system: Latin UI text = Arial, Han = Noto Sans CJK SC, mono = Noto Sans
 //! Mono (the web's --font-noto-mono), via CDP CSS.getPlatformFontsForNode.
 
-use cpui::{FontSet, FontSpec};
+use cpui::{FontSet, FontSpec, FontWeight, FontWeights};
 
 pub fn font_set() -> FontSet {
     let mut fonts = FontSet::default();
@@ -27,6 +27,18 @@ pub fn font_set() -> FontSet {
         .unwrap_or_default();
     fonts.mono.push(FontSpec::Name("Noto Sans Mono".into()));
     fonts.mono.push(FontSpec::Name("Noto Sans CJK SC".into()));
+    // Weight sliders (ui-weight / mono-weight, 0..1) map to the
+    // CSS font-weight scale 100..900; applied at startup.
+    let cfg_value = |key: &str| -> Option<f64> {
+        let path = format!("{}/pi-cpui-settings.json", crate::agent_dir());
+        let text = std::fs::read_to_string(path).ok()?;
+        let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+        value.get("values")?.get(key)?.as_f64()
+    };
+    if let Some(pct) = cfg_value("ui-weight") {
+        let w = (100.0 + pct.clamp(0.0, 1.0) * 800.0).round() as u16;
+        fonts.weights = FontWeights::uniform(FontWeight(w));
+    }
     fonts.cjk_language = Some("zh-CN".into());
     fonts
 }

@@ -889,6 +889,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     }
                 }
+                crate::frame_log::section("sb_rows", __st.elapsed());
                 // Footer rows inside the scroll (footer-open/archived):
                 // icon 12 in the chevron column, label 12px dim.
                 ui.column().h(8).children(|_| {});

@@ -13,6 +13,9 @@
 - [ ] minimap 当前回合定位高亮（activeIndex 随滚动位置；最近放大/scrub/面板阴影已接）
 
 ## 功能接线
+- [ ] 调试面板完整实现（web DebugPanel.tsx：本页面 SSE/轮询/Lease + 服务器连接/会话持有者/回收倒计时；现仅 fps/消息/排队占位）
+- [ ] 斜杠命令面板渲染触发（/ 开头出面板，逻辑翻译在 composer_slash_commands，渲染未接）
+- [ ] icons.rs 改源码 path 原样复用（现手拆 quad/line 近似）
 - [ ] thinking 星标点击真写全局 defaultThinkingLevel 桌面点验（隔离配置）
 - [ ] hero 项目选择器 worktree（分支）按钮；切项目 draft/model 带过去与 web 对齐
 - [ ] 回合文件 chips：apply_patch 文件（details.appliedFiles 未穿过）

@@ -3875,11 +3875,7 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
             format!("可用模型 {} 个", shell.models.len()),
         ],
         TopPanel::Session => vec![format!("会话组 {} 个", shell.groups.len())],
-        TopPanel::Debug => vec![
-            format!("fps {:.0}", shell.fps),
-            format!("消息 {} 条", shell.messages.len()),
-            format!("排队 {} 条", shell.queue.len()),
-        ],
+        TopPanel::Debug => debug_lines(shell),
     };
     ui.column()
         .w_fill()
@@ -3893,6 +3889,76 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
         });
 }
+
+
+/// Debug panel (web DebugPanel.tsx): local page stats plus
+/// GET /api/agent/debug server snapshot, refreshed in background.
+fn debug_lines(shell: &Shell) -> Vec<String> {
+    let mut lines = vec![
+        format!("调试 · 正常    fps {:.0} · 消息 {} 条 · 排队 {} 条", shell.fps, shell.messages.len(), shell.queue.len()),
+    ];
+    let cached = DEBUG_CACHE.lock().unwrap()
+        .as_ref().map(|(at, v)| (at.elapsed().as_secs(), v.clone()));
+    match cached {
+        Some((age, v)) => {
+            lines.extend(v);
+            if age >= 2 {
+                std::thread::spawn(fetch_debug);
+            }
+        }
+        None => {
+            lines.push("服务器数据加载中…".to_string());
+            std::thread::spawn(fetch_debug);
+        }
+    }
+    lines
+}
+
+fn fetch_debug() {
+    let out = std::process::Command::new("curl")
+        .args(["-s", "--max-time", "2", "http://127.0.0.1:30141/api/agent/debug"])
+        .output();
+    let mut lines = Vec::new();
+    if let Ok(out) = out {
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+            let now = v["now"].as_f64().unwrap_or(0.0);
+            let srv = &v["server"];
+            let up = ((now - srv["startedAt"].as_f64().unwrap_or(now)) / 1000.0) as i64;
+            lines.push(format!("服务器 · 运行 {}天{}小时 · SSE 共 {} 个 · wrappers alive {}",
+                up / 86400, (up % 86400) / 3600,
+                srv["sseTotal"], srv["wrappers"]["alive"]));
+            if let Some(pages) = srv["pages"].as_array() {
+                lines.push(format!("连接的页面 {}", pages.len()));
+                for pg in pages {
+                    lines.push(format!("  {} · {} · agent {}",
+                        pg["client"].as_str().unwrap_or("?"),
+                        pg["address"].as_str().unwrap_or("?"),
+                        pg["agent"]));
+                }
+            }
+            if let Some(sessions) = v["sessions"].as_array() {
+                lines.push(format!("会话 {} 个", sessions.len()));
+                for ss in sessions {
+                    let idle = ss["nextIdleCheckAt"].as_f64()
+                        .map(|t| format!("回收倒计时 {}分{:02}秒", (((t - now) / 1000.0) as i64).max(0) / 60, (((t - now) / 1000.0) as i64).max(0) % 60))
+                        .unwrap_or_default();
+                    lines.push(format!("  {} · {} · running={} · SSE {} · {}",
+                        &ss["sessionId"].as_str().unwrap_or("?")[..8.min(ss["sessionId"].as_str().unwrap_or("?").len())],
+                        ss["state"].as_str().unwrap_or("?"),
+                        ss["running"], ss["eventStreams"], idle));
+                }
+            }
+        }
+    }
+    if lines.is_empty() {
+        lines.push("服务器数据获取失败（30141 未响应）".to_string());
+    }
+    // store into the same cache debug_lines reads via thread_local bridge
+    *DEBUG_CACHE.lock().unwrap() = Some((std::time::Instant::now(), lines));
+}
+
+static DEBUG_CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<String>)>> =
+    std::sync::Mutex::new(None);
 
 thread_local! {
     static EXPANDED_THINKING: std::cell::RefCell<std::collections::HashSet<String>> =

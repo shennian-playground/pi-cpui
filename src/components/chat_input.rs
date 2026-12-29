@@ -3520,16 +3520,16 @@ mod dropdown_rows_tests {
 
 fn attach_bitmap(path: &str) -> Option<&'static cpui::Bitmap> {
     thread_local! {
-        static CACHE: std::cell::RefCell<std::collections::HashMap<String, Option<&'static cpui::Bitmap>>> =
-            const { std::cell::RefCell::new(std::collections::HashMap::new()) };
+        static CACHE: std::cell::RefCell<Vec<(String, Option<&'static cpui::Bitmap>)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
     }
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
-        if let Some(hit) = c.get(path) { return *hit; }
+        if let Some(hit) = c.iter().find(|(k, _)| k == path) { return hit.1; }
         let decoded = std::fs::read(path).ok().and_then(|bytes| {
             cpui::Bitmap::from_png(&bytes).or_else(|_| cpui::Bitmap::from_jpeg(&bytes)).ok()
         }).map(|bmp| -> &'static cpui::Bitmap { Box::leak(Box::new(bmp)) });
-        c.insert(path.to_string(), decoded);
+        c.push((path.to_string(), decoded));
         decoded
     })
 }

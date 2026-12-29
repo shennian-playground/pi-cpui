@@ -3643,7 +3643,7 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
     if ui.take_key(cpui::Key::Backspace) { send.push(0x7f); }
     if ui.take_key(cpui::Key::Tab) { send.push(b'\t'); }
     if ui.take_key(cpui::Key::Escape) { send.push(0x1b); }
-    let app_cursor = shell.terminals.iter().find(|t| t.id == id).map(|t| t.grid.app_cursor).unwrap_or(false);
+    let app_cursor = shell.terminals.iter().find(|t| t.id == id).map(|t| t.app_cursor()).unwrap_or(false);
     let arrow = |last: u8| -> Vec<u8> { if app_cursor { vec![0x1b, b'O', last] } else { vec![0x1b, b'[', last] } };
     if ui.take_key(cpui::Key::Up) { send.extend(arrow(b'A')); }
     if ui.take_key(cpui::Key::Down) { send.extend(arrow(b'B')); }
@@ -3655,9 +3655,8 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
         }
     }
     let term = shell.terminals.iter().find(|t| t.id == id).unwrap();
-    let grid = &term.grid;
-    let mut lines: Vec<Vec<crate::terminal::Cell>> = grid.scrollback.clone();
-    lines.extend(grid.cells.iter().cloned());
+    let (lines, cursor_pos) = term.snapshot();
+    let cursor_visible = term.cursor_visible();
     let total = lines.len();
     let show = total.min(60);
     let start = total - show;
@@ -3668,8 +3667,7 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
                     // group runs by fg/bold/italic/underline; wide spacer
                     // cells carry no glyph (the wide char covers 2 cells).
                     let grid_row = start + ri;
-                    let cursor_here = grid.cursor_visible
-                        && grid_row == lines.len() - grid.rows + grid.cy;
+                    let cursor_here = cursor_visible && grid_row == cursor_pos.0;
                     let mut runs: Vec<(String, u32, bool, bool, bool)> = Vec::new();
                     for (ci, cell) in row.iter().enumerate() {
                         if cell.wide_spacer { continue; }
@@ -3679,12 +3677,12 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
                         }).unwrap_or(false);
                         let (ch, fg) = if in_sel {
                             (cell.ch, 0x1a1a1a)
-                        } else if cursor_here && ci == grid.cx {
+                        } else if cursor_here && ci == cursor_pos.1 {
                             (if cell.ch == ' ' { '█' } else { cell.ch }, 0x1a1a1a)
                         } else {
                             (cell.ch, cell.fg)
                         };
-                        let bg = if cursor_here && ci == grid.cx { 0xe8e8e8 } else { cell.bg };
+                        let bg = if cursor_here && ci == cursor_pos.1 { 0xe8e8e8 } else { cell.bg };
                         let _ = bg;
                         match runs.last_mut() {
                             Some((text, f, b, i, u)) if *f == fg && *b == cell.bold && *i == cell.italic && *u == cell.underline => text.push(ch),

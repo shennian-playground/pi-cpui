@@ -42,6 +42,10 @@ pub struct Shell {
     pub right_panel_expanded: bool,
     pub right_panel_width: Option<f64>,
     pub dragging_right_panel: bool,
+    pub right_panel_anim: f32,
+    pub right_handle_hover: bool,
+    pub right_handle_anim: f32,
+    pub file_watch_last: Instant,
     pub file_tabs: Vec<String>,
     pub tab_agents: Vec<TabAgent>,
     pub active_file_tab: Option<String>,
@@ -187,6 +191,10 @@ impl Default for Shell {
             right_panel_expanded: false,
             right_panel_width: cfg.values.get("right-panel-width").map(|v| *v as f64),
             dragging_right_panel: false,
+            right_panel_anim: 0.0,
+            right_handle_hover: false,
+            right_handle_anim: 0.0,
+            file_watch_last: Instant::now(),
             file_tabs: Vec::new(),
             tab_agents: Vec::new(),
             active_file_tab: None,
@@ -907,11 +915,35 @@ impl Shell {
 
 impl App for Shell {
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        if self.right_panel_open {
+            if let Some(path) = self.active_file_tab.clone() {
+                if !path.starts_with("agent:")
+                    && self.file_watch_last.elapsed() >= std::time::Duration::from_millis(400)
+                {
+                    // FileViewer watchEnabled: poll every 400ms; the cache
+                    // key (mtime+len) reloads the text when the file changes.
+                    self.file_watch_last = Instant::now();
+                    ui.request_repaint();
+                }
+            }
+        }
         let now = Instant::now();
         let dt_dur = now.duration_since(self.last);
         let dt = dt_dur.as_secs_f32();
         self.last = now;
         crate::frame_log::record(dt_dur);
+        // Right-panel open/close transition: width 0.2s ease (desktop) /
+        // translateX 0.2s ease (compact overlay). Cap dt so a sleeping
+        // frame does not jump the animation.
+        let adt = dt.clamp(0.0, 1.0 / 60.0);
+        let rp_target = if self.right_panel_open { 1.0 } else { 0.0 };
+        if self.right_panel_expanded && self.right_panel_open {
+            self.right_panel_anim = 1.0;
+        } else if (self.right_panel_anim - rp_target).abs() > 0.001 {
+            let step = adt / 0.2;
+            self.right_panel_anim += (rp_target - self.right_panel_anim).clamp(-step, step);
+            ui.request_repaint();
+        }
         let __ui_t0 = std::time::Instant::now();
         {
             use std::sync::atomic::{AtomicBool, Ordering};
@@ -1034,13 +1066,24 @@ impl App for Shell {
                     self.cfg.save();
                 }
                 let rp_overlay = self.right_panel_expanded || ui.window_size().0 < 960.0;
-                if self.right_panel_open && !rp_overlay {
+                if (self.right_panel_open || self.right_panel_anim > 0.001) && !rp_overlay {
                     // panel-resize-handle.right-panel-resize-handle: 6px
                     // drag strip on the panel's left edge, width clamped
                     // RIGHT_PANEL_MIN_WIDTH..MAX (lib/panel_layout).
                     if !self.right_panel_expanded {
-                        let (_, hresp) = ui.column().w(12).mr(-12).h_fill()
+                        let (_, hresp) = ui.column().w(12).ml(-6).mr(-6).h_fill()
                             .children_with_response(|_| {});
+                        let target = if hresp.hovered() || hresp.pressed() || self.dragging_right_panel {
+                            1.0
+                        } else { 0.0 };
+                        self.right_handle_hover = hresp.hovered();
+                        if (self.right_handle_anim - target).abs() > 0.001 {
+                            // background 0.12s ease
+                            let step = adt / 0.12;
+                            self.right_handle_anim += (target - self.right_handle_anim)
+                                .clamp(-step, step);
+                            ui.request_repaint();
+                        }
                         if hresp.hovered() || hresp.pressed() || self.dragging_right_panel {
                             ui.set_cursor(cpui::CursorIcon::ResizeColumn);
                         }
@@ -1054,6 +1097,7 @@ impl App for Shell {
                                 self.right_panel_width = Some(w);
                                 self.cfg.values.insert("right-panel-width", w as f32);
                                 self.dragging_right_panel = true;
+                                self.right_handle_anim = 1.0;
                             }
                         } else if self.dragging_right_panel {
                             self.dragging_right_panel = false;
@@ -1105,13 +1149,21 @@ impl App for Shell {
         // closes on click. Desktop >=960 is a flex sibling above.
         {
             let (vw, vh) = ui.window_size();
-            if self.right_panel_open && (self.right_panel_expanded || vw < 960.0) {
+            if (self.right_panel_open || self.right_panel_anim > 0.001)
+                && (self.right_panel_expanded || vw < 960.0)
+            {
                 let panel_w = if self.right_panel_expanded || vw <= 640.0 {
                     vw as i32
                 } else {
                     560.min(vw as i32 - 48).max(300)
                 };
-                if !self.right_panel_expanded && vw > 640.0 {
+                let anim = self.right_panel_anim.clamp(0.0, 1.0);
+                let slide = if self.right_panel_expanded {
+                    0
+                } else {
+                    ((1.0 - anim) * panel_w as f32).round() as i32
+                };
+                if !self.right_panel_expanded && vw > 640.0 && self.right_panel_open {
                     let (_, bresp) = ui.column().absolute().left(0).top(0)
                         .w(vw as i32).h(vh as i32)
                         .bg(cpui::Color::hex(0x000000).alpha(0.24))
@@ -1120,7 +1172,7 @@ impl App for Shell {
                         self.right_panel_open = false;
                     }
                 }
-                ui.column().absolute().left(vw as i32 - panel_w).top(0)
+                ui.column().absolute().left(vw as i32 - panel_w + slide).top(0)
                     .w(panel_w).h(vh as i32)
                     .children(|ui| {
                         crate::components::app_shell::right_panel(self, ui);

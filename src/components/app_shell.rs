@@ -1370,6 +1370,26 @@ fn toggle_sidebar(shell: &mut Shell, is_mobile: bool) {
 /// centred, 12px text-dim. Width: dragged width or
 /// getDefaultRightPanelWidth, clamped 300..getRightPanelMaxWidth;
 /// expanded takes everything right of the sidebar.
+/// `panel-resize-handle::after` background: transparent -> color-mix(
+/// text-muted 70%, border), interpolated by the 0.12s hover/resize fade.
+pub fn panel_handle_color(anim: f32) -> cpui::Color {
+    let t = anim.clamp(0.0, 1.0);
+    let (muted, border) = if crate::theme::is_dark() {
+        ((0xb7, 0xb7, 0xb7), (0x45, 0x45, 0x45))
+    } else {
+        ((0x51, 0x5c, 0x6b), (0xe0, 0xe0, 0xe0))
+    };
+    let mix = |a: u8, b: u8| -> u8 {
+        let target = a as f32 * 0.7 + b as f32 * 0.3;
+        (b as f32 + (target - b as f32) * t).round() as u8
+    };
+    cpui::Color::hex(
+        ((mix(muted.0, border.0) as u32) << 16)
+            | ((mix(muted.1, border.1) as u32) << 8)
+            | mix(muted.2, border.2) as u32,
+    )
+}
+
 pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let vw = lay.width as i32;
@@ -1397,7 +1417,17 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     let mut close: Option<String> = None;
     let mut toggle_expand = false;
     let mut hide = false;
-    ui.row().w(width).h_fill().children(|ui| {
+    // Desktop >=960 flex sibling animates width 0->width while the inner
+    // content keeps the full width (globals.css right-panel-container > *).
+    // Overlay modes animate translateX in app.rs instead.
+    let display_w = if vw >= 960 && !shell.right_panel_expanded {
+        ((width as f32) * shell.right_panel_anim.clamp(0.0, 1.0)).round() as i32
+    } else {
+        width
+    };
+    if display_w <= 0 { return; }
+    let handle_anim = shell.right_handle_anim;
+    ui.row().w(display_w).h_fill().children(|ui| {
         ui.column().w(1).h_fill().bg(c(theme::BORDER())).children(|_| {});
         ui.column().w(width - 1).h_fill().bg(c(theme::BG())).children(|ui| {
             // Tab bar.
@@ -1524,6 +1554,11 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                 Some(path) => file_viewer(shell, ui, path, width),
             }
         });
+        if handle_anim > 0.001 && !shell.right_panel_expanded && vw >= 960 {
+            // panel-resize-handle::after centered on the panel's left edge.
+            ui.column().absolute().left(0).top(0).w(2).h_fill()
+                .bg(panel_handle_color(handle_anim)).children(|_| {});
+        }
     });
     if select.is_some() || close.is_some() { shell.tab_drag = None; }
     if let Some(path) = select {

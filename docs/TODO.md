@@ -9,7 +9,7 @@
 
 ## 交互/hover
 - [ ] 会话行 hover 残留复查（移出无残影）
-- [ ] 右面板 diff/预览/watch、开关 0.2s 动画、拖拽柄 hover 线（tab 拖拽/中键关已接）
+- [ ] 右面板 diff/预览（watch/开关 0.2s 动画/拖拽柄 hover 线已接）
 - [ ] minimap 当前回合定位高亮（activeIndex 随滚动位置；最近放大/scrub/面板阴影已接）
 
 ## 功能接线

@@ -387,7 +387,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     crate::components::settings_pages::general_proxy(ui, &mut shell.cfg, opt_w);
                                 });
                                 ui.column().children(|ui| {
-                                    crate::components::settings_pages::general_push(ui, opt_w);
+                                    crate::components::settings_pages::general_push(ui, &mut shell.cfg, opt_w);
                                 });
                                 ui.column().children(|ui| {
                                     crate::components::settings_pages::general_lang(ui, &mut shell.cfg, opt_w);

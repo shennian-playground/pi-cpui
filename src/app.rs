@@ -156,6 +156,7 @@ pub struct Shell {
     pub list_recent: bool,
     pub search_query: String,
     pub sound_on: bool,
+    pub gui_notice: Option<(String, std::time::Instant)>,
     /// useAgentSession isCompacting/compactError/compactResult.
     pub is_compacting: bool,
     pub compact_error: Option<String>,
@@ -332,6 +333,7 @@ impl Default for Shell {
             list_recent: false,
             search_query: String::new(),
             sound_on,
+            gui_notice: None,
             is_compacting: false,
             compact_error: None,
             compact_result: None,
@@ -1139,6 +1141,9 @@ impl Shell {
                 let settled = matches!(&record, crate::lib::pi_rpc_client::PiRpcRecord::Event { event_type, .. } if event_type == "agent_settled");
                 self.conversation.apply(&record);
                 if settled {
+                    if self.cfg.toggle("general:push-registered", false) {
+                        self.gui_notice = Some(("会话已完成".to_string(), std::time::Instant::now()));
+                    }
                     let _ = agent.send_command("get_session_stats", "");
                     if self.sound_on {
                         let _ = std::process::Command::new("paplay")
@@ -1585,6 +1590,26 @@ impl App for Shell {
         }
         let (vw, vh) = ui.window_size();
         let __t = std::time::Instant::now(); crate::components::settings_dialog::settings_dialog(self, ui, vw as i32, vh as i32); crate::frame_log::section("settings", __t.elapsed());
+        // GUI notification (native push equivalent): blue dot + text,
+        // top-right, auto-dismiss after 5s.
+        if let Some((text, since)) = self.gui_notice.clone() {
+            if since.elapsed().as_secs() >= 5 {
+                self.gui_notice = None;
+            } else {
+                ui.request_repaint();
+                let w = 260;
+                ui.row().absolute().top(12).left((vw as i32 - w - 12).max(0)).w(w)
+                    .px(12).py(10).gap(8).items_center().rounded(8)
+                    .bg(cpui::Color::hex(theme::PANEL()))
+                    .border(1, cpui::Color::hex(theme::BORDER()))
+                    .shadow(16, 4, cpui::Color::hex(0x000000).alpha(0.35))
+                    .children(|ui| {
+                        ui.column().w(8).h(8).rounded(4)
+                            .bg(cpui::Color::hex(0x3b82f6)).children(|_| {});
+                        ui.text(text).text_size(13).text_color(cpui::Color::hex(theme::TEXT()));
+                    });
+            }
+        }
         crate::components::directory_picker::directory_picker(self, ui, vw as i32, vh as i32);
         });
         crate::frame_log::record_ui(__ui_t0.elapsed());

@@ -1328,15 +1328,27 @@ pub fn general_proxy(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
     });
 }
 
-pub fn general_push(ui: &mut Ui<'_>, opt_w: i32) {
+pub fn general_push(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
     section_title(ui, "后台推送");
+    // Native equivalent of the web push registration: enabling it
+    // turns on in-app GUI notifications when a session settles in
+    // the background (same semantics, no browser push channel).
+    let registered = cfg.toggle("general:push-registered", false);
     ui.row().w(opt_w).px(10).gap(6).items_center().children(|ui| {
         ui.column().w_fill().children(|ui| {
             ui.text("会话在后台完成时发送通知。iPhone 需先将本站添加到主屏幕（iOS 16.4+）。")
                 .text_size(12).line_height(18).text_color(c(theme::MUTED()));
         });
-        config_button(ui, "注册推送", 0, true, 66);
+        if config_button(ui, "注册推送", 0, true, 66) {
+            cfg.flip("general:push-registered", false);
+        }
     });
+    if registered {
+        ui.row().w(opt_w).px(10).children(|ui| {
+            ui.text("✅ 推送已注册，后台通知就绪。")
+                .text_size(12).text_color(c(theme::ACCENT()));
+        });
+    }
 }
 
 pub fn general_lang(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {

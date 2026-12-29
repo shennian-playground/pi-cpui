@@ -494,10 +494,12 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 ui.text(provider).text_size(row_fs).font_bold().truncate();
                                                 ui.spacer();
                                                 let pats = enabled_patterns(&agent);
-                                                let en = ids.iter().filter(|(id, _)| pats.is_empty()
-                                                    || pats.iter().any(|p| glob_match(p, &format!("{provider}/{id}")))).count();
-                                                ui.text(&format!("{}/{}", en, ids.len()))
-                                                    .text_size(10).mono().text_color(c(theme::DIM()));
+                                                if !pats.is_empty() {
+                                                    let en = ids.iter().filter(|(id, _)| pats.is_empty()
+                                                        || pats.iter().any(|p| glob_match(p, &format!("{provider}/{id}")))).count();
+                                                    ui.text(&format!("{}/{}", en, ids.len()))
+                                                        .text_size(10).mono().text_color(c(theme::DIM()));
+                                                }
                                             });
                                         crate::geom::record_first("cfg_sidebar_item", presp.rect());
                                         crate::components::settings_pages::ptr(ui, &presp);
@@ -533,6 +535,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                     }
                                                 });
                                             crate::geom::record_first("cfg_model_row", mresp.rect());
+                                            crate::components::settings_pages::ptr(ui, &mresp);
                                             if mresp.clicked() && shell.cfg.toggle("model:multi", false) {
                                                 let key = format!("model:check:{provider}/{id}");
                                                 shell.cfg.flip(&key, false);
@@ -540,11 +543,12 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 shell.cfg.selected.insert("模型", idx);
                                                 shell.cfg.selected.insert("provider", pidx);
                                                 shell.cfg.texts.insert("model:selected".into(), format!("{provider}/{id}"));
-                                                for k in ["ID","Name","contextWindow","maxTokens","cost:input","cost:output","cost:cacheRead","cost:cacheWrite"] {
-                                                    shell.cfg.texts.remove(&format!("model:sel:{k}"));
-                                                }
-                                                shell.cfg.values.remove("model:sel:reasoning");
-                                                shell.cfg.values.remove("model:sel:image");
+                                                shell.cfg.texts.retain(|k, _| !k.starts_with("model:sel:"));
+                                                shell.cfg.toggles.retain(|k, _| !k.starts_with("model:sel:"));
+                                                shell.cfg.toggles.remove("model:advanced");
+                                                shell.cfg.toggles.remove("model:edit-price");
+                                                shell.cfg.texts.remove("model:headers");
+                                                ui.request_repaint();
                                             }
                                         }
                                         // models-sidebar-model-footer: + 模型 (flex1
@@ -905,6 +909,24 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                             .map(|n| format!("{n}")).unwrap_or_default();
                         seed.push((format!("cost:{k}"), val));
                     }
+                    for k in ["baseUrl", "api"] {
+                        seed.push((k.into(), gs(k)));
+                    }
+                    if let Some(n) = m.get("inputLimits").and_then(|x| x.get("images"))
+                        .and_then(|x| x.get("resize")).and_then(|x| x.get("maxBytes"))
+                        .and_then(|x| x.as_u64()) {
+                        seed.push(("imageMaxBytes".into(), n.to_string()));
+                    }
+                    if let Some(h) = m.get("headers").and_then(|x| x.as_object()) {
+                        let mut hi = 0usize;
+                        for (k, v) in h {
+                            shell.cfg.texts.insert(format!("model:header:{hi}:key"), k.clone());
+                            shell.cfg.texts.insert(format!("model:header:{hi}:value"),
+                                v.as_str().unwrap_or("").to_string());
+                            hi += 1;
+                        }
+                        shell.cfg.values.insert("model:headers".into(), hi as f32);
+                    }
                     reasoning = m.get("reasoning").and_then(|x| x.as_bool()).unwrap_or(false);
                     image = m.get("input").and_then(|x| x.as_array())
                         .map(|a| a.iter().any(|x| x.as_str() == Some("image"))).unwrap_or(false);
@@ -914,12 +936,12 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
         for (k, v) in seed {
             shell.cfg.texts.entry(format!("model:sel:{k}")).or_insert(v);
         }
-        shell.cfg.values.entry("model:sel:reasoning").or_insert(if reasoning { 1.0 } else { 0.0 });
-        shell.cfg.values.entry("model:sel:image").or_insert(if image { 1.0 } else { 0.0 });
+        shell.cfg.toggles.entry("model:sel:reasoning".into()).or_insert(reasoning);
+        shell.cfg.toggles.entry("model:sel:image".into()).or_insert(image);
     }
     let field = |ui: &mut Ui<'_>, shell: &mut Shell, label: &str, key: &str, placeholder: &str| {
         ui.column().w_fill().gap(5).children(|ui| {
-            ui.text(label).text_size(11).font_medium().text_color(c(theme::MUTED()));
+            ui.text(label).text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
             let val = shell.cfg.texts.entry(format!("model:sel:{key}")).or_default();
             ui.row().w_fill().h(32).px(9).items_center().rounded(5)
                 .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
@@ -930,7 +952,7 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
     };
     ui.column().w(detail_w - 40).gap(16).children(|ui| {
         ui.row().w_fill().h(28).gap(8).items_center().justify_between().children(|ui| {
-            ui.text("模型").text_size(11).font_semibold().text_color(c(theme::DIM()));
+            ui.text("模型").text_size(11).font_semibold().line_height(14.85).text_color(c(theme::DIM()));
             ui.row().gap(8).items_center().children(|ui| {
                 if config_button(ui, "测试", 0, true, 52) {
                     shell.cfg.notice = crate::components::settings_save::test_model(&shell.cfg);
@@ -940,55 +962,210 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                 }
             });
         });
-        ui.row().w_fill().gap(12).children(|ui| {
-            field(ui, shell, "ID *", "ID", "");
+        ui.row().w_fill().gap(10).children(|ui| {
+            field(ui, shell, "ID *", "ID", "model-id");
             field(ui, shell, "Name", "Name", "显示名称");
         });
-        ui.row().w_fill().items_center().justify_between().children(|ui| {
+        ui.row().w_fill().py(2).items_center().justify_between().children(|ui| {
             if config_button(ui, "填入模型信息", 0, true, 96) {
                 shell.cfg.notice = crate::components::settings_save::fill_model_info(&mut shell.cfg);
             }
-            ui.text("来源：models.dev").text_size(11).text_color(c(theme::DIM()));
+            ui.text("来源：models.dev ↗").text_size(10).line_height(15).text_color(c(theme::DIM()));
         });
-        ui.column().w_fill().gap(8).children(|ui| {
-            ui.text("能力").text_size(11).font_medium().text_color(c(theme::MUTED()));
-            ui.row().gap(16).items_center().children(|ui| {
+        ui.column().w_fill().gap(0).children(|ui| {
+            ui.text("能力").text_size(11).font_semibold().line_height(14.85).text_color(c(theme::DIM()));
+            ui.row().mt(8).gap(20).min_h(18).items_center().children(|ui| {
                 if crate::components::settings_pages::checkbox_row(ui, "推理 / 思考", shell.cfg.toggle("model:sel:reasoning", false)) {
                     shell.cfg.flip("model:sel:reasoning", false);
+                    ui.request_repaint();
                 }
                 if crate::components::settings_pages::checkbox_row(ui, "图片输入", shell.cfg.toggle("model:sel:image", false)) {
                     shell.cfg.flip("model:sel:image", false);
+                    ui.request_repaint();
                 }
             });
         });
-        ui.column().w_fill().gap(8).children(|ui| {
-            ui.text("模型规格").text_size(11).font_medium().text_color(c(theme::MUTED()));
-            ui.row().w_fill().gap(12).children(|ui| {
-                field(ui, shell, "上下文窗口（tokens）", "contextWindow", "");
-                field(ui, shell, "最大输出 tokens", "maxTokens", "");
+        // models.modelSpecs section: heading row with the price edit link,
+        // then the two-column specs grid (ModelsConfig.tsx 1264-1298).
+        ui.column().w_fill().gap(0).children(|ui| {
+            ui.row().w_fill().items_center().justify_between().children(|ui| {
+                ui.text("模型规格").text_size(11).font_semibold().line_height(14.85).text_color(c(theme::DIM()));
+                let editing = shell.cfg.toggle("model:edit-price", false);
+                let (_, presp) = ui.row().px(4).py(2).rounded(4).hover(|s| s.bg(c(theme::HOVER())))
+                    .children_with_response(|ui| {
+                        ui.text(if editing { "完成" } else { "编辑价格" }).text_size(10)
+                            .text_color(c(theme::ACCENT()));
+                    });
+                crate::components::settings_pages::ptr(ui, &presp);
+                if presp.clicked() {
+                    shell.cfg.flip("model:edit-price", false);
+                    ui.request_repaint();
+                }
+            });
+            ui.row().w_fill().mt(13).gap(10).children(|ui| {
+                field(ui, shell, "上下文窗口（tokens）", "contextWindow", "128000");
+                field(ui, shell, "最大输出 tokens", "maxTokens", "16384");
+            });
+            // models.costPerMillion: uppercase 10px dim heading, margin-top 16.
+            ui.column().w_fill().mt(16).gap(0).children(|ui| {
+                ui.text("每百万 TOKENS 价格").text_size(10).font_semibold().line_height(15)
+                    .text_color(c(theme::DIM()));
+                if shell.cfg.toggle("model:edit-price", false) {
+                    ui.row().w_fill().mt(8).gap(8).children(|ui| {
+                        field(ui, shell, "输入", "cost:input", "0");
+                        field(ui, shell, "输出", "cost:output", "0");
+                        field(ui, shell, "缓存读取", "cost:cacheRead", "0");
+                        field(ui, shell, "缓存写入", "cost:cacheWrite", "0");
+                    });
+                } else {
+                    ui.row().w_fill().mt(8).gap(16).children(|ui| {
+                        let cols: [(&str, &str); 4] = [
+                            ("输入", "cost:input"),
+                            ("输出", "cost:output"),
+                            ("缓存读取", "cost:cacheRead"),
+                            ("缓存写入", "cost:cacheWrite"),
+                        ];
+                        let col_w = ((detail_w - 40 - 16 * 3) / 4).max(60);
+                        for (label, key) in cols {
+                            let val = shell.cfg.texts.get(&format!("model:sel:{key}"))
+                                .cloned().unwrap_or_default();
+                            let missing = val.is_empty();
+                            ui.column().w(col_w).gap(0).children(|ui| {
+                                ui.text(label).text_size(10).line_height(15).text_color(c(theme::DIM()));
+                                ui.text(if missing { "未提供".to_string() } else { format!("${val}") })
+                                    .mt(4).text_size(12).line_height(18).mono()
+                                    .text_color(c(if missing { theme::DIM() } else { theme::TEXT() }));
+                            });
+                        }
+                    });
+                }
             });
         });
-        ui.row().w_fill().items_center().justify_between().children(|ui| {
-            ui.text("模型规格与价格").text_size(11).font_medium().text_color(c(theme::MUTED()));
-            let (_, presp) = ui.row().px(4).py(2).rounded(4).hover(|s| s.bg(c(theme::HOVER())))
-                .children_with_response(|ui| {
-                    ui.text("编辑价格").text_size(11).text_color(c(theme::ACCENT()));
+        // Advanced settings section (ModelsConfig.tsx 1347-1380): border-top
+        // 1, padding-top 4, 48px toggle row with the summary and a 16px
+        // chevron; expanded fields below.
+        let advanced_open = shell.cfg.toggle("model:advanced", false);
+        ui.column().w_fill().gap(0).children(|ui| {
+            ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
+            let (_, aresp) = ui.row().w_fill().pt(4).children_with_response(|ui| {
+                let (_, btn) = ui.row().w_fill().min_h(48).py(8).gap(10).items_center()
+                    .children_with_response(|ui| {
+                        let summary = advanced_summary(&shell.cfg);
+                        ui.column().w_fill().gap(0).children(|ui| {
+                            ui.text("高级设置").text_size(11).font_semibold().line_height(14.85).text_color(c(theme::TEXT()));
+                            ui.text(&summary).mt(3).text_size(10).line_height(15).truncate().text_color(c(theme::DIM()));
+                        });
+                        ui.row().w(18).h(18).items_center().justify_center().children(|ui| {
+                            crate::icons::draw(ui,
+                                if advanced_open { crate::icons::WebIcon::ChevronUp } else { crate::icons::WebIcon::ChevronDown },
+                                16.0, c(theme::DIM()));
+                        });
+                    });
+                crate::components::settings_pages::ptr(ui, &btn);
+                if btn.clicked() {
+                    shell.cfg.flip("model:advanced", false);
+                    ui.request_repaint();
+                }
+            });
+            let _ = aresp;
+            if advanced_open {
+                ui.column().w_fill().gap(14).pt(4).pb(16).children(|ui| {
+                    field(ui, shell, "Base URL 覆盖", "baseUrl", "沿用 Provider 默认设置");
+                    field(ui, shell, "API 覆盖", "api", "— 默认 / none —");
+                    ui.column().w_fill().gap(5).children(|ui| {
+                        ui.text("Headers").text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
+                        let nheaders = shell.cfg.values.get("model:headers").copied().unwrap_or(0.0) as usize;
+                        for hi in 0..nheaders {
+                            ui.row().w_fill().gap(6).items_center().children(|ui| {
+                                for part in ["key", "value"] {
+                                    let hk = format!("model:header:{hi}:{part}");
+                                    let val = shell.cfg.texts.entry(hk).or_default();
+                                    ui.row().w_fill().h(28).px(8).rounded(5).border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_center().children(|ui| {
+                                        ui.text_input(val).unframed().w_fill().mono();
+                                    });
+                                }
+                                let (_, xresp) = ui.row().w(28).h(28).items_center().justify_center().rounded(5).hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
+                                    ui.text("✕").text_size(11).text_color(c(theme::MUTED()));
+                                });
+                                crate::components::settings_pages::ptr(ui, &xresp);
+                                if xresp.clicked() {
+                                    shell.cfg.values.insert("model:headers", (nheaders - 1) as f32);
+                                    ui.request_repaint();
+                                }
+                            });
+                        }
+                        ui.row().w_fill().gap(6).children(|ui| {
+                            let (_, hresp) = ui.row().h(28).px(9).gap(5).rounded(5)
+                                .border(1, c(theme::BORDER()))
+                                .items_center().justify_center()
+                                .hover(|s| s.bg(c(theme::HOVER())))
+                                .children_with_response(|ui| {
+                                    ui.text("+ 添加 Header").text_size(11).text_color(c(theme::MUTED()));
+                                });
+                            crate::components::settings_pages::ptr(ui, &hresp);
+                            if hresp.clicked() {
+                                shell.cfg.values.insert("model:headers", (nheaders + 1) as f32);
+                                ui.request_repaint();
+                            }
+                        });
+                        ui.text("覆盖 Provider 的同名 Header。").mt(2).text_size(10)
+                            .text_color(c(theme::DIM()));
+                    });
+                    let img_limit = shell.cfg.texts.get("model:sel:imageMaxBytes")
+                        .map(|s| !s.trim().is_empty()).unwrap_or(false);
+                    if shell.cfg.toggle("model:sel:image", false) || img_limit {
+                        field(ui, shell, "图片大小上限（字节）", "imageMaxBytes", "4718592");
+                        let raw = shell.cfg.texts.get("model:sel:imageMaxBytes")
+                            .cloned().unwrap_or_default();
+                        let parsed = if !raw.trim().is_empty() && raw.trim().bytes().all(|b| b.is_ascii_digit()) {
+                            raw.trim().parse::<u64>().ok().filter(|n| *n >= 1)
+                        } else { None };
+                        let def = format_image_bytes(4718592);
+                        let help = match parsed {
+                            Some(n) => format!("{} · 单张图片 base64 后的上限，留空使用默认 {}。",
+                                format_image_bytes(n), def),
+                            None => format!("单张图片 base64 后的上限，留空使用默认 {}。", def),
+                        };
+                        ui.text(&help).mt(2).text_size(10).line_height(15).text_color(c(theme::DIM()));
+                        ui.text("inputLimits.images.resize.maxBytes").mt(2).text_size(10)
+                            .mono().line_height(15).text_color(c(theme::DIM()));
+                    }
                 });
-            crate::components::settings_pages::ptr(ui, &presp);
-            if presp.clicked() {
-                shell.cfg.flip("model:edit-price", true);
             }
         });
-        if shell.cfg.toggle("model:edit-price", true) {
-        ui.column().w_fill().gap(8).children(|ui| {
-            ui.text("每百万 TOKENS 价格").text_size(11).font_medium().text_color(c(theme::MUTED()));
-            ui.row().w_fill().gap(12).children(|ui| {
-                field(ui, shell, "输入", "cost:input", "");
-                field(ui, shell, "输出", "cost:output", "");
-                field(ui, shell, "缓存读取", "cost:cacheRead", "");
-                field(ui, shell, "缓存写入", "cost:cacheWrite", "");
-            });
-        });
-        }
     });
+}
+
+/// ModelsConfig's advancedSummary: the overrides in effect, else the
+/// provider-defaults line.
+fn advanced_summary(cfg: &crate::components::settings_pages::CfgState) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let base = cfg.texts.get("model:sel:baseUrl").map(|s| s.trim()).unwrap_or("");
+    if !base.is_empty() { parts.push("Base URL 覆盖".to_string()); }
+    let api = cfg.texts.get("model:sel:api").map(|s| s.trim()).unwrap_or("");
+    if !api.is_empty() { parts.push(format!("API: {api}")); }
+    let nheaders = cfg.values.get("model:headers").copied().unwrap_or(0.0) as usize;
+    if nheaders > 0 { parts.push(format!("Headers：{nheaders}")); }
+    if let Some(raw) = cfg.texts.get("model:sel:imageMaxBytes") {
+        if !raw.trim().is_empty() && raw.trim().bytes().all(|b| b.is_ascii_digit()) {
+            if let Ok(n) = raw.trim().parse::<u64>() {
+                if n >= 1 { parts.push(format!("图片 ≤ {}", format_image_bytes(n))); }
+            }
+        }
+    }
+    if parts.is_empty() { "沿用 Provider 默认设置".to_string() } else { parts.join(" · ") }
+}
+
+/// lib/model-image-limits.ts formatImageBytes: `512 KiB`, `4.5 MiB`.
+fn format_image_bytes(bytes: u64) -> String {
+    let units = ["B", "KiB", "MiB", "GiB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < units.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    let rounded = if unit == 0 { format!("{}", value) }
+        else { format!("{}", (value * 10.0).round() / 10.0) };
+    format!("{rounded} {}", units[unit])
 }

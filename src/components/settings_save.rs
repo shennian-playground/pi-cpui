@@ -404,18 +404,76 @@ pub fn save_model(cfg: &CfgState) -> String {
     if !new_id.is_empty() { obj.insert("id".into(), new_id.into()); }
     let name = get("Name");
     if name.is_empty() { obj.remove("name"); } else { obj.insert("name".into(), name.into()); }
-    obj.insert("reasoning".into(), cfg.toggle("model:sel:reasoning", false).into());
+    if cfg.toggle("model:sel:reasoning", false) { obj.insert("reasoning".into(), true.into()); }
+    else { obj.remove("reasoning"); }
     let image = cfg.toggle("model:sel:image", false);
-    obj.insert("input".into(), if image { serde_json::json!(["text", "image"]) } else { serde_json::json!(["text"]) });
-    if let Ok(n) = get("contextWindow").parse::<u64>() { obj.insert("contextWindow".into(), n.into()); }
-    if let Ok(n) = get("maxTokens").parse::<u64>() { obj.insert("maxTokens".into(), n.into()); }
+    if image { obj.insert("input".into(), serde_json::json!(["text", "image"])); }
+    else { obj.remove("input"); }
+    for k in ["contextWindow", "maxTokens"] {
+        let v = get(k);
+        if v.trim().is_empty() { obj.remove(k); }
+        else if let Ok(n) = v.trim().parse::<u64>() { obj.insert(k.into(), n.into()); }
+    }
     let mut cost = serde_json::Map::new();
     for k in ["input", "output", "cacheRead", "cacheWrite"] {
-        if let Ok(n) = get(&format!("cost:{k}")).parse::<f64>() {
+        let v = get(&format!("cost:{k}"));
+        if let Ok(n) = v.trim().parse::<f64>() {
             cost.insert(k.into(), serde_json::json!(n));
         }
     }
     if !cost.is_empty() { obj.insert("cost".into(), serde_json::Value::Object(cost)); }
+    else { obj.remove("cost"); }
+    // Advanced settings (ModelsConfig.tsx): baseUrl/api/headers/imageMaxBytes
+    // override the provider; empty values clear the override.
+    for k in ["baseUrl", "api"] {
+        let v = get(k);
+        if v.trim().is_empty() { obj.remove(k); } else { obj.insert(k.into(), v.trim().to_string().into()); }
+    }
+    let nheaders = cfg.values.get("model:headers").copied().unwrap_or(0.0) as usize;
+    let mut headers = serde_json::Map::new();
+    for hi in 0..nheaders {
+        let k = cfg.texts.get(&format!("model:header:{hi}:key")).cloned().unwrap_or_default();
+        let val = cfg.texts.get(&format!("model:header:{hi}:value")).cloned().unwrap_or_default();
+        if !k.is_empty() { headers.insert(k, val.into()); }
+    }
+    if !headers.is_empty() { obj.insert("headers".into(), serde_json::Value::Object(headers)); }
+    else { obj.remove("headers"); }
+    // inputLimits.images.resize.maxBytes (lib/model-image-limits.ts):
+    // prune empty containers; invalid text is dropped rather than saved.
+    let img = get("imageMaxBytes");
+    let parsed = if !img.trim().is_empty() && img.trim().bytes().all(|b| b.is_ascii_digit()) {
+        img.trim().parse::<u64>().ok().filter(|n| *n >= 1)
+    } else { None };
+    if let Some(n) = parsed {
+        let lim = obj.entry("inputLimits").or_insert_with(|| serde_json::json!({}));
+        if let Some(lo) = lim.as_object_mut() {
+            let images = lo.entry("images").or_insert_with(|| serde_json::json!({}));
+            if let Some(io) = images.as_object_mut() {
+                let resize = io.entry("resize").or_insert_with(|| serde_json::json!({}));
+                if let Some(ro) = resize.as_object_mut() {
+                    ro.insert("maxBytes".into(), n.into());
+                }
+            }
+        }
+    } else {
+        // Remove only maxBytes and prune empty containers.
+        if let Some(lo) = obj.get_mut("inputLimits").and_then(|x| x.as_object_mut()) {
+            if let Some(io) = lo.get_mut("images").and_then(|x| x.as_object_mut()) {
+                if let Some(ro) = io.get_mut("resize").and_then(|x| x.as_object_mut()) {
+                    ro.remove("maxBytes");
+                }
+                if io.get("resize").and_then(|x| x.as_object()).map(|o| o.is_empty()).unwrap_or(false) {
+                    io.remove("resize");
+                }
+            }
+            if lo.get("images").and_then(|x| x.as_object()).map(|o| o.is_empty()).unwrap_or(false) {
+                lo.remove("images");
+            }
+        }
+        if obj.get("inputLimits").and_then(|x| x.as_object()).map(|o| o.is_empty()).unwrap_or(false) {
+            obj.remove("inputLimits");
+        }
+    }
     crate::file_cache::invalidate(&path);
     match write_json_value(&path, &v) {
         Ok(()) => "已保存到 models.json".to_string(),

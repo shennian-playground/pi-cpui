@@ -207,19 +207,20 @@ fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
 }
 
 pub fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) -> bool {
-    let (_, resp) = ui.row().gap(7).items_center().children_with_response(|ui| {
-        // Native checkbox (AgentsConfig input[type=checkbox]): checked
-        // fill measured #757575 on web, not accent.
+    let (_, resp) = ui.row().gap(6).min_h(18).items_center().children_with_response(|ui| {
+        // Native input[type=checkbox] with accent-color: var(--accent):
+        // checked fill is the theme accent (light blue #a4c2f4 in dark),
+        // with a dark check mark; 13x13 box, label 12px/1.5.
         ui.row().w(13).h(13).rounded(2)
-            .border(1, c(theme::BORDER()))
-            .bg(c(if checked { 0x757575 } else { theme::BG() }))
+            .border(1, c(if checked { theme::ACCENT() } else { theme::BORDER() }))
+            .bg(c(if checked { theme::ACCENT() } else { theme::BG() }))
             .items_center().justify_center()
             .children(|ui| {
                 if checked {
                     crate::icons::draw(ui, crate::icons::WebIcon::Check, 9.0, c(theme::BG()));
                 }
             });
-        ui.text(label).text_size(12).text_color(c(theme::MUTED()));
+        ui.text(label).text_size(12).line_height(18).text_color(c(theme::MUTED()));
     });
     ptr(ui, &resp); resp.clicked()
 }

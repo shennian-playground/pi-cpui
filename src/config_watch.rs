@@ -22,7 +22,15 @@ pub fn start() {
     let _ = WATCHER.get_or_init(|| {
         let mut w = notify::recommended_watcher(|res: notify::Result<notify::Event>| {
             if let Ok(ev) = res {
-                if ev.paths.iter().any(|p| p.ends_with("pi-cpui-settings.json")) {
+                // Ignore access events: take_changed reads the file to compare
+                // its content, and IN_ACCESS would otherwise re-arm CHANGED
+                // forever, reloading (and clobbering) in-memory edits every
+                // frame while the settings dialog is open.
+                let write_like = matches!(
+                    ev.kind,
+                    notify::EventKind::Modify(_) | notify::EventKind::Create(_) | notify::EventKind::Remove(_)
+                );
+                if write_like && ev.paths.iter().any(|p| p.ends_with("pi-cpui-settings.json")) {
                     CHANGED.store(true, Ordering::Relaxed);
                 }
             }

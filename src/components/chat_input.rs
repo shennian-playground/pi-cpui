@@ -637,6 +637,34 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let (_, composer_resp) = ui.row().w_fill().justify_center().pl(16).pr(pr).pt(0).pb(8).children_with_response(|ui| {
         // web: composer_row bottom 752, controls y760 h32 (gap 8).
         ui.column().w(box_w).gap(if lay.mobile { 4 } else { 8 }).children(|ui| {
+            // compactResult banner (ChatInput.tsx:1997, green, 6s) +
+            // compactError banner (:2010, red mono, dismissible).
+            if let Some((text, at)) = shell.compact_result.clone() {
+                if at.elapsed().as_secs() >= 6 {
+                    shell.compact_result = None;
+                } else {
+                    ui.row().w(box_w).px(10).py(5).gap(6).items_center().rounded(6)
+                        .bg(c(if theme::is_dark() { 0x12241c } else { 0xe7f6ef }))
+                        .border(1, c(0x2f7d5c)).children(|ui| {
+                            ui.text("✓").text_size(11).text_color(c(0x059669));
+                            ui.text(&text).text_size(12).text_color(c(0x059669));
+                        });
+                }
+            }
+            if let Some(err) = shell.compact_error.clone() {
+                ui.row().w(box_w).pl(10).pr(3).py(3).gap(6).items_start().rounded(6)
+                    .bg(c(if theme::is_dark() { 0x2a1717 } else { 0xfdf0f0 }))
+                    .border(1, c(0x8a3a3a)).children(|ui| {
+                        ui.row().w_fill().py(4).children(|ui| {
+                            ui.text(&err).text_size(12).mono().text_color(c(0xef4444));
+                        });
+                        let (_, x) = ui.row().w(24).h(24).rounded(4).items_center().justify_center()
+                            .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
+                                ui.text("×").text_size(13).text_color(c(0xef4444));
+                            });
+                        if x.clicked() { shell.compact_error = None; }
+                    });
+            }
             if let Some(request) = shell.extension_ui.first().cloned() {
                 ui.column().gap(6).children(|ui| {
                     ui.text(&request.title).text_size(13).font_bold();
@@ -1090,16 +1118,26 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             });
                     }
                     });
-                    let (_, compact_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
-                        .items_center()
-                        .hover(|s| s.bg(c(theme::HOVER())))
-                        .children_with_response(|ui| {
-                            crate::icons::draw(ui, crate::icons::WebIcon::Shrink, 11.0, c(theme::MUTED()));
-                            ui.text("压缩").text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
+                    // ChatInput.tsx:3085: shown when (!isStreaming ||
+                    // isCompacting); compacting = red stop button.
+                    if !streaming || shell.is_compacting {
+                        let compacting = shell.is_compacting;
+                        let mut btn = ui.row().h(32).px(12).gap(5).rounded(9).items_center();
+                        if compacting { btn = btn.bg(c(if theme::is_dark() { 0x2a1717 } else { 0xfdf0f0 })); }
+                        else { btn = btn.hover(|s| s.bg(c(theme::HOVER()))); }
+                        let (_, compact_btn) = btn.children_with_response(|ui| {
+                            if compacting {
+                                ui.row().w(6).h(6).rounded(1).bg(c(0xef4444)).children(|_| {});
+                                ui.text("正在压缩…").text_size(12).letter_spacing(-0.2).truncate().text_color(c(0xef4444));
+                            } else {
+                                crate::icons::draw(ui, crate::icons::WebIcon::Shrink, 11.0, c(theme::MUTED()));
+                                ui.text("压缩").text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
+                            }
                         });
-                    ui.tooltip(&compact_btn, "压缩上下文");
-                    crate::components::settings_pages::ptr(ui, &compact_btn); if compact_btn.clicked() {
-                        shell.compact();
+                        ui.tooltip(&compact_btn, if compacting { "停止压缩" } else { "压缩上下文" });
+                        crate::components::settings_pages::ptr(ui, &compact_btn); if compact_btn.clicked() {
+                            if compacting { shell.abort_compaction(); } else { shell.compact(); }
+                        }
                     }
                     let (_, sound_btn) = ui.row().w(32).h(32).rounded(9)
                         .items_center().justify_center()

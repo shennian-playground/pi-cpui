@@ -193,17 +193,9 @@ impl ConversationState {
                 self.agent_running = true;
                 self.settled = false;
             }
-            "compaction_start" => {
-                self.rows.push(ConversationRow::Assistant { text: "（压缩上下文中…）".to_string(), model: String::new(), streaming: true, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() });
-            }
-            "compaction_end" => {
-                if let Some(ConversationRow::Assistant { text, streaming, .. }) = self.rows.last_mut() {
-                    if *streaming && text.starts_with("（压缩") {
-                        *text = "（上下文已压缩）".to_string();
-                        *streaming = false;
-                    }
-                }
-            }
+            // compaction_start/end: web shows state/banner only
+            // (useAgentSession.ts:1884), never a transcript row.
+            "compaction_start" | "compaction_end" => {}
             "agent_settled" => {
                 self.agent_running = false;
                 self.settled = true;

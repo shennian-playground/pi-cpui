@@ -149,6 +149,10 @@ pub struct Shell {
     pub list_recent: bool,
     pub search_query: String,
     pub sound_on: bool,
+    /// useAgentSession isCompacting/compactError/compactResult.
+    pub is_compacting: bool,
+    pub compact_error: Option<String>,
+    pub compact_result: Option<(String, std::time::Instant)>,
     pub commands: Vec<String>,
     /// get_commands entries (extension/prompt/skill) for the slash palette.
     pub agent_commands: Vec<crate::lib::composer_slash_commands::SlashCommandPaletteItem>,
@@ -306,6 +310,9 @@ impl Default for Shell {
             list_recent: false,
             search_query: String::new(),
             sound_on: true,
+            is_compacting: false,
+            compact_error: None,
+            compact_result: None,
             commands: Vec::new(),
             agent_commands: Vec::new(),
             slash_requested: false,
@@ -693,9 +700,22 @@ impl Shell {
         true
     }
 
+    /// handleCompact (useAgentSession.ts:2310): no-op while compacting;
+    /// result/error arrive via the compact response + compaction_end event.
     pub fn compact(&mut self) {
+        if self.is_compacting { return; }
         if let Some(agent) = &self.agent {
+            self.is_compacting = true;
+            self.compact_error = None;
+            self.compact_result = None;
             let _ = agent.send_command("compact", "");
+        }
+    }
+
+    /// handleAbortCompaction (useAgentSession.ts:2565).
+    pub fn abort_compaction(&mut self) {
+        if let Some(agent) = &self.agent {
+            let _ = agent.send_command("abort_compaction", "");
         }
     }
 
@@ -938,6 +958,23 @@ impl Shell {
                         let _ = agent.send_command("get_state", "");
                         continue;
                     }
+                    if line.contains("\"command\":\"compact\"") {
+                        self.is_compacting = false;
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
+                            if v["success"].as_bool() == Some(true) {
+                                let d = &v["data"];
+                                if let (Some(before), Some(after)) = (d["tokensBefore"].as_f64(), d["estimatedTokensAfter"].as_f64()) {
+                                    self.compact_result = Some((compact_result_text(before, after), std::time::Instant::now()));
+                                }
+                                let _ = agent.send_command("get_messages", "");
+                                let _ = agent.send_command("get_session_stats", "");
+                            } else {
+                                self.compact_error = Some(v["error"].as_str().unwrap_or("compact failed").to_string());
+                                self.compact_result = None;
+                            }
+                        }
+                        continue;
+                    }
                     if line.contains("\"command\":\"get_state\"") {
                         if let Some((provider, id)) = crate::lib::pi_rpc_events::model_ref_from_state(line) {
                             self.model_provider = provider;
@@ -997,6 +1034,30 @@ impl Shell {
                         }
                     }
                     continue;
+                }
+                // compaction_start/end (useAgentSession.ts:1884): state +
+                // error/result banners, no fabricated transcript row.
+                if let crate::lib::pi_rpc_client::PiRpcRecord::Event { event_type, line } = &record {
+                    if event_type == "compaction_start" {
+                        self.is_compacting = true;
+                        self.compact_error = None;
+                        self.compact_result = None;
+                    } else if event_type == "compaction_end" {
+                        self.is_compacting = false;
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
+                            if let Some(err) = v["errorMessage"].as_str() {
+                                self.compact_error = Some(err.to_string());
+                                self.compact_result = None;
+                            } else if v["aborted"].as_bool() != Some(true) {
+                                let r = &v["result"];
+                                if let (Some(before), Some(after)) = (r["tokensBefore"].as_f64(), r["estimatedTokensAfter"].as_f64()) {
+                                    self.compact_result = Some((compact_result_text(before, after), std::time::Instant::now()));
+                                }
+                                let _ = agent.send_command("get_messages", "");
+                                let _ = agent.send_command("get_session_stats", "");
+                            }
+                        }
+                    }
                 }
                 let settled = matches!(&record, crate::lib::pi_rpc_client::PiRpcRecord::Event { event_type, .. } if event_type == "agent_settled");
                 self.conversation.apply(&record);
@@ -2083,4 +2144,11 @@ fn settings_value_json(value: &crate::lib::codemode_settings::SettingsValue) -> 
                 .join(",")
         ),
     }
+}
+
+
+/// ChatInput compactResultText: "已压缩 X -> Y tokens (节省 Z)", 6s banner.
+pub fn compact_result_text(before: f64, after: f64) -> String {
+    let fmt = |n: f64| if n >= 1000.0 { format!("{:.1}k", n / 1000.0) } else { format!("{}", n as i64) };
+    format!("已压缩 {} -> {} tokens (节省 {})", fmt(before), fmt(after), fmt((before - after).max(0.0)))
 }

@@ -651,6 +651,20 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         });
                 }
             }
+            if let Some(err) = shell.notice_error.clone() {
+                ui.row().w(box_w).pl(10).pr(3).py(3).gap(6).items_start().rounded(6)
+                    .bg(c(if theme::is_dark() { 0x2a1717 } else { 0xfdf0f0 }))
+                    .border(1, c(0x8a3a3a)).children(|ui| {
+                        ui.row().w_fill().py(4).children(|ui| {
+                            ui.text(&err).text_size(12).mono().text_color(c(0xef4444));
+                        });
+                        let (_, x) = ui.row().w(24).h(24).rounded(4).items_center().justify_center()
+                            .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
+                                ui.text("×").text_size(13).text_color(c(0xef4444));
+                            });
+                        if x.clicked() { shell.notice_error = None; }
+                    });
+            }
             if let Some(err) = shell.compact_error.clone() {
                 ui.row().w(box_w).pl(10).pr(3).py(3).gap(6).items_start().rounded(6)
                     .bg(c(if theme::is_dark() { 0x2a1717 } else { 0xfdf0f0 }))
@@ -1153,6 +1167,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.tooltip(&sound_btn, if shell.sound_on { "关闭完成提示音" } else { "开启完成提示音" });
                     crate::components::settings_pages::ptr(ui, &sound_btn); if sound_btn.clicked() {
                         shell.sound_on = !shell.sound_on;
+                        shell.cfg.values.insert("sound-enabled", if shell.sound_on { 1.0 } else { 0.0 });
+                        shell.cfg.save();
                     }
                     if lay.mobile {
                         let (_, collapse_btn) = ui.row().w(32).h(32).rounded(9)

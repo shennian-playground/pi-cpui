@@ -153,6 +153,8 @@ pub struct Shell {
     pub is_compacting: bool,
     pub compact_error: Option<String>,
     pub compact_result: Option<(String, std::time::Instant)>,
+    /// Generic send/agent error banner (web send-recovery restores draft).
+    pub notice_error: Option<String>,
     pub commands: Vec<String>,
     /// get_commands entries (extension/prompt/skill) for the slash palette.
     pub agent_commands: Vec<crate::lib::composer_slash_commands::SlashCommandPaletteItem>,
@@ -309,10 +311,11 @@ impl Default for Shell {
             search_open: false,
             list_recent: false,
             search_query: String::new(),
-            sound_on: true,
+            sound_on: cfg.values.get("sound-enabled").map(|v| *v > 0.5).unwrap_or(true),
             is_compacting: false,
             compact_error: None,
             compact_result: None,
+            notice_error: None,
             commands: Vec::new(),
             agent_commands: Vec::new(),
             slash_requested: false,
@@ -458,13 +461,9 @@ impl Shell {
             let _ = agent.send_command("prompt", &fields);
             return;
         }
-        self.messages.push(Message::user(&text));
-        self.messages.push(Message::tool("bash|mock 工具调用：cargo test --release|0.4s"));
-        self.messages.push(Message::assistant(""));
-        let full = format!(
-            "收到：**{text}**\n\n流式 Markdown 回复中，验证边流边渲染不闪不跳：**粗体**、`inline code`、中文长文本自动换行，文本可选中复制。\n\n- 会话列表\n- 工具卡片\n- 引导 / 后续消息 / 停止\n\n```rust\nfn main() {{ println!(\"pi-cpui core\"); }}\n```\n\n纯前端阶段：不接真 agent，先把 UI 对着 pi-web 截图做对。"
-        );
-        self.stream = Some(Stream { full, start: Instant::now() });
+        // No agent: never fabricate a reply. Restore the draft and say so.
+        self.input = text;
+        self.notice_error = Some("agent 未连接，消息未发送".to_string());
     }
 
     /// 引导: send now; while streaming it steers (interrupts current reply).
@@ -1657,6 +1656,7 @@ impl Shell {
 
     /// 生成标题: ask the agent for a short title (real prompt round).
     pub fn generate_title(&mut self) {
+        if self.messages.is_empty() || self.conversation.agent_running { return; }
         if let Some(agent) = &self.agent {
             let fields = format!(
                 "\"message\":{}",

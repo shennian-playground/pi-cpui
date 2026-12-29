@@ -954,6 +954,7 @@ impl Shell {
     }
 
     fn advance_stream(&mut self) {
+        crate::components::message_view::set_thinking_default_expanded(self.cfg.toggle("general:默认展开思考块", false));
         for t in &mut self.terminals { t.pump(); }
         if let Some(rx) = &self.auto_name_rx {
             if let Ok(result) = rx.try_recv() {

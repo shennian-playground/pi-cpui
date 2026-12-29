@@ -3943,6 +3943,17 @@ impl Json {
 
 /// One message row: the user's bubble, the assistant's header and blocks, a
 /// tool card. Returns whether the tool card was clicked to expand.
+static THINKING_DEFAULT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Settings 「默认展开思考块」: synced from cfg by the shell each frame.
+pub fn set_thinking_default_expanded(on: bool) {
+    THINKING_DEFAULT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn thinking_default_expanded() -> bool {
+    THINKING_DEFAULT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String]) -> (bool, Option<String>) {
     match role {
         Role::User => {
@@ -4120,7 +4131,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                 let mut h = std::collections::hash_map::DefaultHasher::new();
                 thinking.hash(&mut h); timestamp_ms.hash(&mut h); h.finish()
             };
-            let open = OPEN.with(|o| o.borrow().contains(&key));
+            let open = thinking_default_expanded() ^ OPEN.with(|o| o.borrow().contains(&key));
             let preview = thinking_preview(thinking);
             let (_, resp) = ui.row().w_fill().px(10).py(6).gap(6).items_center()
                 .border(1, c(theme::BORDER())).rounded(7)

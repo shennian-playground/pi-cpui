@@ -1144,7 +1144,17 @@ fn segmented(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, options: &[(&str, b
                         ui.text(*label).text_size(12).text_color(c(theme::MUTED()));
                     }
                 });
-                ptr(ui, &resp); if resp.clicked() { cfg.selected.insert(leak_key(key), i); }
+                ptr(ui, &resp); if resp.clicked() {
+                    cfg.selected.insert(leak_key(key), i);
+                    // pi queue modes (SettingsPanel chooseQueueMode):
+                    // steeringMode/followUpMode = one-at-a-time | all.
+                    let mode = if i == 0 { "one-at-a-time" } else { "all" };
+                    match key {
+                        "引导消息" => write_pi_setting("steeringMode", serde_json::json!(mode)),
+                        "后续消息" => write_pi_setting("followUpMode", serde_json::json!(mode)),
+                        _ => {}
+                    }
+                }
             }
         });
 }
@@ -1166,7 +1176,20 @@ fn switch_option(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, label: &str, c
     ui.row().w(opt_w).h(28).gap(16).items_center().justify_between().children(|ui| {
         ui.text(label).text_size(12).text_color(c(theme::TEXT()));
         let key = format!("general:{label}");
-        if toggle_switch(ui, cfg.toggle(&key, checked)) { cfg.flip(&key, checked); }
+        if toggle_switch(ui, cfg.toggle(&key, checked)) {
+            cfg.flip(&key, checked);
+            // pi notices.* (transcript-notices NOTICE_SETTING_KEYS)
+            let notice_key = match label {
+                "缓存未命中" => Some("cacheMisses"),
+                "缓存预热" => Some("cacheWarming"),
+                "压缩费用" => Some("compactionCosts"),
+                "推理被丢弃" => Some("reasoningDrops"),
+                _ => None,
+            };
+            if let Some(nk) = notice_key {
+                write_pi_notice(nk, cfg.toggle(&key, checked));
+            }
+        }
     });
 }
 
@@ -1175,6 +1198,45 @@ fn segmented_option(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32, label: &'st
         ui.text(label).text_size(12).text_color(c(theme::TEXT()));
         segmented(ui, cfg, label, options);
     });
+}
+
+
+/// Write one key into pi's settings.json ({agent}/settings.json),
+/// preserving everything else. Used by queue modes / notices /
+/// defaultTools / httpProxy so the toggles change real pi behavior.
+pub fn write_pi_setting(key: &str, value: serde_json::Value) {
+    let path = format!("{}/settings.json", crate::agent_dir());
+    let mut root: serde_json::Value = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    if let Some(obj) = root.as_object_mut() {
+        if value.is_null() {
+            obj.remove(key);
+        } else {
+            obj.insert(key.to_string(), value);
+        }
+    }
+    if let Ok(text) = serde_json::to_string_pretty(&root) {
+        let _ = std::fs::write(&path, text + "\n");
+    }
+}
+
+pub fn write_pi_notice(key: &str, shown: bool) {
+    let path = format!("{}/settings.json", crate::agent_dir());
+    let mut root: serde_json::Value = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    if let Some(obj) = root.as_object_mut() {
+        let notices = obj.entry("notices".to_string()).or_insert_with(|| serde_json::json!({}));
+        if let Some(n) = notices.as_object_mut() {
+            n.insert(key.to_string(), serde_json::Value::Bool(shown));
+        }
+    }
+    if let Ok(text) = serde_json::to_string_pretty(&root) {
+        let _ = std::fs::write(&path, text + "\n");
+    }
 }
 
 pub fn general_chat(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
@@ -1235,7 +1297,17 @@ pub fn general_tools(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     ui.text(name).text_size(12).text_color(c(theme::MUTED()));
                 }
             });
-            ptr(ui, &resp); if resp.clicked() { cfg.flip(&key, checked); }
+            ptr(ui, &resp); if resp.clicked() {
+                cfg.flip(&key, checked);
+                let tools: Vec<&str> = [
+                    ("read", true), ("grep", true), ("find", true), ("ls", true),
+                    ("edit", false), ("write", false), ("bash", false),
+                ].iter()
+                    .filter(|(n, d)| cfg.toggle(&format!("general:tool:{n}"), *d))
+                    .map(|(n, _)| *n)
+                    .collect();
+                write_pi_setting("defaultTools", serde_json::json!(tools));
+            }
         }
     });
 }
@@ -1245,7 +1317,14 @@ pub fn general_proxy(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
         ui.text("网络代理").text_size(13).font_bold().line_height(19.5)
             .text_color(c(theme::TEXT()));
         let key = "general:网络代理";
-        if toggle_switch(ui, cfg.toggle(key, false)) { cfg.flip(key, false); }
+        if toggle_switch(ui, cfg.toggle(key, false)) {
+            cfg.flip(key, false);
+            if !cfg.toggle(key, false) {
+                write_pi_setting("httpProxy", serde_json::Value::Null);
+            } else if let Some(addr) = cfg.texts.get("httpProxy").filter(|a| !a.trim().is_empty()) {
+                write_pi_setting("httpProxy", serde_json::json!(addr.trim()));
+            }
+        }
     });
 }
 

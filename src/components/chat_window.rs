@@ -3349,7 +3349,7 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
             ui.scroll().flex_row().w_fill().h(34).gap(6).items_center().children(|ui| {
                 for member in &members {
                     let current = member.path == shell.selected_path;
-                    let icon = if member.kind == "side" { crate::icons::WebIcon::MessagePlus } else { crate::icons::WebIcon::Bot };
+                    let icon = if member.kind == "side" { crate::icons::WebIcon::AgentSide } else { crate::icons::WebIcon::Bot };
                     if chip(ui, &member.title.clone(), icon, current) && !current {
                         clicked_member = Some(member.path.clone());
                     }
@@ -3516,7 +3516,7 @@ pub(crate) fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .children_with_response(|ui| {
                                     ui.column().w(28).h(28).items_center().justify_center().children(|ui| {
                                         let icon = if member.kind == "side" {
-                                            crate::icons::WebIcon::MessagePlus
+                                            crate::icons::WebIcon::AgentSide
                                         } else {
                                             crate::icons::WebIcon::Bot
                                         };

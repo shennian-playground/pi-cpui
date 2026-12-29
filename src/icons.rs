@@ -20,6 +20,8 @@ pub enum WebIcon {
     System,
     Attach,
     Shrink,
+    ExpandPanel,
+    RestorePanel,
     Volume,
     VolumeOff,
     // ModelSelector / SidebarIcons (24 grid, stroke 2)
@@ -60,6 +62,7 @@ pub enum WebIcon {
     Cloudflare,
     User,
     MessagePlus,
+    AgentSide,
     Bot,
     Trash,
     Lock,
@@ -110,6 +113,12 @@ fn poly(p: &mut Painter<'_>, k: f32, sw: f32, color: Color, pts: &[(f32, f32)], 
     p.stroke_path(&path, stroke(sw * k), color);
 }
 
+/// Stroke an SVG path string from pi-web at scale `k` and stroke `sw`.
+fn svg(p: &mut Painter<'_>, k: f32, sw: f32, color: Color, d: &str) {
+    let path = crate::svg_path::parse_scaled(d, k);
+    p.stroke_path(&path, stroke(sw * k), color);
+}
+
 fn circle(p: &mut Painter<'_>, k: f32, sw: f32, color: Color, cx: f32, cy: f32, r: f32) {
     p.circle((cx * k, cy * k), r * k, sw * k, color);
 }
@@ -141,24 +150,22 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             }
         }
         WebIcon::MinimapList => {
-            for y in [7.0, 12.0, 17.0] {
-                line(p, k, S, color, (3.9, y), (4.1, y));
-                line(p, k, S, color, (8.0, y), (20.0, y));
+            // AppShell.tsx renderMinimapToggle: three filled r=1 dots at
+            // x=4, y=7/12/17 and path M8 7h12M8 12h12M8 17h12.
+            for cy in [7.0, 12.0, 17.0] {
+                p.rounded(Rect::new(3.0 * k, (cy - 1.0) * k, 2.0 * k, 2.0 * k), 1.0 * k, color);
             }
+            svg(p, k, S, color, "M8 7h12M8 12h12M8 17h12");
         }
         WebIcon::CloseX => {
-            line(p, k, S, color, (5.0, 5.0), (19.0, 19.0));
-            line(p, k, S, color, (19.0, 5.0), (5.0, 19.0));
+            // SidebarIcons CloseIcon.
+            svg(p, k, S, color, "M18 6 6 18M6 6l12 12");
         }
         WebIcon::History => {
-            // M3 12a9 9 0 1 0 3-6.7L3 8 / M3 3v5h5 / M12 7v5l3 2
-            let mut path = Path::new();
-            let end = (-6.7_f32).atan2(-6.0);
-            path.arc((12.0 * k, 12.0 * k), 9.0 * k, std::f32::consts::PI, end);
-            path.line_to(3.0 * k, 8.0 * k);
-            p.stroke_path(&path, stroke(S * k), color);
-            poly(p, k, S, color, &[(3.0, 3.0), (3.0, 8.0), (8.0, 8.0)], false);
-            poly(p, k, S, color, &[(12.0, 7.0), (12.0, 12.0), (15.0, 14.0)], false);
+            // AppShell.tsx:2214-2216 (also SidebarIcons restore).
+            svg(p, k, S, color, "M3 12a9 9 0 1 0 3-6.7L3 8");
+            svg(p, k, S, color, "M3 3v5h5");
+            svg(p, k, S, color, "M12 7v5l3 2");
         }
         WebIcon::Edit => {
             // m15 4 5 5L7 22l-5-5Z / m14 5 5 5 / M6 4V2M5 3H3M19 19v3M17.5 20.5h3
@@ -206,11 +213,21 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             poly(p, k, sw, color, &[(21.0, 15.0), (16.0, 10.0), (5.0, 21.0)], false);
         }
         WebIcon::Shrink => {
-            // polyline 4 14 10 14 10 20 / 20 10 14 10 14 4 / lines 10 14-3 21, 21 3-14 10
+            // ChatInput.tsx:3116 compact-context button.
             poly(p, k, S, color, &[(4.0, 14.0), (10.0, 14.0), (10.0, 20.0)], false);
             poly(p, k, S, color, &[(20.0, 10.0), (14.0, 10.0), (14.0, 4.0)], false);
             line(p, k, S, color, (10.0, 14.0), (3.0, 21.0));
             line(p, k, S, color, (21.0, 3.0), (14.0, 10.0));
+        }
+        WebIcon::ExpandPanel => {
+            // AppShell right-panel header expand (strokeWidth 1.7 via draw_sw).
+            svg(p, k, S, color,
+                "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6");
+        }
+        WebIcon::RestorePanel => {
+            // AppShell right-panel header restore width.
+            svg(p, k, S, color,
+                "M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6");
         }
         WebIcon::Volume => {
             poly(
@@ -299,17 +316,10 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             line(p, k, S, color, (21.0, 19.0), (15.0, 13.0));
         }
         WebIcon::Archive => {
+            // SidebarIcons ArchiveIcon.
             rrect(p, k, S, color, 3.0, 4.0, 18.0, 5.0, 1.0);
-            poly(p, k, S, color, &[(5.0, 9.0), (5.0, 18.0)], false);
-            let mut path = Path::new();
-            path.move_to(5.0 * k, 9.0 * k)
-                .line_to(5.0 * k, 18.0 * k)
-                .quad_to(5.0 * k, 20.0 * k, 7.0 * k, 20.0 * k)
-                .line_to(17.0 * k, 20.0 * k)
-                .quad_to(19.0 * k, 20.0 * k, 19.0 * k, 18.0 * k)
-                .line_to(19.0 * k, 9.0 * k);
-            p.stroke_path(&path, stroke(S * k), color);
-            line(p, k, S, color, (10.0, 13.0), (14.0, 13.0));
+            svg(p, k, S, color, "M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9");
+            svg(p, k, S, color, "M10 13h4");
         }
         WebIcon::Terminal => {
             poly(p, k, S, color, &[(4.0, 17.0), (10.0, 11.0), (4.0, 5.0)], false);
@@ -328,31 +338,8 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             line(p, k, S, color, (12.0, 3.0), (12.0, 15.0));
         }
         WebIcon::Eye => {
-            // M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z
-            let mut path = Path::new();
-            path.move_to(2.0 * k, 12.0 * k)
-                .cubic_to(
-                    2.0 * k, 12.0 * k,
-                    5.6 * k, 5.0 * k,
-                    12.0 * k, 5.0 * k,
-                )
-                .cubic_to(
-                    18.4 * k, 5.0 * k,
-                    22.0 * k, 12.0 * k,
-                    22.0 * k, 12.0 * k,
-                )
-                .cubic_to(
-                    22.0 * k, 12.0 * k,
-                    18.4 * k, 19.0 * k,
-                    12.0 * k, 19.0 * k,
-                )
-                .cubic_to(
-                    5.6 * k, 19.0 * k,
-                    2.0 * k, 12.0 * k,
-                    2.0 * k, 12.0 * k,
-                )
-                .close();
-            p.stroke_path(&path, stroke(S * k), color);
+            // SidebarIcons EyeIcon.
+            svg(p, k, S, color, "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z");
             circle(p, k, S, color, 12.0, 12.0, 3.0);
         }
         WebIcon::Changes => {
@@ -365,38 +352,42 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             line(p, k, S, color, (20.0, 20.0), (16.0, 16.0));
         }
         WebIcon::User => {
-            // AgentKindIcon main: circle cx12 cy8 r4 + M4 21a8 8 0 0 1 16 0.
-            circle(p, k, S, color, 12.0, 8.0, 4.0);
-            poly(p, k, S, color, &[(4.0, 21.0), (6.0, 16.5), (9.0, 14.5), (12.0, 14.0), (15.0, 14.5), (18.0, 16.5), (20.0, 21.0)], false);
+            // AgentKindIcon main (AgentSessionPanel.tsx, strokeWidth 1.8).
+            let sw = 1.8;
+            circle(p, k, sw, color, 12.0, 8.0, 4.0);
+            svg(p, k, sw, color, "M4 21a8 8 0 0 1 16 0");
+        }
+        WebIcon::AgentSide => {
+            // AgentKindIcon side bubble (strokeWidth 1.8).
+            svg(p, k, 1.8, color, "M21 12a8 8 0 0 1-8 8H5.5a2 2 0 0 1-1.4-3.4A8 8 0 1 1 21 12z");
         }
         WebIcon::MessagePlus => {
-            // Side-chat new: bubble + plus.
-            circle(p, k, S, color, 12.0, 11.0, 8.0);
-            line(p, k, S, color, (13.0, 8.5), (13.0, 15.5));
-            line(p, k, S, color, (9.5, 12.0), (16.5, 12.0));
+            // AgentSessionPanel row New side chat button (strokeWidth 1.8).
+            let sw = 1.8;
+            svg(p, k, sw, color, "M21 12a8 8 0 0 1-8 8H5.5a2 2 0 0 1-1.4-3.4A8 8 0 1 1 21 12z");
+            svg(p, k, sw, color, "M13 8.5v7M9.5 12h7");
         }
         WebIcon::Bot => {
-            // AgentKindIcon subagent: rect + antenna + eyes.
-            poly(p, k, S, color, &[(5.0, 9.0), (19.0, 9.0), (19.0, 19.0), (5.0, 19.0)], true);
-            line(p, k, S, color, (12.0, 9.0), (12.0, 5.0));
-            circle(p, k, S, color, 12.0, 4.0, 1.2);
-            circle(p, k, S, color, 9.0, 13.5, 0.8);
-            circle(p, k, S, color, 15.0, 13.5, 0.8);
-            line(p, k, S, color, (9.5, 16.5), (14.5, 16.5));
+            // AgentKindIcon subagent (strokeWidth 1.8).
+            let sw = 1.8;
+            rrect(p, k, sw, color, 5.0, 7.0, 14.0, 11.0, 2.0);
+            svg(p, k, sw, color, "M9 11h.01M15 11h.01M9 15h6M12 7V4M10 4h4");
         }
         WebIcon::Trash => {
-            poly(p, k, S, color, &[(4.0, 7.0), (20.0, 7.0)], false);
-            poly(p, k, S, color, &[(6.0, 7.0), (7.0, 20.0), (17.0, 20.0), (18.0, 7.0)], false);
-            poly(p, k, S, color, &[(9.0, 7.0), (9.5, 4.0), (14.5, 4.0), (15.0, 7.0)], false);
+            // SidebarIcons TrashIcon.
+            svg(p, k, S, color, "M3 6h18");
+            svg(p, k, S, color, "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6");
+            svg(p, k, S, color, "M10 11v6M14 11v6");
+            svg(p, k, S, color, "M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2");
         }
         WebIcon::Lock => {
-            // lucide lock: rect + shackle.
-            poly(p, k, S, color, &[(5.0, 11.0), (19.0, 11.0), (19.0, 21.0), (5.0, 21.0)], true);
-            poly(p, k, S, color, &[(8.0, 11.0), (8.0, 7.0), (9.5, 4.5), (12.0, 3.5), (14.5, 4.5), (16.0, 7.0), (16.0, 11.0)], false);
+            // LockToggle.tsx locked padlock.
+            rrect(p, k, S, color, 4.0, 11.0, 16.0, 10.0, 2.0);
+            svg(p, k, S, color, "M8 11V7a4 4 0 0 1 8 0v4");
         }
         WebIcon::Unlock => {
-            poly(p, k, S, color, &[(5.0, 11.0), (19.0, 11.0), (19.0, 21.0), (5.0, 21.0)], true);
-            poly(p, k, S, color, &[(8.0, 11.0), (8.0, 7.0), (9.5, 4.5), (12.0, 3.5), (14.5, 4.5), (16.0, 7.0)], false);
+            rrect(p, k, S, color, 4.0, 11.0, 16.0, 10.0, 2.0);
+            svg(p, k, S, color, "M8 11V7a4 4 0 0 1 7.9-.9");
         }
         WebIcon::Clock => {
             circle(p, k, S, color, 12.0, 12.0, 9.0);
@@ -417,7 +408,7 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         WebIcon::Copy => {
             // SidebarIcons CopyIcon: rect 9 9 13 13 rx2 + back sheet path.
             rrect(p, k, S, color, 9.0, 9.0, 13.0, 13.0, 2.0);
-            poly(p, k, S, color, &[(5.0, 15.0), (4.0, 15.0), (4.0, 4.0), (15.0, 4.0), (15.0, 5.0)], false);
+            svg(p, k, S, color, "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1");
         }
         WebIcon::MoreDots => {
             // AppShell mobile more: 3 filled dots r1.5 at x 5/12/19 y12.
@@ -431,20 +422,9 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             poly(p, k, S, color, &[(7.0, 7.0), (17.0, 7.0), (17.0, 17.0)], false);
         }
         WebIcon::File => {
-            // SidebarIcons FileIcon: M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2
-            // 2h10a2 2 0 0 0 2-2V8Z + M14 3v5h5
-            let mut path = Path::new();
-            path.move_to(14.0 * k, 3.0 * k)
-                .line_to(7.0 * k, 3.0 * k)
-                .quad_to(5.0 * k, 3.0 * k, 5.0 * k, 5.0 * k)
-                .line_to(5.0 * k, 19.0 * k)
-                .quad_to(5.0 * k, 21.0 * k, 7.0 * k, 21.0 * k)
-                .line_to(17.0 * k, 21.0 * k)
-                .quad_to(19.0 * k, 21.0 * k, 19.0 * k, 19.0 * k)
-                .line_to(19.0 * k, 8.0 * k)
-                .close();
-            p.stroke_path(&path, stroke(S * k), color);
-            poly(p, k, S, color, &[(14.0, 3.0), (14.0, 8.0), (19.0, 8.0)], false);
+            // SidebarIcons FileIcon.
+            svg(p, k, S, color, "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z");
+            svg(p, k, S, color, "M14 3v5h5");
         }
         WebIcon::Models => {
             // SettingsSectionIcon models: rect 4 4 16 16 rx2, rect 9 9 6 6,
@@ -503,34 +483,13 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             circle(p, k, S, color, 7.0, 7.0, 3.0);
             circle(p, k, S, color, 17.0, 17.0, 3.0);
         }
-        WebIcon::Wrench | WebIcon::Tools => {
-            // ChatInput.tsx:2981 / AppShell.tsx:2376 wrench path, arcs sampled
-            // from the source SVG arc commands (W3C endpoint->center).
-            const PTS: &[(f32, f32)] = &[
-                (14.70, 6.30), (14.64, 6.37), (14.58, 6.45), (14.53, 6.53),
-                (14.49, 6.62), (14.46, 6.71), (14.43, 6.81), (14.42, 6.90),
-                (14.41, 7.00), (14.42, 7.10), (14.43, 7.19), (14.46, 7.29),
-                (14.49, 7.38), (14.53, 7.47), (14.58, 7.55), (14.64, 7.63),
-                (14.70, 7.70), (16.30, 9.30), (16.37, 9.36), (16.45, 9.42),
-                (16.53, 9.47), (16.62, 9.51), (16.71, 9.54), (16.81, 9.57),
-                (16.90, 9.58), (17.00, 9.59), (17.10, 9.58), (17.19, 9.57),
-                (17.29, 9.54), (17.38, 9.51), (17.47, 9.47), (17.55, 9.42),
-                (17.63, 9.36), (17.70, 9.30), (21.47, 5.53), (21.78, 6.38),
-                (21.96, 7.27), (22.00, 8.18), (21.91, 9.08), (21.68, 9.96),
-                (21.32, 10.79), (20.84, 11.56), (20.25, 12.25), (19.56, 12.84),
-                (18.79, 13.32), (17.96, 13.68), (17.08, 13.91), (16.18, 14.00),
-                (15.27, 13.96), (14.38, 13.78), (13.53, 13.47), (6.62, 20.38),
-                (6.30, 20.64), (5.93, 20.84), (5.53, 20.96), (5.12, 21.00),
-                (4.71, 20.96), (4.31, 20.84), (3.94, 20.64), (3.62, 20.38),
-                (3.36, 20.06), (3.16, 19.69), (3.04, 19.29), (3.00, 18.88),
-                (3.04, 18.47), (3.16, 18.07), (3.36, 17.70), (3.62, 17.38),
-                (10.53, 10.47), (10.22, 9.62), (10.04, 8.73), (10.00, 7.82),
-                (10.09, 6.92), (10.32, 6.04), (10.68, 5.21), (11.16, 4.44),
-                (11.75, 3.75), (12.44, 3.16), (13.21, 2.68), (14.04, 2.32),
-                (14.92, 2.09), (15.82, 2.00), (16.73, 2.04), (17.62, 2.22),
-                (18.47, 2.53), (14.71, 6.29), (14.70, 6.30),
-            ];
-            poly(p, k, S, color, PTS, false);
+        WebIcon::Wrench => {
+            // ChatInput.tsx:3032 thinking/tools menu wrench.
+            svg(p, k, S, color, "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z");
+        }
+        WebIcon::Tools => {
+            // AppShell.tsx:2404 top-panel tools wrench.
+            svg(p, k, S, color, "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z");
         }
         WebIcon::Cloudflare => {
             // /provider-icons.svg#cloudflare (24 grid, two filled paths).
@@ -547,75 +506,25 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             let _ = color;
         }
         WebIcon::Lightbulb => {
-            // ChatInput.tsx:2879 (11x11): M9.5 2A5.5 5.5 0 0 0 4 7.5c0 1.7.78
-            // 3.21 2 4.21V14a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-2.29c1.22-1
-            // 2-2.51 2-4.21A5.5 5.5 0 0 0 9.5 2z + lines 7 18-12 18, 8 21-11 21.
-            let mut path = Path::new();
-            let pi = std::f32::consts::PI;
-            path.arc((9.5 * k, 7.5 * k), 5.5 * k, -pi / 2.0, -pi);
-            path.cubic_to(4.0 * k, 9.2 * k, 4.78 * k, 10.71 * k, 6.0 * k, 11.71 * k);
-            path.line_to(6.0 * k, 14.0 * k);
-            path.arc((7.0 * k, 14.0 * k), 1.0 * k, pi, pi / 2.0);
-            path.line_to(12.0 * k, 15.0 * k);
-            path.arc((12.0 * k, 14.0 * k), 1.0 * k, pi / 2.0, 0.0);
-            path.line_to(13.0 * k, 11.71 * k);
-            path.cubic_to(14.22 * k, 10.71 * k, 15.0 * k, 9.2 * k, 15.0 * k, 7.5 * k);
-            path.arc((9.5 * k, 7.5 * k), 5.5 * k, 0.0, -pi / 2.0);
-            path.close();
-            p.stroke_path(&path, stroke(S * k), color);
+            // ChatInput.tsx:2933.
+            svg(p, k, S, color, "M9.5 2A5.5 5.5 0 0 0 4 7.5c0 1.7.78 3.21 2 4.21V14a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-2.29c1.22-1 2-2.51 2-4.21A5.5 5.5 0 0 0 9.5 2z");
             line(p, k, S, color, (7.0, 18.0), (12.0, 18.0));
             line(p, k, S, color, (8.0, 21.0), (11.0, 21.0));
         }
         WebIcon::Debug => {
-            // AppShell.tsx:2607 (13x13) bug icon.
-            line(p, k, S, color, (8.0, 2.0), (9.9, 3.9));
-            line(p, k, S, color, (16.0, 2.0), (14.1, 3.9));
-            let mut path = Path::new();
-            let pi = std::f32::consts::PI;
-            path.move_to(9.0 * k, 7.1 * k)
-                .line_to(9.0 * k, 6.1 * k)
-                .arc((12.0 * k, 6.1 * k), 3.0 * k, pi, 2.0 * pi)
-                .line_to(15.0 * k, 7.1 * k);
-            p.stroke_path(&path, stroke(S * k), color);
-            let mut body = Path::new();
-            body.move_to(12.0 * k, 20.0 * k)
-                .cubic_to(8.7 * k, 20.0 * k, 6.0 * k, 17.3 * k, 6.0 * k, 14.0 * k)
-                .line_to(6.0 * k, 11.0 * k)
-                .arc((10.0 * k, 11.0 * k), 4.0 * k, pi, 1.5 * pi)
-                .line_to(14.0 * k, 7.0 * k)
-                .arc((14.0 * k, 11.0 * k), 4.0 * k, -pi / 2.0, 0.0)
-                .line_to(18.0 * k, 14.0 * k)
-                .cubic_to(18.0 * k, 17.3 * k, 15.3 * k, 20.0 * k, 12.0 * k, 20.0 * k)
-                .close()
-                .move_to(12.0 * k, 20.0 * k)
-                .line_to(12.0 * k, 11.0 * k);
-            p.stroke_path(&body, stroke(S * k), color);
-            let mut legs = Path::new();
-            legs.move_to(6.5 * k, 9.0 * k)
-                .cubic_to(4.6 * k, 8.8 * k, 3.0 * k, 7.1 * k, 3.0 * k, 5.0 * k);
-            legs.move_to(6.0 * k, 13.0 * k).line_to(2.0 * k, 13.0 * k);
-            legs.move_to(3.0 * k, 21.0 * k)
-                .cubic_to(3.0 * k, 18.9 * k, 4.7 * k, 17.1 * k, 6.8 * k, 17.0 * k);
-            legs.move_to(21.0 * k, 5.0 * k)
-                .cubic_to(21.0 * k, 7.1 * k, 19.4 * k, 8.8 * k, 17.5 * k, 9.0 * k);
-            legs.move_to(22.0 * k, 13.0 * k).line_to(18.0 * k, 13.0 * k);
-            legs.move_to(17.2 * k, 17.0 * k)
-                .cubic_to(19.3 * k, 17.1 * k, 21.0 * k, 18.9 * k, 21.0 * k, 21.0 * k);
-            p.stroke_path(&legs, stroke(S * k), color);
+            // AppShell.tsx:2642-2644 bug icon.
+            svg(p, k, S, color, "M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1v-1a3 3 0 0 1 6 0v1");
+            svg(p, k, S, color, "M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6zM12 20v-9");
+            svg(p, k, S, color, "M6.5 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M21 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4");
         }
         WebIcon::Refresh => {
-            let mut path = Path::new();
-            path.arc((12.0 * k, 12.0 * k), 9.0 * k, std::f32::consts::PI, -std::f32::consts::FRAC_PI_2);
-            path.line_to(3.0 * k, 8.0 * k);
-            p.stroke_path(&path, stroke(S * k), color);
-            poly(p, k, S, color, &[(3.0, 3.0), (3.0, 8.0), (8.0, 8.0)], false);
+            // SidebarIcons RefreshIcon / SettingsPanel restore.
+            svg(p, k, S, color, "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8");
+            svg(p, k, S, color, "M3 3v5h5");
         }
         WebIcon::Spinner => {
             // SidebarIcons SpinnerIcon: M21 12a9 9 0 1 1-3.8-7.4, stroke 2.8.
-            let mut path = Path::new();
-            let end = (-7.4_f32).atan2(5.2).rem_euclid(std::f32::consts::TAU);
-            path.arc((12.0 * k, 12.0 * k), 9.0 * k, 0.0, end);
-            p.stroke_path(&path, stroke(2.8 * k), color);
+            svg(p, k, 2.8, color, "M21 12a9 9 0 1 1-3.8-7.4");
         }
         WebIcon::Send => {
             // viewBox 14: line 2 7 11 7 / polyline 7.5 3 12 7 7.5 11
@@ -633,22 +542,15 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             poly(p, k, sw, color, &[(2.0, 6.0), (5.0, 8.5), (8.0, 6.0)], false);
         }
         WebIcon::Cache10 => {
+            // AppShell.tsx session stats cache icon.
             let sw = 1.2;
-            let mut path = Path::new();
-            let end = (-2.45_f32).atan2(2.5);
-            path.arc((5.0 * k, 5.0 * k), 3.5 * k, 0.0, end + std::f32::consts::TAU);
-            p.stroke_path(&path, stroke(sw * k), color);
+            svg(p, k, sw, color, "M8.5 5a3.5 3.5 0 1 1-1-2.45");
             poly(p, k, sw, color, &[(6.5, 1.5), (8.5, 2.5), (7.5, 4.5)], false);
         }
         WebIcon::Context10 => {
+            // AppShell.tsx session stats context icon.
             let sw = 1.2;
-            let mut path = Path::new();
-            path.move_to(1.0 * k, 9.0 * k)
-                .line_to(1.0 * k, 5.0 * k)
-                .quad_to(1.0 * k, 1.0 * k, 5.0 * k, 1.0 * k)
-                .quad_to(9.0 * k, 1.0 * k, 9.0 * k, 5.0 * k)
-                .line_to(9.0 * k, 9.0 * k);
-            p.stroke_path(&path, stroke(sw * k), color);
+            svg(p, k, sw, color, "M1 9 L1 5 Q1 1 5 1 Q9 1 9 5 L9 9");
             line(p, k, sw, color, (1.0, 9.0), (9.0, 9.0));
         }
     }

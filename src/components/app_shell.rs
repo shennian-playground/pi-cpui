@@ -1417,7 +1417,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
                             if tab.starts_with("agent:") {
-                                crate::icons::draw(ui, crate::icons::WebIcon::MessagePlus, 14.0,
+                                crate::icons::draw(ui, crate::icons::WebIcon::AgentSide, 14.0,
                                     c(if is_active { theme::TEXT() } else { theme::DIM() }));
                             } else {
                                 crate::components::file_icons::draw_file_icon(ui, &name, 13.0);
@@ -1480,17 +1480,17 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .items_center().justify_center()
                     .bg(c(theme::SELECTED()))
                     .children_with_response(|ui| {
-                        crate::icons::draw(ui,
+                        crate::icons::draw_sw(ui,
                             if shell.right_panel_expanded {
-                                crate::icons::WebIcon::Shrink
+                                crate::icons::WebIcon::RestorePanel
                             } else {
-                                crate::icons::WebIcon::External
+                                crate::icons::WebIcon::ExpandPanel
                             },
                             16.0, c(if shell.right_panel_expanded {
                                 theme::ACCENT()
                             } else {
                                 theme::TEXT()
-                            }));
+                            }), 1.7);
                     });
                 crate::components::settings_pages::ptr(ui, &eresp);
                 if eresp.clicked() {

@@ -521,7 +521,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
                 crate::geom::record("controls", c_resp.rect());
             } else {
-            let (_, controls_resp) = ui.row().w_fill().min_w(if lay.mobile { 0 } else { 430 }).gap(6).items_center().h(32).children_with_response(|ui| {
+            let (_, controls_resp) = ui.row().w_fill().min_w(if lay.mobile { 0 } else { 430 }).gap(6).items_center().h(if lay.mobile { 44 } else { 32 }).children_with_response(|ui| {
                 ui.row().gap(2).items_center().children(|ui| {
                     let (_, attach) = ui.row().w(32).h(32).rounded(9)
                         .items_center().justify_center()

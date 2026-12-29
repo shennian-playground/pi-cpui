@@ -1427,6 +1427,34 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                         });
                     crate::components::settings_pages::ptr(ui, &resp);
                     ui.tooltip(&resp, tab.clone());
+                    if resp.middle_clicked() {
+                        close = Some(tab.clone());
+                    }
+                    // Tab drag reorder: press + move past neighbour centre swaps.
+                    if resp.pressed() {
+                        match &shell.tab_drag {
+                            None => {
+                                if let Some((px, _)) = ui.pointer() {
+                                    shell.tab_drag = Some((tab.clone(), px));
+                                }
+                            }
+                            Some((drag_tab, start_x)) if drag_tab == tab => {
+                                if let Some((px, _)) = ui.pointer() {
+                                    let r = resp.rect();
+                                    if px > r.x + r.w + 20.0 || px < r.x - 20.0 {
+                                        if let Some(i) = shell.file_tabs.iter().position(|t| t == tab) {
+                                            let j = if px > *start_x { (i + 1).min(shell.file_tabs.len() - 1) } else { i.saturating_sub(1) };
+                                            if i != j {
+                                                shell.file_tabs.swap(i, j);
+                                                shell.tab_drag = Some((tab.clone(), px));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
                     if resp.clicked() {
                         select = Some(tab.clone());
                     }
@@ -1497,6 +1525,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
         });
     });
+    if select.is_some() || close.is_some() { shell.tab_drag = None; }
     if let Some(path) = select {
         if shell.active_file_tab.as_deref() != Some(path.as_str()) {
             shell.file_editing = false;

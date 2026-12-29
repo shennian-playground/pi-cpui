@@ -506,8 +506,16 @@ fn parse_path(d: &str, k: f32) -> Path {
             b'A' => {
                 let (rx, ry) = (num(&mut i), num(&mut i));
                 let _rot = num(&mut i);
-                let large = num(&mut i) != 0.0;
-                let sweep = num(&mut i) != 0.0;
+                // Arc flags are single digits and may be packed
+                // against the endpoint (0 01.5 12): read one digit.
+                let flag = |i: &mut usize| -> bool {
+                    while *i < bytes.len() && (bytes[*i] == b' ' || bytes[*i] == b',') { *i += 1; }
+                    let v = *i < bytes.len() && bytes[*i] == b'1';
+                    if *i < bytes.len() && bytes[*i].is_ascii_digit() { *i += 1; }
+                    v
+                };
+                let large = flag(&mut i);
+                let sweep = flag(&mut i);
                 let (ex, ey) = (num(&mut i) + ox, num(&mut i) + oy);
                 // Endpoint-to-center arc, sampled as line segments.
                 let (dx, dy) = ((cx - ex) / 2.0, (cy - ey) / 2.0);

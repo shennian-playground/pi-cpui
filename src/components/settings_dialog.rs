@@ -1070,8 +1070,20 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
             let _ = aresp;
             if advanced_open {
                 ui.column().w_fill().gap(14).pt(4).pb(16).children(|ui| {
-                    field(ui, shell, "Base URL 覆盖", "baseUrl", "沿用 Provider 默认设置");
-                    field(ui, shell, "API 覆盖", "api", "— 默认 / none —");
+                    let pbase = provider_base_url(&provider).unwrap_or_else(|| "沿用 Provider 默认设置".to_string());
+                    field(ui, shell, "Base URL 覆盖", "baseUrl", &pbase);
+                    ui.column().w_fill().gap(5).children(|ui| {
+                        ui.text("API 覆盖").text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
+                        let fw = detail_w - 40;
+                        let val = shell.cfg.texts.entry("model:sel:api".to_string()).or_default();
+                        ui.row().w(fw).h(32).px(9).gap(6).rounded(5)
+                            .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                            .items_center()
+                            .children(|ui| {
+                                ui.text_input(val).unframed().w(fw - 34).placeholder("— 默认 / none —");
+                                crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
+                            });
+                    });
                     ui.column().w_fill().gap(5).children(|ui| {
                         ui.text("Headers").text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
                         let nheaders = shell.cfg.values.get("model:headers").copied().unwrap_or(0.0) as usize;
@@ -1154,6 +1166,16 @@ fn advanced_summary(cfg: &crate::components::settings_pages::CfgState) -> String
         }
     }
     if parts.is_empty() { "沿用 Provider 默认设置".to_string() } else { parts.join(" · ") }
+}
+
+/// The provider's baseUrl, used as the Base URL override placeholder
+/// (ModelsConfig.tsx: `provider.baseUrl ?? t("models.providerDefaults")`).
+fn provider_base_url(provider: &str) -> Option<String> {
+    let agent = crate::agent_dir();
+    let text = crate::file_cache::cached_read(&format!("{agent}/models.json"))?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    v.get("providers")?.get(provider)?.get("baseUrl")?.as_str()
+        .filter(|s| !s.is_empty()).map(|s| s.to_string())
 }
 
 /// lib/model-image-limits.ts formatImageBytes: `512 KiB`, `4.5 MiB`.

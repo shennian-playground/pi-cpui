@@ -15,6 +15,7 @@ glob = "0.3.4"
 # 调用方先 serde_json 直解析、失败才走它（2026-12-27 实测）。
 jsonc-to-json = "0.1.1"
 notify = "9.0.1"
+portable-pty = "0.9.0"
 # Markdown 解析（CommonMark+表格+删除线），布局数值仍按 pi-web 源码；
 # Winc 同选此库。
 pulldown-cmark = "0.13.6"
@@ -28,6 +29,7 @@ svgtypes = "0.16.2"
 syntect = { version = "5.3.0", default-features = false, features = ["parsing", "default-syntaxes", "regex-fancy"] }
 # 导入模型 GET /models，替代 shell curl；带 rustls TLS 栈。
 ureq = "3.6.1"
+vte = "0.15.0"
 
 # Fastest iteration on Optane (target stays here, write freely; never CARGO_TARGET_DIR to big disk).
 # codegen-units 64: 256 bloated target to 8.2G.

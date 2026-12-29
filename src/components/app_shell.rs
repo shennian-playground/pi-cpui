@@ -1451,7 +1451,9 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .items_center().children(|ui| {
                 for tab in &tabs {
                     let is_active = active.as_deref() == Some(tab.as_str());
-                    let name = if let Some(agent_path) = tab.strip_prefix("agent:") {
+                    let name = if tab.starts_with("term:") {
+                        "终端".to_string()
+                    } else if let Some(agent_path) = tab.strip_prefix("agent:") {
                         let (_, title) = crate::lib::pi_rpc_events::session_active_ms_and_title(agent_path);
                         if title.is_empty() { "Side chat".to_string() } else { title }
                     } else {
@@ -1462,7 +1464,10 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .bg(c(if is_active { theme::BG() } else { theme::PANEL() }))
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            if tab.starts_with("agent:") {
+                            if tab.starts_with("term:") {
+                                crate::icons::draw(ui, crate::icons::WebIcon::Terminal, 14.0,
+                                    c(if is_active { theme::TEXT() } else { theme::DIM() }));
+                            } else if tab.starts_with("agent:") {
                                 crate::icons::draw(ui, crate::icons::WebIcon::AgentSide, 14.0,
                                     c(if is_active { theme::TEXT() } else { theme::DIM() }));
                             } else {
@@ -1563,6 +1568,9 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .text_color(c(theme::DIM()));
                         });
                 }
+                Some(path) if path.starts_with("term:") => {
+                    terminal_view(shell, ui, path, width)
+                }
                 Some(path) if path.starts_with("agent:") => {
                     agent_tab_view(shell, ui, &path["agent:".len()..], width)
                 }
@@ -1579,7 +1587,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     if let Some(path) = select {
         if shell.active_file_tab.as_deref() != Some(path.as_str()) {
             shell.file_editing = false;
-            if !path.starts_with("agent:") {
+            if !path.starts_with("agent:") && !path.starts_with("term:") {
                 shell.file_view_mode = default_file_view_mode(&path);
             }
         }
@@ -3612,5 +3620,76 @@ mod app_shell_depth_tests {
         assert!(settings_footer_disabled("skills", None));
         assert!(!settings_footer_disabled("skills", Some("/work")));
         assert!(!settings_footer_disabled("models", None));
+    }
+}
+
+fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
+    // xterm-like: mono 12.5, cell ~7.5x15, dark bg, scrollback above grid.
+    let cell_w = 7.5f32;
+    let cell_h = 15i32;
+    let cols = (((panel_w - 16) as f32) / cell_w).floor().max(20.0) as u16;
+    let rows = 40u16;
+    let Some(term) = shell.terminals.iter_mut().find(|t| t.id == id) else {
+        ui.column().w_fill().h_fill().items_center().justify_center().children(|ui| {
+            ui.text("终端已关闭").text_size(12).text_color(c(theme::DIM()));
+        });
+        return;
+    };
+    term.resize(cols, rows);
+    term.pump();
+    // Input capture: invisible field collects typed text; control keys via take_key.
+    let mut send: Vec<u8> = Vec::new();
+    if ui.take_key(cpui::Key::Enter) { send.extend_from_slice(b"\r"); }
+    if ui.take_key(cpui::Key::Backspace) { send.push(0x7f); }
+    if ui.take_key(cpui::Key::Tab) { send.push(b'\t'); }
+    if ui.take_key(cpui::Key::Escape) { send.push(0x1b); }
+    if ui.take_key(cpui::Key::Up) { send.extend_from_slice(b"\x1b[A"); }
+    if ui.take_key(cpui::Key::Down) { send.extend_from_slice(b"\x1b[B"); }
+    if ui.take_key(cpui::Key::Right) { send.extend_from_slice(b"\x1b[C"); }
+    if ui.take_key(cpui::Key::Left) { send.extend_from_slice(b"\x1b[D"); }
+    if !send.is_empty() {
+        if let Some(term) = shell.terminals.iter_mut().find(|t| t.id == id) {
+            term.write(&send);
+        }
+    }
+    let term = shell.terminals.iter().find(|t| t.id == id).unwrap();
+    let grid = &term.grid;
+    let mut lines: Vec<Vec<crate::terminal::Cell>> = grid.scrollback.clone();
+    lines.extend(grid.cells.iter().cloned());
+    let total = lines.len();
+    let show = total.min(60);
+    let start = total - show;
+    ui.column().w(panel_w - 1).h_fill().bg(c(0x1a1a1a)).px(8).py(6).children(|ui| {
+        ui.scroll().w_fill().h_fill().children(|ui| {
+            ui.column().w_fill().children(|ui| {
+                for row in &lines[start..] {
+                    // group runs by fg/bold
+                    let mut runs: Vec<(String, u32, bool)> = Vec::new();
+                    for cell in row {
+                        match runs.last_mut() {
+                            Some((text, fg, bold)) if *fg == cell.fg && *bold == cell.bold => text.push(cell.ch),
+                            _ => runs.push((cell.ch.to_string(), cell.fg, cell.bold)),
+                        }
+                    }
+                    ui.row().w_fill().h(cell_h).items_center().children(|ui| {
+                        for (text, fg, bold) in &runs {
+                            let t = ui.text(text.trim_end_matches(' ')).text_size(12).mono().line_height(15.0).text_color(c(*fg));
+                            if *bold { t.font_bold(); }
+                        }
+                    });
+                }
+                // capture field at end: typing goes to the PTY
+                ui.row().w_fill().h(18).children(|ui| {
+                    ui.text_input(&mut shell.term_input).unframed().w_fill()
+                        .placeholder("在此输入，Enter 发送到终端…");
+                });
+            });
+        });
+    });
+    if !shell.term_input.is_empty() {
+        let text = std::mem::take(&mut shell.term_input);
+        if let Some(term) = shell.terminals.iter_mut().find(|t| t.id == id) {
+            term.write(text.as_bytes());
+        }
     }
 }

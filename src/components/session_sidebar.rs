@@ -1124,7 +1124,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     // (AppShell handleOpenTerminal); no
                                     // right panel yet, so the real system
                                     // terminal in the cwd stands in.
-                                    crate::icons::WebIcon::Terminal => { let cwd=shell.files_cwd(); let _=std::process::Command::new("x-terminal-emulator").current_dir(cwd).spawn(); }
+                                    crate::icons::WebIcon::Terminal => { shell.open_terminal(); }
                                     crate::icons::WebIcon::Upload => { shell.set_files_collapsed(false); }
                                     crate::icons::WebIcon::FolderPlus => {
                                         shell.set_files_collapsed(false);

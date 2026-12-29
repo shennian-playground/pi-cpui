@@ -47,6 +47,9 @@ pub struct Shell {
     pub right_handle_anim: f32,
     pub file_watch_last: Instant,
     pub file_tabs: Vec<String>,
+    pub terminals: Vec<crate::terminal::Terminal>,
+    pub term_input: String,
+    pub term_seq: u32,
     pub tab_agents: Vec<TabAgent>,
     pub active_file_tab: Option<String>,
     pub file_wrap: bool,
@@ -229,6 +232,9 @@ impl Default for Shell {
             right_handle_anim: 0.0,
             file_watch_last: Instant::now(),
             file_tabs: Vec::new(),
+            terminals: Vec::new(),
+            term_input: String::new(),
+            term_seq: 0,
             tab_agents: Vec::new(),
             active_file_tab: None,
             file_wrap: false,
@@ -946,6 +952,7 @@ impl Shell {
     }
 
     fn advance_stream(&mut self) {
+        for t in &mut self.terminals { t.pump(); }
         if let Some(rx) = &self.auto_name_rx {
             if let Ok(result) = rx.try_recv() {
                 self.auto_name_rx = None;
@@ -1932,6 +1939,22 @@ impl Shell {
 
     /// AppShell handleCloseFileTab (file kind): drop the tab, the
     /// neighbour becomes active, last tab closes the panel.
+    pub fn open_terminal(&mut self) {
+        self.term_seq += 1;
+        let cwd = self.files_cwd();
+        let id = format!("term:{}:{}", self.term_seq, cwd);
+        match crate::terminal::Terminal::spawn(id.clone(), cwd, 80, 24) {
+            Ok(term) => {
+                self.terminals.push(term);
+                self.file_tabs.push(id.clone());
+                self.active_file_tab = Some(id);
+                self.right_panel_open = true;
+            }
+            Err(e) => {
+                self.notice_error = Some(format!("终端启动失败：{e}"));
+            }
+        }
+    }
     pub fn close_file_tab(&mut self, path: &str) {
         if let Some(agent_path) = path.strip_prefix("agent:") {
             self.tab_agents.retain(|t| t.path != agent_path);
@@ -1939,6 +1962,7 @@ impl Shell {
         }
         let Some(index) = self.file_tabs.iter().position(|p| p == path) else { return };
         self.file_tabs.remove(index);
+        self.terminals.retain(|t| t.id != path);
         if self.active_file_tab.as_deref() == Some(path) {
             self.file_editing = false;
             self.active_file_tab = self

@@ -22,6 +22,7 @@ pub mod tokens;
 pub mod view;
 pub mod hooks;
 pub mod app_routes;
+pub mod terminal;
 
 
 /// Agent config dir: PI_CPUI_AGENT_DIR overrides ~/.pi/agent so tests

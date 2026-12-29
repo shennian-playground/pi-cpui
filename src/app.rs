@@ -115,6 +115,7 @@ pub struct Shell {
     pub group_delete_confirm: Option<String>,
     pub project_names: std::collections::HashMap<String, String>,
     pub tab_drag: Option<(String, f32)>,
+    pub drawer_anim: f32,
     pub sidebar_panel: Option<&'static str>,
     pub cfg: crate::components::settings_pages::CfgState,
     pub search_open: bool,
@@ -242,6 +243,7 @@ impl Default for Shell {
             group_delete_confirm: None,
             project_names: project_names_std(),
             tab_drag: None,
+            drawer_anim: 0.0,
             sidebar_panel: Some("文件"),
             cfg,
             search_open: false,
@@ -994,16 +996,24 @@ impl App for Shell {
         // closes on click, shadow 4px 0 20px rgba(0,0,0,0.15).
         {
             let (vw, vh) = ui.window_size();
-            if vw <= 640.0 && self.sidebar_open_mobile {
+            // Drawer slide 0.25s (globals.css transition): anim
+            // advances ~1/15 per frame at 60fps toward open/closed.
+            let target = if self.sidebar_open_mobile { 1.0 } else { 0.0 };
+            if (self.drawer_anim - target).abs() > 0.001 {
+                self.drawer_anim += (target - self.drawer_anim).clamp(-1.0 / 15.0, 1.0 / 15.0);
+                ui.request_repaint();
+            }
+            if vw <= 640.0 && self.drawer_anim > 0.001 {
                 let drawer_w = 280.min((vw * 0.85) as i32);
-                let (_, bresp) = ui.column().absolute().left(drawer_w).top(0)
+                let drawer_x = -((1.0 - self.drawer_anim) * drawer_w as f32) as i32;
+                let (_, bresp) = ui.column().absolute().left(drawer_w + drawer_x).top(0)
                     .w((vw as i32 - drawer_w).max(0)).h(vh as i32)
                     .bg(cpui::Color::hex(if crate::theme::is_dark() { 0x0f0f0f } else { 0x999999 }))
                     .children_with_response(|_| {});
                 if bresp.clicked() {
                     self.sidebar_open_mobile = false;
                 }
-                ui.column().absolute().left(0).top(0)
+                ui.column().absolute().left(drawer_x).top(0)
                     .w(drawer_w).h(vh as i32)
                     .bg(theme::c(theme::PANEL()))
                     .shadow(20, 0, cpui::Color::hex(0x000000).alpha(0.15))

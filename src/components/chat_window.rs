@@ -3481,6 +3481,10 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
             debug_panel(shell, ui);
             return;
         }
+        if panel == TopPanel::Session {
+            session_info_panel(shell, ui);
+            return;
+        }
         if panel == TopPanel::Agents {
             // AgentSessionPanel: header min-height 44, padding 7px 12px,
             // bottom border; title 12/600, right 合计 + UsageLine (clock +
@@ -3878,7 +3882,7 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
             "read / bash / edit / write（pi 内置工具）".to_string(),
             format!("可用模型 {} 个", shell.models.len()),
         ],
-        TopPanel::Session => vec![format!("会话组 {} 个", shell.groups.len())],
+        TopPanel::Session => Vec::new(),
         TopPanel::Debug => Vec::new(),
     };
     ui.column()
@@ -3895,6 +3899,207 @@ fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
 }
 
 
+
+/// AppShell.tsx session info popover (top panel "session"):
+/// padding 12/16, 3-column grid (1.7fr / 0.55fr / 0.75fr, gap 24),
+/// 12px mono; session/project grids auto|1fr|22 copy column, gap 8;
+/// messages grid auto|1fr gap 4; tokens compact 2-col right-aligned gap 4.
+fn session_info_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
+    use crate::components::app_shell::{
+        cache_hit_rate, info_panel_context_usage, message_rows, project_info_rows,
+        session_info_rows, token_rows, ContextUsage, SessionStatsView,
+    };
+    use crate::lib::lib_i18n_messages_zh_cn::message as zh;
+    let t = |key: &str| -> String { zh(key).unwrap_or(key).to_string() };
+    let lay = crate::lib::panel_layout::layout(ui, shell);
+    let panel_w = if lay.mobile { lay.width } else { (lay.width - lay.sidebar_w as f32).max(0.0) };
+    let inner = (panel_w - 32.0).max(0.0);
+    let gap = 24.0_f32;
+    let avail = (inner - gap * 2.0).max(0.0);
+    let left_w = ((avail * 1.7 / 3.0).max(360.0)).min(avail);
+    let msg_w = ((avail * 0.55 / 3.0).max(140.0));
+    let tok_w = (avail - left_w - msg_w).max(190.0);
+    let view = session_stats_view(shell);
+    ui.column().w_fill().bg(c(theme::PANEL())).border_b(1, c(theme::BORDER()))
+        .px(16).py(12).children(|ui| {
+        let Some(view) = view else {
+            ui.text(&t("session.load")).text_size(12).text_color(c(theme::MUTED()));
+            return;
+        };
+        // selected catalog row (project dir / branch)
+        let row = shell.groups.iter().flat_map(|(_, rows)| rows.iter())
+            .find(|r| r.path == shell.selected_path).cloned();
+        let cwd = row.as_ref().map(|r| r.cwd.clone());
+        let branch = cwd.as_deref().and_then(crate::lib::pi_rpc_events::git_branch);
+        let (active_ms, _title) = crate::lib::pi_rpc_events::session_active_ms_and_title(&shell.selected_path);
+        let active_text = crate::lib::session_stats_format::format_active_duration(
+            if view.total_active_ms > 0.0 { view.total_active_ms } else { active_ms });
+        let active = if active_text != "0s" || active_ms > 0.0 { Some(active_text) } else { None };
+        let bar_usage = shell.stats.and_then(|(pct, win, _, _, _, _)| {
+            if win > 0 { Some(ContextUsage { percent: Some(pct), context_window: win as i64 }) } else { None }
+        });
+        let usage = info_panel_context_usage(bar_usage, view.context_usage);
+        let fmt_num = |n: u64| fmt_thousands(n);
+        let session_rows = session_info_rows(&view, None, active.as_deref(), &|key, _| t(key));
+        let project_rows = project_info_rows(cwd.as_deref(), None, branch.as_deref(), false, &|key, _| t(key));
+        let msg_rows = message_rows(&view, &|key, _| t(key), &fmt_num);
+        let tok_rows = token_rows(&view, usage.as_ref(), &|key, _| t(key), &fmt_num);
+        let _ = cache_hit_rate(&view.tokens);
+
+        let render_info = |ui: &mut Ui<'_>, title: &str, rows: &[crate::components::app_shell::InfoRow], w: f32| {
+            let label_w = label_text_width(&rows.iter().map(|r| r.label.clone()).collect::<Vec<_>>());
+            ui.column().w(w).gap(6).children(|ui| {
+                ui.text(title).text_size(11).font_bold().text_color(c(theme::TEXT()));
+                ui.column().w(w).gap(8).children(|ui| {
+                    for r in rows {
+                        ui.row().w(w).gap(12).items_start().children(|ui| {
+                            ui.row().w(label_w).children(|ui| {
+                                ui.text(&r.label).text_size(12).text_color(c(theme::DIM()));
+                            });
+                            ui.row().w_fill().children(|ui| {
+                                ui.text(&r.value).text_size(12).mono().text_color(c(theme::MUTED()));
+                            });
+                            match r.copy_field {
+                                Some(field) => session_copy_button(ui, field, &r.value),
+                                None => {
+                                    ui.row().w(22).children(|_| {});
+                                }
+                            }
+                        });
+                    }
+                });
+            });
+        };
+
+        let left = |ui: &mut Ui<'_>| {
+            ui.column().w(left_w).gap(20).children(|ui| {
+                render_info(ui, &t("session.infoSection"), &session_rows, left_w);
+                if !project_rows.is_empty() {
+                    render_info(ui, &t("session.projectSection"), &project_rows, left_w);
+                }
+            });
+        };
+        let messages = |ui: &mut Ui<'_>| {
+            let label_w = label_text_width(&msg_rows.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>());
+            ui.column().w(msg_w).gap(6).children(|ui| {
+                ui.text(&t("session.messages")).text_size(11).font_bold().text_color(c(theme::TEXT()));
+                ui.column().w(msg_w).gap(4).children(|ui| {
+                    for (label, value) in &msg_rows {
+                        ui.row().w(msg_w).gap(12).items_center().children(|ui| {
+                            ui.row().w(label_w).children(|ui| {
+                                ui.text(label).text_size(12).text_color(c(theme::DIM()));
+                            });
+                            ui.row().w_fill().children(|ui| {
+                                ui.text(value).text_size(12).mono().text_color(c(theme::MUTED()));
+                            });
+                        });
+                    }
+                });
+            });
+        };
+        let tokens = |ui: &mut Ui<'_>| {
+            let label_w = label_text_width(&tok_rows.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>());
+            ui.column().w(tok_w).gap(6).children(|ui| {
+                ui.text(&t("session.tokens")).text_size(11).font_bold().text_color(c(theme::TEXT()));
+                ui.column().w(tok_w).gap(4).children(|ui| {
+                    for (label, value) in &tok_rows {
+                        ui.row().w(tok_w).gap(14).items_center().children(|ui| {
+                            ui.row().w(label_w).children(|ui| {
+                                ui.text(label).text_size(12).text_color(c(theme::DIM()));
+                            });
+                            ui.spacer();
+                            ui.text(value).text_size(12).mono().text_color(c(theme::MUTED()));
+                        });
+                    }
+                });
+            });
+        };
+        if lay.mobile {
+            ui.column().w_fill().gap(16).children(|ui| {
+                left(ui);
+                messages(ui);
+                tokens(ui);
+            });
+        } else {
+            ui.row().w(inner).gap(24).items_start().children(|ui| {
+                left(ui);
+                messages(ui);
+                tokens(ui);
+            });
+        }
+    });
+}
+
+/// Stats for the selected session: the RPC answer when it belongs to this
+/// session, else computed from the session file (like the web stats route),
+/// with the session's catalog title and active time filled in.
+fn session_stats_view(shell: &Shell) -> Option<crate::components::app_shell::SessionStatsView> {
+    let path = shell.selected_path.as_str();
+    if path.is_empty() { return None; }
+    let file_name = path.rsplit('/').next().unwrap_or(path);
+    let uuid = file_name.rsplit('_').next().unwrap_or(file_name).trim_end_matches(".jsonl");
+    let row = shell.groups.iter().flat_map(|(_, rows)| rows.iter()).find(|r| r.path == path);
+    let mut view = shell.session_stats.clone()
+        .filter(|v| {
+            v.session_file.as_deref().map(|f| f == path).unwrap_or(false)
+                || (!v.session_id.is_empty() && v.session_id == uuid)
+        })
+        .or_else(|| crate::lib::pi_rpc_events::session_stats_from_file(path))?;
+    if view.session_file.is_none() { view.session_file = Some(path.to_string()); }
+    if view.session_id.is_empty() { view.session_id = uuid.to_string(); }
+    let (_, title) = crate::lib::pi_rpc_events::session_active_ms_and_title(path);
+    let name = row.map(|r| r.title.clone()).filter(|s| !s.is_empty()).unwrap_or(title);
+    if !name.is_empty() { view.session_name = Some(name); }
+    Some(view)
+}
+
+thread_local! {
+    static SESSION_COPIED: std::cell::RefCell<Option<(crate::components::app_shell::SessionCopyField, std::time::Instant)>> = const { std::cell::RefCell::new(None) };
+}
+
+fn session_copy_button(ui: &mut Ui<'_>, field: crate::components::app_shell::SessionCopyField, value: &str) {
+    use crate::components::app_shell::SessionCopyField;
+    let copied = SESSION_COPIED.with(|c| c.borrow().as_ref()
+        .map(|(f, at)| *f == field && at.elapsed().as_secs_f32() < 1.5).unwrap_or(false));
+    let (_, resp) = ui.row().w(22).h(22).rounded(4)
+        .border(1, c(if copied { theme::ACCENT() } else { theme::BORDER() }))
+        .items_center().justify_center().children_with_response(|ui| {
+        crate::icons::draw(ui,
+            if copied { crate::icons::WebIcon::Check } else { crate::icons::WebIcon::Copy },
+            12.0, c(if copied { theme::ACCENT() } else { theme::DIM() }));
+    });
+    if resp.clicked() {
+        if let Ok(mut child) = std::process::Command::new("xclip")
+            .args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
+            use std::io::Write;
+            let _ = child.stdin.as_mut().map(|w| w.write_all(value.as_bytes()));
+        }
+        let _ = SessionCopyField::File;
+        SESSION_COPIED.with(|c| *c.borrow_mut() = Some((field, std::time::Instant::now())));
+    }
+}
+
+fn label_text_width(labels: &[String]) -> f32 {
+    let mut max = 0.0_f32;
+    for label in labels {
+        let mut w = 0.0;
+        for ch in label.chars() {
+            w += if (ch as u32) >= 0x2e80 { 12.0 } else { 7.2 };
+        }
+        if w > max { max = w; }
+    }
+    max.ceil().max(20.0)
+}
+
+fn fmt_thousands(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 { out.push(','); }
+        out.push(ch);
+    }
+    out
+}
 
 /// DebugPanel.tsx + app/debug-panel.css: header 8/16, body 10/16/12,
 /// page column 355 then server+sessions column (margin/padding-left 20,

@@ -77,6 +77,7 @@ pub struct Shell {
     pub model_provider: String,
     pub model_id: String,
     pub stats: Option<(f64, u64, u64, u64, u64, f64)>, // percent, window, input, output, cache_read, cost
+    pub session_stats: Option<crate::components::app_shell::SessionStatsView>,
     pub thinking_level: String,
     pub tool_preset: String,
     pub thinking_menu_open: bool,
@@ -205,6 +206,7 @@ impl Default for Shell {
             model_provider: String::new(),
             model_id: String::new(),
             stats: None,
+            session_stats: None,
             thinking_level: String::new(),
             tool_preset: "configured".to_string(),
             thinking_menu_open: false,
@@ -527,6 +529,7 @@ impl Shell {
     /// Switch the agent to an existing session file and backfill history.
     pub fn select_session(&mut self, path: &str) {
         self.selected_path = path.to_string();
+        self.session_stats = None;
         // Current project follows the selected session (session-tree current).
         for (_, rows) in &self.groups {
             if let Some(row) = rows.iter().find(|r| r.path == path) {
@@ -739,6 +742,9 @@ impl Shell {
                         continue;
                     }
                     if line.contains("\"command\":\"get_session_stats\"") {
+                        if let Some(st) = crate::lib::pi_rpc_events::session_stats_view_from_response(line) {
+                            self.session_stats = Some(st);
+                        }
                         if let Some(rpc) = crate::lib::pi_rpc_events::stats_from_response(line) {
                             let (input, output, cache, cost) = match self.stats {
                                 Some((_, _, i, o, c, cost)) if i + o + c > 0 => (i, o, c, cost),

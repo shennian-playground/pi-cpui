@@ -1147,6 +1147,141 @@ pub fn file_stats(path: &str) -> Option<(u64, u64, u64, f64)> {
     Some(v)
 }
 
+/// `get_session_stats` RPC data → the info panel's SessionStatsView.
+/// pi returns sessionFile/sessionId/counts/tokens/cost/contextUsage; the web
+/// wrapper adds sessionName and totalActiveMs (filled by the caller).
+pub fn session_stats_view_from_response(line: &str) -> Option<crate::components::app_shell::SessionStatsView> {
+    use crate::components::app_shell::{ContextUsage, SessionStatsView, StatsTokens};
+    let root = parse_json_value(line).ok()?;
+    let data = field(&root, "data")?;
+    let num = |v: Option<&SettingsValue>| match v {
+        Some(SettingsValue::Number(n)) => *n,
+        _ => 0.0,
+    };
+    let tokens_obj = field(data, "tokens");
+    let ctx_obj = field(data, "contextUsage");
+    let ctx = ctx_obj.map(|c| ContextUsage {
+        percent: field(c, "percent").map(|p| num(Some(p))),
+        context_window: num(field(c, "contextWindow")) as i64,
+    });
+    let session_file = match field(data, "sessionFile") {
+        Some(SettingsValue::String(s)) if !s.is_empty() => Some(s.clone()),
+        _ => None,
+    };
+    Some(SessionStatsView {
+        tokens: StatsTokens {
+            input: num(tokens_obj.and_then(|t| field(t, "input"))) as u64,
+            output: num(tokens_obj.and_then(|t| field(t, "output"))) as u64,
+            cache_read: num(tokens_obj.and_then(|t| field(t, "cacheRead"))) as u64,
+            cache_write: num(tokens_obj.and_then(|t| field(t, "cacheWrite"))) as u64,
+            total: num(tokens_obj.and_then(|t| field(t, "total"))) as u64,
+        },
+        cost: num(field(data, "cost")),
+        user_messages: num(field(data, "userMessages")) as u64,
+        assistant_messages: num(field(data, "assistantMessages")) as u64,
+        tool_calls: num(field(data, "toolCalls")) as u64,
+        tool_results: num(field(data, "toolResults")) as u64,
+        total_messages: num(field(data, "totalMessages")) as u64,
+        total_active_ms: num(field(data, "totalActiveMs")),
+        session_id: text_of(field(data, "sessionId")),
+        session_file,
+        session_name: match field(data, "sessionName") {
+            Some(SettingsValue::String(s)) if !s.is_empty() => Some(s.clone()),
+            _ => None,
+        },
+        context_usage: ctx,
+    })
+}
+
+/// The stats popover's file-based totals (lib/session-stats.ts
+/// computeSessionStats): used before the RPC answers or when it is absent.
+/// Cached by path + mtime.
+pub fn session_stats_from_file(path: &str) -> Option<crate::components::app_shell::SessionStatsView> {
+    use crate::components::app_shell::{SessionStatsView, StatsTokens};
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(String, std::time::SystemTime, SessionStatsView)>> = Mutex::new(None);
+    let mtime = std::fs::metadata(path).ok()?.modified().ok()?;
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((p, t, v)) = &*guard {
+            if p == path && *t == mtime { return Some(v.clone()); }
+        }
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut view = SessionStatsView::default();
+    view.session_file = Some(path.to_string());
+    let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("");
+    view.session_id = name.rsplit('_').next().unwrap_or(name).trim_end_matches(".jsonl").to_string();
+    let (mut input, mut output, mut cache_read, mut cache_write) = (0f64, 0f64, 0f64, 0f64);
+    for line in text.lines() {
+        let Ok(root) = parse_json_value(line) else { continue };
+        let ty = text_of(field(&root, "type"));
+        let usage = if matches!(ty.as_str(), "compaction" | "branch_summary" | "usage") {
+            field(&root, "usage")
+        } else if ty == "message" {
+            field(&root, "message").and_then(|m| {
+                let role = text_of(field(m, "role"));
+                if role == "assistant" || role == "toolResult" { field(m, "usage") } else { None }
+            })
+        } else { None };
+        if let Some(u) = usage {
+            let num = |k: &str| match field(u, k) { Some(SettingsValue::Number(n)) => *n, _ => 0.0 };
+            input += num("input");
+            output += num("output");
+            cache_read += num("cacheRead");
+            cache_write += num("cacheWrite");
+            if let Some(c) = field(u, "cost") {
+                if let Some(SettingsValue::Number(n)) = field(c, "total") { view.cost += *n; }
+            }
+        }
+        if ty != "message" { continue }
+        view.total_messages += 1;
+        let Some(m) = field(&root, "message") else { continue };
+        let role = text_of(field(m, "role"));
+        match role.as_str() {
+            "user" => view.user_messages += 1,
+            "toolResult" => view.tool_results += 1,
+            "assistant" => {
+                view.assistant_messages += 1;
+                if let Some(SettingsValue::Array(blocks)) = field(m, "content") {
+                    for b in blocks {
+                        if text_of(field(b, "type")) == "toolCall" { view.tool_calls += 1; }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    view.tokens = StatsTokens {
+        input: input as u64,
+        output: output as u64,
+        cache_read: cache_read as u64,
+        cache_write: cache_write as u64,
+        total: (input + output + cache_read + cache_write) as u64,
+    };
+    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, view.clone())); }
+    Some(view)
+}
+
+/// `git rev-parse --abbrev-ref HEAD`, cached 2s so a frame never spawns git.
+pub fn git_branch(dir: &str) -> Option<String> {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(String, std::time::Instant, Option<String>)>> = Mutex::new(None);
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((d, at, v)) = &*guard {
+            if d == dir && at.elapsed().as_secs_f32() < 2.0 { return v.clone(); }
+        }
+    }
+    let out = std::process::Command::new("git").args(["-C", dir, "rev-parse", "--abbrev-ref", "HEAD"])
+        .output().ok();
+    let branch = out.and_then(|o| {
+        if !o.status.success() { return None; }
+        let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+        if s.is_empty() || s == "HEAD" { None } else { Some(s) }
+    });
+    if let Ok(mut guard) = CACHE.lock() { *guard = Some((dir.to_string(), std::time::Instant::now(), branch.clone())); }
+    branch
+}
+
 #[cfg(test)]
 mod family_tests {
     use super::*;

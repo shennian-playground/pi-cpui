@@ -64,6 +64,8 @@ pub struct Shell {
     pub files_fold_start: Option<Instant>,
     pub changes_open: bool, pub changes_tree: bool,
     pub creating_folder: bool, pub new_folder_name: String,
+    pub file_rename: Option<(String, String)>,
+    pub file_delete_confirm: Option<String>,
     pub refresh_done_until: Option<Instant>, pub file_notice: String,
     pub files_share: Option<f32>,
     /// pi-web lib/sidebar-open.ts: mobile sheet state separate
@@ -238,6 +240,7 @@ impl Default for Shell {
             files_h_shown: 0.0, files_fold_from: 0.0, files_fold_start: None,
             changes_open: false, changes_tree: false,
             creating_folder: false, new_folder_name: String::new(),
+            file_rename: None, file_delete_confirm: None,
             refresh_done_until: None, file_notice: String::new(),
             files_share,
             sidebar_open_mobile: false,

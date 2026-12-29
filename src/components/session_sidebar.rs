@@ -1355,6 +1355,52 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             // (NewFolderRow + InlineNameInput): Enter or
                             // blur submits a trimmed non-empty name,
                             // Escape cancels.
+                            if let Some((path, mut draft)) = shell.file_rename.clone() {
+                                if ui.key_pressed(cpui::Key::Escape) { shell.file_rename = None; }
+                                ui.row().h(24).ml(6).mr(6).pl(8).pr(8).gap(4).items_center().children(|ui| {
+                                    let submitted = ui.text_input(&mut draft).unframed().w_fill().submitted();
+                                    if submitted {
+                                        let name = draft.trim().to_string();
+                                        shell.file_rename = None;
+                                        if !name.is_empty() {
+                                            let parent = std::path::Path::new(&path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+                                            let dest = format!("{parent}/{name}");
+                                            match std::fs::rename(&path, &dest) {
+                                                Ok(()) => { shell.file_notice = format!("已重命名为 {name}"); bust_git_changes(); }
+                                                Err(e) => shell.file_notice = format!("重命名失败：{e}"),
+                                            }
+                                        }
+                                    } else if shell.file_rename.is_some() {
+                                        shell.file_rename = Some((path.clone(), draft.clone()));
+                                    }
+                                });
+                            }
+                            if let Some(path) = shell.file_delete_confirm.clone() {
+                                let base = path.rsplit('/').next().unwrap_or(&path).to_string();
+                                ui.row().ml(6).mr(6).px(8).py(4).gap(6).items_center().rounded(6)
+                                    .bg(c(theme::HOVER())).children(|ui| {
+                                        ui.text(&format!("删除 {base}？")).text_size(11).truncate().text_color(c(theme::TEXT()));
+                                        ui.spacer();
+                                        let (_, yes) = ui.row().px(8).h(22).rounded(5).items_center().justify_center()
+                                            .bg(c(0x8a3a3a)).children_with_response(|ui| {
+                                                ui.text("删除").text_size(11).text_color(c(0xffffff));
+                                            });
+                                        if yes.clicked() {
+                                            let meta = std::fs::metadata(&path);
+                                            let r = match meta { Ok(m) if m.is_dir() => std::fs::remove_dir_all(&path), _ => std::fs::remove_file(&path) };
+                                            match r {
+                                                Ok(()) => { shell.file_notice = format!("已删除 {base}"); bust_git_changes(); }
+                                                Err(e) => shell.file_notice = format!("删除失败：{e}"),
+                                            }
+                                            shell.file_delete_confirm = None;
+                                        }
+                                        let (_, no) = ui.row().px(8).h(22).rounded(5).items_center().justify_center()
+                                            .hover(|s| s.bg(c(theme::SELECTED()))).children_with_response(|ui| {
+                                                ui.text("取消").text_size(11).text_color(c(theme::MUTED()));
+                                            });
+                                        if no.clicked() { shell.file_delete_confirm = None; }
+                                    });
+                            }
                             if shell.creating_folder {
                                 if ui.key_pressed(cpui::Key::Escape) {
                                     shell.creating_folder = false;
@@ -1384,6 +1430,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 });
                             }
                         }
+                        let mut file_menu_trigger: Option<(cpui::Response, String, bool, String)> = None;
                         for (name, is_dir, full, depth) in &flat {
                             // File row: h24, pl 8, gap 4, chevron 10,
                             // icon 14, name 12px.
@@ -1437,9 +1484,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             });
                                         ui.tooltip(&mresp, "更多操作");
                                         crate::components::settings_pages::ptr(ui, &mresp);
-                                        if mresp.clicked() {
-                                            shell.open_file(full);
-                                        }
+                                        if inner_resp.hovered() { file_menu_trigger = Some((mresp, full.clone(), *is_dir, name.clone())); }
                                     });
                             }
                             });
@@ -1452,6 +1497,44 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 // handleOpenFile: right-panel file tab.
                                 shell.open_file(full);
                             }
+                        }
+                        if let Some((trigger, full, is_dir, name)) = file_menu_trigger.take() {
+                            // buildFileMenuItems (FileExplorer.tsx:176)
+                            ui.dropdown_menu(&trigger).children(|ui| {
+                                if ui.menu_item("将路径插入聊天").clicked() {
+                                    let cwd = shell.files_cwd();
+                                    let rel = full.strip_prefix(&format!("{cwd}/")).unwrap_or(&full).to_string();
+                                    shell.input.push_str(&format!("@{rel} "));
+                                }
+                                if ui.menu_item("复制绝对路径").clicked() {
+                                    if let Ok(mut child) = std::process::Command::new("xclip").args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
+                                        use std::io::Write;
+                                        if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(full.as_bytes()); }
+                                    }
+                                }
+                                if !is_dir && ui.menu_item("下载").clicked() {
+                                    let home = std::env::var("HOME").unwrap_or_default();
+                                    let dest = format!("{home}/Downloads/{name}");
+                                    match std::fs::copy(&full, &dest) {
+                                        Ok(_) => shell.file_notice = format!("已下载到 {dest}"),
+                                        Err(e) => shell.file_notice = format!("下载失败：{e}"),
+                                    }
+                                }
+                                if ui.menu_item("在文件管理器中显示").clicked() {
+                                    let parent = std::path::Path::new(&full).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| full.clone());
+                                    let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
+                                }
+                                if ui.menu_item("重命名").clicked() {
+                                    shell.file_rename = Some((full.clone(), name.clone()));
+                                }
+                                if is_dir && ui.menu_item("新建文件夹").clicked() {
+                                    shell.creating_folder = true;
+                                    shell.new_folder_name.clear();
+                                }
+                                if ui.menu_item("删除…").clicked() {
+                                    shell.file_delete_confirm = Some(full.clone());
+                                }
+                            });
                         }
                         });
                         });

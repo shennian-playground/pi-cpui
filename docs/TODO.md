@@ -3,10 +3,7 @@
 规则：只留没做的真功能/真差距；做完直接删行，不勾选留尸。2026-12-29 晚逐项对代码审计：调试面板本体、返回键、FileViewer、斜杠面板、icons 原 path、worktree、minimap 高亮等已落地，旧措辞已清。
 
 ## 真没做（代码缺口）
-- [ ] 逻辑接真审计：各按钮状态/禁用条件/错误反馈逐个对 pi-web 源码（压缩已接：isCompacting/停止/结果+错误横幅；其余待逐个查）
-- [ ] 移动端触摸行按钮 32（--row-button）：侧栏行内按钮现 24/28，未按触摸档放大
 - [ ] 安全区 inset（env(safe-area-inset-*) 无对应实现；桌面端无刘海，真机才验）
-- [ ] 文件打开 target 页行跳转 / sourceSessionId（非 chip 入口，代码无此逻辑）
 - [ ] 调试面板剩余差距：FreshnessCells notches、BadgeRun、RunChips、容器宽度 <=1239 布局切换、持有者列语义
 - [ ] 原生 select 下拉菜单（现自绘 select_box 近似，未与 web 原生核对）
 - [ ] 侧栏行虚拟化（windowing，代码无）

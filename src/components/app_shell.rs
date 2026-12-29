@@ -2210,7 +2210,11 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                 let comment = trimmed.starts_with("//") || trimmed.starts_with('#')
                     || trimmed.starts_with("/*") || trimmed.starts_with('*');
                 let content_w = (panel_w - 1 - 48 - 16).max(20);
-                ui.row().w(panel_w - 1).min_h(21).items_start().children(|ui| {
+                let target = shell.file_target_lines
+                    .is_some_and(|(a, b)| index + 1 >= a && index + 1 <= b);
+                let row = ui.row().w(panel_w - 1).min_h(21).items_start();
+                let row = if target { row.bg(c(theme::SELECTED())) } else { row };
+                row.children(|ui| {
                     ui.row().w(48).h(21).items_center().justify_end().pr(8)
                         .bg(c(theme::PANEL())).border_r(1, c(theme::BORDER()))
                         .children(|ui| {

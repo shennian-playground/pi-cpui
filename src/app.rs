@@ -157,6 +157,8 @@ pub struct Shell {
     pub search_query: String,
     pub sound_on: bool,
     pub gui_notice: Option<(String, std::time::Instant)>,
+    /// File link target lines (file-links.ts FileLinkTarget.lines).
+    pub file_target_lines: Option<(usize, usize)>,
     /// useAgentSession isCompacting/compactError/compactResult.
     pub is_compacting: bool,
     pub compact_error: Option<String>,
@@ -334,6 +336,7 @@ impl Default for Shell {
             search_query: String::new(),
             sound_on,
             gui_notice: None,
+            file_target_lines: None,
             is_compacting: false,
             compact_error: None,
             compact_result: None,
@@ -1898,6 +1901,10 @@ impl Shell {
     /// file-kind default (Markdown/HTML/table/image open as Preview, code as
     /// Source).
     pub fn open_file_mode(&mut self, path: &str, mode_hint: Option<&str>) {
+        // File link target: `:42`, `:42:7`, `:10-20`, `#L42` suffixes
+        // (lib/file-links.ts LINE_SUFFIX / LINE_FRAGMENT).
+        let (path, target) = split_file_link_target(path);
+        self.file_target_lines = target;
         let path = path.replace('\\', "/");
         if !self.file_tabs.contains(&path) {
             self.file_tabs.push(path.clone());
@@ -2326,4 +2333,44 @@ fn settings_value_json(value: &crate::lib::codemode_settings::SettingsValue) -> 
 pub fn compact_result_text(before: f64, after: f64) -> String {
     let fmt = |n: f64| if n >= 1000.0 { format!("{:.1}k", n / 1000.0) } else { format!("{}", n as i64) };
     format!("已压缩 {} -> {} tokens (节省 {})", fmt(before), fmt(after), fmt((before - after).max(0.0)))
+}
+
+
+/// Split a file link's line target off its path.
+pub fn split_file_link_target(path: &str) -> (String, Option<(usize, usize)>) {
+    if let Some((base, frag)) = path.rsplit_once('#') {
+        let frag = frag.trim_start_matches(['L', 'l']);
+        let mut parts = frag.splitn(2, '-');
+        if let Some(start) = parts.next().and_then(|v| v.parse::<usize>().ok()) {
+            if start >= 1 {
+                let end = parts.next()
+                    .map(|v| v.trim_start_matches(['L', 'l']))
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .filter(|e| *e > start)
+                    .unwrap_or(start);
+                return (base.to_string(), Some((start, end)));
+            }
+        }
+    }
+    // :42 / :42:7 / :10-20 at the end (but not a Windows drive).
+    if let Some(idx) = path.rfind(':') {
+        if idx > 1 {
+            let tail = &path[idx + 1..];
+            let (start_s, rest) = match tail.find([':', '-']) {
+                Some(i) => (&tail[..i], Some(&tail[i..])),
+                None => (tail, None),
+            };
+            if let Ok(start) = start_s.parse::<usize>() {
+                if start >= 1 {
+                    let end = rest
+                        .and_then(|r| r.strip_prefix('-'))
+                        .and_then(|v| v.parse::<usize>().ok())
+                        .filter(|e| *e > start)
+                        .unwrap_or(start);
+                    return (path[..idx].to_string(), Some((start, end)));
+                }
+            }
+        }
+    }
+    (path.to_string(), None)
 }

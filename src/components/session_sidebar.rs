@@ -225,6 +225,10 @@ pub const ROW_ML: i32 = 6;
 pub const ROW_MR: i32 = 10;
 pub const ROW_RADIUS: i32 = 7;
 pub const ROW_H: i32 = 28;
+/// Touch rows (globals.css @media max-width 640 / pointer coarse):
+/// --row-height 44, --row-button 32.
+pub fn row_h(mobile: bool) -> i32 { if mobile { 44 } else { ROW_H } }
+pub fn row_btn(mobile: bool) -> i32 { if mobile { 32 } else { 24 } }
 
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
@@ -552,7 +556,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                         let (_, header) = ui
                         .row()
-                        .h(ROW_H)
+                        .h(row_h(lay.mobile))
                         .w((lay.sidebar_w - 16).max(0))
                         .ml(ROW_ML)
                         .mr(ROW_MR)
@@ -730,10 +734,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // selected bg + accent bar 3x14 at the left edge.
                         let mut row_response: Option<cpui::Response> = None;
                         let (_, response) = ui
-                            .stack().h(ROW_H).w_fill().ml(ROW_ML).mr(ROW_MR)
+                            .stack().h(row_h(lay.mobile)).w_fill().ml(ROW_ML).mr(ROW_MR)
                             .children_with_response(|ui| {
                                 let (_, inner) = ui.row()
-                                    .h(ROW_H)
+                                    .h(row_h(lay.mobile))
                                     .w((lay.sidebar_w - 16).max(0))
                                     .pl(20)
                                     .pr(4)
@@ -790,7 +794,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             .bg(c(if selected { theme::SELECTED() } else { theme::HOVER() }))
                                             .children(|ui| {
                                                 if hovered {
-                                                    let (_, aresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                                    let (_, aresp) = ui.row().w(row_btn(lay.mobile)).h(row_btn(lay.mobile)).items_center().justify_center().rounded(6)
                                                         .hover(|s| s.bg(c(theme::SELECTED())))
                                                         .children_with_response(|ui| {
                                                             crate::icons::draw(ui, crate::icons::WebIcon::Archive, 14.0, c(theme::DIM()));
@@ -801,7 +805,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                         shell.archive_session(&path);
                                                     }
                                                 }
-                                                let (_, mresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                                let (_, mresp) = ui.row().w(row_btn(lay.mobile)).h(row_btn(lay.mobile)).items_center().justify_center().rounded(6)
                                                     .hover(|s| s.bg(c(theme::SELECTED())))
                                                     .children_with_response(|ui| {
                                                         crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 14.0, c(theme::DIM()));
@@ -844,7 +848,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if group.rows.len() > limit {
                         let (_, more) = ui
                             .row()
-                            .h(ROW_H)
+                            .h(row_h(lay.mobile))
                             .w_fill()
                             .ml(ROW_ML)
                             .mr(ROW_MR)
@@ -1494,7 +1498,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.row().absolute().left((inner_resp.rect().w as i32 - 52).max(0)).top(0).h(24).gap(0).items_center()
                                     .bg(c(theme::HOVER()))
                                     .children(|ui| {
-                                        let (_, aresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                        let (_, aresp) = ui.row().w(row_btn(lay.mobile)).h(row_btn(lay.mobile)).items_center().justify_center().rounded(6)
                                             .hover(|s| s.bg(c(theme::SELECTED())))
                                             .children_with_response(|ui| {
                                                 ui.text("@").text_size(13).text_color(c(theme::DIM()));
@@ -1504,7 +1508,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         if aresp.clicked() {
                                             shell.input.push_str(&format!("@{full} "));
                                         }
-                                        let (_, mresp) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                        let (_, mresp) = ui.row().w(row_btn(lay.mobile)).h(row_btn(lay.mobile)).items_center().justify_center().rounded(6)
                                             .hover(|s| s.bg(c(theme::SELECTED())))
                                             .children_with_response(|ui| {
                                                 crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 14.0, c(theme::DIM()));

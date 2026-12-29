@@ -236,7 +236,7 @@ thread_local! {
 }
 
 pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
-    ROW_BUDGET.with(|b| b.set(300));
+    ROW_BUDGET.with(|b| b.set(120));
     let lay = layout(ui, shell);
     if lay.sidebar_w == 0 {
         return;
@@ -480,6 +480,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                 });
             }
+            let __st = std::time::Instant::now();
             let (_, sessions_resp) = ui.scroll().w_fill().h(sessions_h).children_with_response(|ui| {
                 ui.column().h(8).children(|_| {});
                 if searching {
@@ -1065,6 +1066,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             let changes_count = change_rows.len();
             if changes_count == 0 { shell.changes_open = false; }
             let mut upload_key: Option<cpui::Response> = None;
+            crate::frame_log::section("sb_sessions", __st.elapsed());
+            let __ft = std::time::Instant::now();
             let (_, files_panel_resp) = ui.column().w_fill().h(files_h).children_with_response(|ui| {
                 ui.separator();
                 // Section toggle takes the row's remainder, then the seven
@@ -1581,6 +1584,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 }
             });
+            crate::frame_log::section("sb_files", __ft.elapsed());
             crate::geom::record("files_panel", files_panel_resp.rect());
 
             // Bottom row (AppShell): padding 8, three flex-1 keys h32

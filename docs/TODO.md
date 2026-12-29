@@ -20,11 +20,8 @@
 - [ ] 项目设置阴影拒绝+提示（.pi/settings.json 遮蔽全局时）
 
 ## 功能接线
-- [ ] tool preset 菜单选择真接 pi（现只记状态）
-- [ ] thinking 菜单 availableThinkingLevels 过滤（现全 8 项）
 - [ ] thinking 星标点击真写全局 defaultThinkingLevel 桌面点验（隔离配置）
 - [ ] hero 项目选择器 worktree（分支）按钮；切项目 draft/model 带过去与 web 对齐
-- [ ] DirectoryPicker 上次自定义目录跨重启记忆（saveLastCustomCwd）
 - [ ] 回合文件 chips：失败 write/edit 排除（is_error 穿过 Message）、apply_patch 文件、按扩展名文件图标
 - [ ] 文件打开 modeHint diff / target 页行跳转 / sourceSessionId（非 chip 入口）
 - [ ] MCP OAuth 真授权人验（端点已通）

@@ -412,6 +412,15 @@ mod history_tests {
 }
 
 /// `provider/model` from a `get_state` response.
+/// (provider, id) of the live model from a get_state response.
+pub fn model_ref_from_state(line: &str) -> Option<(String, String)> {
+    let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
+    let model = field(&root, "data").and_then(|data| field(data, "model"))?;
+    let provider = text_of(field(model, "provider"));
+    let id = text_of(field(model, "id"));
+    if provider.is_empty() || id.is_empty() { None } else { Some((provider, id)) }
+}
+
 pub fn model_label_from_state(line: &str) -> Option<String> {
     let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
     let model = field(&root, "data").and_then(|data| field(data, "model"))?;

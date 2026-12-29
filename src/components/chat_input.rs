@@ -584,11 +584,37 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             &format!("{}/.pi/settings.json", shell.files_cwd()));
                         let saved_default = project_level.clone()
                             .or_else(|| read_level(&format!("{agent}/settings.json")));
+
+                        // availableThinkingLevels (getSupportedThinkingLevels):
+                        // reasoning=false -> [off]; map nulls excluded;
+                        // xhigh/max only when the map defines them non-null.
+                        let available: Option<Vec<&str>> = (|| {
+                            let text = std::fs::read_to_string(format!("{agent}/models.json")).ok()?;
+                            let root: serde_json::Value = serde_json::from_str(&text).ok()?;
+                            let models = root.get("providers")?.get(&shell.model_provider)?.get("models")?.as_array()?;
+                            let m = models.iter().find(|m| m.get("id").and_then(|v| v.as_str()) == Some(shell.model_id.as_str()))?;
+                            if m.get("reasoning").and_then(|v| v.as_bool()) == Some(false) {
+                                return Some(vec!["off"]);
+                            }
+                            let map = m.get("thinkingLevelMap");
+                            let mut out = Vec::new();
+                            for lvl in ["off", "minimal", "low", "medium", "high", "xhigh", "max"] {
+                                let mapped = map.and_then(|mp| mp.get(lvl));
+                                let ok = match mapped {
+                                    Some(serde_json::Value::Null) => false,
+                                    Some(_) => true,
+                                    None => lvl != "xhigh" && lvl != "max",
+                                };
+                                if ok { out.push(lvl); }
+                            }
+                            Some(out)
+                        })();
+                        let rows = 1 + available.as_ref().map_or(7, |a| a.len()) as i32;
                         let mut save_default: Option<&str> = None;
                         let mut pick: Option<&str> = None;
                         if shell.thinking_menu_just_opened {
                             shell.thinking_menu_just_opened = false;
-                        } else if menu_outside_clicked(ui, think_btn.rect().w as i32 - 210, -246, 210, 240) {
+                        } else if menu_outside_clicked(ui, think_btn.rect().w as i32 - 210, -(rows * 30 + 6), 210, rows * 30) {
                             shell.thinking_menu_open = false;
                         }
                         ui.column().absolute().right(0).bottom(38).w(210).rounded(8)
@@ -596,6 +622,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .shadow(16, -4, cpui::Color::hex(0x000000).alpha(0.10))
                             .children(|ui| {
                                 for (level, desc) in [("auto","使用 pi 默认设置"),("off","关闭推理"),("minimal","最低限度推理"),("low","低强度推理"),("medium","中等强度推理"),("high","高强度推理"),("xhigh","极高强度推理"),("max","最大强度推理")] {
+                                    if level != "auto" { if let Some(a) = &available { if !a.contains(&level) { continue; } } }
                                     let active = shell.thinking_level == level;
                                     let is_default = saved_default.as_deref() == Some(level);
                                     let row = ui.row().w_fill().h(30).pl(12).pr(6).gap(8).items_center();
@@ -740,7 +767,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         ui.text(desc).text_size(11).text_color(c(theme::DIM()));
                                     });
                                     crate::components::settings_pages::ptr(ui, &resp);
-                                    if resp.clicked() { shell.tool_menu_open = false; shell.tool_preset = preset.to_string(); }
+                                    if resp.clicked() { shell.tool_menu_open = false; shell.set_tool_preset(preset); }
                                 }
                             });
                     }

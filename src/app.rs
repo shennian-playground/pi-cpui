@@ -74,6 +74,8 @@ pub struct Shell {
     pub groups: Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>,
     pub pending_switch: bool,
     pub model_label: String,
+    pub model_provider: String,
+    pub model_id: String,
     pub stats: Option<(f64, u64, u64, u64, u64, f64)>, // percent, window, input, output, cache_read, cost
     pub thinking_level: String,
     pub tool_preset: String,
@@ -191,6 +193,8 @@ impl Default for Shell {
             groups,
             pending_switch: false,
             model_label: String::new(),
+            model_provider: String::new(),
+            model_id: String::new(),
             stats: None,
             thinking_level: String::new(),
             tool_preset: "configured".to_string(),
@@ -379,6 +383,12 @@ impl Shell {
         self.dir_picker_create_open = false;
         self.dir_picker_new_name.clear();
         self.dir_picker_create_error = None;
+        if self.dir_picker_last.is_empty() {
+            // loadLastCustomCwd: persisted across restarts.
+            if let Some(v) = self.cfg.texts.get("pi-web:last-custom-cwd") {
+                self.dir_picker_last = v.clone();
+            }
+        }
         let start = if self.dir_picker_last.is_empty() {
             std::env::var("HOME").unwrap_or_else(|_| "/".to_string())
         } else {
@@ -544,6 +554,29 @@ impl Shell {
         }
     }
 
+    /// handleToolPresetChange: preset label -> toolNames (lib/tool-presets);
+    /// configured omits toolNames so the session follows settings defaults.
+    pub fn set_tool_preset(&mut self, preset: &str) {
+        self.tool_preset = preset.to_string();
+        if let Some(agent) = &self.agent {
+            let names: Option<&[&str]> = match preset {
+                "configured" => None,
+                "chat-only" => Some(&[]),
+                "read-only" => Some(&["read", "grep", "find", "ls"]),
+                "full" => Some(&["bash", "read", "edit", "write", "grep", "find", "ls"]),
+                _ => Some(&["read", "bash", "edit", "write"]),
+            };
+            let fields = match names {
+                None => String::new(),
+                Some(names) => format!(
+                    "\"toolNames\":[{}]",
+                    names.iter().map(|n| crate::lib::builtin_extensions::json_string(n)).collect::<Vec<_>>().join(",")
+                ),
+            };
+            let _ = agent.send_command("set_tools", &fields);
+        }
+    }
+
     pub fn set_thinking(&mut self, level: &str) {
         if let Some(agent) = &self.agent {
             let fields = format!("\"level\":{}", crate::lib::builtin_extensions::json_string(level));
@@ -659,6 +692,10 @@ impl Shell {
                         continue;
                     }
                     if line.contains("\"command\":\"get_state\"") {
+                        if let Some((provider, id)) = crate::lib::pi_rpc_events::model_ref_from_state(line) {
+                            self.model_provider = provider;
+                            self.model_id = id;
+                        }
                         if let Some(label) = crate::lib::pi_rpc_events::model_label_from_state(line) {
                             self.model_label = label;
                         }

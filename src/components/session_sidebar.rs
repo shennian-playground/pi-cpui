@@ -826,7 +826,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .rounded(ROW_RADIUS)
                             .hover(|s| s.bg(c(theme::HOVER())))
                             .children_with_response(|ui| {
-                                ui.text(&format!("显示更多（还有 {}）", group.rows.len() - limit))
+                                ui.text(&format!("显示更多 · {}", group.rows.len() - limit))
                                     .text_size(12)
                                     .text_color(c(theme::DIM()));
                             });

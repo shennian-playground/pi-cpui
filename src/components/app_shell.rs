@@ -2111,7 +2111,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                                         });
                                         let content_w = (panel_w - 1 - 3 - 48 - 24 - 8).max(20);
                                         let body = if line.text.is_empty() { " ".to_string() } else { line.text.clone() };
-                                        let t = ui.text(body).w(content_w).text_size(13).mono()
+                                        let t = ui.text(body).w(content_w).text_size(super::long_lived_ui_tab::FONT_PX as i32).mono()
                                             .line_height(20.8).text_color(c(theme::TEXT()));
                                         if !wrap { t.truncate(); }
                                     });

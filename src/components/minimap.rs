@@ -14,7 +14,7 @@ pub const MINIMAP_PADDING_Y: f32 = 12.0;
 pub const MINIMAP_GAP: f32 = 18.0;
 pub const MINIMAP_DOT_COUNT: usize = 14;
 pub const MINIMAP_DOT_SIZE: f32 = 6.0;
-pub const MINIMAP_LOCK_SIZE: f32 = 16.0;
+pub const MINIMAP_LOCK_SIZE: f32 = super::mobile_minimap::MOBILE_MINIMAP_ICON_SIZE;
 
 pub fn minimap_visible(window_width: f32) -> bool {
     window_width >= MINIMAP_MIN_WINDOW_WIDTH
@@ -439,7 +439,7 @@ pub fn mobile_minimap_panel(
                     let (_, close) = ui.row().w(44).h(44).items_center().justify_center()
                         .hover(|s| s.bg(c(theme::HOVER())))
                         .children_with_response(|ui| {
-                            crate::icons::draw(ui, crate::icons::WebIcon::CloseX, 16.0, c(theme::MUTED()));
+                            crate::icons::draw(ui, crate::icons::WebIcon::CloseX, super::image_preview::PREVIEW_CLOSE_ICON_SIZE, c(theme::MUTED()));
                         });
                     crate::ui::tooltip(ui, &close, "关闭目录");
                     if close.clicked() {

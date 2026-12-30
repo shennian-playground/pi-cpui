@@ -63,3 +63,6 @@
 - [x] settings_ui.rs — LIST_ACTION_ICON_SIZE 接 ui banner 图标。
 - [x] session_search.rs — session_search_shows_results 接搜索开关。
 - [x] sidebar_toast.rs — DEFAULT_TOAST_DURATION_MS 接 TOAST_DURATION_MS。
+- [x] mobile_minimap.rs — MOBILE_MINIMAP_ICON_SIZE 接 minimap 锁。
+- [x] image_preview.rs — PREVIEW_CLOSE_ICON_SIZE 接关闭图标。
+- [x] long_lived_ui_tab.rs — FONT_PX 接源码行字号。

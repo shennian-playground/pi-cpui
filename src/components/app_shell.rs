@@ -822,6 +822,7 @@ pub fn agent_tab_label(tab: &AgentTabView, side_title: Option<&str>) -> String {
 
 pub const SIDE_TABS_KEY_PREFIX: &str = super::side_tab_state::SIDE_TABS_KEY_PREFIX;
 pub const SESSION_CHAT_RETRY_MS: u64 = super::session_chat_panel::RETRY_MS;
+pub const WEB_CARD_MODULE_CACHE_MS: u64 = super::web_card_frame::WEB_CARD_MODULE_CACHE_MS;
 pub fn long_lived_tab_label(tab: &LongLivedTabView, t: Translate) -> String {
     if tab.label.is_empty() {
         t("chat.extensionPanel", &[])

@@ -74,3 +74,5 @@
 - [x] worktree_create_form.rs — worktree_can_submit 接创建表单。
 - [x] session_chat_panel.rs — RETRY_MS 接右栏。
 - [x] new_session_context_bar.rs — picker_props 接 composer。
+- [x] project_trust_dialog.rs — MCP_LISTING_TIMEOUT_MS 接 MCP 详情（信任对话框本体待新页）。
+- [x] web_card_frame.rs — WEB_CARD_MODULE_CACHE_MS 接右栏（web 卡片本体无原生 DOM，待扩展页）。

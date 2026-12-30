@@ -769,6 +769,7 @@ fn probe_url(url: &str) -> String {
     }
 }
 
+pub const MCP_LISTING_TIMEOUT_MS: u64 = super::project_trust_dialog::MCP_LISTING_TIMEOUT_MS;
 pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     if cfg.sel("MCP") == 0 {
         // Web codemode detail (browser probe): intro, 模式 select,

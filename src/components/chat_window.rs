@@ -2252,17 +2252,31 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     shell.expanded_turns.insert(user_idx);
                 }
             }
+            // The waiting/queued lines sit in the same centred
+            // content column as the messages and composer (same
+            // pl/pr + spacer wrapper); bare rows here pinned them
+            // to the chat column's left edge, half under the sidebar.
             if waiting || streaming {
-                ui.row().gap(8).items_center().children(|ui| {
-                    ui.spinner();
-                    ui.text(if waiting { "正在等待模型…" } else { "正在运行…" })
-                        .text_color(c(theme::DIM()));
+                ui.row().w_fill().pl(16).pr(pad_r).children(|ui| {
+                    ui.spacer();
+                    ui.row().w(lay.content_w).gap(8).items_center().children(|ui| {
+                        ui.spinner();
+                        ui.text(if waiting { "正在等待模型…" } else { "正在运行…" })
+                            .text_color(c(theme::DIM()));
+                    });
+                    ui.spacer();
                 });
             }
             if queued > 0 {
-                ui.text(format_args!("排队后续消息 {queued} 条"))
-                    .text_size(12)
-                    .text_color(c(theme::DIM()));
+                ui.row().w_fill().pl(16).pr(pad_r).children(|ui| {
+                    ui.spacer();
+                    ui.column().w(lay.content_w).children(|ui| {
+                        ui.text(format_args!("排队后续消息 {queued} 条"))
+                            .text_size(12)
+                            .text_color(c(theme::DIM()));
+                    });
+                    ui.spacer();
+                });
             }
             { let __t = std::time::Instant::now(); composer(shell, ui); crate::frame_log::section("composer", __t.elapsed()); }
             if messages.is_empty() {

@@ -59,3 +59,4 @@
 - [x] provider_icon.rs — provider_icon_label/font_size/badge 接 provider 行。
 - [x] model_context_window.rs — model_context_invalid 接字段校验提示。
 - [x] tab_bar.rs — TAB_PADDING/GAP/ICON/FONT/CLOSE 接右栏标签条。
+- [x] entry_label.rs — ENTRY_LABEL_PADDING_X/FONT_SIZE 接消息操作标签。

@@ -4252,8 +4252,8 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
             ui.spacer();
             if hovered {
                 for label in ["\u{590d}\u{5236}", "\u{21a9} \u{4ece}\u{6b64}\u{5904}\u{7f16}\u{8f91}", "\u{2387} \u{65b0}\u{4f1a}\u{8bdd}"] {
-                    let (_, r) = ui.row().px(8).h(22).items_center().children_with_response(|ui| {
-                        ui.text(label).text_size(11).text_color(c(theme::DIM()));
+                    let (_, r) = ui.row().px(super::entry_label::ENTRY_LABEL_PADDING_X as i32).h(22).items_center().children_with_response(|ui| {
+                        ui.text(label).text_size(super::entry_label::ENTRY_LABEL_FONT_SIZE as i32).text_color(c(theme::DIM()));
                     });
                     if r.clicked() && label.starts_with('\u{590d}') {
                         let text = normalized.clone();

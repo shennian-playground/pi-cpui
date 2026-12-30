@@ -88,9 +88,8 @@ fn settings_snapshot_baseline() {
     std::env::set_var("PI_CPUI_AGENT_DIR", "/tmp/pi-cpui-test-agent");
     let mut harness = Harness::with(Setup::new().size(1280, 800), Shell::default());
     harness.settle();
-    if harness.find(Role::Button, "设置").is_some() {
-        harness.click(Role::Button, "设置");
-        harness.settle();
-    }
+    harness.app.sidebar_panel = Some("设置");
+    harness.settle();
+    assert!(harness.all(Role::Label).len() > 10);
     harness.assert_snapshot("settings-1280x800");
 }

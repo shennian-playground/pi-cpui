@@ -4193,7 +4193,7 @@ fn session_copy_button(ui: &mut Ui<'_>, field: crate::components::app_shell::Ses
         .items_center().justify_center().children_with_response(|ui| {
         crate::icons::draw(ui,
             if copied { crate::icons::WebIcon::Check } else { crate::icons::WebIcon::Copy },
-            12.0, c(if copied { theme::ACCENT() } else { theme::DIM() }));
+            super::get_started::CHECK_ICON_SIZE, c(if copied { theme::ACCENT() } else { theme::DIM() }));
     });
     if resp.clicked() {
         crate::clipboard::copy_text(value.to_string());

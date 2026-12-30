@@ -54,3 +54,4 @@
 - [x] thinking_icon.rs — THINKING_ICON_SIZE 接灯泡。
 - [x] ansi_text.rs — split_reverse_video 接文本块。
 - [x] font_settings.rs — FONT_SETTINGS_ICON_* 接刷新图标。
+- [x] get_started.rs — CHECK_ICON_SIZE 接复制对勾。

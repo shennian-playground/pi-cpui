@@ -1716,61 +1716,10 @@ fn list_json_text(value: Option<&crate::lib::codemode_settings::SettingsValue>) 
 pub fn scan_session_list_std(sessions_dir: &str) -> Vec<SessionListRow> {
     let mut rows = Vec::new();
     for path in enumerate_session_files_std(sessions_dir) {
-        let Ok(lines) = crate::lib::session_reader::read_bounded_lines_std(&path, 256 * 1024, 40)
-        else {
+        let fp = file_fingerprint_std(&path);
+        let Some((id, cwd, title, hidden)) = session_head_std(&path, fp) else {
             continue;
         };
-        let mut id = String::new();
-        let mut cwd = String::new();
-        let mut title = String::new();
-        let mut hidden = false;
-        for line in &lines {
-            let Ok(entry) = crate::lib::global_settings_file::parse_json_value(line) else {
-                continue;
-            };
-            match list_json_text(list_json_field(&entry, "type")).as_str() {
-                "session" => {
-                    id = list_json_text(list_json_field(&entry, "id"));
-                    cwd = list_json_text(list_json_field(&entry, "cwd"));
-                }
-                "message" if title.is_empty() => {
-                    if let Some(message) = list_json_field(&entry, "message") {
-                        if list_json_text(list_json_field(message, "role")) == "user" {
-                            title = match list_json_field(message, "content") {
-                                Some(crate::lib::codemode_settings::SettingsValue::String(
-                                    text,
-                                )) => text.clone(),
-                                Some(crate::lib::codemode_settings::SettingsValue::Array(
-                                    blocks,
-                                )) => blocks
-                                    .iter()
-                                    .filter(|block| {
-                                        list_json_text(list_json_field(block, "type")) == "text"
-                                    })
-                                    .map(|block| list_json_text(list_json_field(block, "text")))
-                                    .collect::<Vec<_>>()
-                                    .join(""),
-                                _ => String::new(),
-                            };
-                        }
-                    }
-                }
-                "custom" => {
-                    let custom = list_json_text(list_json_field(&entry, "customType"));
-                    if custom == "pi-web:subagent" || custom.starts_with("pi-web:side") {
-                        hidden = true;
-                    }
-                }
-                _ => {}
-            }
-            if !id.is_empty() && !title.is_empty() {
-                break;
-            }
-        }
-        if id.is_empty() {
-            continue;
-        }
-        let fp = file_fingerprint_std(&path);
         let modified_ms = fp.map(|f| f.mtime_ms).unwrap_or(0.0);
         // pi-web sessionRowTitle: the session's name (latest session_info
         // entry) wins over the first-message title, which is cut to
@@ -1793,6 +1742,101 @@ pub fn scan_session_list_std(sessions_dir: &str) -> Vec<SessionListRow> {
     }
     rows.sort_by(|a, b| b.modified_ms.partial_cmp(&a.modified_ms).unwrap_or(std::cmp::Ordering::Equal));
     rows
+}
+
+/// Session head (id/cwd/first-message title/hidden): append-only
+/// files never change their head, so a persisted cache keyed by path
+/// (invalidated only when the file shrinks) skips the bounded head
+/// read + JSON parse on cold start (53 files measured ~90ms).
+fn session_head_std(path: &str, fp: Option<Fingerprint>) -> Option<(String, String, String, bool)> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    type Head = (u64, String, String, String, bool);
+    fn cache_path() -> String {
+        format!("{}/pi-cpui-session-heads.txt", crate::agent_dir())
+    }
+    fn esc(s: &str) -> String {
+        s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
+    }
+    fn unesc(s: &str) -> String {
+        s.replace("\\t", "\t").replace("\\n", "\n").replace("\\\\", "\\")
+    }
+    static CACHE: OnceLock<Mutex<HashMap<String, Head>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| {
+        let mut map = HashMap::new();
+        if let Ok(text) = std::fs::read_to_string(cache_path()) {
+            for line in text.lines() {
+                let f: Vec<&str> = line.split('\t').collect();
+                if f.len() == 6 {
+                    if let Ok(size) = f[1].parse::<u64>() {
+                        map.insert(f[0].to_string(), (size, unesc(f[2]), unesc(f[3]), unesc(f[4]), f[5] == "1"));
+                    }
+                }
+            }
+        }
+        Mutex::new(map)
+    });
+    if let (Some(fp), Ok(map)) = (fp, cache.lock()) {
+        if let Some((size, id, cwd, title, hidden)) = map.get(path) {
+            if fp.size >= *size && !id.is_empty() {
+                return Some((id.clone(), cwd.clone(), title.clone(), *hidden));
+            }
+        }
+    }
+    let lines = crate::lib::session_reader::read_bounded_lines_std(path, 256 * 1024, 40).ok()?;
+    let mut id = String::new();
+    let mut cwd = String::new();
+    let mut title = String::new();
+    let mut hidden = false;
+    for line in &lines {
+        let Ok(entry) = crate::lib::global_settings_file::parse_json_value(line) else {
+            continue;
+        };
+        match list_json_text(list_json_field(&entry, "type")).as_str() {
+            "session" => {
+                id = list_json_text(list_json_field(&entry, "id"));
+                cwd = list_json_text(list_json_field(&entry, "cwd"));
+            }
+            "message" if title.is_empty() => {
+                if let Some(message) = list_json_field(&entry, "message") {
+                    if list_json_text(list_json_field(message, "role")) == "user" {
+                        title = match list_json_field(message, "content") {
+                            Some(crate::lib::codemode_settings::SettingsValue::String(text)) => text.clone(),
+                            Some(crate::lib::codemode_settings::SettingsValue::Array(blocks)) => blocks
+                                .iter()
+                                .filter(|block| list_json_text(list_json_field(block, "type")) == "text")
+                                .map(|block| list_json_text(list_json_field(block, "text")))
+                                .collect::<Vec<_>>()
+                                .join(""),
+                            _ => String::new(),
+                        };
+                    }
+                }
+            }
+            "custom" => {
+                let custom = list_json_text(list_json_field(&entry, "customType"));
+                if custom == "pi-web:subagent" || custom.starts_with("pi-web:side") {
+                    hidden = true;
+                }
+            }
+            _ => {}
+        }
+        if !id.is_empty() && !title.is_empty() {
+            break;
+        }
+    }
+    if id.is_empty() {
+        return None;
+    }
+    if let (Some(fp), Ok(mut map)) = (fp, cache.lock()) {
+        map.insert(path.to_string(), (fp.size, id.clone(), cwd.clone(), title.clone(), hidden));
+        let mut out = String::new();
+        for (p, (size, i, c, t, h)) in map.iter() {
+            out.push_str(&format!("{p}\t{size}\t{}\t{}\t{}\t{}\n", esc(i), esc(c), esc(t), u8::from(*h)));
+        }
+        let _ = std::fs::write(cache_path(), out);
+    }
+    Some((id, cwd, title, hidden))
 }
 
 /// Latest `session_info` name in a session file. The entry can sit

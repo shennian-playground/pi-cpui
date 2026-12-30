@@ -17,3 +17,23 @@ fn sidebar_scroll_frame_time() {
     times.sort();
     eprintln!("scroll frame median={:?} p90={:?} max={:?}", times[15], times[27], times[29]);
 }
+
+#[test]
+fn chat_scroll_frame_time() {
+    let mut shell = Shell::default();
+    let body = "# 标题\n\n一段中文 markdown 文本，带 **粗体** 和 `inline code`，用来测排版。\n\n- 列表一\n- 列表二\n\n```rust\nfn main() { println!(\"hi\"); }\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
+    shell.messages = (0..60)
+        .map(|i| pi_cpui::model::Message::assistant(&format!("{body}\n第 {i} 条")))
+        .collect();
+    let mut harness = Harness::with(Setup::new().size(1600, 1000), shell);
+    harness.scroll_at((900.0, 500.0), 0.0, 120.0);
+    let mut times = Vec::new();
+    for i in 0..30 {
+        let dy = if i % 2 == 0 { 240.0 } else { -240.0 };
+        let t = Instant::now();
+        harness.scroll_at((900.0, 500.0), 0.0, dy);
+        times.push(t.elapsed());
+    }
+    times.sort();
+    eprintln!("chat scroll frame median={:?} p90={:?} max={:?}", times[15], times[27], times[29]);
+}

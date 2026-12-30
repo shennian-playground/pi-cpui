@@ -1854,8 +1854,10 @@ fn hero_project_panel(shell: &mut Shell, ui: &mut Ui<'_>, origin: (i32, i32)) {
 }
 
 pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
+    let __t0 = std::time::Instant::now();
     let lay = layout(ui, shell);
     let messages = shell.messages.clone();
+    crate::frame_log::section("chat_clone", __t0.elapsed());
     let waiting = shell.waiting();
     let streaming = shell.streaming();
     let queued = shell.queue.len();
@@ -2172,6 +2174,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     i = end;
                 }
             }
+            crate::frame_log::section("chat_drows", __t0.elapsed());
             let win_len = drows.len();
             let fold_toggled_cell = std::cell::RefCell::new(Vec::new());
             let open_file_cell = std::cell::RefCell::new(Vec::new());

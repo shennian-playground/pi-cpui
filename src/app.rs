@@ -30,6 +30,9 @@ pub struct TabAgent {
 pub struct Shell {
     pub selected: usize,
     pub input: String,
+    /// draft-store: per-session composer draft (value + images),
+    /// keyed by session path ("" = new-session composer).
+    pub drafts: std::collections::HashMap<String, (String, Vec<(String, String)>)>,
     pub input_history: Vec<String>,
     pub history_open: bool,
     pub history_index: usize,
@@ -229,7 +232,7 @@ impl Default for Shell {
         let sound_on = cfg.values.get("sound-enabled").map(|v| *v > 0.5).unwrap_or(true);
         Self {
             selected: 2, // muse1, as in the target screenshot
-            input: String::new(),
+            input: String::new(), drafts: std::collections::HashMap::new(),
             input_history: Vec::new(),
             history_open: false,
             history_index: 0,
@@ -911,6 +914,21 @@ impl Shell {
 
     pub fn select_session(&mut self, path: &str) {
         crate::lib::running_poll::clear_unread(path);
+        // draftKey swap (ChatInput): save the outgoing draft under its
+        // session, restore the incoming session's draft.
+        if self.selected_path != path {
+            let old_key = std::mem::take(&mut self.selected_path);
+            let draft = (std::mem::take(&mut self.input), std::mem::take(&mut self.attached_images));
+            if draft.0.is_empty() && draft.1.is_empty() {
+                self.drafts.remove(&old_key);
+            } else {
+                self.drafts.insert(old_key, draft);
+            }
+            if let Some((value, images)) = self.drafts.remove(path) {
+                self.input = value;
+                self.attached_images = images;
+            }
+        }
         self.selected_path = path.to_string();
         self.session_stats = None;
         self.agent_commands.clear();

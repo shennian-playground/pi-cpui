@@ -13,7 +13,7 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
-    User { text: String, timestamp_ms: u64 },
+    User { text: String, timestamp_ms: u64, image: String },
     Assistant { duration_ms: u64, text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
     Tool {
         image: String,
@@ -253,8 +253,9 @@ impl ConversationState {
                 match text_of(field(message, "role")).as_str() {
                     "user" => {
                         let text = message_text(message);
-                        if !text.is_empty() {
-                            self.rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message) });
+                        let image = message_images(message);
+                        if !text.is_empty() || !image.is_empty() {
+                            self.rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message), image });
                         }
                     }
                     "assistant" => {
@@ -431,7 +432,7 @@ mod pi_rpc_events_tests {
         apply(&mut state, "{\"type\":\"agent_settled\",\"aborted\":false}");
         assert!(state.settled && !state.agent_running);
         assert_eq!(state.rows.len(), 3);
-        assert_eq!(state.rows[0], ConversationRow::User { text: "run the tool".into(), timestamp_ms: 0 });
+        assert_eq!(state.rows[0], ConversationRow::User { text: "run the tool".into(), timestamp_ms: 0, image: String::new() });
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
@@ -702,14 +703,34 @@ fn result_diff_text(message: &SettingsValue) -> String {
     String::new()
 }
 
+
+/// Image blocks of a message, base64 newline-joined (imageSrc inline
+/// data; URL-sourced images have no inline bytes to draw).
+fn message_images(message: &SettingsValue) -> String {
+    let mut out = String::new();
+    if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
+        for block in blocks {
+            if text_of(field(block, "type")) == "image" {
+                let data = text_of(field(block, "data"));
+                if !data.is_empty() {
+                    if !out.is_empty() { out.push('\n'); }
+                    out.push_str(&data);
+                }
+            }
+        }
+    }
+    out
+}
+
 fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
     let mut rows = Vec::new();
     for message in messages {
         match text_of(field(message, "role")).as_str() {
             "user" => {
                 let text = message_text(message);
-                if !text.is_empty() {
-                    rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message) });
+                let image = message_images(message);
+                if !text.is_empty() || !image.is_empty() {
+                    rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message), image });
                 }
             }
             "assistant" => {

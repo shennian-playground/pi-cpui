@@ -528,7 +528,7 @@ fn draw_slash_palette(
 
 pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
-    let streaming = shell.stream.is_some();
+    let streaming = shell.streaming();
     let stacked = stacks_composer_layout(false, lay.mobile, streaming);
     // @container (max-width:480px) hides only the run labels;
     // the send label always shows.
@@ -1264,6 +1264,18 @@ crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else 
                         crate::components::settings_pages::ptr(ui, &compact_btn); if compact_btn.clicked() {
                             if compacting { shell.abort_compaction(); } else { shell.compact(); }
                         }
+                    }
+                    if streaming {
+                        // ChatInput bottom bar: red stop while streaming.
+                        let (_, stop_btn) = ui.row().h(32).px(12).gap(5).rounded(9)
+                            .items_center().border(1, c(theme::DANGER()))
+                            .bg(c(if theme::is_dark() { 0x2a1717 } else { 0xfdf0f0 }))
+                            .children_with_response(|ui| {
+                                ui.row().w(6).h(6).rounded(1).bg(c(0xef4444)).children(|_| {});
+                                ui.text("停止").text_size(12).font_bold().text_color(c(theme::DANGER()));
+                            });
+                        crate::components::settings_pages::ptr(ui, &stop_btn);
+                        if stop_btn.clicked() { shell.stop(); }
                     }
                     let (_, sound_btn) = ui.row().w(32).h(32).rounded(9)
                         .items_center().justify_center()

@@ -3961,7 +3961,7 @@ pub fn thinking_default_expanded() -> bool {
 pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64, details_text: &str, cost_text: &str) -> (bool, Option<String>) {
     match role {
         Role::User => {
-            user_bubble(ui, text, false, timestamp_ms, content_w);
+            user_bubble(ui, text, false, timestamp_ms, content_w, image_b64);
             (false, None)
         }
         Role::Assistant => {
@@ -4229,7 +4229,7 @@ fn copy_to_clipboard(text: String) {
 }
 
 /// The user's bubble: its text, `\r\n` normalized, in the user's own box.
-fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64, content_w: i32) {
+fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64, content_w: i32, image_b64: &str) {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     let (_, hover_resp) = ui.column().w_fill().children_with_response(|ui| {
     ui.row().w_fill().children(|ui| {
@@ -4248,7 +4248,47 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
                 theme::USER_BG()
             }))
             .max_w(content_w * 85 / 100) // maxWidth 85%
-            .children(|ui| markdown::render(ui, &normalized));
+            .children(|ui| {
+                // imageBlocks: flex wrap gap 6, each max 240x240 contain,
+                // radius 6, border rgba(59,130,246,0.15); gap 8 to text.
+                let imgs: Vec<&str> = image_b64.split('\n').filter(|i| !i.is_empty()).collect();
+                if !imgs.is_empty() {
+                    let avail = (content_w * 85 / 100 - 24).max(60);
+                    let mut row_w = 0i32;
+                    let mut rows: Vec<Vec<(&'static cpui::Bitmap, i32, i32)>> = vec![Vec::new()];
+                    for img in imgs {
+                        if let Some(bmp) = decode_image_cached(img) {
+                            let (bw, bh) = (bmp.size().0 as i32, bmp.size().1 as i32);
+                            if bw <= 0 || bh <= 0 { continue; }
+                            let scale = (240.0 / bw as f32).min(240.0 / bh as f32).min(1.0);
+                            let w = ((bw as f32 * scale) as i32).min(avail).max(1);
+                            let h = (bh * w / bw).max(1);
+                            if row_w > 0 && row_w + 6 + w > avail {
+                                rows.push(Vec::new());
+                                row_w = 0;
+                            }
+                            if row_w > 0 { row_w += 6; }
+                            row_w += w;
+                            rows.last_mut().unwrap().push((bmp, w, h));
+                        }
+                    }
+                    ui.column().gap(6).mb(if normalized.trim().is_empty() { 0 } else { 8 }).children(|ui| {
+                        for row in rows {
+                            if row.is_empty() { continue; }
+                            ui.row().gap(6).items_start().children(|ui| {
+                                for (bmp, w, h) in row {
+                                    ui.column().border(1, c(0x2c3a51)).rounded(6).children(|ui| {
+                                        ui.image(bmp).size(w, h).response();
+                                    });
+                                }
+                            });
+                        }
+                    });
+                }
+                if !normalized.trim().is_empty() {
+                    markdown::render(ui, &normalized);
+                }
+            });
     });
     // Bottom row: the actions row's height (22, web y94.8..116.8),
     // timestamp right 10px dim, marginTop 3.
@@ -4810,8 +4850,13 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                     }
                     // PairedResult: output pre on bg, divider above.
                     let empty = tool_output.trim().is_empty() || tool_output.trim() == "(no output)";
+                    // PairedResult: divider + bg-subtle frame, pre bg maxH
+                    // 400 overflow auto — the scroll box keeps its own
+                    // border so the output area reads as a box.
+                    ui.column().w_fill().border_t(1, c(theme::TOOL_BORDER()))
+                        .bg(c(theme::PANEL())).px(8).py(8).children(|ui| {
                     ui.scroll().w_fill().max_h(400).children(|ui| {
-                    ui.column().w_fill().px(10).py(8).border_t(1, c(theme::TOOL_BORDER()))
+                    ui.column().w_fill().px(10).py(8).border(1, c(theme::BORDER())).rounded(6)
                         .bg(c(theme::BG())).children(|ui| {
                             if empty {
                                 ui.text("(无输出)").mono().text_size(12).text_color(c(theme::DIM()));
@@ -4823,6 +4868,7 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                                 }
                             }
                         });
+                    });
                     });
                 }
             }

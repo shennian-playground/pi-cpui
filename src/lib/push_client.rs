@@ -116,11 +116,14 @@ pub fn url_base64_to_bytes(base64_string: &str) -> Vec<u8> {
 
 fn base64_decode(text: &str) -> Vec<u8> {
     use base64::Engine;
-    let mut padded = text.to_string();
-    while padded.len() % 4 != 0 { padded.push('='); }
-    base64::engine::general_purpose::STANDARD
-        .decode(padded)
-        .unwrap_or_default()
+    // Forgiving like atob: unpadded input and non-zero trailing bits.
+    let engine = base64::engine::GeneralPurpose::new(
+        &base64::alphabet::STANDARD,
+        base64::engine::general_purpose::GeneralPurposeConfig::new()
+            .with_decode_allow_trailing_bits(true)
+            .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
+    );
+    engine.decode(text).unwrap_or_default()
 }
 
 /// The padding rule alone, for the tests: `"=".repeat((4 - len % 4) % 4)`.

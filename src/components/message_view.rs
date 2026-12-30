@@ -4018,8 +4018,23 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                             });
                         });
                         if expanded && !text.trim().is_empty() {
-                            ui.column().pt(6).children(|ui| {
+                            ui.column().pt(6).gap(4).children(|ui| {
                                 markdown::render(ui, text);
+                                for (title, marker) in [("修改文件", "modified"), ("读取文件", "read")] {
+                                    let files: Vec<&str> = text.lines()
+                                        .skip_while(|l| !l.contains(title) && !l.to_lowercase().contains(marker))
+                                        .skip(1)
+                                        .take_while(|l| l.trim_start().starts_with('-') || l.trim_start().starts_with('*'))
+                                        .map(|l| l.trim().trim_start_matches(['-', '*', ' ']).trim_matches('`'))
+                                        .filter(|l| !l.is_empty())
+                                        .collect();
+                                    if !files.is_empty() {
+                                        ui.text(format!("{title} ({})", files.len())).text_size(12).font_semibold().text_color(c(theme::MUTED()));
+                                        for f in files {
+                                            ui.text(f).text_size(11).mono().text_color(c(theme::DIM()));
+                                        }
+                                    }
+                                }
                             });
                         }
                     });
@@ -4047,6 +4062,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                 if input_tokens > 0 { parts.push(format!("\u{2191}{}", format_notice_tokens(input_tokens as f64))); }
                 if output_tokens > 0 { parts.push(format!("\u{2193}{}", format_notice_tokens(output_tokens as f64))); }
                 if cache_read > 0 { parts.push(format!("R{}", format_notice_tokens(cache_read as f64))); }
+                if duration_ms > 0 { parts.push(format!("\u{b7} {}", format_turn_duration(duration_ms as f64))); }
                 if !parts.is_empty() {
                     ui.row().w_fill().mt(4).gap(7).items_center().children(|ui| {
                         ui.text(parts.join("   ")).text_size(11).text_color(c(theme::DIM()));
@@ -4333,6 +4349,9 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
         }
         if cache_read > 0 {
             parts.push(format!("R{}", format_notice_tokens(cache_read as f64)));
+        }
+        if duration_ms > 0 {
+            parts.push(format!("\u{b7} {}", format_turn_duration(duration_ms as f64)));
         }
         ui.row().w_fill().mt(4).gap(7).items_center().children(|ui| {
             if !parts.is_empty() {

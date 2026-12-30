@@ -385,14 +385,15 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         !id8.is_empty()
                             && snap.awaiting.iter().any(|id| id == &r.id || id.starts_with(&id8))
                     },
-                    unread: shell.tab_agents.iter().any(|t| t.path == r.path && t.unread)
+                    unread: r.path != shell.selected_path
+                        && (shell.tab_agents.iter().any(|t| t.path == r.path && t.unread)
                         || {
                             let id8: String = r.id.chars().take(8).collect();
                             !id8.is_empty()
                                 && crate::lib::running_poll::unread_ids()
                                     .iter()
                                     .any(|id| id == &r.id || id.starts_with(&id8))
-                        },
+                        }),
                 })
                 .collect();
             // Pinned first within the group, activity order otherwise

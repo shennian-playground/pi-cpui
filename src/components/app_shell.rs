@@ -1861,7 +1861,8 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
     let language = file_language(path);
     let kind = viewer_kind(path);
     let is_image = kind == ViewerKind::Image;
-    let has_preview = is_image || (!binary && language == "markdown");
+    let is_delimited = !binary && (path.ends_with(".csv") || path.ends_with(".tsv"));
+    let has_preview = is_image || (!binary && language == "markdown") || is_delimited;
     let diff_patch = if binary { None } else { file_diff_cached(&cwd, path) };
     let mut modes: Vec<&str> = vec!["source"];
     if has_preview { modes.push("preview"); }
@@ -2140,6 +2141,39 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                     ui.text("图片无法预览").text_size(12).text_color(c(theme::DIM()));
                 });
             }
+        } else if is_delimited {
+            // DelimitedTable preview (delimited_table_comp translation).
+            use crate::components::delimited_table_comp as dt;
+            let data = dt::parse_delimited_table(&text, path, true);
+            let widths = dt::measure_column_widths(&data.columns, &data.rows);
+            ui.scroll().w(panel_w - 1).h_fill().children(|ui| {
+                ui.column().w(panel_w - 1).children(|ui| {
+                    let render_row = |ui: &mut Ui<'_>, cells: &[String], line: usize, header: bool| {
+                        ui.row().h(dt::ROW_HEIGHT as i32).items_center()
+                            .border_b(1, c(theme::BORDER()))
+                            .bg(c(if header { theme::PANEL() } else { theme::BG() }))
+                            .children(|ui| {
+                                ui.row().w(dt::GUTTER_WIDTH as i32).justify_end().pr(8)
+                                    .children(|ui| {
+                                        ui.text(dt::gutter_text(line)).text_size(11).mono()
+                                            .text_color(c(theme::DIM()));
+                                    });
+                                for (i, cell) in cells.iter().enumerate() {
+                                    let w = widths.get(i).copied().unwrap_or(dt::MIN_COLUMN_WIDTH) as i32;
+                                    ui.row().w(w).px(8).children(|ui| {
+                                        let tx = ui.text(cell.clone()).text_size(12).truncate()
+                                            .text_color(c(theme::TEXT()));
+                                        if header { tx.font_semibold(); }
+                                    });
+                                }
+                            });
+                    };
+                    render_row(ui, &data.columns, data.header_line, true);
+                    for (i, row) in data.rows.iter().take(500).enumerate() {
+                        render_row(ui, row, data.row_lines.get(i).copied().unwrap_or(i + 2), false);
+                    }
+                });
+            });
         } else {
             ui.scroll().w(panel_w - 1).h_fill().children(|ui| {
                 ui.column().w(panel_w - 1).px(32).py(24).children(|ui| {

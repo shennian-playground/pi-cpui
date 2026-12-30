@@ -31,3 +31,6 @@
   接 theme/minimap（原手写 36/12/48/50 核对一致）。
 - [x] settings_panel.rs — SettingsSection 值接 section 持久化读写。
   PROJECT_SECTIONS 禁用规则待 tab 渲染接 cwd 时用。
+- [x] delimited_table_comp.rs — csv/tsv 预览表接文件查看器
+  （parse_delimited_table/measure_column_widths/ROW_HEIGHT/GUTTER_WIDTH）。
+- [x] plugins_config.rs — status_color 状态点 + SUMMARY_SEPARATOR 接插件页。

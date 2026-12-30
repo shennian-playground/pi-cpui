@@ -578,6 +578,18 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     ui.column().w_fill().gap(16).children(|ui| {
         let (_, dh) = ui.row().w_fill().h(28).gap(12).items_center().children_with_response(|ui| {
             scope_tag(ui, "全局", false);
+            // status_color (plugins_config translation): loaded accent,
+            // disabled dim.
+            let status = if cfg.toggle(&format!("plugin:{name}:enabled"), true) {
+                "loaded"
+            } else { "disabled" };
+            let dot = match super::plugins_config::status_color(status) {
+                "var(--accent)" => theme::ACCENT(),
+                "var(--warning)" => theme::AMBER(),
+                "var(--danger)" => theme::DANGER(),
+                _ => theme::DIM(),
+            };
+            ui.column().w(7).h(7).rounded(4).bg(c(dot)).children(|_| {});
             ui.text(name.clone()).text_size(14).font_semibold().truncate()
                 .text_color(c(theme::TEXT()));
             ui.spacer();
@@ -591,7 +603,9 @@ pub fn plugins_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
         });
         crate::geom::record("cfg_detail_header", dh.rect());
         for (label, value, mono) in [
-            ("状态", "已加载".to_string(), false),
+            ("状态", if cfg.toggle(&format!("plugin:{name}:enabled"), true) {
+                "已加载".to_string()
+            } else { "已禁用".to_string() }, false),
             ("安装路径", path, true),
         ] {
             ui.row().w_fill().gap(14).items_start().children(|ui| {
@@ -918,7 +932,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
 
 pub fn footer_summary(section: &str) -> Option<String> {
     match section {
-        "插件" => Some(format!("{}扩展 · 0技能 · 0提示词 · 0主题", extensions_list().len())),
+        "插件" => Some(format!("{}扩展{}0技能{}0提示词{}0主题", extensions_list().len(), super::plugins_config::SUMMARY_SEPARATOR, super::plugins_config::SUMMARY_SEPARATOR, super::plugins_config::SUMMARY_SEPARATOR)),
         "MCP" => {
             let servers = mcp_servers();
             let on = servers.iter().filter(|s| s.enabled).count();

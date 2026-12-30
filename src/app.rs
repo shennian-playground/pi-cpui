@@ -415,8 +415,8 @@ fn spawn_agent_cwd_with(
 pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
     rows.iter()
         .map(|row| match row {
-            ConversationRow::User { text, timestamp_ms } => Message { role: Role::User, text: text.clone(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0 },
-            ConversationRow::Assistant { text, model, output_tokens, input_tokens, cache_read, timestamp_ms, thinking, duration_ms, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, input_tokens: *input_tokens, cache_read: *cache_read, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: thinking.clone(), model: model.clone(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: *duration_ms },
+            ConversationRow::User { text, timestamp_ms } => Message { role: Role::User, text: text.clone(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0, details_text: String::new(), cost_text: String::new() },
+            ConversationRow::Assistant { text, model, output_tokens, input_tokens, cache_read, timestamp_ms, thinking, duration_ms, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, input_tokens: *input_tokens, cache_read: *cache_read, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: thinking.clone(), model: model.clone(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: *duration_ms, details_text: String::new(), cost_text: String::new() },
             ConversationRow::Tool {
                 image,
                 model,
@@ -457,8 +457,10 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 tokens_before: 0,
                 body_text: body_text.clone(),
                 duration_ms: 0,
+                details_text: String::new(),
+                cost_text: String::new(),
             },
-            ConversationRow::Compaction { summary, tokens_before, timestamp_ms } => Message {
+            ConversationRow::Compaction { summary, tokens_before, timestamp_ms, cost_text } => Message {
                 role: Role::Compaction,
                 text: summary.clone(),
                 output_tokens: 0,
@@ -475,8 +477,10 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 tokens_before: *tokens_before,
                 body_text: String::new(),
                 duration_ms: 0,
+                details_text: String::new(),
+                cost_text: cost_text.clone(),
             },
-            ConversationRow::Custom { custom_type, text, timestamp_ms } => Message {
+            ConversationRow::Custom { custom_type, text, timestamp_ms, details_text } => Message {
                 role: Role::Custom,
                 text: text.clone(),
                 output_tokens: 0,
@@ -493,6 +497,8 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 tokens_before: 0,
                 body_text: String::new(),
                 duration_ms: 0,
+                details_text: details_text.clone(),
+                cost_text: String::new(),
             },
         })
         .collect()

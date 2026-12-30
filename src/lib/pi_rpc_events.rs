@@ -38,8 +38,8 @@ pub enum ConversationRow {
         diff_text: String,
         body_text: String,
     },
-    Compaction { summary: String, tokens_before: u64, timestamp_ms: u64 },
-    Custom { custom_type: String, text: String, timestamp_ms: u64 },
+    Compaction { summary: String, tokens_before: u64, timestamp_ms: u64, cost_text: String },
+    Custom { custom_type: String, text: String, timestamp_ms: u64, details_text: String },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -288,6 +288,9 @@ impl ConversationState {
                             });
                         }
                     }
+                    "custom" => {
+                        if let Some(row) = custom_row(message) { self.rows.push(row); }
+                    }
                     _ => {}
                 }
             }
@@ -367,12 +370,27 @@ impl ConversationState {
                         started_ms,
                         patch_text,
                         written_files,
+                        name,
+                        args_text,
                         ..
                     } = row
                     {
                         if *tool_call_id == id {
+                            if name == "codemode" {
+                                let encoded = codemode_args_text(result.and_then(|r| field(r, "details")));
+                                if !encoded.is_empty() { *args_text = encoded; }
+                            }
                             if !output.is_empty() {
                                 *current = output;
+                                if name == "codemode" {
+                                    let mut lines = current.lines();
+                                    if let (Some(first), Some(second), Some(third)) = (lines.next(), lines.next(), lines.next()) {
+                                        if (first == "Script completed" || first == "Script failed")
+                                            && second.starts_with("Wall time ") && third == "Output:" {
+                                            *current = lines.collect::<Vec<_>>().join("\n");
+                                        }
+                                    }
+                                }
                             }
                             if event_type == "tool_execution_end" {
                                 *running = false;
@@ -460,13 +478,52 @@ pub fn rows_from_session_file_tail(path: &str, tail: usize) -> (Vec<Conversation
     let mut messages = Vec::new();
     for line in text.lines() {
         let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
-        if text_of(field(&root, "type")) == "message" {
-            if let Some(message) = field(&root, "message") { messages.push(message.clone()); }
-        }
+        if let Some(message) = entry_message(&root) { messages.push(message); }
     }
     let has_more = messages.len() > tail;
     if has_more { messages.drain(..messages.len() - tail); }
     (rows_from_messages(&messages), has_more)
+}
+
+
+/// One session-file entry as a display message (message / branch_summary /
+/// custom_message / compaction), details and usage carried through.
+fn entry_message(root: &SettingsValue) -> Option<SettingsValue> {
+    match text_of(field(root, "type")).as_str() {
+        "message" => field(root, "message").cloned(),
+        "branch_summary" => {
+            let summary = text_of(field(root, "summary"));
+            if summary.is_empty() { return None; }
+            let mut map = std::collections::BTreeMap::new();
+            map.insert("role".to_string(), SettingsValue::String("user".into()));
+            map.insert("content".to_string(), SettingsValue::String(format!(
+                "*The conversation briefly explored another branch and returned with this summary:*
+
+{summary}")));
+            map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(root, "timestamp"))) as f64));
+            Some(SettingsValue::Object(map))
+        }
+        "custom_message" => {
+            if field(root, "display") == Some(&SettingsValue::Bool(false)) { return None; }
+            let mut map = std::collections::BTreeMap::new();
+            map.insert("role".to_string(), SettingsValue::String("custom".into()));
+            map.insert("customType".to_string(), SettingsValue::String(text_of(field(root, "customType"))));
+            if let Some(v) = field(root, "content") { map.insert("content".to_string(), v.clone()); }
+            if let Some(v) = field(root, "details") { map.insert("details".to_string(), v.clone()); }
+            map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(root, "timestamp"))) as f64));
+            Some(SettingsValue::Object(map))
+        }
+        "compaction" => {
+            let mut map = std::collections::BTreeMap::new();
+            map.insert("role".to_string(), SettingsValue::String("compaction".into()));
+            map.insert("summary".to_string(), SettingsValue::String(text_of(field(root, "summary"))));
+            if let Some(v) = field(root, "tokensBefore") { map.insert("tokensBefore".to_string(), v.clone()); }
+            if let Some(v) = field(root, "usage") { map.insert("usage".to_string(), v.clone()); }
+            map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(root, "timestamp"))) as f64));
+            Some(SettingsValue::Object(map))
+        }
+        _ => None,
+    }
 }
 
 pub fn rows_from_session_file(path: &str) -> Vec<ConversationRow> {
@@ -474,47 +531,94 @@ pub fn rows_from_session_file(path: &str) -> Vec<ConversationRow> {
     let mut messages = Vec::new();
     for line in text.lines() {
         let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
-        match text_of(field(&root, "type")).as_str() {
-            "message" => {
-                if let Some(message) = field(&root, "message") {
-                    messages.push(message.clone());
-                }
-            }
-            "branch_summary" => {
-                let summary = text_of(field(&root, "summary"));
-                if !summary.is_empty() {
-                    let mut map = std::collections::BTreeMap::new();
-                    map.insert("role".to_string(), SettingsValue::String("user".into()));
-                    map.insert("content".to_string(), SettingsValue::String(format!(
-                        "*The conversation briefly explored another branch and returned with this summary:*\n\n{summary}")));
-                    map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(&root, "timestamp"))) as f64));
-                    messages.push(SettingsValue::Object(map));
-                }
-            }
-            "custom_message" => {
-                if field(&root, "display") != Some(&SettingsValue::Bool(false)) {
-                    let mut map = std::collections::BTreeMap::new();
-                    map.insert("role".to_string(), SettingsValue::String("custom".into()));
-                    map.insert("customType".to_string(), SettingsValue::String(text_of(field(&root, "customType"))));
-                    if let Some(v) = field(&root, "content") { map.insert("content".to_string(), v.clone()); }
-                    map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(&root, "timestamp"))) as f64));
-                    messages.push(SettingsValue::Object(map));
-                }
-            }
-            "compaction" => {
-                let mut map = std::collections::BTreeMap::new();
-                map.insert("role".to_string(), SettingsValue::String("compaction".into()));
-                map.insert("summary".to_string(), SettingsValue::String(text_of(field(&root, "summary"))));
-                if let Some(v) = field(&root, "tokensBefore") {
-                    map.insert("tokensBefore".to_string(), v.clone());
-                }
-                map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(&root, "timestamp"))) as f64));
-                messages.push(SettingsValue::Object(map));
-            }
-            _ => {}
-        }
+        if let Some(message) = entry_message(&root) { messages.push(message); }
     }
     rows_from_messages(&messages)
+}
+
+
+/// `safeJson`: JSON.stringify(value, null, 2) for a details value.
+fn pretty_value(value: &SettingsValue, indent: usize) -> String {
+    let pad = "  ".repeat(indent);
+    let child = "  ".repeat(indent + 1);
+    match value {
+        SettingsValue::Object(map) if !map.is_empty() => {
+            let body = map.iter().map(|(k, v)| format!("{child}{}: {}", crate::lib::builtin_extensions::json_string(k), pretty_value(v, indent + 1))).collect::<Vec<_>>().join(",\n");
+            format!("{{\n{body}\n{pad}}}")
+        }
+        SettingsValue::Array(items) if !items.is_empty() => {
+            let body = items.iter().map(|v| format!("{child}{}", pretty_value(v, indent + 1))).collect::<Vec<_>>().join(",\n");
+            format!("[\n{body}\n{pad}]")
+        }
+        SettingsValue::String(s) => crate::lib::builtin_extensions::json_string(s),
+        SettingsValue::Number(n) => if n.fract() == 0.0 { format!("{}", *n as i64) } else { format!("{n}") },
+        SettingsValue::Bool(b) => b.to_string(),
+        _ => "null".to_string(),
+    }
+}
+
+/// transcriptNotice.compactionCost from compaction usage
+/// (lib/transcript-notices-server.ts summaryCostNotice): tokens are
+/// input+output+cacheRead+cacheWrite, cost suffix from a cent up.
+fn compaction_cost_text(usage: Option<&SettingsValue>) -> String {
+    let Some(usage) = usage else { return String::new() };
+    let num = |k: &str| match field(usage, k) { Some(SettingsValue::Number(n)) if n.is_finite() => *n, _ => 0.0 };
+    let tokens = num("input") + num("output") + num("cacheRead") + num("cacheWrite");
+    if tokens <= 0.0 { return String::new(); }
+    let cost = field(usage, "cost").and_then(|c| field(c, "total"));
+    let suffix = match cost { Some(SettingsValue::Number(c)) if *c >= 0.01 => format!("（约 ${c:.2}）"), _ => String::new() };
+    format!("本次压缩计费 {} Token{suffix}", crate::lib::transcript_notices::format_notice_tokens(tokens))
+}
+
+/// A custom-role message as a row: hidden (display:false) shows nothing,
+/// customType compaction is the compaction card, else CustomMessageView.
+fn custom_row(message: &SettingsValue) -> Option<ConversationRow> {
+    if field(message, "display") == Some(&SettingsValue::Bool(false)) { return None; }
+    let custom_type = text_of(field(message, "customType"));
+    if custom_type == "compaction" {
+        let details = field(message, "details");
+        return Some(ConversationRow::Compaction {
+            summary: message_text(message),
+            tokens_before: match details.and_then(|d| field(d, "tokensBefore")) { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 },
+            timestamp_ms: timestamp_ms(message),
+            cost_text: compaction_cost_text(field(message, "usage")),
+        });
+    }
+    Some(ConversationRow::Custom {
+        custom_type,
+        text: message_text(message),
+        timestamp_ms: timestamp_ms(message),
+        details_text: field(message, "details").map(|d| pretty_value(d, 0)).unwrap_or_default(),
+    })
+}
+
+/// CodemodeCallList rows encoded for the card: omitted/total header lines
+/// marked with \u{1}, then name/args/status/durationMs/cost/error per call
+/// (components/CodemodeToolView.tsx; lib/codemode-view.ts codemodeCalls).
+fn codemode_args_text(details: Option<&SettingsValue>) -> String {
+    let Some(details) = details else { return String::new() };
+    let clean = |s: String| s.replace(['\t', '\n', '\r'], " ");
+    let mut lines = Vec::new();
+    if let Some(SettingsValue::Number(n)) = field(details, "omittedCalls") {
+        if *n > 0.0 { lines.push(format!("\u{1}omitted\t{}", n.floor() as u64)); }
+    }
+    let mut priced: Vec<f64> = Vec::new();
+    if let Some(SettingsValue::Array(calls)) = field(details, "calls") {
+        for call in calls {
+            let name = text_of(field(call, "name"));
+            if name.is_empty() { continue; }
+            let status = text_of(field(call, "status"));
+            let status = if ["running", "ok", "error", "cancelled"].contains(&status.as_str()) { status } else { "ok".to_string() };
+            let dur = match field(call, "durationMs") { Some(SettingsValue::Number(n)) => format!("{n}"), _ => String::new() };
+            let cost = match field(call, "cost") { Some(SettingsValue::Number(n)) if *n > 0.0 => { priced.push(*n); format!("{n}") }, _ => String::new() };
+            lines.push(format!("{}\t{}\t{status}\t{dur}\t{cost}\t{}", clean(name), clean(text_of(field(call, "args"))), clean(text_of(field(call, "error")))));
+        }
+    }
+    if priced.len() > 1 {
+        lines.push(format!("\u{1}total\t{}", priced.iter().sum::<f64>()));
+    }
+    if lines.iter().all(|l| l.starts_with('\u{1}')) { return String::new(); }
+    lines.join("\n")
 }
 
 fn tool_body_text(name: &str, args: Option<&SettingsValue>) -> String {
@@ -677,20 +781,8 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                         }
                     }
                     if name == "codemode" {
-                        if let Some(SettingsValue::Array(calls)) = field(message, "details").and_then(|d| field(d, "calls")) {
-                            let mut rows = Vec::new();
-                            for call in calls {
-                                let call_name = text_of(field(call, "name"));
-                                if call_name.is_empty() { continue; }
-                                let status = text_of(field(call, "status"));
-                                let dur = match field(call, "durationMs") {
-                                    Some(SettingsValue::Number(n)) => format!(" {:.1}s", n / 1000.0),
-                                    _ => String::new(),
-                                };
-                                rows.push(format!("{call_name}\t{}{}", text_of(field(call, "args")), if status.is_empty() || status == "ok" { dur } else { format!(" {status}{dur}") }));
-                            }
-                            if !rows.is_empty() { *args_text = rows.join("\n"); }
-                        }
+                        let encoded = codemode_args_text(field(message, "details"));
+                        if !encoded.is_empty() { *args_text = encoded; }
                     }
                     let result_diff = result_diff_text(message);
                     if !result_diff.is_empty() { *diff_text = result_diff; }
@@ -723,7 +815,11 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                         _ => 0,
                     },
                     timestamp_ms: timestamp_ms(message),
+                    cost_text: compaction_cost_text(field(message, "usage")),
                 });
+            }
+            "custom" => {
+                if let Some(row) = custom_row(message) { rows.push(row); }
             }
             _ => {}
         }
@@ -748,6 +844,17 @@ mod history_tests {
         let line = r#"{"id":"9","type":"response","command":"get_messages","success":true,"data":{"messages":[{"role":"assistant","content":[{"type":"toolCall","id":"c1","name":"apply_patch","arguments":{"input":"*** Begin Patch\n*** Update File: old.ts\n*** Move to: new.ts\n*** End Patch"}}]},{"role":"toolResult","toolCallId":"c1","content":[{"type":"text","text":"patch failed"}],"details":{"result":{"failures":[{"filePath":"old.ts","message":"boom"}]}},"isError":false}]}}"#;
         let rows = rows_from_get_messages(line);
         assert!(matches!(&rows[0], ConversationRow::Tool { written_files, .. } if written_files.is_empty()));
+    }
+
+
+    #[test]
+    fn custom_compaction_and_codemode_rows_are_wired() {
+        let line = r#"{"id":"9","type":"response","command":"get_messages","success":true,"data":{"messages":[{"role":"custom","customType":"note","content":"hi","details":{"a":1},"timestamp":1000},{"role":"custom","customType":"hidden","content":"x","display":false},{"role":"compaction","summary":"s","tokensBefore":5000,"usage":{"input":1000,"output":200,"cacheRead":300,"cacheWrite":0,"cost":{"total":0.05}},"timestamp":2000},{"role":"assistant","content":[{"type":"toolCall","id":"c1","name":"codemode","arguments":{"code":"x"}}]},{"role":"toolResult","toolCallId":"c1","content":[{"type":"text","text":"ok"}],"details":{"calls":[{"name":"read","args":"{}","status":"error","durationMs":1500,"cost":0.02,"error":"boom"},{"name":"grep","args":"y","status":"ok","cost":0.03}],"omittedCalls":7},"isError":false}]}}"#;
+        let rows = rows_from_get_messages(line);
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        assert!(matches!(&rows[0], ConversationRow::Custom { custom_type, details_text, .. } if custom_type == "note" && details_text.contains("\"a\": 1")));
+        assert!(matches!(&rows[1], ConversationRow::Compaction { cost_text, .. } if cost_text == "本次压缩计费 1.5k Token（约 $0.05）"), "{:?}", rows[1]);
+        assert!(matches!(&rows[2], ConversationRow::Tool { args_text, .. } if args_text.contains("omitted\t7") && args_text.contains("error") && args_text.contains("boom") && args_text.contains("total\t0.05")), "{:?}", rows[2]);
     }
 
     #[test]

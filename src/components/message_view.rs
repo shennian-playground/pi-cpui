@@ -2550,8 +2550,12 @@ pub fn format_codemode_duration(ms: Option<f64>) -> String {
 pub fn format_codemode_cost(cost: f64) -> String {
     if cost >= 0.01 {
         format!("${cost:.2}")
+    } else if cost > 0.0 {
+        // JS toPrecision(2): two significant digits, plain notation here.
+        let decimals = (1.0 - cost.log10().floor()) as usize;
+        format!("${cost:.decimals$}")
     } else {
-        format!("${cost:.2e}")
+        "$0.00".to_string()
     }
 }
 
@@ -3954,7 +3958,7 @@ pub fn thinking_default_expanded() -> bool {
     THINKING_DEFAULT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64) -> (bool, Option<String>) {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64, details_text: &str, cost_text: &str) -> (bool, Option<String>) {
     match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms, content_w);
@@ -3965,40 +3969,104 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
             (false, open)
         }
         Role::Custom => {
-            // CustomMessageView: expanded by default, chevron collapses.
+            // CustomMessageView: expanded by default, chevron collapses;
+            // details JSON behind 显示详情, copy + time on the row below.
             let title = if model_label.is_empty() { "extension".to_string() } else { model_label.to_string() };
             thread_local! {
                 static COLLAPSED: std::cell::RefCell<std::collections::HashSet<u64>> =
                     std::cell::RefCell::new(std::collections::HashSet::new());
+                static DETAILS_OPEN: std::cell::RefCell<std::collections::HashSet<u64>> =
+                    std::cell::RefCell::new(std::collections::HashSet::new());
+                static CUSTOM_HOVER: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
             }
-            let key = timestamp_ms ^ (title.len() as u64).wrapping_mul(0x9e3779b9);
+            let key = timestamp_ms ^ (title.len() as u64).wrapping_mul(0x9e3779b9) ^ (text.len() as u64).wrapping_mul(0x85ebca6b);
             let open = !COLLAPSED.with(|set| set.borrow().contains(&key));
-            let (_, resp) = ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
-                .bg(c(theme::BG())).children_with_response(|ui| {
-                    ui.row().w_fill().px(10).py(7).gap(8).items_center()
-                        .border_b(1, c(theme::BORDER())).bg(c(theme::PANEL()))
-                        .children(|ui| {
-                            ui.text(title).mono().text_size(11).font_bold()
-                                .text_color(c(theme::MUTED()));
-                            if !open {
-                                ui.text(text.lines().next().unwrap_or("")).text_size(11)
-                                    .truncate().text_color(c(theme::DIM()));
+            let details_open = DETAILS_OPEN.with(|set| set.borrow().contains(&key));
+            let hovered = CUSTOM_HOVER.with(|h| h.get()) == key;
+            let copy_target = if !text.is_empty() { text.to_string() } else { details_text.to_string() };
+            let mut header_clicked = false;
+            let mut copy_clicked = false;
+            let mut details_clicked = false;
+            let (_, card_resp) = ui.column().w_fill().children_with_response(|ui| {
+                ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
+                    .bg(c(theme::BG())).children(|ui| {
+                        let (_, hr) = ui.row().w_fill().px(10).py(7).gap(8).items_center()
+                            .border_b(if open { 1 } else { 0 }, c(theme::BORDER())).bg(c(theme::PANEL()))
+                            .children_with_response(|ui| {
+                                ui.text(title.clone()).mono().text_size(11).font_bold()
+                                    .text_color(c(theme::MUTED()));
+                                if !open && !text.is_empty() {
+                                    ui.column().w_fill().children(|ui| {
+                                        ui.text(custom_message_preview(text)).text_size(11)
+                                            .truncate().text_color(c(theme::DIM()));
+                                    });
+                                } else {
+                                    ui.spacer();
+                                }
+                                crate::icons::draw(ui, if open { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 10.0, c(theme::DIM()));
+                            });
+                        if hr.clicked() { header_clicked = true; }
+                        if open {
+                            ui.column().w_fill().px(9).py(6).children(|ui| {
+                                if text.is_empty() {
+                                    ui.text("无消息").text_size(12).text_color(c(theme::DIM()));
+                                } else {
+                                    markdown::render(ui, text);
+                                }
+                            });
+                            if !details_text.is_empty() && details_open {
+                                ui.scroll().w_fill().max_h(360).children(|ui| {
+                                    ui.column().w_fill().px(10).py(9).border_t(1, c(theme::BORDER()))
+                                        .bg(c(theme::BG())).children(|ui| {
+                                            for line in details_text.lines() {
+                                                ui.text(if line.is_empty() { " ".to_string() } else { line.to_string() })
+                                                    .mono().text_size(12).text_color(c(theme::MUTED()));
+                                            }
+                                        });
+                                });
                             }
-                            ui.spacer();
-                            crate::icons::draw(ui, if open { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 10.0, c(theme::DIM()));
+                        }
+                    });
+                // Row below: copy on hover, details toggle, time at the end
+                // (gap 8, marginTop 4; actions h22 padding 3px 8px, 11px dim).
+                ui.row().w_fill().mt(4).h(22).gap(8).items_center().children(|ui| {
+                    if !copy_target.is_empty() {
+                        let (_, r) = ui.row().px(8).h(22).items_center().children_with_response(|ui| {
+                            ui.text("复制").text_size(11)
+                                .text_color(c(theme::DIM()).alpha(if hovered { 1.0 } else { 0.0 }));
                         });
-                    if open {
-                        ui.column().w_fill().px(9).py(6).children(|ui| {
-                            markdown::render(ui, text);
+                        if r.clicked() && hovered { copy_clicked = true; }
+                    }
+                    if !details_text.is_empty() && open {
+                        let (_, r) = ui.row().px(8).h(22).items_center().children_with_response(|ui| {
+                            ui.text(if details_open { "隐藏详情" } else { "显示详情" }).text_size(11)
+                                .text_color(c(theme::DIM()));
                         });
+                        if r.clicked() { details_clicked = true; }
+                    }
+                    ui.spacer();
+                    if timestamp_ms > 0 {
+                        ui.text(format_message_time(timestamp_ms)).text_size(10)
+                            .text_color(c(theme::DIM()));
                     }
                 });
-            if resp.clicked() {
+            });
+            CUSTOM_HOVER.with(|h| {
+                if card_resp.hovered() { h.set(key); } else if h.get() == key { h.set(0); }
+            });
+            if header_clicked {
                 COLLAPSED.with(|set| {
                     let mut set = set.borrow_mut();
                     if !set.remove(&key) { set.insert(key); }
                 });
             }
+            if details_clicked {
+                DETAILS_OPEN.with(|set| {
+                    let mut set = set.borrow_mut();
+                    if !set.remove(&key) { set.insert(key); }
+                });
+            }
+            if copy_clicked { copy_to_clipboard(copy_target); }
             (false, None)
         }
         Role::Compaction => {
@@ -4027,8 +4095,16 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                                 ui.text("会话已压缩").text_size(15).font_bold()
                                     .text_color(c(theme::TEXT()));
                                 if tokens_before > 0 {
-                                    ui.text(format!("压缩前 {} Token", group_thousands(tokens_before as i64)))
-                                        .text_size(13).text_color(c(theme::MUTED()));
+                                    ui.column().pt(3).children(|ui| {
+                                        ui.text(format!("压缩前 {} Token", group_thousands(tokens_before as i64)))
+                                            .text_size(13).text_color(c(theme::MUTED()));
+                                    });
+                                }
+                                if !cost_text.is_empty() {
+                                    ui.column().pt(2).children(|ui| {
+                                        ui.text(cost_text.to_string())
+                                            .text_size(12).text_color(c(theme::AMBER()));
+                                    });
                                 }
                             });
                         });
@@ -4138,6 +4214,18 @@ fn base64_decode(s: &str) -> Option<Vec<u8>> {
         if nbits >= 8 { nbits -= 8; out.push((acc >> nbits) as u8); }
     }
     Some(out)
+}
+
+
+fn copy_to_clipboard(text: String) {
+    std::thread::spawn(move || {
+        use std::io::Write;
+        if let Ok(mut child) = std::process::Command::new("xclip")
+            .args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
+            if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(text.as_bytes()); }
+            let _ = child.wait();
+        }
+    });
 }
 
 /// The user's bubble: its text, `\r\n` normalized, in the user's own box.
@@ -4526,7 +4614,11 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                         .text_color(c(theme::DIM()));
                 });
                 if name == "codemode" && !args_text.is_empty() {
-                    ui.text(format!("{} 次调用", args_text.lines().count()))
+                    let omitted: usize = args_text.lines()
+                        .find_map(|l| l.strip_prefix("\u{1}omitted\t"))
+                        .and_then(|n| n.parse().ok()).unwrap_or(0);
+                    let calls = args_text.lines().filter(|l| !l.starts_with('\u{1}')).count();
+                    ui.text(format!("{} 次调用", calls + omitted))
                         .text_size(11).text_color(c(theme::DIM()));
                 }
                 if !duration.is_empty() {
@@ -4570,20 +4662,98 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                     }
                 }
                 if name == "codemode" && !args_text.is_empty() {
-                    ui.column().w_fill().px(10).py(6).border_t(1, c(theme::TOOL_BORDER()))
+                    // CodemodeCallList: 工具调用 title, omitted line, newest
+                    // 20 calls (earlier behind 显示更早的 N 次调用), status
+                    // icon/name/args/duration/cost rows, error under its
+                    // call, model-cost total last. mono 11.5, gap 3,
+                    // padding 6px 10px on bg-subtle.
+                    thread_local! {
+                        static SHOW_ALL: std::cell::RefCell<std::collections::HashSet<u64>> =
+                            std::cell::RefCell::new(std::collections::HashSet::new());
+                    }
+                    let list_key = {
+                        use std::hash::{Hash, Hasher};
+                        let mut h = std::collections::hash_map::DefaultHasher::new();
+                        args_text.hash(&mut h); h.finish()
+                    };
+                    let show_all = SHOW_ALL.with(|s| s.borrow().contains(&list_key));
+                    let omitted: usize = args_text.lines()
+                        .find_map(|l| l.strip_prefix("\u{1}omitted\t"))
+                        .and_then(|n| n.parse().ok()).unwrap_or(0);
+                    let total_cost: Option<f64> = args_text.lines()
+                        .find_map(|l| l.strip_prefix("\u{1}total\t"))
+                        .and_then(|n| n.parse().ok());
+                    let call_lines: Vec<&str> = args_text.lines()
+                        .filter(|l| !l.starts_with('\u{1}')).collect();
+                    let hidden = if show_all { 0 } else { call_lines.len().saturating_sub(20) };
+                    let mut show_clicked = false;
+                    ui.column().w_fill().px(10).py(6).gap(3).border_t(1, c(theme::TOOL_BORDER()))
                         .bg(c(theme::PANEL())).children(|ui| {
-                            for row in args_text.lines() {
-                                let mut it = row.splitn(2, '\t');
-                                let call_name = it.next().unwrap_or("").to_string();
-                                let call_args = it.next().unwrap_or("").to_string();
-                                ui.row().w_fill().py(2).gap(8).items_start().children(|ui| {
-                                    ui.text(call_name).mono().text_size(11).font_bold()
-                                        .text_color(c(theme::MUTED()));
-                                    ui.text(call_args).mono().text_size(11)
-                                        .text_color(c(theme::DIM()));
+                            ui.text("工具调用").mono().text_size(11).text_color(c(theme::DIM()));
+                            if omitted > 0 {
+                                ui.text(format!("更早的 {omitted} 次调用未显示")).mono().text_size(11)
+                                    .text_color(c(theme::DIM()));
+                            }
+                            if hidden > 0 {
+                                let (_, r) = ui.row().items_center().children_with_response(|ui| {
+                                    ui.text(format!("显示更早的 {hidden} 次调用")).mono().text_size(11)
+                                        .text_color(c(theme::ACCENT()));
                                 });
+                                if r.clicked() { show_clicked = true; }
+                            }
+                            for row in &call_lines[hidden..] {
+                                let f: Vec<&str> = row.split('\t').collect();
+                                let get = |i: usize| f.get(i).copied().unwrap_or("");
+                                let (icon, color) = match get(2) {
+                                    "running" => ("…", theme::AMBER()),
+                                    "error" => ("✗", theme::DANGER()),
+                                    "cancelled" => ("⊘", theme::DIM()),
+                                    _ => ("✓", theme::SUCCESS()),
+                                };
+                                ui.row().w_fill().gap(6).items_start().children(|ui| {
+                                    ui.column().w(12).items_center().children(|ui| {
+                                        ui.text(icon).mono().text_size(11).text_color(c(color));
+                                    });
+                                    ui.text(get(0).to_string()).mono().text_size(11).font_semibold()
+                                        .text_color(c(theme::MUTED()));
+                                    if !get(1).is_empty() {
+                                        ui.column().w_fill().children(|ui| {
+                                            ui.text(get(1).to_string()).mono().text_size(11)
+                                                .truncate().text_color(c(theme::DIM()));
+                                        });
+                                    } else {
+                                        ui.spacer();
+                                    }
+                                    let dur = get(3).parse::<f64>().ok()
+                                        .map(|ms| format_codemode_duration(Some(ms))).unwrap_or_default();
+                                    if !dur.is_empty() {
+                                        ui.text(dur).mono().text_size(11).text_color(c(theme::DIM()));
+                                    }
+                                    if let Ok(cost) = get(4).parse::<f64>() {
+                                        if cost > 0.0 {
+                                            ui.text(format_codemode_cost(cost)).mono().text_size(11)
+                                                .text_color(c(theme::DIM()));
+                                        }
+                                    }
+                                });
+                                if !get(5).is_empty() {
+                                    ui.row().w_fill().children(|ui| {
+                                        ui.column().w(18).children(|_| {});
+                                        ui.column().w_fill().children(|ui| {
+                                            ui.text(get(5).to_string()).mono().text_size(11)
+                                                .text_color(c(theme::DANGER()));
+                                        });
+                                    });
+                                }
+                            }
+                            if let Some(total) = total_cost {
+                                ui.text(format!("模型调用：{}", format_codemode_cost(total)))
+                                    .mono().text_size(11).text_color(c(theme::DIM()));
                             }
                         });
+                    if show_clicked {
+                        SHOW_ALL.with(|s| { s.borrow_mut().insert(list_key); });
+                    }
                 }
                 if !diff_text.is_empty() {
                     // PairedDiffResult: split diff, no args/result text.
@@ -5930,7 +6100,8 @@ mod tests {
         assert_eq!(format_codemode_duration(Some(999.0)), "999ms");
         assert_eq!(format_codemode_duration(Some(1500.0)), "1.5s");
         assert_eq!(format_codemode_cost(0.02), "$0.02");
-        assert_eq!(format_codemode_cost(0.0001), "$1.00e-4");
+        assert_eq!(format_codemode_cost(0.0001), "$0.00010");
+        assert_eq!(format_codemode_cost(0.000123), "$0.00012");
         assert_eq!(
             codemode_script_preview("\n// @options: x\n  read(1)\nmore"),
             "read(1)"

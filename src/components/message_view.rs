@@ -3954,7 +3954,7 @@ pub fn thinking_default_expanded() -> bool {
     THINKING_DEFAULT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String]) -> (bool, Option<String>) {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64) -> (bool, Option<String>) {
     match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms, content_w);
@@ -3963,6 +3963,47 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
         Role::Assistant => {
             let open = assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking, process_label, written_files, content_w);
             (false, open)
+        }
+        Role::Compaction => {
+            // CompactionMessageView: card, header compaction + time,
+            // chevron + title + tokensBefore; summary when expanded.
+            let mut toggled = false;
+            let (_, resp) = ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
+                .bg(c(theme::BG())).children_with_response(|ui| {
+                    ui.row().w_fill().px(10).py(7).gap(8).items_center()
+                        .border_b(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                        .children(|ui| {
+                            ui.text("compaction").mono().text_size(11).font_bold()
+                                .text_color(c(theme::MUTED()));
+                            ui.spacer();
+                            if timestamp_ms > 0 {
+                                ui.text(format_message_time(timestamp_ms)).text_size(10)
+                                    .text_color(c(theme::DIM()));
+                            }
+                        });
+                    ui.column().w_fill().px(13).py(11).children(|ui| {
+                        ui.row().w_fill().gap(8).items_start().children(|ui| {
+                            ui.column().pt(4).children(|ui| {
+                                crate::icons::draw(ui, if expanded { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 12.0, c(theme::MUTED()));
+                            });
+                            ui.column().children(|ui| {
+                                ui.text("会话已压缩").text_size(15).font_bold()
+                                    .text_color(c(theme::TEXT()));
+                                if tokens_before > 0 {
+                                    ui.text(format!("压缩前 {} Token", group_thousands(tokens_before as i64)))
+                                        .text_size(13).text_color(c(theme::MUTED()));
+                                }
+                            });
+                        });
+                        if expanded && !text.trim().is_empty() {
+                            ui.column().pt(6).children(|ui| {
+                                markdown::render(ui, text);
+                            });
+                        }
+                    });
+                });
+            toggled = resp.clicked();
+            (toggled, None)
         }
         Role::Tool => {
             // The toolcall lives inside an assistant entry in pi-web,
@@ -3978,7 +4019,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                         ui.text(display).text_size(11).text_color(c(theme::DIM()));
                     });
                 }
-                toggled = tool_card(ui, text, expanded, tool_output);
+                toggled = tool_card(ui, text, expanded, tool_output, args_text, diff_text);
                 // Stats line under the owning message's last block.
                 let mut parts: Vec<String> = Vec::new();
                 if input_tokens > 0 { parts.push(format!("\u{2191}{}", format_notice_tokens(input_tokens as f64))); }
@@ -4316,7 +4357,7 @@ fn format_message_time(timestamp_ms: u64) -> String {
 }
 
 /// The tool card: `name|detail|duration`, its detail under it when expanded.
-fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> bool {
+fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, args_text: &str, diff_text: &str) -> bool {
     let mut parts = text.split('|');
     let name = parts.next().unwrap_or("tool").to_owned();
     let detail = parts.next().unwrap_or("").to_owned();
@@ -4332,8 +4373,6 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
     let (_, response) = ui
         .column()
         .w_fill()
-        .px(10)
-        .py(6)
         .border(
             1,
             c(if state == ToolState::Error {
@@ -4345,7 +4384,7 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
         .rounded(7)
         .bg(c(theme::TOOL_BG()))
         .children_with_response(|ui| {
-            ui.row().w_fill().gap(10).items_center().children(|ui| {
+            ui.row().w_fill().px(10).py(6).gap(7).items_center().children(|ui| {
                 ui.text(name)
                     .mono()
                     .text_size(11)
@@ -4381,21 +4420,56 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
                 );
             });
             if expanded {
-                ui.text(detail.clone())
-                    .mono()
-                    .text_size(11)
-                    .text_color(c(theme::MUTED()));
-                if !tool_output.is_empty() {
-                    for line in tool_output.lines() {
-                        let color = if line.starts_with("+ ") {
-                            theme::SUCCESS()
-                        } else if line.starts_with("- ") {
-                            theme::DANGER()
-                        } else {
-                            theme::DIM()
-                        };
-                        ui.text(line).mono().text_size(11).text_color(c(color));
+                if !diff_text.is_empty() {
+                    // PairedDiffResult: split diff, no args/result text.
+                    ui.column().w_fill().border_t(1, c(theme::TOOL_BORDER()))
+                        .bg(c(theme::BG())).children(|ui| {
+                            match parse_unified_patch(diff_text) {
+                                Some(files) => {
+                                    for file in &files {
+                                        render_split_rows(ui, file, PatchDiffLayout::Split);
+                                    }
+                                }
+                                None => render_patch_text(ui, diff_text),
+                            }
+                        });
+                } else {
+                    // ToolFieldRows: flat args table on bg-subtle.
+                    if !args_text.is_empty() {
+                        ui.column().w_fill().px(10).py(6).border_t(1, c(theme::TOOL_BORDER()))
+                            .bg(c(theme::PANEL())).children(|ui| {
+                                for row in args_text.lines() {
+                                    let mut it = row.splitn(2, '\t');
+                                    let key = it.next().unwrap_or("").to_string();
+                                    let value = it.next().unwrap_or("").to_string();
+                                    ui.row().w_fill().py(4).gap(12).items_start().children(|ui| {
+                                        ui.column().w(64).children(|ui| {
+                                            ui.text(key).text_size(11).text_color(c(theme::DIM()));
+                                        });
+                                        ui.column().w_fill().children(|ui| {
+                                            for line in value.lines() {
+                                                ui.text(line.to_string()).mono().text_size(12)
+                                                    .text_color(c(theme::MUTED()));
+                                            }
+                                        });
+                                    });
+                                }
+                            });
                     }
+                    // PairedResult: output pre on bg, divider above.
+                    let empty = tool_output.trim().is_empty() || tool_output.trim() == "(no output)";
+                    ui.column().w_fill().px(10).py(8).border_t(1, c(theme::TOOL_BORDER()))
+                        .bg(c(theme::BG())).children(|ui| {
+                            if empty {
+                                ui.text("(无输出)").mono().text_size(12).text_color(c(theme::DIM()));
+                            } else {
+                                for line in tool_output.lines() {
+                                    ui.text(if line.is_empty() { " ".to_string() } else { line.to_string() })
+                                        .mono().text_size(12)
+                                        .text_color(c(if state == ToolState::Error { theme::DANGER() } else { theme::MUTED() }));
+                                }
+                            }
+                        });
                 }
             }
         });

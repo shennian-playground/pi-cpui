@@ -34,7 +34,10 @@ pub enum ConversationRow {
         input_tokens: u64,
         output_tokens: u64,
         cache_read: u64,
+        args_text: String,
+        diff_text: String,
     },
+    Compaction { summary: String, tokens_before: u64, timestamp_ms: u64 },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -299,6 +302,8 @@ impl ConversationState {
                     input_tokens: 0,
                     output_tokens: 0,
                     cache_read: 0,
+                    args_text: args_rows(args),
+                    diff_text: String::new(),
                 });
             }
             "tool_execution_update" | "tool_execution_end" => {
@@ -430,13 +435,52 @@ pub fn rows_from_session_file(path: &str) -> Vec<ConversationRow> {
     let mut messages = Vec::new();
     for line in text.lines() {
         let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
-        if text_of(field(&root, "type")) == "message" {
-            if let Some(message) = field(&root, "message") {
-                messages.push(message.clone());
+        match text_of(field(&root, "type")).as_str() {
+            "message" => {
+                if let Some(message) = field(&root, "message") {
+                    messages.push(message.clone());
+                }
             }
+            "compaction" => {
+                let mut map = std::collections::BTreeMap::new();
+                map.insert("role".to_string(), SettingsValue::String("compaction".into()));
+                map.insert("summary".to_string(), SettingsValue::String(text_of(field(&root, "summary"))));
+                if let Some(v) = field(&root, "tokensBefore") {
+                    map.insert("tokensBefore".to_string(), v.clone());
+                }
+                map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(&root, "timestamp"))) as f64));
+                messages.push(SettingsValue::Object(map));
+            }
+            _ => {}
         }
     }
     rows_from_messages(&messages)
+}
+
+fn args_rows(args: Option<&SettingsValue>) -> String {
+    let Some(SettingsValue::Object(map)) = args else { return String::new() };
+    let mut rows = Vec::new();
+    for (k, v) in map {
+        let value = match v {
+            SettingsValue::String(t) => t.clone(),
+            SettingsValue::Number(n) => {
+                if n.fract() == 0.0 { format!("{}", *n as i64) } else { format!("{n}") }
+            }
+            SettingsValue::Bool(b) => b.to_string(),
+            _ => return String::new(),
+        };
+        rows.push(format!("{k}\t{}", value.replace('\t', " ")));
+    }
+    rows.join("\n")
+}
+
+fn result_diff_text(message: &SettingsValue) -> String {
+    let Some(details) = field(message, "details") else { return String::new() };
+    for key in ["patch", "diff"] {
+        let t = text_of(field(details, key));
+        if !t.is_empty() { return t; }
+    }
+    String::new()
 }
 
 fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
@@ -491,6 +535,8 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                                 input_tokens: it,
                                 output_tokens: ot,
                                 cache_read: cr,
+                                args_text: args_rows(args),
+                                diff_text: String::new(),
                             });
                         }
                     }
@@ -498,12 +544,13 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
             }
             "toolResult" => {
                 let id = text_of(field(message, "toolCallId"));
-                if let Some(ConversationRow::Tool { output, is_error, duration_ms, started_ms, image, patch_text, written_files, .. }) = rows
+                if let Some(ConversationRow::Tool { output, is_error, duration_ms, started_ms, image, patch_text, written_files, diff_text, .. }) = rows
                     .iter_mut()
                     .rev()
                     .find(|row| matches!(row, ConversationRow::Tool { tool_call_id, .. } if *tool_call_id == id))
                 {
                     *output = message_text(message);
+                    *diff_text = result_diff_text(message);
                     if !patch_text.is_empty() {
                         *written_files = apply_patch_result_paths(patch_text, Some(message));
                     }
@@ -520,6 +567,16 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                         *duration_ms = end - *started_ms;
                     }
                 }
+            }
+            "compaction" => {
+                rows.push(ConversationRow::Compaction {
+                    summary: text_of(field(message, "summary")),
+                    tokens_before: match field(message, "tokensBefore") {
+                        Some(SettingsValue::Number(n)) => *n as u64,
+                        _ => 0,
+                    },
+                    timestamp_ms: timestamp_ms(message),
+                });
             }
             _ => {}
         }
@@ -659,6 +716,21 @@ fn usage_field(message: &SettingsValue, key: &str) -> u64 {
         Some(SettingsValue::Number(n)) => *n as u64,
         _ => 0,
     }
+}
+
+fn iso_timestamp_ms(text: &str) -> u64 {
+    if text.len() < 19 { return 0; }
+    let num = |a: usize, z: usize| text.get(a..z).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+    let (y, mo, d) = (num(0, 4), num(5, 7), num(8, 10));
+    let (h, mi, sec) = (num(11, 13), num(14, 16), num(17, 19));
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = if yy >= 0 { yy } else { yy - 399 } / 400;
+    let yoe = yy - era * 400;
+    let mp = (mo + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    ((days * 86400 + h * 3600 + mi * 60 + sec) * 1000).max(0) as u64
 }
 
 fn timestamp_ms(message: &SettingsValue) -> u64 {

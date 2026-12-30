@@ -2193,7 +2193,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let header_label = if msg.role == crate::model::Role::Tool { &msg.model } else { own_model };
                             let process_label = String::new(); // fold header is DRow::Fold now
                             let written: &[String] = written_map.get(&index).map(|v| &v[..]).unwrap_or(&[]);
-                            let (msg_toggled, open_path) = message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking, &process_label, lay.content_w, &msg.image, written);
+                            let (msg_toggled, open_path) = message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking, &process_label, lay.content_w, &msg.image, written, &msg.args_text, &msg.diff_text, msg.tokens_before);
                             if msg_toggled {
                                 toggled_cell.borrow_mut().push(index);
                             }

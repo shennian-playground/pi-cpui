@@ -1684,13 +1684,12 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
                 }
                 let key = format!("{path}#{index}");
                 let expanded = EXPANDED.with(|e| e.borrow().contains(&key));
-                let header = if msg.role == crate::model::Role::Tool && index > 0
-                    && messages[index - 1].role == crate::model::Role::Tool { "" } else { &msg.model };
+                let header = &msg.model;
                 if crate::components::message_view::message(
                     ui, msg.role, &msg.text, expanded, header,
                     msg.input_tokens, msg.output_tokens, msg.cache_read,
                     msg.timestamp_ms, &msg.tool_output, &msg.thinking, "",
-                    content_w, &msg.image, &[],
+                    content_w, &msg.image, &[], &msg.args_text, &msg.diff_text, msg.tokens_before,
                 ).0 {
                     toggled.push(index);
                 }

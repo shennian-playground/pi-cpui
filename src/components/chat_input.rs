@@ -754,6 +754,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 .rounded(14)
                 .bg(c(theme::BG()))
                 .children_with_response(|ui| {
+                    ui.key("composer", |ui| {
                     ui.textarea(&mut shell.input)
                         .placeholder(if streaming {
                             "立即引导 / 排队后续消息..."
@@ -764,6 +765,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .max_rows(10)
                         .w_fill()
                         .unframed();
+                    });
                     // Send key setting: Enter, or Ctrl/Cmd+Enter
                     // (plain Enter then inserts a newline).
                     let ctrl_enter = shell.cfg.selected.get("发送按键") == Some(&1);

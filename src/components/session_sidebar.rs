@@ -316,6 +316,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         /// context pinned|recent shows the project, not the time).
         project: String,
         running: bool,
+        awaiting: bool,
+        unread: bool,
     }
     struct Group {
         name: String,
@@ -344,6 +346,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         modified_ms: 0,
                         project: g.name.to_string(),
                         running: false,
+                        awaiting: false,
+                        unread: false,
                     })
                     .collect(),
             });
@@ -368,7 +372,20 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     modified_ms: r.modified_ms as i64,
                     project: name.clone(),
                     running: (r.path == shell.selected_path && shell.waiting())
-                        || shell.tab_agents.iter().any(|t| t.path == r.path && t.conversation.agent_running),
+                        || shell.tab_agents.iter().any(|t| t.path == r.path && t.conversation.agent_running)
+                        || {
+                            let snap = crate::lib::running_poll::snapshot();
+                            let id8: String = r.id.chars().take(8).collect();
+                            !id8.is_empty()
+                                && snap.running.iter().any(|id| id == &r.id || id.starts_with(&id8))
+                        },
+                    awaiting: {
+                        let snap = crate::lib::running_poll::snapshot();
+                        let id8: String = r.id.chars().take(8).collect();
+                        !id8.is_empty()
+                            && snap.awaiting.iter().any(|id| id == &r.id || id.starts_with(&id8))
+                    },
+                    unread: shell.tab_agents.iter().any(|t| t.path == r.path && t.unread),
                 })
                 .collect();
             // Pinned first within the group, activity order otherwise
@@ -414,6 +431,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             modified_ms: r.modified_ms,
             project: r.project.clone(),
             running: r.running,
+            awaiting: r.awaiting,
+            unread: r.unread,
         };
         let mut all: Vec<Row> = groups.into_iter().flat_map(|g| g.rows).collect();
         all.sort_by(|a, b| b.running.cmp(&a.running).then(b.modified_ms.cmp(&a.modified_ms)));
@@ -846,8 +865,29 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             // Recent/pinned rows name their
                                             // project instead of the time
                                             // (SessionTree context recent).
-                                            if shell.list_recent && row.running {
+                                            // Meta priority (SessionTree.tsx):
+                                            // awaiting amber dot > running
+                                            // spinner 12 > unread dot 6px
+                                            // #0891b2 > project/time.
+                                            if row.awaiting {
+                                                ui.column().w(12).h(12).rounded(6)
+                                                    .border(1, cpui::Color::hex(0xd97706))
+                                                    .children(|ui| {
+                                                        ui.column().w(6).h(6).rounded(3)
+                                                            .bg(cpui::Color::hex(0xd97706))
+                                                            .children(|_| {});
+                                                    });
+                                            } else if row.running {
                                                 ui.spinner();
+                                            } else if row.unread {
+                                                ui.column().w(12).h(12).rounded(6)
+                                                    .border(1, cpui::Color::hex(0x0891b2).alpha(0.35))
+                                                    .items_center().justify_center()
+                                                    .children(|ui| {
+                                                        ui.column().w(6).h(6).rounded(3)
+                                                            .bg(cpui::Color::hex(0x0891b2))
+                                                            .children(|_| {});
+                                                    });
                                             } else if shell.list_recent {
                                                 ui.text(&row.project)
                                                     .text_size(11)

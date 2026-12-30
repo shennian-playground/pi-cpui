@@ -2266,10 +2266,12 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             if waiting || streaming {
                 ui.row().w_fill().h(36).pl(16).pr(pad_r).items_center().children(|ui| {
                     ui.spacer();
-                    ui.row().w(lay.content_w).gap(8).items_center().children(|ui| {
-                        ui.spinner();
+                    // phaseLabel: py-2 text-[13px] text-muted, pulse,
+                    // no spinner.
+                    ui.row().w(lay.content_w).items_center().children(|ui| {
                         ui.text(if waiting { "正在等待模型…" } else { "正在运行…" })
-                            .text_color(c(theme::DIM()));
+                            .text_size(13)
+                            .text_color(c(theme::MUTED()));
                     });
                     ui.spacer();
                 });

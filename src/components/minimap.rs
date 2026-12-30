@@ -65,7 +65,9 @@ pub fn minimap(
     let mut rail_hovered = false;
     let mut panel_hovered = false;
     let show = SHOW.with(|s| s.get()) && !*locked;
-    ui.stack().h_fill().children(|ui| {
+    // Absolute rail at the chat's right edge (ChatWindow #2088),
+    // not a flex column: content keeps its width and pads for it.
+    ui.stack().absolute().right(0).top(0).w(theme::MINIMAP_W).h_fill().children(|ui| {
         let (_, rail_resp) = ui
             .column()
             .w(theme::MINIMAP_W)

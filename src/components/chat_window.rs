@@ -1878,7 +1878,8 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
         .filter(|m| m.role == crate::model::Role::User)
         .count();
     let minimap_col = crate::components::minimap::minimap_visible(lay.width) && turns > 0;
-    let pad_r = if lay.mobile { 16 } else if minimap_col { 26 } else { 62 };
+    let pad_r = if lay.mobile { 16 } else { 62 };
+    let _ = minimap_col;
     let mut toggled: Vec<usize> = Vec::new();
 
     ui.stack().fill().children(|ui| {

@@ -634,6 +634,37 @@ pub fn draw(ui: &mut Ui<'_>, icon: WebIcon, size: f32, color: Color) -> Response
     draw_sw(ui, icon, size, color, 2.0)
 }
 
+/// SidebarIcons SpinnerIcon: arc M21 12a9 9 0 1 1-3.8-7.4, stroke 2.8,
+/// .sidebar-spin 0.9s linear infinite.
+pub fn spinner(ui: &mut Ui<'_>, size: f32, color: Color) -> Response {
+    use std::sync::OnceLock;
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    let t = START.get_or_init(std::time::Instant::now).elapsed().as_secs_f32();
+    let angle = (t / 0.9) * std::f32::consts::TAU;
+    ui.request_repaint();
+    let k = size / 24.0;
+    ui.canvas(size, size)
+        .pointer_events_none()
+        .paint(move |p| {
+            // Arc from angle 0 spanning the source path's sweep
+            // (endpoint 17.2,4.6 on r9 circle: ~307 degrees).
+            let sweep = 5.36f32;
+            let mut path = Path::new();
+            let steps = 40;
+            for i in 0..=steps {
+                let a = angle + sweep * (i as f32 / steps as f32);
+                let x = (12.0 + 9.0 * a.cos()) * k;
+                let y = (12.0 + 9.0 * a.sin()) * k;
+                if i == 0 {
+                    path.move_to(x, y);
+                } else {
+                    path.line_to(x, y);
+                }
+            }
+            p.stroke_path(&path, stroke(2.8 * k), color);
+        })
+}
+
 /// Draw with an explicit source stroke width (SettingsSectionIcon uses 1.8).
 pub fn draw_sw(ui: &mut Ui<'_>, icon: WebIcon, size: f32, color: Color, stroke_width: f32) -> Response {
     let k = size / icon.viewbox();

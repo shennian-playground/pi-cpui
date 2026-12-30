@@ -1708,7 +1708,7 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
             }
             if running {
                 ui.row().gap(8).items_center().children(|ui| {
-                    ui.spinner();
+                    crate::icons::spinner(ui, 12.0, c(theme::ACCENT()));
                     ui.text("正在运行…").text_size(12).text_color(c(theme::DIM()));
                 });
             }

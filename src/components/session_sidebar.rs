@@ -878,7 +878,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                             .children(|_| {});
                                                     });
                                             } else if row.running {
-                                                ui.spinner();
+                                                crate::icons::spinner(ui, 12.0, c(theme::ACCENT()));
                                             } else if row.unread {
                                                 ui.column().w(12).h(12).rounded(6)
                                                     .border(1, cpui::Color::hex(0x0891b2).alpha(0.35))

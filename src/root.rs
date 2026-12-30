@@ -23,8 +23,6 @@ pub mod theme;
 pub mod ui;
 pub mod tokens;
 pub mod view;
-pub mod hooks;
-pub mod app_routes;
 pub mod terminal;
 
 

@@ -737,30 +737,45 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             // Input history (ChatInput.tsx historyMenu): Up on empty
             // input opens, Up/Down move, Enter applies, Esc closes.
-            if !shell.history_open && shell.input.is_empty() && !shell.input_history.is_empty()
+            // pi-web ChatWindow: history = user texts from session
+            // messages, deduped, latest 50, chronological.
+            let history_items: Vec<String> = {
+                let mut seen = std::collections::HashSet::new();
+                let mut h: Vec<String> = Vec::new();
+                for m in shell.messages.iter().rev() {
+                    if m.role != crate::model::Role::User { continue; }
+                    let t = m.text.trim().to_string();
+                    if t.is_empty() || !seen.insert(t.clone()) { continue; }
+                    h.push(t);
+                    if h.len() >= 50 { break; }
+                }
+                h.reverse();
+                h
+            };
+            if !shell.history_open && shell.input.is_empty() && !history_items.is_empty()
                 && ui.take_key(cpui::Key::Up) {
                 shell.history_open = true;
-                shell.history_index = shell.input_history.len() - 1;
+                shell.history_index = history_items.len() - 1;
             }
             if shell.history_open {
                 if ui.take_key(cpui::Key::Up) {
                     shell.history_index = shell.history_index.saturating_sub(1);
                 }
                 if ui.take_key(cpui::Key::Down) {
-                    shell.history_index = (shell.history_index + 1).min(shell.input_history.len() - 1);
+                    shell.history_index = (shell.history_index + 1).min(history_items.len().saturating_sub(1));
                 }
                 if ui.take_key(cpui::Key::Escape) {
                     shell.history_open = false;
                 }
                 if ui.take_key(cpui::Key::Enter) {
-                    if let Some(t) = shell.input_history.get(shell.history_index).cloned() {
+                    if let Some(t) = history_items.get(shell.history_index).cloned() {
                         shell.input = t;
                     }
                     shell.history_open = false;
                 }
             }
             if shell.history_open {
-                let items = shell.input_history.clone();
+                let items = history_items.clone();
                 let active = shell.history_index;
                 let mut picked: Option<usize> = None;
                 ui.column().w(box_w).max_h(320).rounded(12).border(1, c(theme::BORDER()))

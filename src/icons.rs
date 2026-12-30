@@ -52,6 +52,7 @@ pub enum WebIcon {
     MinimapList,
     CloseX,
     Check,
+    Warning,
     Copy,
     Spinner,
     StatUp,
@@ -435,6 +436,12 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         }
         WebIcon::Check => {
             poly(p, k, S, color, &[(20.0, 6.0), (9.0, 17.0), (4.0, 12.0)], false);
+        }
+        WebIcon::Warning => {
+            // ChatInput ModelNoticeBanner triangle-alert path.
+            poly(p, k, S, color, &[(10.3, 2.9), (1.8, 17.0), (3.5, 20.0), (20.5, 20.0), (22.2, 17.0), (13.7, 2.9), (10.3, 2.9)], true);
+            line(p, k, S, color, (12.0, 9.0), (12.0, 13.0));
+            line(p, k, S, color, (12.0, 17.0), (12.01, 17.0));
         }
         WebIcon::Star | WebIcon::StarFilled => {
             // SelectorRow.tsx StarIcon polygon.

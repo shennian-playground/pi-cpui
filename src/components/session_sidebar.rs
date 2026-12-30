@@ -888,6 +888,19 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             *shell.more_shown.entry(group.name.clone()).or_default() += 20;
                         }
                     }
+                    if shell.more_shown.get(&group.name).copied().unwrap_or(0) > 0 {
+                        let (_, less) = ui.row().h(row_h(lay.mobile)).w_fill()
+                            .ml(ROW_ML).mr(ROW_MR).pl(20).items_center()
+                            .rounded(ROW_RADIUS)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                ui.text("收起").text_size(12).text_color(c(theme::DIM()));
+                            });
+                        crate::components::settings_pages::ptr(ui, &less);
+                        if less.clicked() {
+                            shell.more_shown.remove(&group.name);
+                        }
+                    }
                 }
                 crate::frame_log::section("sb_rows", __st.elapsed());
                 // Footer rows inside the scroll (footer-open/archived):

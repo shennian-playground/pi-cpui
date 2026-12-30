@@ -783,8 +783,6 @@ dependencies = [
 [[package]]
 name = "cpui-render"
 version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "522fc3fc1aad4958923f488980df9aeb12c99b725cd1add91ab55faf0629104d"
 dependencies = [
  "fontconfig",
  "harfrust",

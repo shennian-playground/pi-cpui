@@ -69,6 +69,8 @@ path = "src/root.rs"
 # Local fork: multiline textarea scrollbar Never (web hides it); one-word change in text_input.rs.
 [patch.crates-io]
 cpui = { path = "vendor/cpui" }
+# Local fork: analytic SDF rounded ring for borders (was zeno stroke per frame).
+cpui-render = { path = "vendor/cpui-render" }
 
 [dev-dependencies]
 cpui-test = "0.4.3"

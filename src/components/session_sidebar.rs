@@ -328,6 +328,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         rows: Vec<Row>,
     }
     let __sb_t = std::time::Instant::now();
+    let snap = crate::lib::running_poll::snapshot();
+    let unread_ids = crate::lib::running_poll::unread_ids();
     let mut groups: Vec<Group> = Vec::new();
     if shell.groups.is_empty() && !shell.has_agent() {
         for g in GROUPS {
@@ -377,13 +379,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     running: (r.path == shell.selected_path && shell.waiting())
                         || shell.tab_agents.iter().any(|t| t.path == r.path && t.conversation.agent_running)
                         || {
-                            let snap = crate::lib::running_poll::snapshot();
                             let id8: String = r.id.chars().take(8).collect();
                             !id8.is_empty()
                                 && snap.running.iter().any(|id| id == &r.id || id.starts_with(&id8))
                         },
                     awaiting: {
-                        let snap = crate::lib::running_poll::snapshot();
                         let id8: String = r.id.chars().take(8).collect();
                         !id8.is_empty()
                             && snap.awaiting.iter().any(|id| id == &r.id || id.starts_with(&id8))
@@ -393,7 +393,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         || {
                             let id8: String = r.id.chars().take(8).collect();
                             !id8.is_empty()
-                                && crate::lib::running_poll::unread_ids()
+                                && unread_ids
                                     .iter()
                                     .any(|id| id == &r.id || id.starts_with(&id8))
                         }),

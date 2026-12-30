@@ -768,6 +768,13 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 if ui.take_key(cpui::Key::Escape) {
                     shell.history_open = false;
                 }
+                if ui.pointer_pressed() {
+                    if let Some((px, py)) = ui.pointer() {
+                        let vh = ui.window_size().1 as f32;
+                        if py < vh - 320.0 { shell.history_open = false; }
+                        let _ = px;
+                    }
+                }
                 if ui.take_key(cpui::Key::Enter) {
                     if let Some(t) = history_items.get(shell.history_index).cloned() {
                         shell.input = t;
@@ -880,6 +887,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.row().px(12).py(4).children(|ui| {
                             ui.text("◷").text_size(13).text_color(c(theme::MUTED()));
                         });
+                        ui.scroll().max_h(280).children(|ui| {
                         for (i, item) in items.iter().enumerate() {
                             let (_, r) = ui.row().w(box_w - 12).ml(6).px(8).py(6).gap(10)
                                 .rounded(6)
@@ -892,6 +900,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             if r.clicked() { picked = Some(i); }
                             if r.hovered() { shell.history_index = i; }
                         }
+                        });
                     });
                 if let Some(i) = picked {
                     shell.input = items[i].clone();

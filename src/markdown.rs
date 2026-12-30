@@ -536,6 +536,24 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                             } else {
                                 code_body(ui, lang, lines);
                             }
+                        } else if lang == "plantuml" {
+                            // PlantUmlBlock: source + render-on-plantuml.com
+                            // button (nothing leaves before the click).
+                            code_body(ui, lang, lines);
+                            let code = lines.join("\n");
+                            if let Some(url) =
+                                crate::components::plant_uml_block::plant_uml_svg_url(&code)
+                            {
+                                let (_, resp) = ui.row().px(13).py(8).children_with_response(|ui| {
+                                    ui.text("在 plantuml.com 渲染").text_size(12)
+                                        .text_color(c(theme::ACCENT()));
+                                });
+                                crate::ui::ptr(ui, &resp);
+                                if resp.clicked() {
+                                    let _ = std::process::Command::new("xdg-open")
+                                        .arg(url).spawn();
+                                }
+                            }
                         } else {
                             code_body(ui, lang, lines);
                         }

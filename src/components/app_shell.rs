@@ -3694,7 +3694,7 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
                     }
                     let (_, row_resp) = ui.row().w_fill().h(cell_h).items_center().children_with_response(|ui| {
                         for (text, fg, bold, italic, _underline) in &runs {
-                            let mut t = ui.text(text.trim_end_matches(' ')).text_size(12).mono().line_height(15.0).text_color(c(*fg));
+                            let mut t = ui.text(text.trim_end_matches(' ')).text_size(12).mono().line_height(12.0 * crate::components::terminal_panel::TERMINAL_LINE_HEIGHT as f32).text_color(c(*fg));
                             if *bold { t = t.font_bold(); }
                             if *italic { t = t.italic(); }
                             let _ = t;

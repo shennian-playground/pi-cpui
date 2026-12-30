@@ -34,3 +34,5 @@
 - [x] delimited_table_comp.rs — csv/tsv 预览表接文件查看器
   （parse_delimited_table/measure_column_widths/ROW_HEIGHT/GUTTER_WIDTH）。
 - [x] plugins_config.rs — status_color 状态点 + SUMMARY_SEPARATOR 接插件页。
+- [x] plant_uml_block.rs — plantuml 围栏渲染按钮（plant_uml_svg_url）。
+- [x] terminal_panel.rs — TERMINAL_LINE_HEIGHT 接终端行高。

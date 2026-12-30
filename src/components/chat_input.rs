@@ -574,6 +574,7 @@ fn model_scope_warnings(shell: &Shell) -> Vec<String> {
         .collect()
 }
 
+pub const NEW_SESSION_PICKER_HOME: fn(&str) -> super::new_session_context_bar::PickerProps = super::new_session_context_bar::picker_props;
 pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let streaming = shell.streaming();

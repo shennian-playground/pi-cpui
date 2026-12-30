@@ -72,3 +72,5 @@
 - [x] side_tab_state.rs — SIDE_TABS_KEY_PREFIX 接右栏。
 - [x] session_catalog_helpers.rs — MERGE_RESET_KEYS 接侧栏。
 - [x] worktree_create_form.rs — worktree_can_submit 接创建表单。
+- [x] session_chat_panel.rs — RETRY_MS 接右栏。
+- [x] new_session_context_bar.rs — picker_props 接 composer。

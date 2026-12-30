@@ -1152,6 +1152,117 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                 });
             }
         });
+        provider_usage_section(ui, shell, &provider);
+    });
+}
+
+/// ProviderUsageSummary (ModelsConfig): only for usage providers;
+/// refresh POSTs /api/provider-usage/query on the pi-web server,
+/// report buckets/metrics in the 180px label grid.
+fn provider_usage_section(ui: &mut Ui<'_>, shell: &mut Shell, provider: &str) {
+    use crate::components::provider_usage_summary as pus;
+    if !crate::lib::provider_usage_ids::is_provider_usage_id(provider) { return; }
+    let cache_key = format!("usage:{provider}");
+    let error_key = format!("usage-err:{provider}");
+    ui.column().w_fill().pt(10).gap(10).children(|ui| {
+        ui.row().items_center().gap(8).children(|ui| {
+            ui.text("用量").text_size(13).font_semibold().line_height(17.55)
+                .text_color(c(theme::TEXT()));
+            let (_, resp) = ui.row().w(32).h(30).rounded(5).items_center()
+                .justify_center().hover(|s| s.bg(c(theme::HOVER())))
+                .children_with_response(|ui| {
+                    crate::icons::draw(ui, crate::icons::WebIcon::Refresh, 14.0, c(theme::DIM()));
+                });
+            crate::components::settings_pages::ptr(ui, &resp);
+            if resp.clicked() {
+                let base = std::env::var("PI_CPUI_WEB_URL")
+                    .unwrap_or_else(|_| "http://127.0.0.1:30141".to_string());
+                let body = format!("{{\"providerId\":{}}}",
+                    crate::lib::builtin_extensions::json_string(provider));
+                let out = std::process::Command::new("curl")
+                    .args(["-s", "--max-time", "10", "-X", "POST",
+                        "-H", "Content-Type: application/json",
+                        "-d", &body, &format!("{base}/api/provider-usage/query")])
+                    .output();
+                match out {
+                    Ok(out) => {
+                        let text = String::from_utf8_lossy(&out.stdout).to_string();
+                        let v: serde_json::Value = serde_json::from_str(&text)
+                            .unwrap_or(serde_json::Value::Null);
+                        if v["status"].as_str() == Some("ready") {
+                            shell.cfg.texts.insert(cache_key.clone(), text);
+                            shell.cfg.texts.remove(&error_key);
+                        } else {
+                            let msg = v["message"].as_str()
+                                .or_else(|| v["error"].as_str())
+                                .unwrap_or("查询失败").to_string();
+                            shell.cfg.texts.insert(error_key.clone(), msg);
+                        }
+                    }
+                    Err(e) => {
+                        shell.cfg.texts.insert(error_key.clone(),
+                            format!("查询失败（pi-web 未运行？）：{e}"));
+                    }
+                }
+                ui.request_repaint();
+            }
+        });
+        if let Some(err) = shell.cfg.texts.get(&error_key).cloned() {
+            ui.text(&err).text_size(12).text_color(c(theme::DANGER()));
+        }
+        let report = shell.cfg.texts.get(&cache_key)
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+            .and_then(|v| v.get("report").cloned());
+        match report {
+            None => {
+                if !shell.cfg.texts.contains_key(&error_key) {
+                    ui.text("尚未查询").text_size(12).text_color(c(theme::DIM()));
+                }
+            }
+            Some(report) => {
+                ui.column().w(420).gap(8).children(|ui| {
+                    if let Some(buckets) = report["buckets"].as_array() {
+                        for b in buckets {
+                            let label = pus::format_bucket_label(
+                                b["label"].as_str().unwrap_or(""),
+                                b["groupLabel"].as_str());
+                            let value = pus::format_bucket(
+                                b["unit"].as_str().unwrap_or(""),
+                                b["remaining"].as_f64(), b["limit"].as_f64(),
+                                b["resetsAt"].as_f64(), b["currency"].as_str(),
+                                b["period"].as_str(), "可用");
+                            ui.row().gap(14).items_center().children(|ui| {
+                                ui.row().w(180).children(|ui| {
+                                    ui.text(&label).text_size(12).mono().truncate()
+                                        .text_color(c(theme::MUTED()));
+                                });
+                                ui.text(&value).text_size(12).mono().truncate()
+                                    .text_color(c(theme::TEXT()));
+                            });
+                        }
+                    }
+                    if let Some(metrics) = report["metrics"].as_array() {
+                        for m in metrics {
+                            let raw = match &m["value"] {
+                                serde_json::Value::String(s) => s.clone(),
+                                other => other.to_string(),
+                            };
+                            let value = pus::format_metric(
+                                m["unit"].as_str(), m["currency"].as_str(), &raw);
+                            ui.row().gap(14).items_center().children(|ui| {
+                                ui.row().w(180).children(|ui| {
+                                    ui.text(m["label"].as_str().unwrap_or(""))
+                                        .text_size(12).mono().truncate()
+                                        .text_color(c(theme::MUTED()));
+                                });
+                                ui.text(&value).text_size(12).mono().truncate()
+                                    .text_color(c(theme::TEXT()));
+                            });
+                        }
+                    }
+                });
+            }
+        }
     });
 }
 

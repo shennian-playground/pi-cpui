@@ -1878,13 +1878,14 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
         .filter(|m| m.role == crate::model::Role::User)
         .count();
     let minimap_col = crate::components::minimap::minimap_visible(lay.width) && turns > 0;
-    let pad_r = if lay.mobile { 16 } else { 62 };
-    let _ = minimap_col;
+    let pad_r = if lay.mobile { 16 } else if minimap_col { 26 } else { 62 };
     let mut toggled: Vec<usize> = Vec::new();
 
     ui.stack().fill().children(|ui| {
     ui.row().fill().children(|ui| {
-        ui.column().fill().children(|ui| {
+        // Reserve the absolute minimap rail's 36px strip so the
+        // transcript scrollbar stays left of the rail (web spacer).
+        ui.column().fill().pr(if minimap_col { 36 } else { 0 }).children(|ui| {
             if messages.is_empty() {
                 // pi-web .new-session-hero (globals.css:2505-2600): padding
                 // 0 52 0 16; inner max-width 820 margin auto; brand row

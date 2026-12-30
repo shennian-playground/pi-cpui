@@ -556,8 +556,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let inner = (lay.width as i32 - lay.sidebar_w
         - if lay.mobile { 32 } else { 16 + 52 + scrollbar }).max(280);
     let box_w = lay.content_w.min(inner);
-    let pr = if lay.mobile { 16 } else { 52 + scrollbar };
-    let _ = minimap_col;
+    let pr = if lay.mobile { 16 } else { 52 + scrollbar - if minimap_col { 36 } else { 0 } };
     // Slash palette state: query from the draft, commands = builtins +
     // get_commands entries, filtered/grouped by the translated pure helpers.
     let slash_q = slash_query(&shell.input, false, false);

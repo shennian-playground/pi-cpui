@@ -31,7 +31,7 @@ use crate::platform::TextEvent;
 type XimClient = X11rbClient<RustConnection>;
 
 /// How long the input method has to answer a key press before the key goes to the application.
-const KEY_TIMEOUT: Duration = Duration::from_millis(1000); // pi-cpui patch: 200ms dropped composition keys to the app as Latin text
+const KEY_TIMEOUT: Duration = Duration::from_secs(5); // pi-cpui patch, winc PENDING_KEY_TTL: never hand a composition key back to the app quickly
 /// How long to wait for the input method to open and create its first context.
 const OPEN_TIMEOUT: Duration = Duration::from_millis(1000);
 /// How long to wait for the input method's reply to creating another context.

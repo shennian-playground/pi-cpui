@@ -1553,7 +1553,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             let parent = std::path::Path::new(&path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
                                             let dest = format!("{parent}/{name}");
                                             match std::fs::rename(&path, &dest) {
-                                                Ok(()) => { shell.file_notice = format!("已重命名为 {name}"); bust_git_changes(); }
+                                                Ok(()) => { shell.retarget_file_tabs(&path, &dest); shell.file_notice = format!("已重命名为 {name}"); bust_git_changes(); }
                                                 Err(e) => shell.file_notice = format!("重命名失败：{e}"),
                                             }
                                         }
@@ -1576,7 +1576,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             let meta = std::fs::metadata(&path);
                                             let r = match meta { Ok(m) if m.is_dir() => std::fs::remove_dir_all(&path), _ => std::fs::remove_file(&path) };
                                             match r {
-                                                Ok(()) => { shell.file_notice = format!("已删除 {base}"); bust_git_changes(); }
+                                                Ok(()) => { shell.drop_deleted_file_tabs(&path); shell.file_notice = format!("已删除 {base}"); bust_git_changes(); }
                                                 Err(e) => shell.file_notice = format!("删除失败：{e}"),
                                             }
                                             shell.file_delete_confirm = None;

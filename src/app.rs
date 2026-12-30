@@ -60,6 +60,7 @@ pub struct Shell {
     pub active_file_tab: Option<String>,
     pub file_wrap: bool,
     pub file_view_mode: String,
+    pub file_viewer_states: Vec<(String, String, bool)>,
     pub file_editing: bool,
     pub file_draft: String,
     pub dragging_sidebar: bool,
@@ -254,7 +255,7 @@ impl Default for Shell {
             tab_agents: Vec::new(),
             active_file_tab: None,
             file_wrap: false,
-            file_view_mode: "source".to_string(),
+            file_view_mode: "source".to_string(), file_viewer_states: Vec::new(),
             file_editing: false,
             file_draft: String::new(),
             dragging_sidebar: false,
@@ -1973,11 +1974,24 @@ impl Shell {
         }
         if self.active_file_tab.as_deref() != Some(path.as_str()) {
             self.file_editing = false;
+            // Per-tab viewer state (file-tab-state viewerState): park the
+            // outgoing tab's mode/wrap, restore the incoming tab's.
+            if let Some(out) = self.active_file_tab.clone() {
+                if !out.starts_with("agent:") && !out.starts_with("term:") {
+                    self.file_viewer_states.retain(|(p, _, _)| p != &out);
+                    self.file_viewer_states.push((out, self.file_view_mode.clone(), self.file_wrap));
+                }
+            }
+            if let Some((_, mode, wrap)) = self.file_viewer_states.iter().find(|(p, _, _)| p == &path).cloned() {
+                self.file_view_mode = mode;
+                self.file_wrap = wrap;
+            } else {
+                self.file_view_mode = crate::components::app_shell::default_file_view_mode(&path);
+            }
         }
-        self.file_view_mode = match mode_hint {
-            Some(mode) => mode.to_string(),
-            None => crate::components::app_shell::default_file_view_mode(&path),
-        };
+        if let Some(mode) = mode_hint {
+            self.file_view_mode = mode.to_string();
+        }
         self.active_file_tab = Some(path);
         self.right_panel_open = true;
     }
@@ -2114,6 +2128,38 @@ impl Shell {
         }
     }
 
+
+    /// retargetFileTabs: explorer rename moves open tabs (and parked
+    /// workspaces + viewer states) to the new path, prefix for folders.
+    pub fn retarget_file_tabs(&mut self, old: &str, new: &str) {
+        let map = |t: &String| -> String {
+            if t == old { new.to_string() }
+            else if let Some(rest) = t.strip_prefix(&format!("{old}/")) { format!("{new}/{rest}") }
+            else { t.clone() }
+        };
+        self.file_tabs = self.file_tabs.iter().map(&map).collect();
+        if let Some(active) = &self.active_file_tab { self.active_file_tab = Some(map(active)); }
+        for (_, tabs, active, _) in &mut self.parked_file_workspaces {
+            *tabs = tabs.iter().map(&map).collect();
+            if let Some(a) = active { *a = map(a); }
+        }
+        for (p, _, _) in &mut self.file_viewer_states { *p = map(p); }
+    }
+
+    /// dropDeletedFileTabs: explorer delete closes matching tabs.
+    pub fn drop_deleted_file_tabs(&mut self, path: &str) {
+        let gone: Vec<String> = self.file_tabs.iter()
+            .filter(|t| *t == path || t.starts_with(&format!("{path}/")))
+            .cloned().collect();
+        for tab in gone { self.close_file_tab(&tab); }
+        for (_, tabs, active, _) in &mut self.parked_file_workspaces {
+            tabs.retain(|t| t != path && !t.starts_with(&format!("{path}/")));
+            if active.as_ref().is_some_and(|a| a == path || a.starts_with(&format!("{path}/"))) {
+                *active = tabs.last().cloned();
+            }
+        }
+        self.file_viewer_states.retain(|(p, _, _)| p != path && !p.starts_with(&format!("{path}/")));
+    }
 
     /// AppShell changeFileWorkspace: file tabs are parked per project
     /// (cwd); switching project restores that project's tabs/active/open.

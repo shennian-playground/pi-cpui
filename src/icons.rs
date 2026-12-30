@@ -640,8 +640,8 @@ pub fn spinner(ui: &mut Ui<'_>, size: f32, color: Color) -> Response {
     use std::sync::OnceLock;
     static START: OnceLock<std::time::Instant> = OnceLock::new();
     let t = START.get_or_init(std::time::Instant::now).elapsed().as_secs_f32();
-    let angle = (t / 0.9) * std::f32::consts::TAU;
-    ui.request_repaint();
+    let _ = t;
+    let angle = 0.0f32; // user-verified: original does not visibly spin
     let k = size / 24.0;
     ui.canvas(size, size)
         .pointer_events_none()

@@ -21,6 +21,65 @@ static INFLIGHT: AtomicBool = AtomicBool::new(false);
 /// Round-trip samples (ms, failed), newest last, capped at DEBUG_SAMPLE_COUNT=30
 /// (DebugPanel.tsx Sparkline samples.running).
 static SAMPLES: Mutex<Vec<(f64, bool)>> = Mutex::new(Vec::new());
+/// Unread marks (SessionSidebar: a session that was running and no longer
+/// is, and is not selected, gets the completed dot; running again or
+/// opening it clears). Persisted like localStorage pi-web:unread-session-ids.
+static UNREAD: Mutex<Option<Vec<String>>> = Mutex::new(None);
+static PREV_RUNNING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn unread_path() -> String {
+    format!("{}/pi-cpui-unread.txt", crate::agent_dir())
+}
+fn load_unread() -> Vec<String> {
+    std::fs::read_to_string(unread_path())
+        .map(|t| t.lines().filter(|l| !l.is_empty()).map(|l| l.to_string()).collect())
+        .unwrap_or_default()
+}
+fn save_unread(ids: &[String]) {
+    let _ = std::fs::write(unread_path(), ids.join("\n"));
+}
+pub fn unread_ids() -> Vec<String> {
+    let mut g = UNREAD.lock().unwrap();
+    if g.is_none() {
+        *g = Some(load_unread());
+    }
+    g.clone().unwrap_or_default()
+}
+pub fn clear_unread(id: &str) {
+    let mut g = UNREAD.lock().unwrap();
+    if g.is_none() {
+        *g = Some(load_unread());
+    }
+    if let Some(ids) = g.as_mut() {
+        let before = ids.len();
+        ids.retain(|x| x != id && !x.starts_with(&id.chars().take(8).collect::<String>()));
+        if ids.len() != before {
+            save_unread(ids);
+        }
+    }
+}
+fn note_snapshot(snap: &RunningSnapshot) {
+    let mut prev = PREV_RUNNING.lock().unwrap();
+    let finished: Vec<String> = prev.iter().filter(|id| !snap.running.contains(id)).cloned().collect();
+    *prev = snap.running.clone();
+    drop(prev);
+    let mut g = UNREAD.lock().unwrap();
+    if g.is_none() {
+        *g = Some(load_unread());
+    }
+    if let Some(ids) = g.as_mut() {
+        let before = ids.clone();
+        ids.retain(|id| !snap.running.contains(id));
+        for id in finished {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        if *ids != before {
+            save_unread(ids);
+        }
+    }
+}
 
 pub fn samples() -> Vec<(f64, bool)> { SAMPLES.lock().unwrap().clone() }
 
@@ -62,6 +121,7 @@ pub fn snapshot() -> RunningSnapshot {
                 v.push((started.elapsed().as_secs_f64() * 1000.0, failed));
                 if v.len() > 30 { let excess = v.len() - 30; v.drain(..excess); }
             }
+            note_snapshot(&snap);
             *CACHE.lock().unwrap() = Some((Instant::now(), snap));
             INFLIGHT.store(false, Ordering::SeqCst);
         });

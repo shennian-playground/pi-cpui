@@ -31,7 +31,7 @@ use crate::platform::TextEvent;
 type XimClient = X11rbClient<RustConnection>;
 
 /// How long the input method has to answer a key press before the key goes to the application.
-const KEY_TIMEOUT: Duration = Duration::from_millis(200);
+const KEY_TIMEOUT: Duration = Duration::from_millis(1000); // pi-cpui patch: 200ms dropped composition keys to the app as Latin text
 /// How long to wait for the input method to open and create its first context.
 const OPEN_TIMEOUT: Duration = Duration::from_millis(1000);
 /// How long to wait for the input method's reply to creating another context.
@@ -43,7 +43,7 @@ const RETRY: Duration = Duration::from_secs(5);
 /// How often the event loop checks the input method while a text field is focused, so that
 /// commits and preedit changes that arrive without a window event (such as picking a candidate
 /// with the pointer) are shown.
-pub(crate) const POLL: Duration = Duration::from_millis(50);
+pub(crate) const POLL: Duration = Duration::from_millis(16); // pi-cpui patch
 
 /// The XIM connection, made on the first focused text field and dropped when it fails.
 static XIM: OnceLock<Mutex<State>> = OnceLock::new();

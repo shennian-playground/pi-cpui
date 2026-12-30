@@ -881,6 +881,14 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 shell.archive_session(&path);
                                                 shell.row_menu_path = None;
                                             }
+                                            let __r = ui.button(if row.unread { "已读" } else { "未读" }).ghost().small().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
+                                                if row.unread {
+                                                    crate::lib::running_poll::clear_unread(&row.path);
+                                                } else {
+                                                    crate::lib::running_poll::mark_unread(&row.path);
+                                                }
+                                                shell.row_menu_path = None;
+                                            }
                                         } else {
                                             // Meta: min-width 26, right, 11px dim
                                             // (sidebar.css .session-tree-meta).

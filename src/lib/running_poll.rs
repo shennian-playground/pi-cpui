@@ -45,6 +45,18 @@ pub fn unread_ids() -> Vec<String> {
     }
     g.clone().unwrap_or_default()
 }
+pub fn mark_unread(id: &str) {
+    let mut g = UNREAD.lock().unwrap();
+    if g.is_none() {
+        *g = Some(load_unread());
+    }
+    if let Some(ids) = g.as_mut() {
+        if !ids.iter().any(|x| x == id) {
+            ids.push(id.to_string());
+            save_unread(ids);
+        }
+    }
+}
 pub fn clear_unread(id: &str) {
     let mut g = UNREAD.lock().unwrap();
     if g.is_none() {

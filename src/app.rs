@@ -63,6 +63,7 @@ pub struct Shell {
     pub file_viewer_states: Vec<(String, String, bool)>,
     pub file_editing: bool,
     pub file_draft: String,
+    pub file_close_confirm: Option<String>,
     pub dragging_sidebar: bool,
     pub dragging_files: bool, pub expanded_dirs: Vec<String>, pub show_ignored: bool, pub file_search: String,
     // Files section (SessionSidebar.tsx): fold, search field, changes
@@ -257,7 +258,7 @@ impl Default for Shell {
             file_wrap: false,
             file_view_mode: "source".to_string(), file_viewer_states: Vec::new(),
             file_editing: false,
-            file_draft: String::new(),
+            file_draft: String::new(), file_close_confirm: None,
             dragging_sidebar: false,
             dragging_files: false, expanded_dirs: Vec::new(),
             show_ignored: cfg.values.get("show-ignored").map(|v| *v > 0.5).unwrap_or(false),
@@ -2107,6 +2108,18 @@ impl Shell {
         }
     }
     pub fn close_file_tab(&mut self, path: &str) {
+        // Unsaved-draft confirm (handleCloseFileTab): first close on a
+        // dirty editing tab arms the confirm, second close discards.
+        if self.file_editing
+            && self.active_file_tab.as_deref() == Some(path)
+            && std::fs::read_to_string(path).map(|disk| disk != self.file_draft).unwrap_or(false)
+            && self.file_close_confirm.as_deref() != Some(path)
+        {
+            self.file_close_confirm = Some(path.to_string());
+            self.file_notice = "有未保存的修改，再点一次关闭将放弃".to_string();
+            return;
+        }
+        self.file_close_confirm = None;
         if let Some(agent_path) = path.strip_prefix("agent:") {
             self.tab_agents.retain(|t| t.path != agent_path);
             self.persist_agent_tabs();

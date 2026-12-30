@@ -3576,7 +3576,7 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
                 .children_with_response(|ui| {
                     crate::icons::draw(ui,
                         if locked { crate::icons::WebIcon::Lock } else { crate::icons::WebIcon::Unlock },
-                        14.0, c(if locked { theme::ACCENT() } else { theme::DIM() }));
+                        super::lock_toggle::LOCK_ICON_SIZE, c(if locked { theme::ACCENT() } else { theme::DIM() }));
                 });
             crate::ui::ptr(ui, &lock_resp);
             if lock_resp.clicked() {

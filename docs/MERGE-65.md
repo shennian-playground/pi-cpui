@@ -47,3 +47,4 @@
 - [x] selector_row.rs — SELECTOR_STAR_*_SIZE 接模型星标。
 - [x] settings_section_icon.rs — SETTINGS_SECTION_ICON_SIZE 接设置图标。
 - [x] dismiss_button.rs — DISMISS_BUTTON_SIZE 接关闭按钮。
+- [x] lock_toggle.rs — LOCK_ICON_SIZE 接 Agent 条锁（14→16 按源码）。

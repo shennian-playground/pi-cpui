@@ -6,7 +6,7 @@ use cpui::Ui;
 
 use crate::ui::config_button;
 use crate::theme::{self, c};
-pub use crate::ui::{checkbox_row, checked_switch, field_box, field_label, group_label, hover_is, ptr, scope_tag, section_desc, section_title, set_hover, status_dot, toggle_switch, txt, unchecked_switch};
+pub use crate::ui::{checkbox_row, checked_switch, field_box, field_label, group_label, hover_is, ptr, scope_tag, section_desc, section_title, set_hover, status_dot, toggle_switch, txt, unchecked_switch, sidebar_item};
 
 
 impl CfgState {
@@ -106,22 +106,6 @@ impl CfgState {
 
 
 
-fn edit_field(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, mono: bool, initial: &str) {
-    let val = cfg.texts.entry(key.to_string()).or_insert_with(|| initial.to_string());
-    ui.row().w_fill().h(h).px(9).items_center().rounded(5)
-        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
-        .children(|ui| {
-            let inp = ui.text_input(val).unframed().w_fill();
-            if mono { inp.mono(); }
-        });
-}
-
-fn edit_area(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, initial: &str) {
-    let val = cfg.texts.entry(key.to_string()).or_insert_with(|| initial.to_string());
-    ui.row().w_fill().h(h).pl(10).pt(8).pr(9).pb(9).rounded(5)
-        .border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_start()
-        .children(|ui| { ui.text_input(val).unframed().w_fill().multiline(10); });
-}
 
 
 
@@ -129,25 +113,10 @@ fn edit_area(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, initial: &s
 
 
 
-fn sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: Option<bool>, muted: bool, selected: bool) -> bool {
-    // Explicit width: w_fill shrink-wraps inside the scroll column
-    // (selected bg measured ~120px instead of 227 in headless test).
-    let row = ui.row().w(inner_w).h(30).px(8).gap(8).items_center().rounded(5);
-    let row = if selected { row.bg(c(theme::SELECTED())) } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
-    let (_, resp) = row.children_with_response(|ui| {
-        if let Some(active) = dot {
-            status_dot(ui, active);
-        }
-        let col = if muted { theme::DIM() } else { theme::TEXT() };
-        if selected {
-            ui.text(label).text_size(12).font_bold().truncate().text_color(c(col));
-        } else {
-            ui.text(label).text_size(12).truncate().text_color(c(col));
-        }
-    });
-    crate::geom::record_first("cfg_sidebar_item", resp.rect());
-    ptr(ui, &resp); resp.clicked()
-}
+
+
+
+
 
 struct McpServerRow {
     name: String,
@@ -288,6 +257,16 @@ pub fn agents_feature(ui: &mut Ui<'_>, cfg: &mut CfgState) {
 /// Dropdown select: click toggles an absolute option list under the box,
 /// click an option to choose + close. Option rows h30, hover HOVER bg,
 /// chosen row SELECTED bg (web config-select menu approximation).
+
+fn edit_field(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, mono: bool, initial: &str) {
+    let val = cfg.texts.entry(key.to_string()).or_insert_with(|| initial.to_string());
+    crate::ui::text_field(ui, val, h, mono);
+}
+fn edit_area(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, initial: &str) {
+    let val = cfg.texts.entry(key.to_string()).or_insert_with(|| initial.to_string());
+    crate::ui::text_area(ui, val, h);
+}
+
 pub fn select_box(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
                   options: &[&'static str], width: i32) {
     select_box_dir(ui, cfg, key, options, width, false)

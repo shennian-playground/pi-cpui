@@ -383,3 +383,44 @@ pub fn pre_scroll(ui: &mut Ui<'_>, max_h: i32, text: &str, color: u32) {
 pub fn tooltip(ui: &mut Ui<'_>, resp: &cpui::Response, text: impl std::fmt::Display) {
     ui.tooltip(resp, text);
 }
+
+/// Single-line text field box: h, px9, radius 5, border, panel bg,
+/// unframed input filling the box.
+pub fn text_field(ui: &mut Ui<'_>, val: &mut String, h: i32, mono: bool) {
+    ui.row().w_fill().h(h).px(9).items_center().rounded(5)
+        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+        .children(|ui| {
+            let inp = ui.text_input(val).unframed().w_fill();
+            if mono { inp.mono(); }
+        });
+}
+
+/// Multiline text area box: pl10 pt8 pr9 pb9, radius 5, border, panel.
+pub fn text_area(ui: &mut Ui<'_>, val: &mut String, h: i32) {
+    ui.row().w_fill().h(h).pl(10).pt(8).pr(9).pb(9).rounded(5)
+        .border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_start()
+        .children(|ui| { ui.text_input(val).unframed().w_fill().multiline(10); });
+}
+
+/// Settings sidebar row: h30 px8 gap8 radius 5, selected SELECTED bg
+/// bold, hover HOVER, optional status dot. Explicit width (w_fill
+/// shrink-wraps inside the scroll column).
+pub fn sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: Option<bool>, muted: bool, selected: bool) -> bool {
+    // Explicit width: w_fill shrink-wraps inside the scroll column
+    // (selected bg measured ~120px instead of 227 in headless test).
+    let row = ui.row().w(inner_w).h(30).px(8).gap(8).items_center().rounded(5);
+    let row = if selected { row.bg(c(theme::SELECTED())) } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+    let (_, resp) = row.children_with_response(|ui| {
+        if let Some(active) = dot {
+            status_dot(ui, active);
+        }
+        let col = if muted { theme::DIM() } else { theme::TEXT() };
+        if selected {
+            ui.text(label).text_size(12).font_bold().truncate().text_color(c(col));
+        } else {
+            ui.text(label).text_size(12).truncate().text_color(c(col));
+        }
+    });
+    crate::geom::record_first("cfg_sidebar_item", resp.rect());
+    ptr(ui, &resp); resp.clicked()
+}

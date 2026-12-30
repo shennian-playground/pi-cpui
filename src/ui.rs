@@ -272,7 +272,9 @@ pub fn menu_row(ui: &mut Ui<'_>, label: &str, danger: bool, checked: bool) -> bo
 
 /// Menu container: p4 radius 8 border bg (project/session menus).
 pub fn menu_panel(ui: &mut Ui<'_>, body: impl FnOnce(&mut Ui<'_>)) {
-    ui.column().p(4).rounded(8).border(1, c(theme::BORDER()))
+    // DEFAULT_MENU_WIDTH (sidebar_menu translation).
+    ui.column().w(crate::components::sidebar_menu::DEFAULT_MENU_WIDTH as i32)
+        .p(4).rounded(8).border(1, c(theme::BORDER()))
         .bg(c(theme::BG())).children(body);
 }
 

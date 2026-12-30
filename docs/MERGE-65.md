@@ -18,3 +18,5 @@
   不覆盖）。剩余草稿/请求体规则待子代理编辑扩字段时接。
 - [x] enabled_models_section.rs — FILTER_THRESHOLD(8) 模型过滤框接侧栏。
   剩余 bulk/provider 开关写回规则待 enabledModels 写路径统一时接。
+- [x] sidebar_menu.rs — DEFAULT_MENU_WIDTH 208 接 ui::menu_panel。
+  MENU_MARGIN/ANCHOR_GAP/SWALLOW_CLICK_MS 待菜单定位统一时接。

@@ -54,6 +54,8 @@ pub enum WebIcon {
     Check,
     Copy,
     Spinner,
+    StatUp,
+    StatDown,
     File,
     Models,
     Skills,
@@ -408,6 +410,15 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         WebIcon::Unlock => {
             rrect(p, k, S, color, 4.0, 11.0, 16.0, 10.0, 2.0);
             svg(p, k, S, color, "M8 11V7a4 4 0 0 1 7.9-.9");
+        }
+        // STAT_ICON_PATHS (12 grid, x2): up M6 10.5V1.5M2.5 5 6 1.5 9.5 5
+        WebIcon::StatUp => {
+            poly(p, k, S, color, &[(12.0, 21.0), (12.0, 3.0)], false);
+            poly(p, k, S, color, &[(5.0, 10.0), (12.0, 3.0), (19.0, 10.0)], false);
+        }
+        WebIcon::StatDown => {
+            poly(p, k, S, color, &[(12.0, 3.0), (12.0, 21.0)], false);
+            poly(p, k, S, color, &[(5.0, 14.0), (12.0, 21.0), (19.0, 14.0)], false);
         }
         WebIcon::Clock => {
             circle(p, k, S, color, 12.0, 12.0, 9.0);

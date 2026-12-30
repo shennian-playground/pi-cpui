@@ -4073,15 +4073,20 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                 }
                 toggled = tool_card(ui, text, expanded, tool_output, args_text, diff_text, body_text);
                 // Stats line under the owning message's last block.
-                let mut parts: Vec<String> = Vec::new();
-                if input_tokens > 0 { parts.push(format!("\u{2191}{}", format_notice_tokens(input_tokens as f64))); }
-                if output_tokens > 0 { parts.push(format!("\u{2193}{}", format_notice_tokens(output_tokens as f64))); }
-                if cache_read > 0 { parts.push(format!("R{}", format_notice_tokens(cache_read as f64))); }
-                if duration_ms > 0 { parts.push(format!("\u{b7} {}", format_turn_duration(duration_ms as f64))); }
+                let mut parts: Vec<(Option<crate::icons::WebIcon>, String)> = Vec::new();
+                if input_tokens > 0 { parts.push((Some(crate::icons::WebIcon::StatUp), format_notice_tokens(input_tokens as f64))); }
+                if output_tokens > 0 { parts.push((Some(crate::icons::WebIcon::StatDown), format_notice_tokens(output_tokens as f64))); }
+                if cache_read > 0 { parts.push((None, format!("R{}", format_notice_tokens(cache_read as f64)))); }
+                if duration_ms > 0 { parts.push((None, format!("\u{b7} {}", format_turn_duration(duration_ms as f64)))); }
                 if !parts.is_empty() {
                     ui.row().w_fill().mt(4).gap(7).items_center().children(|ui| {
-                        for part in &parts {
-                            ui.text(part).text_size(11).text_color(c(theme::DIM()));
+                        for (icon, part) in &parts {
+                            ui.row().gap(1).items_center().children(|ui| {
+                                if let Some(icon) = icon {
+                                    crate::icons::draw(ui, *icon, 9.0, c(theme::DIM()));
+                                }
+                                ui.text(part).text_size(11).text_color(c(theme::DIM()));
+                            });
                         }
                     });
                 }
@@ -4203,7 +4208,11 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             std::cell::RefCell::new((String::new(), std::time::Instant::now()));
     }
     let mut open_file: Option<String> = None;
-    ui.column().w_fill().gap(4).children(|ui| {
+    thread_local! {
+        static HOVERED_TS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    let bubble_hovered = HOVERED_TS.with(|h| h.get()) == timestamp_ms && timestamp_ms > 0;
+    let (_, bubble_resp) = ui.column().w_fill().gap(4).children_with_response(|ui| {
         // AssistantMessageHeader: 11px dim, min-height 1.5em+2, mb 4.
         // Display name is provider/model (drop a routing prefix).
         let display = match model_label.split('/').collect::<Vec<_>>().as_slice() {
@@ -4357,28 +4366,33 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
         }
         // Stats line (MessageView formatUsage): up/down/R counts at
         // 11px dim, the timestamp right at 10px.
-        let mut parts: Vec<String> = Vec::new();
+        let mut parts: Vec<(Option<crate::icons::WebIcon>, String)> = Vec::new();
         if input_tokens > 0 {
-            parts.push(format!("\u{2191}{}", format_notice_tokens(input_tokens as f64)));
+            parts.push((Some(crate::icons::WebIcon::StatUp), format_notice_tokens(input_tokens as f64)));
         }
         if output_tokens > 0 {
-            parts.push(format!("\u{2193}{}", format_notice_tokens(output_tokens as f64)));
+            parts.push((Some(crate::icons::WebIcon::StatDown), format_notice_tokens(output_tokens as f64)));
         }
         if cache_read > 0 {
-            parts.push(format!("R{}", format_notice_tokens(cache_read as f64)));
+            parts.push((None, format!("R{}", format_notice_tokens(cache_read as f64))));
         }
         if duration_ms > 0 {
-            parts.push(format!("\u{b7} {}", format_turn_duration(duration_ms as f64)));
+            parts.push((None, format!("\u{b7} {}", format_turn_duration(duration_ms as f64))));
         }
         ui.row().w_fill().mt(4).gap(8).items_center().children(|ui| {
             if !parts.is_empty() {
                 ui.row().gap(7).items_center().children(|ui| {
-                    for part in &parts {
-                        ui.text(part).text_size(11).text_color(c(theme::DIM()));
+                    for (icon, part) in &parts {
+                        ui.row().gap(1).items_center().children(|ui| {
+                            if let Some(icon) = icon {
+                                crate::icons::draw(ui, *icon, 9.0, c(theme::DIM()));
+                            }
+                            ui.text(part).text_size(11).text_color(c(theme::DIM()));
+                        });
                     }
                 });
             }
-            if !text.trim().is_empty() {
+            if !text.trim().is_empty() && bubble_hovered {
                 // MessageCopyButton: icon 11 + label, h22 px8 gap4 r5,
                 // dim, accent on hover/copied (1500ms).
                 thread_local! {
@@ -4417,6 +4431,11 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             ui.text(&format_message_time(timestamp_ms)).text_size(10).text_color(c(theme::DIM()));
         });
     });
+    if bubble_resp.hovered() {
+        HOVERED_TS.with(|h| h.set(timestamp_ms));
+    } else if bubble_hovered {
+        HOVERED_TS.with(|h| h.set(0));
+    }
     open_file
 }
 

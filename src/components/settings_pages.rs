@@ -47,7 +47,18 @@ impl CfgState {
             if cfg.theme_name == "跟随系统" { crate::theme::set_dark(crate::theme::system_dark()); } else { crate::theme::set_theme(cfg.theme_name); }
         }
         if let Some(sec) = v.get("section").and_then(|x| x.as_str()) {
-            cfg.section = match sec { "模型"=>"模型","技能"=>"技能","子代理"=>"子代理","插件"=>"插件","MCP"=>"MCP",_=>"设置" };
+            // SettingsSection values (settings_panel translation); Chinese
+            // labels from older saves still read.
+            use super::settings_panel::SettingsSection as SS;
+            cfg.section = match SS::from_str(sec) {
+                Some(SS::Models) => "模型",
+                Some(SS::Skills) => "技能",
+                Some(SS::Agents) => "子代理",
+                Some(SS::Plugins) => "插件",
+                Some(SS::Mcp) => "MCP",
+                Some(SS::General) => "设置",
+                None => match sec { "模型"=>"模型","技能"=>"技能","子代理"=>"子代理","插件"=>"插件","MCP"=>"MCP",_=>"设置" },
+            };
         }
         if let Some(m) = v.get("selected").and_then(|x| x.as_object()) {
             for (k, val) in m { if let Some(n) = val.as_u64() { cfg.selected.insert(leak_key(k), n as usize); } }

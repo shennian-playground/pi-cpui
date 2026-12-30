@@ -116,7 +116,7 @@ pub const SIDEBAR_W: i32 = 260;
 /// pi-web: --chat-content-max-width 820px.
 pub const CONTENT_W: i32 = 820;
 /// pi-web ChatMinimap column.
-pub const MINIMAP_W: i32 = 36;
+pub const MINIMAP_W: i32 = crate::components::chat_minimap::MINIMAP_WIDTH as i32;
 
 static CHAT_FONT_OFFSET: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 

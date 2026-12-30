@@ -27,3 +27,7 @@
 - [x] markdown_body.rs — MARKDOWN_COPY_RESET_MS 接 message_view COPY_RESET_MS。
 - [x] mermaid_block.rs — MERMAID_FONT_SIZE 接 mermaid 边标签。ZOOM_* 待
   图表缩放查看器扩建时接。
+- [x] chat_minimap.rs — MINIMAP_WIDTH/PADDING/BOTTOM_PADDING/MAX_NODE_GAP
+  接 theme/minimap（原手写 36/12/48/50 核对一致）。
+- [x] settings_panel.rs — SettingsSection 值接 section 持久化读写。
+  PROJECT_SECTIONS 禁用规则待 tab 渲染接 cwd 时用。

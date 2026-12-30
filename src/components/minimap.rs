@@ -81,11 +81,13 @@ pub fn minimap(
                 // layoutNodes: usable = h - 12 - 48 (bottom padding
                 // 36+12 for the lock); gap = min(50, usable/(n-1)).
                 let height = ui.window_size().1 as i32 - 37;
-                let usable = (height - 12 - 48).max(0);
+                let usable = (height - super::chat_minimap::MINIMAP_PADDING as i32
+                    - super::chat_minimap::MINIMAP_BOTTOM_PADDING as i32).max(0);
+                let max_gap = super::chat_minimap::MAX_NODE_GAP as i32;
                 let gap = if turns.len() > 1 {
-                    (usable / (turns.len() as i32 - 1)).clamp(2, 50)
+                    (usable / (turns.len() as i32 - 1)).clamp(2, max_gap)
                 } else {
-                    50
+                    max_gap
                 };
                 // Nearest node to pointer (ChatMinimap findNearestNode):
                 // scale 1.25 on hover; press-drag scrubs (jump nearest).

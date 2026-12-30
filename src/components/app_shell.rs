@@ -1698,8 +1698,8 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
                     let open = EXPANDED.with(|e| e.borrow().contains(&format!("{path}#fold{index}")));
                     let (_, resp) = ui.row().gap(8).items_center().py(2)
                         .children_with_response(|ui| {
-                            ui.text(if open { "\u{2304}" } else { "\u{203a}" })
-                                .text_size(12).text_color(c(theme::MUTED()));
+                            crate::icons::draw(ui, if open { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 12.0, c(theme::MUTED()));
+
                             ui.text(label).text_size(12).text_color(c(theme::MUTED()));
                         });
                     crate::components::settings_pages::ptr(ui, &resp);

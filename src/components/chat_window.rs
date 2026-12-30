@@ -3572,7 +3572,7 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
                 shell.select_session(&path);
             }
             ui.column().w(1).h(16).bg(c(theme::BORDER())).children(|_| {});
-            let (_, lock_resp) = ui.column().w(24).h(24).items_center().justify_center()
+            let (_, lock_resp) = ui.column().w(super::dismiss_button::DISMISS_BUTTON_SIZE as i32).h(super::dismiss_button::DISMISS_BUTTON_SIZE as i32).items_center().justify_center()
                 .children_with_response(|ui| {
                     crate::icons::draw(ui,
                         if locked { crate::icons::WebIcon::Lock } else { crate::icons::WebIcon::Unlock },

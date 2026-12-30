@@ -45,3 +45,5 @@
 - [x] expandable_block.rs — EXPANDABLE_RADIUS 接折叠块。
 - [x] skills_config.rs — source_label/SkillScope 接技能分组。
 - [x] selector_row.rs — SELECTOR_STAR_*_SIZE 接模型星标。
+- [x] settings_section_icon.rs — SETTINGS_SECTION_ICON_SIZE 接设置图标。
+- [x] dismiss_button.rs — DISMISS_BUTTON_SIZE 接关闭按钮。

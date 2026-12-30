@@ -164,7 +164,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                 let (_, tab_resp) = ui.stack().w(96).h(50).children_with_response(|ui| {
                                     ui.row().w(96).h(50).gap(5).items_center().justify_center()
                                         .children(|ui| {
-                                            crate::icons::draw_sw(ui, icon, 16.0,
+                                            crate::icons::draw_sw(ui, icon, super::settings_section_icon::SETTINGS_SECTION_ICON_SIZE as f32,
                                                 c(if lit { theme::TEXT() } else { theme::MUTED() }), 1.8);
                                             ui.text(tab).text_size(12)
                                                 .text_color(c(if lit { theme::TEXT() } else { theme::MUTED() }));

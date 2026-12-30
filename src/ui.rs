@@ -67,7 +67,7 @@ pub fn banner(ui: &mut Ui<'_>, width: i32, tone: Tone, title: Option<&str>,
         .bg(c(tone.banner_bg())).border(1, c(tone.banner_border()))
         .children(|ui| {
             ui.row().mt(1).children(|ui| {
-                icons::draw(ui, tone.icon(), 13.0, c(tone.color()));
+                icons::draw(ui, tone.icon(), crate::components::settings_ui::LIST_ACTION_ICON_SIZE as f32, c(tone.color()));
             });
             ui.column().w_fill().gap(2).children(|ui| {
                 if let Some(title) = title {

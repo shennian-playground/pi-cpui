@@ -60,3 +60,4 @@
 - [x] model_context_window.rs — model_context_invalid 接字段校验提示。
 - [x] tab_bar.rs — TAB_PADDING/GAP/ICON/FONT/CLOSE 接右栏标签条。
 - [x] entry_label.rs — ENTRY_LABEL_PADDING_X/FONT_SIZE 接消息操作标签。
+- [x] settings_ui.rs — LIST_ACTION_ICON_SIZE 接 ui banner 图标。

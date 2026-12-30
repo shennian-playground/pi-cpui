@@ -69,3 +69,5 @@
 - [x] debug_panel_boundary.rs — DEBUG_PANEL_BOUNDARY_FONT_SIZE 接调试标题。
 - [x] session_tree_comp.rs — ROW_TITLE_MAX 接侧栏常量。
 - [x] quote_selection_popover.rs — build_quoted_selection/QUOTE_VIEWPORT_MARGIN 接引用浮窗。
+- [x] side_tab_state.rs — SIDE_TABS_KEY_PREFIX 接右栏。
+- [x] session_catalog_helpers.rs — MERGE_RESET_KEYS 接侧栏。

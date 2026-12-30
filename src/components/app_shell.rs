@@ -820,6 +820,7 @@ pub fn agent_tab_label(tab: &AgentTabView, side_title: Option<&str>) -> String {
     }
 }
 
+pub const SIDE_TABS_KEY_PREFIX: &str = super::side_tab_state::SIDE_TABS_KEY_PREFIX;
 pub fn long_lived_tab_label(tab: &LongLivedTabView, t: Translate) -> String {
     if tab.label.is_empty() {
         t("chat.extensionPanel", &[])

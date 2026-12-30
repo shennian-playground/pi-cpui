@@ -1705,7 +1705,7 @@ impl App for Shell {
         // pointer offers 引用, inserting the selection as a quote.
         if self.cfg.toggle("general:选中文字时显示操作浮窗", false) {
             if let (Some(selected), Some((px, py))) = (ui.selected_text(), ui.pointer()) {
-                let left = (px as i32).clamp(8, (vw as i32 - 180).max(8));
+                let left = (px as i32).clamp(crate::components::quote_selection_popover::QUOTE_VIEWPORT_MARGIN as i32, (vw as i32 - 180).max(8));
                 let top = (py as i32 - 44).max(8);
                 let mut quote = false;
                 ui.row().absolute().top(top).left(left)
@@ -1723,10 +1723,8 @@ impl App for Shell {
                         if resp.clicked() { quote = true; }
                     });
                 if quote {
-                    let quoted = selected.lines()
-                        .map(|l| format!("> {l}"))
-                        .collect::<Vec<_>>()
-                        .join("\n");
+                    let quoted = crate::components::quote_selection_popover::build_quoted_selection(&selected);
+                    let quoted = quoted.trim_end_matches('\n');
                     if !self.input.is_empty() && !self.input.ends_with('\n') {
                         self.input.push('\n');
                     }

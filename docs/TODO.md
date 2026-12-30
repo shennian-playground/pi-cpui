@@ -3,7 +3,7 @@
 规则：只留没做的真功能/真差距；做完直接删行，不勾选留尸。2026-12-29 晚逐项对代码审计：调试面板本体、返回键、FileViewer、斜杠面板、icons 原 path、worktree、minimap 高亮等已落地，旧措辞已清。
 
 ## 真没做（代码缺口）
-- [ ] 原生 select 下拉菜单（现自绘 select_box 近似，未与 web 原生核对）
+- [ ] select 下拉列表自绘 vs web 系统原生、disabled 态未做（闭合态已按 inputStyle 对齐，2026-12-30 核对）
 - [ ] 启动到首帧总耗时 ~953ms 未定位（滚动帧 median 249µs、首帧 ui_build 13-18ms 冷缓存浮动（git 子进程已移出帧路径，sidebar 12ms→1.2-1.8ms），2026-12-30 实测）
 
 ## 等人验（代码已在，未验收）

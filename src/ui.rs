@@ -323,19 +323,21 @@ pub enum SelectAction {
     Pick(usize),
 }
 
-/// Dropdown select (web config-select approximation): h34 box px9
-/// radius 5, absolute option list (rows h30, chosen SELECTED, hover
-/// HOVER), opening down or up. State lives with the caller.
+/// Dropdown select: closed box matches the web native <select>
+/// inputStyle (AgentsConfig/ModelsConfig): h34, padding 0 9, border
+/// 1, radius 5, bg --bg, text --text 12px. The option list is
+/// self-drawn (web's is system-drawn): absolute, rows h30, chosen
+/// SELECTED, hover HOVER, opening down or up. State with caller.
 pub fn select(ui: &mut Ui<'_>, width: i32, options: &[&str], cur: usize,
     open: bool, up: bool) -> SelectAction {
     let mut action = SelectAction::None;
     ui.stack().w(width).h(34).children(|ui| {
         let (_, resp) = ui.row().w(width).h(34).px(9).rounded(5)
-            .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
             .items_center().justify_between()
             .children_with_response(|ui| {
                 ui.text(options[cur]).text_size(12).truncate()
-                    .text_color(c(theme::MUTED()));
+                    .text_color(c(theme::TEXT()));
                 icons::draw(ui, WebIcon::ChevronDown, 12.0, c(theme::DIM()));
             });
         ptr(ui, &resp);
@@ -386,21 +388,21 @@ pub fn tooltip(ui: &mut Ui<'_>, resp: &cpui::Response, text: impl std::fmt::Disp
     ui.tooltip(resp, text);
 }
 
-/// Single-line text field box: h, px9, radius 5, border, panel bg,
-/// unframed input filling the box.
+/// Single-line text field box (web inputStyle): h, px9, radius 5,
+/// border, --bg, unframed input filling the box.
 pub fn text_field(ui: &mut Ui<'_>, val: &mut String, h: i32, mono: bool) {
     ui.row().w_fill().h(h).px(9).items_center().rounded(5)
-        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+        .border(1, c(theme::BORDER())).bg(c(theme::BG()))
         .children(|ui| {
             let inp = ui.text_input(val).unframed().w_fill();
             if mono { inp.mono(); }
         });
 }
 
-/// Multiline text area box: pl10 pt8 pr9 pb9, radius 5, border, panel.
+/// Multiline text area box: pl10 pt8 pr9 pb9, radius 5, border, --bg.
 pub fn text_area(ui: &mut Ui<'_>, val: &mut String, h: i32) {
     ui.row().w_fill().h(h).pl(10).pt(8).pr(9).pb(9).rounded(5)
-        .border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_start()
+        .border(1, c(theme::BORDER())).bg(c(theme::BG())).items_start()
         .children(|ui| { ui.text_input(val).unframed().w_fill().multiline(10); });
 }
 

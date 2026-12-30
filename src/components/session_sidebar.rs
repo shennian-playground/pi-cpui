@@ -1782,6 +1782,7 @@ pub const ARCHIVED_DELETE_AFTER_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// A toast's title is cut to this many code points.
 pub const TOAST_TITLE_MAX: usize = 28;
 pub const TOAST_DURATION_MS: u64 = super::sidebar_toast::DEFAULT_TOAST_DURATION_MS;
+pub const ROW_TITLE_MAX: usize = super::session_tree_comp::ROW_TITLE_MAX;
 /// The files section below the sessions: its limits, its default, and the
 /// share of the sidebar it takes when the user has not set one.
 pub const FILES_SECTION_MIN_HEIGHT: f64 = 220.0;

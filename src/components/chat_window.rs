@@ -4236,7 +4236,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
         // ── header ──
         ui.row().w_fill().px(16).py(8).gap(12).items_center()
             .border_b(1, c(theme::BORDER())).children(|ui| {
-                ui.text("调试").text_size(12).font_bold().text_color(c(theme::TEXT()));
+                ui.text("调试").text_size(super::debug_panel_boundary::DEBUG_PANEL_BOUNDARY_FONT_SIZE as i32).font_bold().text_color(c(theme::TEXT()));
                 ui.row().gap(6).items_center().children(|ui| {
                     ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
                     ui.text("正常").text_size(12).text_color(c(theme::TEXT()));

@@ -66,3 +66,5 @@
 - [x] mobile_minimap.rs — MOBILE_MINIMAP_ICON_SIZE 接 minimap 锁。
 - [x] image_preview.rs — PREVIEW_CLOSE_ICON_SIZE 接关闭图标。
 - [x] long_lived_ui_tab.rs — FONT_PX 接源码行字号。
+- [x] debug_panel_boundary.rs — DEBUG_PANEL_BOUNDARY_FONT_SIZE 接调试标题。
+- [x] session_tree_comp.rs — ROW_TITLE_MAX 接侧栏常量。

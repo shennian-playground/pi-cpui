@@ -826,14 +826,20 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     let budget = ROW_BUDGET.with(|b| b.get());
                     let build = limit.min(budget);
                     ROW_BUDGET.with(|b| b.set(budget - build));
+                    let mut culled: i32 = 0;
                     for row in group.rows.iter().take(build) {
                         // Visible-window: rows far outside the previous
-                        // frame viewport render as a spacer only.
+                        // frame viewport collapse into one culled spacer
+                        // (vendor cpui list.rs culled_gap).
                         let row_y = SB_ROW_Y.with(|y| { let v = y.get(); y.set(v + row_h(lay.mobile) as f32); v });
                         let (off, vh) = SB_SCROLL.with(|c| c.get());
                         if row_y + 56.0 < off || row_y > off + vh + 56.0 {
-                            ui.column().h(row_h(lay.mobile)).children(|_| {});
+                            culled += row_h(lay.mobile);
                             continue;
+                        }
+                        if culled > 0 {
+                            ui.column().h(culled).children(|_| {});
+                            culled = 0;
                         }
                         let selected = !row.path.is_empty() && shell.selected_path == row.path;
                         // Session row: inset 6, padding 0 4 0 20, radius 7;
@@ -991,6 +997,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let path = row.path.clone();
                             shell.select_session(&path);
                         }
+                    }
+                    if culled > 0 {
+                        ui.column().h(culled).children(|_| {});
                     }
                     if group.rows.len() > limit {
                         let (_, more) = ui

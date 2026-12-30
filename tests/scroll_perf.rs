@@ -27,13 +27,14 @@ fn chat_scroll_frame_time() {
         .collect();
     let mut harness = Harness::with(Setup::new().size(1600, 1000), shell);
     harness.scroll_at((900.0, 500.0), 0.0, 120.0);
+    let iters: usize = std::env::var("PI_CPUI_PERF_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
     let mut times = Vec::new();
-    for i in 0..30 {
+    for i in 0..iters {
         let dy = if i % 2 == 0 { 240.0 } else { -240.0 };
         let t = Instant::now();
         harness.scroll_at((900.0, 500.0), 0.0, dy);
         times.push(t.elapsed());
     }
     times.sort();
-    eprintln!("chat scroll frame median={:?} p90={:?} max={:?}", times[15], times[27], times[29]);
+    eprintln!("chat scroll frame median={:?} p90={:?} max={:?}", times[times.len()/2], times[times.len()*9/10], times[times.len()-1]);
 }

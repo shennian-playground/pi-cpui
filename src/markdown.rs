@@ -476,7 +476,6 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
             Block::Code { lang, lines } => {
                 // CodeBlock: framed box, header lang + copy, line numbers.
                 let lang_label = if lang.is_empty() { "text" } else { lang.as_str() };
-                let code_text = lines.join("\n");
                 ui.column()
                     .w_fill()
                     .rounded(8)
@@ -506,7 +505,7 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                                             .text_color(c(theme::DIM()));
                                     });
                                 if copy_resp.clicked() {
-                                    copy_to_clipboard(code_text.clone());
+                                    copy_to_clipboard(lines.join("\n"));
                                 }
                             });
                         ui.separator();
@@ -537,9 +536,18 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                                 code_body(ui, lang, lines);
                             }
                         } else if lang == "svg" {
-                            // SvgBlock: picture only, never DOM.
-                            let code = lines.join("\n");
-                            let svg_bmp = (|| -> Option<cpui::Bitmap> {
+                            // SvgBlock: picture only, never DOM. Bitmap
+                            // cached by source hash: rendering + leaking
+                            // per frame was a leak and a frame hog.
+                            fn svg_bitmap(lines: &[String]) -> Option<&'static cpui::Bitmap> {
+                                static CACHE: Mutex<Option<HashMap<u64, &'static cpui::Bitmap>>> = Mutex::new(None);
+                                let mut h = DefaultHasher::new();
+                                lines.hash(&mut h);
+                                let key = h.finish();
+                                if let Some(hit) = CACHE.lock().unwrap().as_ref().and_then(|m| m.get(&key)) {
+                                    return Some(hit);
+                                }
+                                let code = lines.join("\n");
                                 let tree = resvg::usvg::Tree::from_str(
                                     &code, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).ok()?;
                                 let size = tree.size().to_int_size();
@@ -547,11 +555,16 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                                     size.width().min(1280), size.height().min(1280))?;
                                 resvg::render(&tree, resvg::tiny_skia::Transform::identity(),
                                     &mut pixmap.as_mut());
-                                cpui::Bitmap::from_rgba(pixmap.width(), pixmap.height(),
-                                    pixmap.data().to_vec())
-                            })();
-                            if let Some(bmp) = svg_bmp {
+                                let bmp = cpui::Bitmap::from_rgba(pixmap.width(), pixmap.height(),
+                                    pixmap.data().to_vec())?;
                                 let bmp: &'static cpui::Bitmap = Box::leak(Box::new(bmp));
+                                let mut guard = CACHE.lock().unwrap();
+                                let map = guard.get_or_insert_with(HashMap::new);
+                                if map.len() > 64 { map.clear(); }
+                                map.insert(key, bmp);
+                                Some(bmp)
+                            }
+                            if let Some(bmp) = svg_bitmap(lines) {
                                 let (bw, bh) = (bmp.size().0 as i32, bmp.size().1 as i32);
                                 ui.column().w_fill().px(13).py(11).items_center().children(|ui| {
                                     ui.image(bmp).size(bw.min(640), if bw > 640 { bh * 640 / bw } else { bh }).response();

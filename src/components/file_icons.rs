@@ -561,13 +561,31 @@ fn draw_named(ui: &mut Ui<'_>, icon: &'static str, size: f32) {
     let theme = if crate::theme::is_dark() { "mocha" } else { "latte" };
     let k = size / 16.0;
     ui.canvas(size, size).pointer_events_none().paint(move |p| {
-        for (n, t, hex, width, d) in ICONS {
-            if *n == icon && *t == theme {
-                let path = parse_path(d, k);
-                let style = StrokeStyle::new(width * k).cap(LineCap::Round).join(LineJoin::Round);
-                p.stroke_path(&path, style, Color::hex(*hex));
-            }
+        // Parsed paths are cached: re-parsing SVG path data every frame
+        // showed up in samply profiles (2026-12-30).
+        thread_local! {
+            static CACHE: std::cell::RefCell<Vec<(&'static str, &'static str, u32, Vec<(Path, u32, f32)>)>> =
+                const { std::cell::RefCell::new(Vec::new()) };
         }
+        CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            let key = k.to_bits();
+            if !c.iter().any(|(n, t, kk, _)| *n == icon && *t == theme && *kk == key) {
+                let paths: Vec<(Path, u32, f32)> = ICONS
+                    .iter()
+                    .filter(|(n, t, ..)| *n == icon && *t == theme)
+                    .map(|(_, _, hex, width, d)| (parse_path(d, k), *hex, *width))
+                    .collect();
+                if c.len() > 256 { c.clear(); }
+                c.push((icon, theme, key, paths));
+            }
+            if let Some((_, _, _, paths)) = c.iter().find(|(n, t, kk, _)| *n == icon && *t == theme && *kk == key) {
+                for (path, hex, width) in paths {
+                    let style = StrokeStyle::new(width * k).cap(LineCap::Round).join(LineJoin::Round);
+                    p.stroke_path(path, style, Color::hex(*hex));
+                }
+            }
+        });
     });
 }
 

@@ -775,33 +775,6 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     shell.history_open = false;
                 }
             }
-            if shell.history_open {
-                let items = history_items.clone();
-                let active = shell.history_index;
-                let mut picked: Option<usize> = None;
-                ui.column().absolute().left(0).bottom(composer_h + 8).w(box_w).max_h(320).rounded(12).border(1, c(theme::BORDER()))
-                    .bg(c(theme::PANEL())).py(6).children(|ui| {
-                        ui.row().px(12).py(4).children(|ui| {
-                            ui.text("◷").text_size(13).text_color(c(theme::MUTED()));
-                        });
-                        for (i, item) in items.iter().enumerate() {
-                            let (_, r) = ui.row().w(box_w - 12).ml(6).px(8).py(6).gap(10)
-                                .rounded(6)
-                                .bg(c(if i == active { theme::SELECTED() } else { theme::PANEL() }))
-                                .children_with_response(|ui| {
-                                    ui.text(&format!("{}", i + 1)).text_size(12)
-                                        .text_color(c(theme::MUTED()));
-                                    ui.text(item).text_size(14).w(box_w - 60);
-                                });
-                            if r.clicked() { picked = Some(i); }
-                            if r.hovered() { shell.history_index = i; }
-                        }
-                    });
-                if let Some(i) = picked {
-                    shell.input = items[i].clone();
-                    shell.history_open = false;
-                }
-            }
             // Composer box (ChatInput.tsx): row, gap 8, padding
             // 10px 10px 10px 14px, radius 14, bg var(--bg), border
             // 70% border (amber while streaming); textarea flexes,
@@ -897,6 +870,33 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 draw_slash_palette(shell, ui, box_w, composer_h,
                     slash_q.as_deref().unwrap_or(""), &slash_layout.groups,
                     &slash_commands, slash_loading, &slash_layout.commands);
+            }
+            if shell.history_open {
+                let items = history_items.clone();
+                let active = shell.history_index;
+                let mut picked: Option<usize> = None;
+                ui.column().absolute().left(0).bottom(composer_h + 8).w(box_w).max_h(320).rounded(12).border(1, c(theme::BORDER()))
+                    .bg(c(theme::PANEL())).py(6).children(|ui| {
+                        ui.row().px(12).py(4).children(|ui| {
+                            ui.text("◷").text_size(13).text_color(c(theme::MUTED()));
+                        });
+                        for (i, item) in items.iter().enumerate() {
+                            let (_, r) = ui.row().w(box_w - 12).ml(6).px(8).py(6).gap(10)
+                                .rounded(6)
+                                .bg(c(if i == active { theme::SELECTED() } else { theme::PANEL() }))
+                                .children_with_response(|ui| {
+                                    ui.text(&format!("{}", i + 1)).text_size(12)
+                                        .text_color(c(theme::MUTED()));
+                                    ui.text(item).text_size(14).w(box_w - 60);
+                                });
+                            if r.clicked() { picked = Some(i); }
+                            if r.hovered() { shell.history_index = i; }
+                        }
+                    });
+                if let Some(i) = picked {
+                    shell.input = items[i].clone();
+                    shell.history_open = false;
+                }
             }
             box_resp
             });

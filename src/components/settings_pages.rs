@@ -296,37 +296,16 @@ pub fn select_box_dir(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
                   options: &[&'static str], width: i32, up: bool) {
     let cur = cfg.choices.get(key).copied().unwrap_or(0).min(options.len() - 1);
     let open = cfg.open_select == Some(key);
-    ui.stack().w(width).h(34).children(|ui| {
-        let (_, resp) = ui.row().w(width).h(34).px(9).rounded(5)
-            .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
-            .items_center().justify_between()
-            .children_with_response(|ui| {
-                ui.text(options[cur]).text_size(12).truncate().text_color(c(theme::MUTED()));
-                crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
-            });
-        ptr(ui, &resp); if resp.clicked() {
+    match crate::ui::select(ui, width, options, cur, open, up) {
+        crate::ui::SelectAction::Toggle => {
             cfg.open_select = if open { None } else { Some(key) };
         }
-        if open {
-            let menu_h = options.len() as i32 * 30 + 8;
-            ui.column().absolute().left(0).top(if up { -menu_h - 4 } else { 38 }).w(width).h(menu_h).p(4)
-                .rounded(7).border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
-                .children(|ui| {
-                    for (i, opt) in options.iter().enumerate() {
-                        let row = ui.row().w(width - 8).h(30).px(8).items_center().rounded(5);
-                        let row = if i == cur { row.bg(c(theme::SELECTED())) }
-                                  else { row.hover(|s| s.bg(c(theme::HOVER()))) };
-                        let (_, r) = row.children_with_response(|ui| {
-                            ui.text(*opt).text_size(12).truncate().text_color(c(theme::TEXT()));
-                        });
-                        ptr(ui, &r); if r.clicked() {
-                            cfg.choices.insert(key, i);
-                            cfg.open_select = None;
-                        }
-                    }
-                });
+        crate::ui::SelectAction::Pick(i) => {
+            cfg.choices.insert(key, i);
+            cfg.open_select = None;
         }
-    });
+        crate::ui::SelectAction::None => {}
+    }
 }
 
 pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32, cfg: &mut CfgState) -> bool {

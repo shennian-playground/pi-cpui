@@ -312,3 +312,52 @@ pub fn section_desc(ui: &mut Ui<'_>, text: &str) {
         ui.text(text).text_size(11).line_height(16.5).text_color(c(theme::DIM()));
     });
 }
+
+/// Dropdown select action: the box toggled, or an option was picked.
+pub enum SelectAction {
+    None,
+    Toggle,
+    Pick(usize),
+}
+
+/// Dropdown select (web config-select approximation): h34 box px9
+/// radius 5, absolute option list (rows h30, chosen SELECTED, hover
+/// HOVER), opening down or up. State lives with the caller.
+pub fn select(ui: &mut Ui<'_>, width: i32, options: &[&str], cur: usize,
+    open: bool, up: bool) -> SelectAction {
+    let mut action = SelectAction::None;
+    ui.stack().w(width).h(34).children(|ui| {
+        let (_, resp) = ui.row().w(width).h(34).px(9).rounded(5)
+            .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+            .items_center().justify_between()
+            .children_with_response(|ui| {
+                ui.text(options[cur]).text_size(12).truncate()
+                    .text_color(c(theme::MUTED()));
+                icons::draw(ui, WebIcon::ChevronDown, 12.0, c(theme::DIM()));
+            });
+        ptr(ui, &resp);
+        if resp.clicked() { action = SelectAction::Toggle; }
+        if open {
+            let menu_h = options.len() as i32 * 30 + 8;
+            ui.column().absolute().left(0)
+                .top(if up { -menu_h - 4 } else { 38 })
+                .w(width).h(menu_h).p(4).rounded(7)
+                .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                .children(|ui| {
+                    for (i, opt) in options.iter().enumerate() {
+                        let row = ui.row().w(width - 8).h(30).px(8)
+                            .items_center().rounded(5);
+                        let row = if i == cur { row.bg(c(theme::SELECTED())) }
+                            else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                        let (_, r) = row.children_with_response(|ui| {
+                            ui.text(*opt).text_size(12).truncate()
+                                .text_color(c(theme::TEXT()));
+                        });
+                        ptr(ui, &r);
+                        if r.clicked() { action = SelectAction::Pick(i); }
+                    }
+                });
+        }
+    });
+    action
+}

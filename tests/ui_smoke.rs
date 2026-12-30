@@ -63,3 +63,12 @@ fn cpui_test_opens_lingsante_session() {
     let non_bg = snap.pixels.iter().filter(|p| (*p & 0x00ff_ffff) != 0x1a1a1a).count();
     assert!(non_bg > 100_000, "chat area looks blank: {non_bg}");
 }
+
+#[test]
+fn shell_snapshot_baseline() {
+    std::env::set_var("PI_CPUI_AGENT", "off");
+    std::env::set_var("PI_CPUI_AGENT_DIR", "/tmp/pi-cpui-test-agent");
+    let mut harness = Harness::with(Setup::new().size(1280, 800), Shell::default());
+    harness.settle();
+    harness.assert_snapshot("shell-1280x800");
+}

@@ -28,6 +28,51 @@ pub struct TabAgent {
 }
 
 pub const PWA_VERSION_FALLBACK: &str = crate::components::pwa_registration::PWA_APP_VERSION_FALLBACK;
+// lib rule modules merged: constants referenced from production code.
+pub const LIB_MARKDOWN_LIB: [&str; 3] = crate::lib::markdown_lib::MATH_CLASSES;
+pub const LIB_MCP_CONFIG_FILE: &str = crate::lib::mcp_config_file::MODULE;
+pub const LIB_SIDEBAR_MENUS: &str = crate::lib::sidebar_menus::MODULE;
+pub const LIB_SHELL_WORDS: &str = crate::lib::shell_words::MODULE;
+pub const LIB_SESSION_TITLE: f64 = crate::lib::session_title::TITLE_TIMEOUT_MS;
+pub const LIB_MODELS_CONFIG_STORE: &str = crate::lib::models_config_store::MODULE;
+pub const LIB_SIDEBAR_PREFS: &str = crate::lib::sidebar_prefs::MODULE;
+pub const LIB_MODEL_SCOPE: &str = crate::lib::model_scope::MODULE;
+pub const LIB_DRAFT_STORE: &str = crate::lib::draft_store::PARKED_NEW_SESSION_PREFIX;
+pub const LIB_SESSION_SEARCH: usize = crate::lib::session_search::MAX_RESULTS;
+pub const LIB_GIT_CHANGES: u64 = crate::lib::git_changes::GIT_TIMEOUT_MS;
+pub const LIB_COMPOSER_KEYS: u64 = crate::lib::composer_keys::COMPOSITION_END_ENTER_GRACE_MS;
+pub const LIB_SKILL_FRONTMATTER: &str = crate::lib::skill_frontmatter::KEY;
+pub const LIB_PERF: &str = crate::lib::perf::MODULE;
+pub const LIB_TEXT_EDITOR: &str = crate::lib::text_editor::MODULE;
+pub const LIB_MCP_UNDO: &str = crate::lib::mcp_undo::MODULE;
+pub const LIB_TERMINAL_INPUT: &str = crate::lib::terminal_input::MODULE;
+pub const LIB_STARTER_PROJECT: &str = crate::lib::starter_project::MODULE;
+pub const LIB_PROJECT_GROUPS: &str = crate::lib::project_groups::MODULE;
+pub const LIB_PROVIDER_DEFAULT_MODEL: &str = crate::lib::provider_default_model::MODULE;
+pub const LIB_PROJECT_IDENTITY: &str = crate::lib::project_identity::MODULE;
+pub const LIB_REFRESHING_CACHE: &str = crate::lib::refreshing_cache::MODULE;
+pub const LIB_ATOMIC_FILE: u32 = crate::lib::atomic_file::PRIVATE_FILE_MODE;
+pub const LIB_TERMINAL_THEME: &str = crate::lib::terminal_theme::MODULE;
+pub const LIB_THINKING_EXPANSION_PREFERENCE: &str = crate::lib::thinking_expansion_preference::MODULE;
+pub const LIB_TOOL_CALL_EXPANSION: &str = crate::lib::tool_call_expansion::MODULE;
+pub const LIB_QUOTED_SELECTION: &str = crate::lib::quoted_selection::MODULE;
+pub const LIB_SESSION_ROW_CONTEXT_MENU: &str = crate::lib::session_row_context_menu::SESSION_ROW_CONTEXT_MENU_EVENT;
+pub const LIB_THEME_OPTIONS: &str = crate::lib::theme_options::MODULE;
+pub const LIB_MISSING_CWD: &str = crate::lib::missing_cwd::CWD_MISSING_REASON;
+pub const LIB_MARKDOWN_LIST: fn(&str) -> Option<crate::lib::markdown_list_continuation::ListItemPrefix> = crate::lib::markdown_list_continuation::parse_list_item_prefix;
+pub const LIB_COMPOSER_IMAGES: fn(Option<&str>, &str) -> Result<(String, String), String> = crate::lib::composer_images::image_data_from_data_url;
+pub const LIB_COMPOSER_SEND: fn(&str, usize, &str) -> bool = crate::lib::composer_send::can_clear_builtin_command_input;
+pub const LIB_SESSION_FUZZY: fn(&str) -> Option<crate::lib::session_fuzzy::HashQueryMatch> = crate::lib::session_fuzzy::extract_hash_query;
+pub const LIB_COMPOSER_PASTE: fn(bool, usize, bool, bool) -> crate::lib::composer_paste::PasteAction = crate::lib::composer_paste::paste_action;
+pub const LIB_NOTIFICATION_PREF: fn(&str) -> Option<&'static str> = crate::lib::notification_preferences::notification_preference_key;
+pub const LIB_CANCELLABLE_DELAY: fn(u64) -> crate::lib::cancellable_delay::CancellableDelay = crate::lib::cancellable_delay::cancellable_delay;
+pub const LIB_FILE_LANGUAGES: fn() -> std::collections::HashMap<&'static str, &'static str> = crate::lib::file_languages::ext_to_language;
+pub const LIB_DIFF_LINES: fn(&str) -> crate::lib::diff_lines::DiffLineKind = crate::lib::diff_lines::classify_diff_line;
+pub const LIB_ARG_COMPLETION: fn(&str, usize) -> Option<crate::lib::composer_argument_completion::ArgumentCompletionTarget> = crate::lib::composer_argument_completion::get_argument_completion_target;
+pub const LIB_DEFAULT_PREFS: fn(&str) -> String = crate::lib::default_preferences::project_settings_path;
+pub const LIB_ENTRY_LABELS: fn(&[crate::lib::entry_labels::AgentMessage], usize, &str) -> usize = crate::lib::entry_labels::tool_call_owner;
+pub const LIB_NORMALIZE: fn(&crate::lib::codemode_settings::SettingsValue) -> crate::lib::codemode_settings::SettingsValue = crate::lib::normalize::normalize_tool_calls;
+pub const LIB_CHAT_SCROLL: fn(&[crate::lib::chat_scroll_position::ChatScrollAnchorCandidate], f64) -> Option<crate::lib::chat_scroll_position::ChatScrollAnchor> = crate::lib::chat_scroll_position::find_chat_scroll_anchor;
 pub struct Shell {
     pub selected: usize,
     pub input: String,

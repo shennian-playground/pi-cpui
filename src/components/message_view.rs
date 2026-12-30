@@ -4396,7 +4396,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                                                 .text_color(c(theme::TEXT()));
                                         });
                                     crate::ui::ptr(ui, &open_resp);
-                                    ui.tooltip(&open_resp, path.clone());
+                                    crate::ui::tooltip(ui, &open_resp, path.clone());
                                     if open_resp.clicked() {
                                         open_file = Some(path.clone());
                                     }
@@ -4415,7 +4415,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                                             }
                                         });
                                     crate::ui::ptr(ui, &copy_resp);
-                                    ui.tooltip(&copy_resp, if copied { "已复制路径" } else { "复制路径" });
+                                    crate::ui::tooltip(ui, &copy_resp, if copied { "已复制路径" } else { "复制路径" });
                                     if copy_resp.clicked() {
                                         COPIED.with(|cell| *cell.borrow_mut() =
                                             (path.clone(), std::time::Instant::now()));
@@ -4480,7 +4480,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                     });
                 if bubble_hovered {
                     crate::ui::ptr(ui, &resp);
-                    ui.tooltip(&resp, "复制消息".to_string());
+                    crate::ui::tooltip(ui, &resp, "复制消息".to_string());
                 }
                 if bubble_hovered && resp.clicked() {
                     use std::io::Write;

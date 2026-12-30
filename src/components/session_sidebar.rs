@@ -976,7 +976,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .children(|_| {});
                                 }
                             });
-                        ui.tooltip(&response, &row.title);
+                        crate::ui::tooltip(ui, &response, &row.title);
                         if response.hovered() && !row.path.is_empty() {
                             HOVERED_ROW.with(|h| *h.borrow_mut() = row.path.clone());
                         } else if HOVERED_ROW.with(|h| *h.borrow() == row.path) {
@@ -1115,7 +1115,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .children_with_response(|ui| {
                                         ui.text("恢复").text_size(11).text_color(c(theme::TEXT()));
                                     });
-                                ui.tooltip(&restore, "恢复");
+                                crate::ui::tooltip(ui, &restore, "恢复");
                                 if restore.clicked() {
                                     shell.unarchive_session(&path);
                                 }
@@ -1127,7 +1127,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .children_with_response(|ui| {
                                         crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 12.0, c(theme::DIM()));
                                     });
-                                ui.tooltip(&more, "已归档会话操作");
+                                crate::ui::tooltip(ui, &more, "已归档会话操作");
                                 if more.clicked() {
                                     shell.archived_menu = if shell.archived_menu.as_deref() == Some(&path) { None } else { Some(path.clone()) };
                                 }
@@ -1306,7 +1306,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     dark.tooltip_foreground = cpui::Color::hex(0xffffff);
                                     ui.set_themes(light, dark);
                                 }
-                                ui.tooltip(&key, tip);
+                                crate::ui::tooltip(ui, &key, tip);
                             }
                             if icon == crate::icons::WebIcon::Upload { upload_key = Some(key); }
                             if !disabled { crate::ui::ptr(ui, &key); }
@@ -1652,7 +1652,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .truncate()
                                         .text_color(c(theme::TEXT()));
                                 });
-                            ui.tooltip(&inner_resp, full.as_str());
+                            crate::ui::tooltip(ui, &inner_resp, full.as_str());
                             if inner_resp.clicked() { row_clicked = true; }
                             if inner_resp.hovered() { HOVERED_FILE.with(|h| *h.borrow_mut() = full.clone()); }
                             if inner_resp.hovered() {
@@ -1664,7 +1664,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             .children_with_response(|ui| {
                                                 ui.text("@").text_size(13).text_color(c(theme::DIM()));
                                             });
-                                        ui.tooltip(&aresp, "将路径插入聊天");
+                                        crate::ui::tooltip(ui, &aresp, "将路径插入聊天");
                                         crate::ui::ptr(ui, &aresp);
                                         if aresp.clicked() {
                                             shell.input.push_str(&format!("@{full} "));
@@ -1674,7 +1674,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             .children_with_response(|ui| {
                                                 crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 14.0, c(theme::DIM()));
                                             });
-                                        ui.tooltip(&mresp, "更多操作");
+                                        crate::ui::tooltip(ui, &mresp, "更多操作");
                                         crate::ui::ptr(ui, &mresp);
                                         if inner_resp.hovered() { file_menu_trigger = Some((mresp, full.clone(), *is_dir, name.clone())); }
                                     });
@@ -1755,7 +1755,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::icons::draw(ui, icon, 14.0, c(theme::MUTED()));
                             ui.text(label).text_size(12).text_color(c(theme::MUTED()));
                         });
-                    ui.tooltip(&key, label);
+                    crate::ui::tooltip(ui, &key, label);
                     crate::ui::ptr(ui, &key); if key.clicked() {
                         shell.toggle_sidebar_panel(panel);
                     }

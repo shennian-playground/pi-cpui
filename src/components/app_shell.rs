@@ -1165,7 +1165,7 @@ fn top_cell_web_h(
             crate::icons::WebIcon::MinimapList => "打开目录",
             _ => "",
         } };
-        if !tip.is_empty() { ui.tooltip(&resp, tip); }
+        if !tip.is_empty() { crate::ui::tooltip(ui, &resp, tip); }
     }
     !disabled && resp.clicked()
 }
@@ -1254,7 +1254,7 @@ fn top_cell_web_state_h(
             crate::icons::WebIcon::Clock => "按时间排序",
             _ => "",
         } };
-        if !tip.is_empty() { ui.tooltip(&resp, tip); }
+        if !tip.is_empty() { crate::ui::tooltip(ui, &resp, tip); }
     }
     if resp.hovered() {
         ui.set_cursor(if disabled {
@@ -1427,7 +1427,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .text_color(c(if is_active { theme::TEXT() } else { theme::MUTED() }));
                         });
                     crate::ui::ptr(ui, &resp);
-                    ui.tooltip(&resp, tab.clone());
+                    crate::ui::tooltip(ui, &resp, tab.clone());
                     if resp.middle_clicked() {
                         close = Some(tab.clone());
                     }
@@ -1900,7 +1900,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
             crate::icons::draw_sw(ui, icon, 14.0,
                 c(if active { theme::TEXT() } else { theme::MUTED() }), sw);
         });
-        ui.tooltip(&resp, title);
+        crate::ui::tooltip(ui, &resp, title);
         crate::ui::ptr(ui, &resp);
         resp.clicked()
     };
@@ -1910,7 +1910,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
             .text_color(c(theme::DIM()));
         ui.text(meta.as_str()).w(meta_w).text_size(11).truncate().text_color(c(theme::DIM()));
         let (_, dot) = ui.column().w(7).h(7).rounded(4).bg(c(theme::SUCCESS())).children_with_response(|_| {});
-        ui.tooltip(&dot, "实时同步已启用");
+        crate::ui::tooltip(ui, &dot, "实时同步已启用");
         ui.row().gap(6).items_center().children(|ui| {
             if editing {
                 let dirty = shell.file_draft != text;
@@ -1972,7 +1972,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                                     });
                                 crate::ui::ptr(ui, &bresp);
                                 if *m == "diff" {
-                                    ui.tooltip(&bresp, "比较工作区与 HEAD");
+                                    crate::ui::tooltip(ui, &bresp, "比较工作区与 HEAD");
                                 }
                                 if bresp.clicked() { new_mode = Some(*m); }
                             }
@@ -2508,7 +2508,7 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 let toggle = toggle_top_panel(active_top_panel(), TopPanel::Session, is_mobile, false, false);
                 set_active_top_panel(toggle.panel);
             }
-            ui.tooltip(&stats_resp, "会话信息");
+            crate::ui::tooltip(ui, &stats_resp, "会话信息");
             }
             if is_mobile {
                 // renderMinimapToggle: mobile only, disabled with no turns.

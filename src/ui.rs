@@ -377,3 +377,9 @@ pub fn pre_scroll(ui: &mut Ui<'_>, max_h: i32, text: &str, color: u32) {
             });
     });
 }
+
+/// Hover tooltip (global overlay, white-on-black, mouse-anchored via
+/// vendor popup). Single entry so call sites never style their own.
+pub fn tooltip(ui: &mut Ui<'_>, resp: &cpui::Response, text: impl std::fmt::Display) {
+    ui.tooltip(resp, text);
+}

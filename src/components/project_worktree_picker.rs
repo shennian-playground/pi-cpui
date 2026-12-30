@@ -674,7 +674,7 @@ pub fn render_classic_project_menu(
                 }
             });
         crate::ui::ptr(ui, &item);
-        ui.tooltip(&item, cwd.as_str());
+        crate::ui::tooltip(ui, &item, cwd.as_str());
         if item.clicked() {
             action = Some(ProjectMenuAction::Pick(cwd.to_string()));
         }
@@ -758,7 +758,7 @@ pub fn render_classic_worktree_menu(
                 }
             });
         crate::ui::ptr(ui, &item);
-        ui.tooltip(&item, worktree.path.as_str());
+        crate::ui::tooltip(ui, &item, worktree.path.as_str());
         if item.clicked() && !checked {
             action = Some(WorktreeMenuAction::Pick(worktree.path.clone()));
         }

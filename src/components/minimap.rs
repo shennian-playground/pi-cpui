@@ -439,7 +439,7 @@ pub fn mobile_minimap_panel(
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::CloseX, 16.0, c(theme::MUTED()));
                         });
-                    ui.tooltip(&close, "关闭目录");
+                    crate::ui::tooltip(ui, &close, "关闭目录");
                     if close.clicked() {
                         action = Some(MinimapAction::Close);
                     }

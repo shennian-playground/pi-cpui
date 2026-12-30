@@ -918,7 +918,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                                 .text_color(c(theme::MUTED()));
                         });
                     crate::ui::ptr(ui, &close);
-                    ui.tooltip(&close, "关闭");
+                    crate::ui::tooltip(ui, &close, "关闭");
                     if close.clicked() { cancel = true; }
                 });
             ui.column().h(1).w_fill().bg(c(theme::BORDER())).children(|_| {});
@@ -932,7 +932,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                 });
                 if can_up {
                     crate::ui::ptr(ui, &up);
-                    ui.tooltip(&up, "转到上级目录");
+                    crate::ui::tooltip(ui, &up, "转到上级目录");
                     if up.clicked() {
                         navigate = shell.dir_picker_parent.clone();
                     }
@@ -951,7 +951,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                 });
                 if !typed.is_empty() {
                     crate::ui::ptr(ui, &go);
-                    ui.tooltip(&go, "转到目录");
+                    crate::ui::tooltip(ui, &go, "转到目录");
                     if go.clicked() { navigate = Some(typed.clone()); }
                 }
             });
@@ -976,7 +976,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                                     .text_color(c(theme::MUTED()));
                             });
                         crate::ui::ptr(ui, &entry);
-                        ui.tooltip(&entry, path.clone());
+                        crate::ui::tooltip(ui, &entry, path.clone());
                         if entry.clicked() { navigate = Some(path); }
                     }
                     if let Some(error) = shell.dir_picker_error.clone() {
@@ -1018,7 +1018,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                     });
                 if can_select {
                     crate::ui::ptr(ui, &select_btn);
-                    ui.tooltip(&select_btn, if uncommitted {
+                    crate::ui::tooltip(ui, &select_btn, if uncommitted {
                         format!("选择 {typed}")
                     } else {
                         "选择当前目录".to_string()

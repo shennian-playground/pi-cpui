@@ -1984,7 +1984,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     crate::geom::record("hero_project", proj_resp.rect());
                                     shell.hero_project_rect = (proj_resp.rect().x, proj_resp.rect().y);
                                     crate::ui::ptr(ui, &proj_resp);
-                                    ui.tooltip(&proj_resp, hero_cwd.clone());
+                                    crate::ui::tooltip(ui, &proj_resp, hero_cwd.clone());
                                     if proj_resp.clicked() {
                                         shell.hero_project_menu_open = !shell.hero_project_menu_open;
                                         shell.hero_project_just_opened = shell.hero_project_menu_open;
@@ -2012,7 +2012,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         crate::geom::record("hero_worktree", wt_resp.rect());
                                         shell.hero_worktree_rect = (wt_resp.rect().x, wt_resp.rect().y);
                                         crate::ui::ptr(ui, &wt_resp);
-                                        ui.tooltip(&wt_resp, wt_title.clone());
+                                        crate::ui::tooltip(ui, &wt_resp, wt_title.clone());
                                         if wt_resp.clicked() {
                                             shell.hero_worktree_menu_open = !shell.hero_worktree_menu_open;
                                             shell.hero_worktree_just_opened = shell.hero_worktree_menu_open;

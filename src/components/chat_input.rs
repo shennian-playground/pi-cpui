@@ -874,7 +874,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     ui.text("发送").text_size(13).font_bold().text_color(c(fg));
                                 }
                             });
-                        ui.tooltip(&send, "发送");
+                        crate::ui::tooltip(ui, &send, "发送");
                         crate::ui::ptr(ui, &send); if send.clicked() {
                             shell.enqueue();
                         }
@@ -969,7 +969,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::Attach, 18.0, c(theme::MUTED()));
                         });
-                    ui.tooltip(&attach, "附加文件");
+                    crate::ui::tooltip(ui, &attach, "附加文件");
                     crate::ui::ptr(ui, &attach); if attach.clicked() {
                         ui.show_file_dialog("attach-images", cpui::FileDialog::open_files());
                     }
@@ -987,7 +987,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.text(&model_label).text_size(13).truncate().text_color(c(theme::MUTED()));
                                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
                             });
-                        ui.tooltip(&model_btn, "更换模型");
+                        crate::ui::tooltip(ui, &model_btn, "更换模型");
                         crate::ui::ptr(ui, &model_btn); if model_btn.clicked() {
                             shell.model_menu_open = !shell.model_menu_open;
                             if !shell.model_menu_open { shell.model_filter.clear(); }
@@ -1003,7 +1003,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .children_with_response(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 17.0, c(theme::MUTED()));
                         });
-                    ui.tooltip(&more, "更多控件"); if more.clicked() { shell.mobile_controls_open = true; }
+                    crate::ui::tooltip(ui, &more, "更多控件"); if more.clicked() { shell.mobile_controls_open = true; }
                 });
                 crate::geom::record("controls", c_resp.rect());
             } else {
@@ -1033,7 +1033,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.text(&model_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
                             });
-                        ui.tooltip(&model_btn, "更换模型");
+                        crate::ui::tooltip(ui, &model_btn, "更换模型");
                         crate::ui::ptr(ui, &model_btn); if model_btn.clicked() {
                             shell.model_menu_open = !shell.model_menu_open;
                             if !shell.model_menu_open { shell.model_filter.clear(); }
@@ -1063,7 +1063,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.text(&think_label).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
                     crate::ui::ptr(ui, &think_btn);
-                    ui.tooltip(&think_btn, format!("更改推理强度：{think_label}"));
+                    crate::ui::tooltip(ui, &think_btn, format!("更改推理强度：{think_label}"));
                     if think_btn.clicked() { shell.thinking_menu_open = !shell.thinking_menu_open; shell.thinking_menu_just_opened = shell.thinking_menu_open; shell.tool_menu_open = false; }
                     if shell.thinking_menu_open && ui.key_pressed(cpui::Key::Escape) { shell.thinking_menu_open = false; }
                     if shell.thinking_menu_open {
@@ -1171,7 +1171,7 @@ crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else 
                                     }
                                     if let Some(sresp) = &star_resp {
                                         crate::ui::ptr(ui, sresp);
-                                        ui.tooltip(sresp, if is_default {
+                                        crate::ui::tooltip(ui, sresp, if is_default {
                                             "新会话默认推理级别"
                                         } else {
                                             "使用并设为新会话默认推理级别"
@@ -1232,7 +1232,7 @@ crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else 
                             ui.text(&shell.tool_preset.clone()).text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                         });
                     crate::ui::ptr(ui, &preset_btn);
-                    ui.tooltip(&preset_btn, format!("更改工具预设：{}", shell.tool_preset));
+                    crate::ui::tooltip(ui, &preset_btn, format!("更改工具预设：{}", shell.tool_preset));
                     if preset_btn.clicked() { shell.tool_menu_open = !shell.tool_menu_open; shell.tool_menu_just_opened = shell.tool_menu_open; shell.thinking_menu_open = false; }
                     if shell.tool_menu_open && ui.key_pressed(cpui::Key::Escape) { shell.tool_menu_open = false; }
                     if shell.tool_menu_open {
@@ -1290,7 +1290,7 @@ crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else 
                                 ui.text("压缩").text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
                             }
                         });
-                        ui.tooltip(&compact_btn, if compacting { "停止压缩" } else { "压缩上下文" });
+                        crate::ui::tooltip(ui, &compact_btn, if compacting { "停止压缩" } else { "压缩上下文" });
                         crate::ui::ptr(ui, &compact_btn); if compact_btn.clicked() {
                             if compacting { shell.abort_compaction(); } else { shell.compact(); }
                         }

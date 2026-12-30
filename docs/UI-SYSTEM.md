@@ -30,7 +30,7 @@
 - [x] field_label/field_box/group_label/section_title/section_desc 上提
 - [x] section_header（section_title+section_desc）
 - [x] toggle/checkbox/scope_tag/status_dot/ptr/hover 上提；select 上提（ui::select 状态外置）
-- [ ] tooltip 包装（hover overlay 全局一套）
+- [x] tooltip 包装（ui::tooltip 全局一套，生产调用点全迁）
 - [x] pre_scroll（工具输出/详情 pre 边框滚动框）
 
 ## 迁移顺序

@@ -642,6 +642,11 @@ impl<'a> Ui<'a> {
     pub fn command_held(&self) -> bool {
         self.ctx.input.command
     }
+    /// Whether an IME composition (preedit) is active. (pi-cpui patch.)
+    pub fn preedit_active(&self) -> bool {
+        !self.ctx.input.preedit.is_empty()
+    }
+
 
     /// Starts or stops timing frames, keeping the last 120 of them for
     /// [`frame_times`](Self::frame_times) and [`frame_trace`](Self::frame_trace). Off by default;

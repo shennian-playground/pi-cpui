@@ -466,7 +466,15 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         let prow = if psel { prow.bg(c(theme::SELECTED())) } else { prow.hover(|s| s.bg(c(theme::HOVER()))) };
                                         let (_, presp) = prow
                                             .children_with_response(|ui| {
-                                                crate::icons::draw(ui, crate::icons::WebIcon::Chip, 11.0, c(theme::DIM()));
+                                                // ProviderIcon fallback badge (provider_icon).
+                                                ui.row().w(16).h(16)
+                                                    .rounded(super::provider_icon::PROVIDER_ICON_BADGE_RADIUS as i32)
+                                                    .border(1, c(theme::BORDER()))
+                                                    .items_center().justify_center().children(|ui| {
+                                                        ui.text(super::provider_icon::provider_icon_label(provider))
+                                                            .text_size(super::provider_icon::provider_icon_font_size(16.0) as i32)
+                                                            .font_bold().text_color(c(theme::DIM()));
+                                                    });
                                                 ui.text(provider).text_size(row_fs).font_bold().truncate();
                                                 ui.spacer();
                                                 let pats = enabled_patterns(&agent);
@@ -991,6 +999,10 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
             });
             ui.row().w_fill().mt(13).gap(10).children(|ui| {
                 field(ui, shell, "上下文窗口（tokens）", "contextWindow", "128000");
+                if super::model_context_window::model_context_invalid(
+                    shell.cfg.texts.get("contextWindow").map(|s| s.as_str())) {
+                    ui.text("上下文窗口无效").text_size(11).text_color(c(theme::DANGER()));
+                }
                 field(ui, shell, "最大输出 tokens", "maxTokens", "16384");
             });
             // models.costPerMillion: uppercase 10px dim heading, margin-top 16.

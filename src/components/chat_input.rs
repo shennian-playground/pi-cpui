@@ -526,6 +526,54 @@ fn draw_slash_palette(
     let _ = displayed;
 }
 
+
+/// enabledModels diagnostics (lib/model-scope.ts): patterns matching
+/// no available model, with the suppressible-glob filter.
+fn model_scope_warnings(shell: &Shell) -> Vec<String> {
+    let agent = crate::agent_dir();
+    let read = |path: String| -> Option<serde_json::Value> {
+        crate::file_cache::cached_read(&path)
+            .and_then(|text| serde_json::from_str(&text).ok())
+    };
+    let global = read(format!("{agent}/settings.json"));
+    let project = read(format!("{}/.pi/settings.json", shell.files_cwd()));
+    let patterns: Vec<String> = project.as_ref().and_then(|v| v.get("enabledModels"))
+        .or_else(|| global.as_ref().and_then(|v| v.get("enabledModels")))
+        .and_then(|v| v.as_array())
+        .map(|items| items.iter().filter_map(|i| i.as_str().map(|s| s.trim().to_string()))
+            .filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    if patterns.is_empty() || shell.models.is_empty() { return Vec::new(); }
+    let matches = |pattern: &str| -> bool {
+        let pat = match pattern.rsplit_once(':') {
+            Some((head, pin)) if ["off", "minimal", "low", "medium", "high", "xhigh", "max"].contains(&pin) => head,
+            _ => pattern,
+        };
+        let opts = glob::MatchOptions { case_sensitive: true, require_literal_separator: true, require_literal_leading_dot: false };
+        shell.models.iter().any(|(provider, id)| {
+            let full = format!("{provider}/{id}");
+            match glob::Pattern::new(pat) {
+                Ok(p) => p.matches_with(&full, opts) || p.matches_with(id, opts),
+                Err(_) => pat == full || pat == id,
+            }
+        })
+    };
+    let any_match = patterns.iter().any(|p| matches(p));
+    patterns.iter().filter(|pattern| {
+        if matches(pattern) { return false; }
+        let has_glob = pattern.contains(['*', '?', '[']);
+        if !has_glob { return true; }
+        if !any_match { return true; }
+        // suppressible unless colon suffix is not a thinking level
+        match pattern.rfind(':') {
+            None => false,
+            Some(i) => !["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+                .contains(&&pattern[i + 1..]),
+        }
+    }).map(|pattern| format!("enabledModels 模式 \"{pattern}\" 未匹配到任何模型"))
+        .collect()
+}
+
 pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let streaming = shell.streaming();
@@ -645,6 +693,27 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         .border(1, c(0x2f7d5c)).children(|ui| {
                             crate::icons::draw(ui, crate::icons::WebIcon::Check, 11.0, c(0x059669));
                             ui.text(&text).text_size(12).text_color(c(0x059669));
+                        });
+                }
+            }
+            // ModelScopeWarningBanner: enabledModels patterns that
+            // matched nothing (exact always; glob only on total miss
+            // or malformed suffix, model-scope.ts filter).
+            {
+                let warnings = model_scope_warnings(shell);
+                if !warnings.is_empty() {
+                    ui.row().w(box_w).px(10).py(7).gap(8).items_start().rounded(6)
+                        .bg(c(if theme::is_dark() { 0x2a2410 } else { 0xfdf6e0 }))
+                        .border(1, c(theme::AMBER())).children(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::Warning, 13.0, c(theme::AMBER()));
+                            ui.column().w_fill().gap(2).children(|ui| {
+                                ui.text("模型范围警告").text_size(11).font_semibold()
+                                    .line_height(15.95).text_color(c(theme::AMBER()));
+                                for w in &warnings {
+                                    ui.text(w).text_size(11).line_height(15.95)
+                                        .text_color(c(theme::AMBER()));
+                                }
+                            });
                         });
                 }
             }

@@ -884,6 +884,7 @@ impl Shell {
 
     /// Switch the agent to an existing session file and backfill history.
     pub fn select_session(&mut self, path: &str) {
+        crate::lib::running_poll::clear_unread(path);
         self.selected_path = path.to_string();
         self.session_stats = None;
         self.agent_commands.clear();

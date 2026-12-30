@@ -662,6 +662,20 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .text_size(12)
                                     .text_color(c(theme::DIM()));
                             }
+                            // Collapsed header activity dots
+                            // (session-tree-pinned-dot): running accent,
+                            // awaiting #d97706, unread #0891b2.
+                            if !expanded {
+                                for (on, col) in [
+                                    (group.rows.iter().any(|r| r.running), theme::ACCENT()),
+                                    (group.rows.iter().any(|r| r.awaiting), 0xd97706),
+                                    (group.rows.iter().any(|r| r.unread), 0x0891b2),
+                                ] {
+                                    if on {
+                                        ui.column().w(6).h(6).rounded(3).bg(c(col)).children(|_| {});
+                                    }
+                                }
+                            }
                         });
                     crate::geom::record_first("group_header", header.rect());
                     if header.clicked() { header_clicked = true; }

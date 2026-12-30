@@ -96,6 +96,13 @@ pub fn minimap(
                     let idx = ((rel + gap as f32 / 2.0) / gap as f32).floor() as i32;
                     if idx >= 0 && (idx as usize) < turns.len() { Some(idx as usize) } else { None }
                 });
+                if turns_before > 0 {
+                    // Dashed rail segment: earlier turns not loaded.
+                    for _ in 0..3 {
+                        ui.column().w(1).h(4).bg(c(theme::BORDER())).children(|_| {});
+                        ui.column().w(1).h(3).children(|_| {});
+                    }
+                }
                 for turn in 0..turns.len() {
                     let is_nearest = nearest == Some(turn);
                     let is_active = active == Some(turn);
@@ -149,17 +156,6 @@ pub fn minimap(
                     }
                 }
             });
-        if rail_resp.clicked() {
-            if let Some((_, py)) = ui.pointer() {
-                let r = rail_resp.rect();
-                if py > r.y + r.h - 48.0 {
-                    *locked = !*locked;
-                    if *locked {
-                        SHOW.with(|s| s.set(false));
-                    }
-                }
-            }
-        }
         rail_hovered = rail_resp.hovered()
             || ui.pointer().is_some_and(|(px, py)| {
                 let r = rail_resp.rect();
@@ -176,7 +172,7 @@ pub fn minimap(
                 .w(320)
                 .h(win_h - 37)
                 .bg(c(theme::BG()))
-                .border(1, c(theme::BORDER()))
+                .border_l(1, c(theme::BORDER()))
                 .shadow(26, 0, cpui::Color::hex(0x000000).alpha(0.07))
                 .children_with_response(|ui| {
                     let clicked = std::cell::RefCell::new(None);

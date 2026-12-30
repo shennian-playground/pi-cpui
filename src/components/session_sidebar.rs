@@ -412,12 +412,22 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             let pinned = visible.iter().any(|r| r.pinned);
             groups.push(Group { name: name.clone(), cwd, current, pinned, rows: visible });
         }
+        // orderBand (session-tree.ts:581): pinned projects first;
+        // within a band unranked before ranked, pinned fallback is
+        // pinnedAt oldest-first (compareDesc reversed), ranked by
+        // projectOrder.
         let rank = |cwd: &str| shell.project_order.iter().position(|k| k == cwd);
-        groups.sort_by(|a, b| match (rank(&a.cwd), rank(&b.cwd)) {
-            (None, None) => std::cmp::Ordering::Equal,
-            (None, Some(_)) => std::cmp::Ordering::Less,
-            (Some(_), None) => std::cmp::Ordering::Greater,
-            (Some(x), Some(y)) => x.cmp(&y),
+        let proj_pin = |cwd: &str| shell.project_pinned_at.get(cwd).copied();
+        groups.sort_by(|a, b| {
+            let pa = proj_pin(&a.cwd);
+            let pb = proj_pin(&b.cwd);
+            pb.is_some().cmp(&pa.is_some()).then_with(|| match (rank(&a.cwd), rank(&b.cwd)) {
+                (None, None) => pa.unwrap_or(0.0).partial_cmp(&pb.unwrap_or(0.0))
+                    .unwrap_or(std::cmp::Ordering::Equal),
+                (None, Some(_)) => std::cmp::Ordering::Less,
+                (Some(_), None) => std::cmp::Ordering::Greater,
+                (Some(x), Some(y)) => x.cmp(&y),
+            })
         });
     }
 
@@ -730,7 +740,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.column().ml(ROW_ML).mr(ROW_MR).p(4).rounded(8)
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
                             .children(|ui| {
-                                for (label, action) in [("置顶项目", 5), ("重命名项目", 6), ("上移", 7), ("下移", 8), ("在文件中打开", 0), ("展开全部项目", 1), ("折叠全部项目", 2), ("归档 7 天前的会话", 9), ("归档全部会话", 10), ("查看已归档", 3), ("复制项目路径", 4), ("删除项目会话…", 11)] {
+                                let pin_label = if shell.project_pinned_at.contains_key(&group.cwd) { "取消置顶项目" } else { "置顶项目" };
+                                for (label, action) in [(pin_label, 5), ("重命名项目", 6), ("上移", 7), ("下移", 8), ("在文件中打开", 0), ("展开全部项目", 1), ("折叠全部项目", 2), ("归档 7 天前的会话", 9), ("归档全部会话", 10), ("查看已归档", 3), ("复制项目路径", 4), ("删除项目会话…", 11)] {
                                     let (_, item) = ui.row().h(28).px(8).items_center().rounded(6)
                                         .hover(|s| s.bg(c(theme::HOVER())))
                                         .children_with_response(|ui| {

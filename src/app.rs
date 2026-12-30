@@ -150,6 +150,7 @@ pub struct Shell {
     /// containing the top of the transcript viewport.
     pub active_turn: Option<usize>,
     pub project_order: Vec<String>,
+    pub project_pinned_at: std::collections::HashMap<String, f64>,
     pub row_menu_path: Option<String>,
     pub group_hover: String,
     pub group_menu: Option<String>,
@@ -334,7 +335,7 @@ impl Default for Shell {
             archived_count: archived_count_std(),
             selected_path: String::new(),
             active_turn: None,
-            project_order: project_order_std(),
+            project_order: project_order_std(), project_pinned_at: project_pinned_at_std(),
             row_menu_path: None,
             group_hover: String::new(),
             group_menu: None,
@@ -1812,6 +1813,27 @@ fn project_order_std() -> Vec<String> {
     }
 }
 
+/// projects[key].pinnedAt from pi-web's state file.
+fn project_pinned_at_std() -> std::collections::HashMap<String, f64> {
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/pi-web-session-state.json");
+    let mut out = std::collections::HashMap::new();
+    let Ok(text) = std::fs::read_to_string(path) else { return out };
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(&text) else { return out };
+    if let crate::lib::codemode_settings::SettingsValue::Object(map) = &root {
+        if let Some(crate::lib::codemode_settings::SettingsValue::Object(projects)) = map.get("projects") {
+            for (key, entry) in projects {
+                if let crate::lib::codemode_settings::SettingsValue::Object(entry) = entry {
+                    if let Some(crate::lib::codemode_settings::SettingsValue::Number(at)) = entry.get("pinnedAt") {
+                        out.insert(key.clone(), *at);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Archived session ids from pi-web's state file.
 fn pinned_ids_std() -> std::collections::HashSet<String> {
     session_state_ids_std("pinnedAt")
@@ -2434,10 +2456,40 @@ impl Shell {
         }
         let _ = std::fs::write(&path, settings_value_json(&root));
     }
+    /// pin-project toggle: projects[key].pinnedAt in the shared state
+    /// file (session-tree pinned band), not just projectOrder front.
     pub fn pin_project(&mut self, cwd: &str) {
-        self.project_order.retain(|k| k != cwd);
-        self.project_order.insert(0, cwd.to_string());
-        self.save_project_state();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as f64).unwrap_or(0.0);
+        if self.project_pinned_at.remove(cwd).is_none() {
+            self.project_pinned_at.insert(cwd.to_string(), now);
+        }
+        let agent = crate::agent_dir();
+        let path = format!("{agent}/pi-web-session-state.json");
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_string());
+        if let Ok(crate::lib::codemode_settings::SettingsValue::Object(mut root)) =
+            crate::lib::global_settings_file::parse_json_value(&text)
+        {
+            let projects = root.entry("projects".to_string())
+                .or_insert_with(|| crate::lib::codemode_settings::SettingsValue::Object(Default::default()));
+            if let crate::lib::codemode_settings::SettingsValue::Object(projects) = projects {
+                match self.project_pinned_at.get(cwd) {
+                    Some(at) => {
+                        let entry = projects.entry(cwd.to_string())
+                            .or_insert_with(|| crate::lib::codemode_settings::SettingsValue::Object(Default::default()));
+                        if let crate::lib::codemode_settings::SettingsValue::Object(entry) = entry {
+                            entry.insert("pinnedAt".into(),
+                                crate::lib::codemode_settings::SettingsValue::Number(*at));
+                            entry.entry("root".to_string()).or_insert_with(||
+                                crate::lib::codemode_settings::SettingsValue::String(cwd.to_string()));
+                        }
+                    }
+                    None => { projects.remove(cwd); }
+                }
+            }
+            let _ = std::fs::write(&path,
+                settings_value_json(&crate::lib::codemode_settings::SettingsValue::Object(root)));
+        }
     }
     pub fn move_project(&mut self, cwd: &str, delta: i32, all_cwds: &[String]) {
         if self.project_order.is_empty() { self.project_order = all_cwds.to_vec(); }

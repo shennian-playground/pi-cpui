@@ -65,19 +65,26 @@ pub fn minimap(
     let mut rail_hovered = false;
     let mut panel_hovered = false;
     let show = SHOW.with(|s| s.get()) && !*locked;
-    ui.stack().children(|ui| {
+    ui.stack().h_fill().children(|ui| {
         let (_, rail_resp) = ui
             .column()
             .w(theme::MINIMAP_W)
             .h_fill()
-            .py(12)
+            .pt(12)
+            .pb(6)
             .items_center()
             .bg(c(theme::PANEL()))
-            .border(1, c(theme::BORDER()))
+            .border_l(1, c(theme::BORDER()))
             .children_with_response(|ui| {
-                let height = ui.window_size().1 as i32;
-                let count = turns.len().max(1) as i32;
-                let gap = ((height - 36 - 48) / count).clamp(2, 50);
+                // layoutNodes: usable = h - 12 - 48 (bottom padding
+                // 36+12 for the lock); gap = min(50, usable/(n-1)).
+                let height = ui.window_size().1 as i32 - 37;
+                let usable = (height - 12 - 48).max(0);
+                let gap = if turns.len() > 1 {
+                    (usable / (turns.len() as i32 - 1)).clamp(2, 50)
+                } else {
+                    50
+                };
                 // Nearest node to pointer (ChatMinimap findNearestNode):
                 // scale 1.25 on hover; press-drag scrubs (jump nearest).
                 let nearest = ui.pointer().and_then(|(px, py)| {

@@ -3954,7 +3954,7 @@ pub fn thinking_default_expanded() -> bool {
     THINKING_DEFAULT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64) -> (bool, Option<String>) {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str) -> (bool, Option<String>) {
     match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms, content_w);
@@ -4019,7 +4019,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                         ui.text(display).text_size(11).text_color(c(theme::DIM()));
                     });
                 }
-                toggled = tool_card(ui, text, expanded, tool_output, args_text, diff_text);
+                toggled = tool_card(ui, text, expanded, tool_output, args_text, diff_text, body_text);
                 // Stats line under the owning message's last block.
                 let mut parts: Vec<String> = Vec::new();
                 if input_tokens > 0 { parts.push(format!("\u{2191}{}", format_notice_tokens(input_tokens as f64))); }
@@ -4357,7 +4357,7 @@ fn format_message_time(timestamp_ms: u64) -> String {
 }
 
 /// The tool card: `name|detail|duration`, its detail under it when expanded.
-fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, args_text: &str, diff_text: &str) -> bool {
+fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, args_text: &str, diff_text: &str, body_text: &str) -> bool {
     let mut parts = text.split('|');
     let name = parts.next().unwrap_or("tool").to_owned();
     let detail = parts.next().unwrap_or("").to_owned();
@@ -4420,6 +4420,25 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                 );
             });
             if expanded {
+                if !body_text.is_empty() {
+                    // write file text / codemode script / apply_patch files.
+                    if let Some(files) = parse_apply_patch_input(body_text) {
+                        ui.column().w_fill().border_t(1, c(theme::TOOL_BORDER()))
+                            .bg(c(theme::BG())).children(|ui| {
+                                for file in &files {
+                                    render_split_rows(ui, file, PatchDiffLayout::Split);
+                                }
+                            });
+                    } else {
+                        ui.column().w_fill().px(10).py(8).border_t(1, c(theme::TOOL_BORDER()))
+                            .bg(c(theme::PANEL())).children(|ui| {
+                                for line in body_text.lines() {
+                                    ui.text(if line.is_empty() { " ".to_string() } else { line.to_string() })
+                                        .mono().text_size(12).text_color(c(theme::MUTED()));
+                                }
+                            });
+                    }
+                }
                 if !diff_text.is_empty() {
                     // PairedDiffResult: split diff, no args/result text.
                     ui.column().w_fill().border_t(1, c(theme::TOOL_BORDER()))
@@ -4435,7 +4454,7 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                         });
                 } else {
                     // ToolFieldRows: flat args table on bg-subtle.
-                    if !args_text.is_empty() {
+                    if body_text.is_empty() && !args_text.is_empty() {
                         ui.column().w_fill().px(10).py(6).border_t(1, c(theme::TOOL_BORDER()))
                             .bg(c(theme::PANEL())).children(|ui| {
                                 for row in args_text.lines() {

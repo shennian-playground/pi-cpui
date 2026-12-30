@@ -25,18 +25,19 @@ pub struct Message {
     pub args_text: String,
     pub diff_text: String,
     pub tokens_before: u64,
+    pub body_text: String,
 }
 
 impl Message {
     pub fn user(text: &str) -> Self {
-        Self { role: Role::User, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0 }
+        Self { role: Role::User, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new() }
     }
     pub fn assistant(text: &str) -> Self {
-        Self { role: Role::Assistant, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0 }
+        Self { role: Role::Assistant, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new() }
     }
     /// Tool card: "name|detail|duration".
     pub fn tool(text: &str) -> Self {
-        Self { role: Role::Tool, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0 }
+        Self { role: Role::Tool, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new() }
     }
 }
 

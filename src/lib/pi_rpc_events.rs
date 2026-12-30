@@ -36,6 +36,7 @@ pub enum ConversationRow {
         cache_read: u64,
         args_text: String,
         diff_text: String,
+        body_text: String,
     },
     Compaction { summary: String, tokens_before: u64, timestamp_ms: u64 },
 }
@@ -298,12 +299,13 @@ impl ConversationState {
                     started_ms: now_ms(),
                     patch_text,
                     written_files,
-                    name,
+                    name: name.clone(),
                     input_tokens: 0,
                     output_tokens: 0,
                     cache_read: 0,
                     args_text: args_rows(args),
-                    diff_text: String::new(),
+                    diff_text: edit_preview_diff(&name, args),
+                    body_text: tool_body_text(&name, args),
                 });
             }
             "tool_execution_update" | "tool_execution_end" => {
@@ -457,6 +459,61 @@ pub fn rows_from_session_file(path: &str) -> Vec<ConversationRow> {
     rows_from_messages(&messages)
 }
 
+fn tool_body_text(name: &str, args: Option<&SettingsValue>) -> String {
+    let Some(SettingsValue::Object(map)) = args else { return String::new() };
+    let lower = name.to_lowercase();
+    // write: file text in place of JSON when only path/file_path/content.
+    if lower == "write" || lower.starts_with("write_") || lower.ends_with(".write") || lower.ends_with("_write") {
+        if map.keys().all(|k| ["path", "file_path", "content"].contains(&k.as_str())) {
+            let content = text_of(map.get("content"));
+            if !content.is_empty() { return content; }
+        }
+        return String::new();
+    }
+    // apply_patch: the patch text itself, parsed as split files.
+    if crate::lib::tool_names::is_apply_patch_tool_name(name) {
+        for key in ["patch", "input", "text", "content"] {
+            let t = text_of(map.get(key));
+            if !t.is_empty() { return t; }
+        }
+        return String::new();
+    }
+    // codemode: the script in place of its JSON.
+    if lower == "codemode" {
+        for key in ["code", "script"] {
+            let t = text_of(map.get(key));
+            if !t.is_empty() { return t; }
+        }
+    }
+    String::new()
+}
+
+/// Pending edit preview (lib/edit-preview.ts): edits oldText/newText as a
+/// unified patch; a real result diff overwrites it on toolResult.
+fn edit_preview_diff(name: &str, args: Option<&SettingsValue>) -> String {
+    let lower = name.to_lowercase();
+    let is_edit = lower == "edit" || lower.starts_with("edit_") || lower.ends_with(".edit")
+        || lower.ends_with("_edit") || lower.contains("str_replace");
+    if !is_edit { return String::new(); }
+    let Some(SettingsValue::Object(map)) = args else { return String::new() };
+    let mut out = String::new();
+    let mut push_pair = |old: &str, new: &str, out: &mut String| {
+        for line in old.lines() { out.push_str("-"); out.push_str(line); out.push('\n'); }
+        for line in new.lines() { out.push_str("+"); out.push_str(line); out.push('\n'); }
+    };
+    match map.get("edits") {
+        Some(SettingsValue::Array(edits)) => {
+            for edit in edits {
+                if let SettingsValue::Object(e) = edit {
+                    push_pair(&text_of(e.get("oldText")), &text_of(e.get("newText")), &mut out);
+                }
+            }
+        }
+        _ => push_pair(&text_of(map.get("oldText")), &text_of(map.get("newText")), &mut out),
+    }
+    if out.is_empty() { out } else { format!("@@ -1 +1 @@\n{out}") }
+}
+
 fn args_rows(args: Option<&SettingsValue>) -> String {
     let Some(SettingsValue::Object(map)) = args else { return String::new() };
     let mut rows = Vec::new();
@@ -531,12 +588,13 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                                 started_ms: timestamp_ms(message),
                                 patch_text,
                                 written_files,
-                                name,
+                                name: name.clone(),
                                 input_tokens: it,
                                 output_tokens: ot,
                                 cache_read: cr,
                                 args_text: args_rows(args),
-                                diff_text: String::new(),
+                                diff_text: edit_preview_diff(&name, args),
+                                body_text: tool_body_text(&name, args),
                             });
                         }
                     }
@@ -550,7 +608,8 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                     .find(|row| matches!(row, ConversationRow::Tool { tool_call_id, .. } if *tool_call_id == id))
                 {
                     *output = message_text(message);
-                    *diff_text = result_diff_text(message);
+                    let result_diff = result_diff_text(message);
+                    if !result_diff.is_empty() { *diff_text = result_diff; }
                     if !patch_text.is_empty() {
                         *written_files = apply_patch_result_paths(patch_text, Some(message));
                     }

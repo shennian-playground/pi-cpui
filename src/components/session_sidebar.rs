@@ -1368,10 +1368,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // Upload menu (uploadMenuItems): 上传文件 / 上传文件夹.
                 if let Some(trigger) = upload_key {
                     ui.dropdown_menu(&trigger).children(|ui| {
-                        if ui.menu_item("上传文件").clicked() {
+                        if crate::ui::menu_row(ui, "上传文件", false, false) {
                             ui.show_file_dialog("upload-files", cpui::FileDialog::open_files());
                         }
-                        if ui.menu_item("上传文件夹").clicked() {
+                        if crate::ui::menu_row(ui, "上传文件夹", false, false) {
                             ui.show_file_dialog("upload-folder", cpui::FileDialog::open_folder());
                         }
                     });
@@ -1702,15 +1702,15 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         if let Some((trigger, full, is_dir, name)) = file_menu_trigger.take() {
                             // buildFileMenuItems (FileExplorer.tsx:176)
                             ui.dropdown_menu(&trigger).children(|ui| {
-                                if ui.menu_item("将路径插入聊天").clicked() {
+                                if crate::ui::menu_row(ui, "将路径插入聊天", false, false) {
                                     let cwd = shell.files_cwd();
                                     let rel = full.strip_prefix(&format!("{cwd}/")).unwrap_or(&full).to_string();
                                     shell.input.push_str(&format!("@{rel} "));
                                 }
-                                if ui.menu_item("复制绝对路径").clicked() {
+                                if crate::ui::menu_row(ui, "复制绝对路径", false, false) {
                                     crate::clipboard::copy_text(full.to_string());
                                 }
-                                if !is_dir && ui.menu_item("下载").clicked() {
+                                if !is_dir && crate::ui::menu_row(ui, "下载", false, false) {
                                     let home = std::env::var("HOME").unwrap_or_default();
                                     let dest = format!("{home}/Downloads/{name}");
                                     match std::fs::copy(&full, &dest) {
@@ -1718,18 +1718,18 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         Err(e) => shell.file_notice = format!("下载失败：{e}"),
                                     }
                                 }
-                                if ui.menu_item("在文件管理器中显示").clicked() {
+                                if crate::ui::menu_row(ui, "在文件管理器中显示", false, false) {
                                     let parent = std::path::Path::new(&full).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| full.clone());
                                     let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
                                 }
-                                if ui.menu_item("重命名").clicked() {
+                                if crate::ui::menu_row(ui, "重命名", false, false) {
                                     shell.file_rename = Some((full.clone(), name.clone()));
                                 }
-                                if is_dir && ui.menu_item("新建文件夹").clicked() {
+                                if is_dir && crate::ui::menu_row(ui, "新建文件夹", false, false) {
                                     shell.creating_folder = true;
                                     shell.new_folder_name.clear();
                                 }
-                                if ui.menu_item("删除…").clicked() {
+                                if crate::ui::menu_row(ui, "删除…", true, false) {
                                     shell.file_delete_confirm = Some(full.clone());
                                 }
                             });

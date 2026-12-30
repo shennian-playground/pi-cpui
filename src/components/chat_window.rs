@@ -2188,7 +2188,9 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.spacer();
                         ui.column().w(lay.content_w).children(|ui| {
                             let own_model = if msg.model.is_empty() { &model_label } else { &msg.model };
-                            let header_label = if msg.role == crate::model::Role::Tool && index > 0 && messages[index - 1].role == crate::model::Role::Tool { "" } else { own_model };
+                            // Tool rows carry the model only on the owning
+                            // message's first block (web header rule).
+                            let header_label = if msg.role == crate::model::Role::Tool { &msg.model } else { own_model };
                             let process_label = String::new(); // fold header is DRow::Fold now
                             let written: &[String] = written_map.get(&index).map(|v| &v[..]).unwrap_or(&[]);
                             let (msg_toggled, open_path) = message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking, &process_label, lay.content_w, &msg.image, written);

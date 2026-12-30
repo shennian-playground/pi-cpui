@@ -417,6 +417,9 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 output,
                 is_error,
                 written_files,
+                input_tokens,
+                output_tokens,
+                cache_read,
                 ..
             } => Message {
                 role: Role::Tool,
@@ -429,9 +432,9 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 },
                 if *is_error { "1" } else { "0" }
                 ),
-                output_tokens: 0,
-                input_tokens: 0,
-                cache_read: 0,
+                output_tokens: *output_tokens,
+                input_tokens: *input_tokens,
+                cache_read: *cache_read,
                 timestamp_ms: 0,
                 tool_output: output.clone(),
                 thinking: String::new(), model: model.clone(), image: image.clone(),

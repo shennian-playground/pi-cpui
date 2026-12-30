@@ -3979,6 +3979,16 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                     });
                 }
                 toggled = tool_card(ui, text, expanded, tool_output);
+                // Stats line under the owning message's last block.
+                let mut parts: Vec<String> = Vec::new();
+                if input_tokens > 0 { parts.push(format!("\u{2191}{}", format_notice_tokens(input_tokens as f64))); }
+                if output_tokens > 0 { parts.push(format!("\u{2193}{}", format_notice_tokens(output_tokens as f64))); }
+                if cache_read > 0 { parts.push(format!("R{}", format_notice_tokens(cache_read as f64))); }
+                if !parts.is_empty() {
+                    ui.row().w_fill().mt(4).gap(7).items_center().children(|ui| {
+                        ui.text(parts.join("   ")).text_size(11).text_color(c(theme::DIM()));
+                    });
+                }
                 if !image_b64.is_empty() {
                     if let Some(bmp) = decode_image_cached(image_b64) {
                         let (bw, bh) = (bmp.size().0 as i32, bmp.size().1 as i32);

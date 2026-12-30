@@ -29,6 +29,11 @@ pub enum ConversationRow {
         /// apply_patch: patch document text and the files it wrote.
         patch_text: String,
         written_files: Vec<String>,
+        /// Usage of the owning assistant message, on its last tool row
+        /// (web: stats line under the whole message).
+        input_tokens: u64,
+        output_tokens: u64,
+        cache_read: u64,
     },
 }
 
@@ -291,6 +296,9 @@ impl ConversationState {
                     patch_text,
                     written_files,
                     name,
+                    input_tokens: 0,
+                    output_tokens: 0,
+                    cache_read: 0,
                 });
             }
             "tool_execution_update" | "tool_execution_end" => {
@@ -443,9 +451,19 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
             }
             "assistant" => {
                 let text = message_text(message);
-                if !text.is_empty() {
-                    rows.push(ConversationRow::Assistant { text, model: text_of(field(message, "model")), streaming: false, output_tokens: usage_output(message), input_tokens: usage_field(message, "input"), cache_read: usage_field(message, "cacheRead"), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
+                let tool_count = match field(message, "content") {
+                    Some(SettingsValue::Array(blocks)) => blocks.iter().filter(|b| text_of(field(b, "type")) == "toolCall").count(),
+                    _ => 0,
+                };
+                // Web: one header + one stats line per assistant message.
+                // Header on the text row when present else first tool;
+                // stats under the last block (last tool, else the text).
+                let has_text = !text.is_empty();
+                if has_text {
+                    let (it, ot, cr) = if tool_count > 0 { (0, 0, 0) } else { (usage_field(message, "input"), usage_output(message), usage_field(message, "cacheRead")) };
+                    rows.push(ConversationRow::Assistant { text, model: text_of(field(message, "model")), streaming: false, output_tokens: ot, input_tokens: it, cache_read: cr, timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
                 }
+                let mut tool_seen = 0usize;
                 if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
                     for block in blocks {
                         if text_of(field(block, "type")) == "toolCall" {
@@ -456,7 +474,10 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                             } else { String::new() };
                             let written_files = if patch_text.is_empty() { Vec::new() }
                                 else { apply_patch_input_paths(&patch_text) };
-                            rows.push(ConversationRow::Tool { image: String::new(), model: text_of(field(message, "model")),
+                            tool_seen += 1;
+                            let header_model = if !has_text && tool_seen == 1 { text_of(field(message, "model")) } else { String::new() };
+                            let (it, ot, cr) = if tool_seen == tool_count { (usage_field(message, "input"), usage_output(message), usage_field(message, "cacheRead")) } else { (0, 0, 0) };
+                            rows.push(ConversationRow::Tool { image: String::new(), model: header_model,
                                 tool_call_id: text_of(field(block, "id")),
                                 detail: tool_detail(args),
                                 output: String::new(),
@@ -467,6 +488,9 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                                 patch_text,
                                 written_files,
                                 name,
+                                input_tokens: it,
+                                output_tokens: ot,
+                                cache_read: cr,
                             });
                         }
                     }

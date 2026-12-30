@@ -42,3 +42,4 @@
 - [x] codemode_tool_view.rs — CODEMODE_VISIBLE_CALLS/GAP 接调用列表。
 - [x] sidebar_icons.rs — SIDEBAR_ICON_SIZE 接侧栏图标。
 - [x] svg_block.rs — svg 围栏图片预览。
+- [x] expandable_block.rs — EXPANDABLE_RADIUS 接折叠块。

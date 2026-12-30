@@ -3965,7 +3965,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
             let mut copy_clicked = false;
             let mut details_clicked = false;
             let (_, card_resp) = ui.column().w_fill().children_with_response(|ui| {
-                ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
+                ui.column().w_fill().border(1, c(theme::BORDER())).rounded(super::expandable_block::EXPANDABLE_RADIUS as i32)
                     .bg(c(theme::BG())).children(|ui| {
                         let (_, hr) = ui.row().w_fill().px(10).py(7).gap(8).items_center()
                             .border_b(if open { 1 } else { 0 }, c(theme::BORDER())).bg(c(theme::PANEL()))

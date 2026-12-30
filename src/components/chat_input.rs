@@ -895,7 +895,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .children_with_response(|ui| {
                                     ui.text(&format!("{}", i + 1)).text_size(12)
                                         .text_color(c(theme::MUTED()));
-                                    ui.text(item).text_size(14).w(box_w - 60);
+                                    ui.text(&item.replace(char::from(10), " ")).text_size(14).w(box_w - 60).truncate();
                                 });
                             if r.clicked() { picked = Some(i); }
                             if r.hovered() { shell.history_index = i; }

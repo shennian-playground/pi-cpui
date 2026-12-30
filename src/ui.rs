@@ -251,3 +251,26 @@ pub fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool, min_w:
     resp.clicked()
 }
 
+
+/// Dropdown/context menu item (SidebarMenu shape): h28 px8 radius 6,
+/// hover bg, 12px label; danger labels in DANGER, checked shows a
+/// leading check in the icon gutter. Returns true when clicked.
+pub fn menu_row(ui: &mut Ui<'_>, label: &str, danger: bool, checked: bool) -> bool {
+    let (_, resp) = ui.row().h(28).px(8).gap(6).items_center().rounded(6)
+        .hover(|s| s.bg(c(theme::HOVER())))
+        .children_with_response(|ui| {
+            if checked {
+                icons::draw(ui, WebIcon::Check, 12.0, c(theme::ACCENT()));
+            }
+            ui.text(label).text_size(12)
+                .text_color(c(if danger { theme::DANGER() } else { theme::TEXT() }));
+        });
+    ptr(ui, &resp);
+    resp.clicked()
+}
+
+/// Menu container: p4 radius 8 border bg (project/session menus).
+pub fn menu_panel(ui: &mut Ui<'_>, body: impl FnOnce(&mut Ui<'_>)) {
+    ui.column().p(4).rounded(8).border(1, c(theme::BORDER()))
+        .bg(c(theme::BG())).children(body);
+}

@@ -25,11 +25,11 @@
 - [x] banner（Tone/标题/正文/可关）— ModelNoticeBanner 形
 - [x] chip（Tone/填充）— BadgeRun 形
 - [x] icon_button（方形 ghost）
-- [ ] ghost/text button（config_button 泛化出 settings）
-- [ ] menu_row（图标+标签+快捷键+hover+选中）
+- [x] ghost/text button（config_button 上提 ui.rs）
+- [x] menu_row / menu_panel（项目菜单已迁，其余菜单逐个迁）
 - [ ] field_row（标签+输入框，settings/model 详情重复）
 - [ ] section_header（标题+说明）
-- [ ] toggle/checkbox/select（settings_pages 雏形上提）
+- [x] toggle/checkbox/scope_tag/status_dot/ptr/hover 上提；select 待上提
 - [ ] tooltip 包装（hover overlay 全局一套）
 - [ ] scroll_frame（工具输出/详情 pre 的边框滚动框）
 

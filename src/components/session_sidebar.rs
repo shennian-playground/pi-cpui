@@ -742,13 +742,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .children(|ui| {
                                 let pin_label = if shell.project_pinned_at.contains_key(&group.cwd) { "取消置顶项目" } else { "置顶项目" };
                                 for (label, action) in [(pin_label, 5), ("重命名项目", 6), ("上移", 7), ("下移", 8), ("在文件中打开", 0), ("展开全部项目", 1), ("折叠全部项目", 2), ("归档 7 天前的会话", 9), ("归档全部会话", 10), ("查看已归档", 3), ("复制项目路径", 4), ("删除项目会话…", 11)] {
-                                    let (_, item) = ui.row().h(28).px(8).items_center().rounded(6)
-                                        .hover(|s| s.bg(c(theme::HOVER())))
-                                        .children_with_response(|ui| {
-                                            ui.text(label).text_size(12).text_color(c(theme::TEXT()));
-                                        });
-                                    crate::ui::ptr(ui, &item);
-                                    if item.clicked() {
+                                    if crate::ui::menu_row(ui, label, action == 11, false) {
                                         shell.group_menu = None;
                                         match action {
                                             5 => { shell.pin_project(&group.cwd.clone()); }

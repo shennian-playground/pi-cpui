@@ -2208,7 +2208,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                             if !spec.tags.is_empty() {
                                 ui.row().gap(6).children(|ui| {
                                     for tag in &spec.tags {
-                                        crate::ui::chip(ui, tag, crate::ui::Tone::Muted);
+                                        crate::ui::chip(ui, tag, crate::ui::Tone::Muted, false);
                                     }
                                 });
                             }

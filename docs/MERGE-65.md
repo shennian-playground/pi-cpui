@@ -76,3 +76,6 @@
 - [x] new_session_context_bar.rs — picker_props 接 composer。
 - [x] project_trust_dialog.rs — MCP_LISTING_TIMEOUT_MS 接 MCP 详情（信任对话框本体待新页）。
 - [x] web_card_frame.rs — WEB_CARD_MODULE_CACHE_MS 接右栏（web 卡片本体无原生 DOM，待扩展页）。
+- [x] custom_ui_key_input.rs — as_bracketed_paste 接右栏。
+- [x] file_text_editor.rs — editor_wrap 接右栏。
+- [x] oauth_paste_panel.rs — oauth_paste_can_submit 接设置。

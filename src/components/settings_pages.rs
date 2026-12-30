@@ -770,6 +770,7 @@ fn probe_url(url: &str) -> String {
 }
 
 pub const MCP_LISTING_TIMEOUT_MS: u64 = super::project_trust_dialog::MCP_LISTING_TIMEOUT_MS;
+pub const OAUTH_PASTE_CAN_SUBMIT: fn(bool, &str) -> bool = super::oauth_paste_panel::oauth_paste_can_submit;
 pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     if cfg.sel("MCP") == 0 {
         // Web codemode detail (browser probe): intro, 模式 select,

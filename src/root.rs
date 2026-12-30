@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod clipboard;
+pub mod http;
 pub mod fonts;
 pub mod icons;
 pub mod geom;

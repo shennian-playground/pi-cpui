@@ -4198,30 +4198,14 @@ fn decode_image_cached(b64: &str) -> Option<&'static cpui::Bitmap> {
 }
 
 fn base64_decode(s: &str) -> Option<Vec<u8>> {
-    let mut table = [255u8; 256];
-    for (i, c) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".iter().enumerate() {
-        table[*c as usize] = i as u8;
-    }
-    let mut out = Vec::with_capacity(s.len() * 3 / 4);
-    let mut acc: u32 = 0;
-    let mut nbits = 0;
-    for b in s.bytes() {
-        if b == b'=' || b == b'\n' || b == b'\r' { continue; }
-        let v = table[b as usize];
-        if v == 255 { return None; }
-        acc = (acc << 6) | v as u32;
-        nbits += 6;
-        if nbits >= 8 { nbits -= 8; out.push((acc >> nbits) as u8); }
-    }
-    Some(out)
+    use base64::Engine;
+    let cleaned: String = s.chars().filter(|c| !matches!(c, '\n' | '\r')).collect();
+    base64::engine::general_purpose::STANDARD.decode(cleaned).ok()
 }
 
 
 fn copy_to_clipboard(text: String) {
-    std::thread::spawn(move || {
-        use std::io::Write;
-        crate::clipboard::copy_text(text.to_string());
-    });
+    crate::clipboard::copy_text(text);
 }
 
 /// The user's bubble: its text, `\r\n` normalized, in the user's own box.

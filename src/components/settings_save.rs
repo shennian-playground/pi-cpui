@@ -512,14 +512,9 @@ pub fn test_model(cfg: &CfgState) -> String {
     let key = prov.and_then(|p| p.get("apiKey")).and_then(|b| b.as_str()).unwrap_or("");
     if base.is_empty() { return "测试失败：Base URL 为空".to_string() }
     let url = format!("{}/models", base.trim_end_matches('/'));
-    let out = std::process::Command::new("curl")
-        .args(["-s", "-m", "8", "-o", "/dev/null", "-w", "%{http_code}",
-               "-H", &format!("Authorization: Bearer {key}"), &url])
-        .output();
-    match out {
-        Ok(o) => {
-            let code = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            if code.starts_with('2') { format!("测试通过：{id}（{url} → {code}）") }
+    match crate::http::get_status_bearer(&url, key, 8) {
+        Ok(code) => {
+            if (200..300).contains(&code) { format!("测试通过：{id}（{url} → {code}）") }
             else { format!("测试失败：{url} → {code}") }
         }
         Err(e) => format!("测试失败：{e}"),
@@ -569,10 +564,9 @@ pub fn fill_model_info(cfg: &mut CfgState) -> String {
     let fresh = std::fs::metadata(&cache).and_then(|m| m.modified()).ok()
         .and_then(|t| t.elapsed().ok()).map(|d| d.as_secs() < 86400).unwrap_or(false);
     if !fresh {
-        let out = std::process::Command::new("curl")
-            .args(["-s", "-m", "20", "https://models.dev/api.json", "-o", &cache])
-            .output();
-        if out.map(|o| !o.status.success()).unwrap_or(true) {
+        let downloaded = crate::http::get_bytes("https://models.dev/api.json", 20)
+            .and_then(|bytes| std::fs::write(&cache, bytes).ok());
+        if downloaded.is_none() {
             return "填入失败：拉取 models.dev 失败".to_string();
         }
     }

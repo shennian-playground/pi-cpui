@@ -1142,14 +1142,8 @@ fn provider_usage_section(ui: &mut Ui<'_>, shell: &mut Shell, provider: &str) {
                     .unwrap_or_else(|_| "http://127.0.0.1:30141".to_string());
                 let body = format!("{{\"providerId\":{}}}",
                     crate::lib::builtin_extensions::json_string(provider));
-                let out = std::process::Command::new("curl")
-                    .args(["-s", "--max-time", "10", "-X", "POST",
-                        "-H", "Content-Type: application/json",
-                        "-d", &body, &format!("{base}/api/provider-usage/query")])
-                    .output();
-                match out {
-                    Ok(out) => {
-                        let text = String::from_utf8_lossy(&out.stdout).to_string();
+                match crate::http::post_json(&format!("{base}/api/provider-usage/query"), &body, 10) {
+                    Ok(text) => {
                         let v: serde_json::Value = serde_json::from_str(&text)
                             .unwrap_or(serde_json::Value::Null);
                         if v["status"].as_str() == Some("ready") {

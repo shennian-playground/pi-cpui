@@ -4751,12 +4751,9 @@ fn debug_snapshot() -> Option<DbgSnap> {
 
 fn debug_fetch() {
     let started = std::time::Instant::now();
-    let out = std::process::Command::new("curl")
-        .args(["-s", "--max-time", "2", "http://127.0.0.1:30141/api/agent/debug"])
-        .output();
     let mut snap = None;
-    if let Ok(out) = out {
-        if let Ok(text) = String::from_utf8(out.stdout) {
+    if let Some(text) = crate::http::get_text("http://127.0.0.1:30141/api/agent/debug", 2) {
+        {
             *DEBUG_JSON.lock().unwrap() = Some(text.clone());
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
                 let now = v["now"].as_f64().unwrap_or(0.0);
@@ -4809,11 +4806,9 @@ fn debug_detail(session_id: &str) -> Option<DbgDetail> {
         let id = session_id.to_string();
         std::thread::spawn(move || {
             let url = format!("http://127.0.0.1:30141/api/agent/debug?session={}", id);
-            let out = std::process::Command::new("curl")
-                .args(["-s", "--max-time", "2", &url]).output();
             let mut detail = None;
-            if let Ok(out) = out {
-                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+            if let Some(bytes) = crate::http::get_bytes(&url, 2) {
+                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) {
                     let d = &v["session"];
                     if !d.is_null() {
                         detail = Some(DbgDetail {

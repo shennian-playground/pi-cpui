@@ -115,32 +115,10 @@ pub fn url_base64_to_bytes(base64_string: &str) -> Vec<u8> {
 }
 
 fn base64_decode(text: &str) -> Vec<u8> {
-    let value_of = |byte: u8| -> Option<u8> {
-        match byte {
-            b'A'..=b'Z' => Some(byte - b'A'),
-            b'a'..=b'z' => Some(byte - b'a' + 26),
-            b'0'..=b'9' => Some(byte - b'0' + 52),
-            b'+' | b'-' => Some(62),
-            b'/' | b'_' => Some(63),
-            _ => None,
-        }
-    };
-    let mut out: Vec<u8> = Vec::new();
-    let mut buffer: u32 = 0;
-    let mut bits: u32 = 0;
-    for byte in text.bytes() {
-        let Some(value) = value_of(byte) else {
-            continue;
-        };
-        buffer = (buffer << 6) | value as u32;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(((buffer >> bits) & 0xFF) as u8);
-        }
-    }
-    let _ = bits;
-    out
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD
+        .decode(text)
+        .unwrap_or_default()
 }
 
 /// The padding rule alone, for the tests: `"=".repeat((4 - len % 4) % 4)`.

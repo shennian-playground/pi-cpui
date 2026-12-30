@@ -108,11 +108,8 @@ pub fn snapshot() -> RunningSnapshot {
                 .unwrap_or_else(|_| "http://127.0.0.1:30141".to_string());
             let url = format!("{}/api/agent/running", base.trim_end_matches('/'));
             let mut snap = RunningSnapshot::default();
-            if let Ok(out) = std::process::Command::new("curl")
-                .args(["-s", "--max-time", "2", &url])
-                .output()
-            {
-                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+            if let Some(bytes) = crate::http::get_bytes(&url, 2) {
+                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) {
                     let ids = |key: &str| -> Vec<String> {
                         v[key]
                             .as_array()

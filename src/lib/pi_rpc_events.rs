@@ -14,7 +14,7 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
     User { text: String, timestamp_ms: u64 },
-    Assistant { text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
+    Assistant { duration_ms: u64, text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
     Tool {
         image: String,
         model: String,
@@ -39,6 +39,7 @@ pub enum ConversationRow {
         body_text: String,
     },
     Compaction { summary: String, tokens_before: u64, timestamp_ms: u64 },
+    Custom { custom_type: String, text: String, timestamp_ms: u64 },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -280,7 +281,7 @@ impl ConversationState {
                             }
                         }
                         if !text.is_empty() {
-                            self.rows.push(ConversationRow::Assistant { model: String::new(),
+                            self.rows.push(ConversationRow::Assistant { duration_ms: 0, model: String::new(),
                                 text,
                                 streaming: false,
                                 output_tokens: usage_output(message), input_tokens: usage_field(message, "input"), cache_read: usage_field(message, "cacheRead"), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message),
@@ -306,7 +307,7 @@ impl ConversationState {
                     }) if *streaming => {
                         *current = text;
                     }
-                    _ => self.rows.push(ConversationRow::Assistant { model: String::new(),
+                    _ => self.rows.push(ConversationRow::Assistant { duration_ms: 0, model: String::new(),
                         text,
                         streaming: true,
                         output_tokens: 0,
@@ -416,7 +417,7 @@ mod pi_rpc_events_tests {
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
-            ConversationRow::Assistant { text: "mock reply done".into(), model: String::new(), streaming: false, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() }
+            ConversationRow::Assistant { duration_ms: 0, text: "mock reply done".into(), model: String::new(), streaming: false, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() }
         );
     }
 }
@@ -477,6 +478,27 @@ pub fn rows_from_session_file(path: &str) -> Vec<ConversationRow> {
             "message" => {
                 if let Some(message) = field(&root, "message") {
                     messages.push(message.clone());
+                }
+            }
+            "branch_summary" => {
+                let summary = text_of(field(&root, "summary"));
+                if !summary.is_empty() {
+                    let mut map = std::collections::BTreeMap::new();
+                    map.insert("role".to_string(), SettingsValue::String("user".into()));
+                    map.insert("content".to_string(), SettingsValue::String(format!(
+                        "*The conversation briefly explored another branch and returned with this summary:*\n\n{summary}")));
+                    map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(&root, "timestamp"))) as f64));
+                    messages.push(SettingsValue::Object(map));
+                }
+            }
+            "custom_message" => {
+                if field(&root, "display") != Some(&SettingsValue::Bool(false)) {
+                    let mut map = std::collections::BTreeMap::new();
+                    map.insert("role".to_string(), SettingsValue::String("custom".into()));
+                    map.insert("customType".to_string(), SettingsValue::String(text_of(field(&root, "customType"))));
+                    if let Some(v) = field(&root, "content") { map.insert("content".to_string(), v.clone()); }
+                    map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(&root, "timestamp"))) as f64));
+                    messages.push(SettingsValue::Object(map));
                 }
             }
             "compaction" => {
@@ -598,7 +620,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                 let has_text = !text.is_empty();
                 if has_text {
                     let (it, ot, cr) = if tool_count > 0 { (0, 0, 0) } else { (usage_field(message, "input"), usage_output(message), usage_field(message, "cacheRead")) };
-                    rows.push(ConversationRow::Assistant { text, model: text_of(field(message, "model")), streaming: false, output_tokens: ot, input_tokens: it, cache_read: cr, timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
+                    rows.push(ConversationRow::Assistant { duration_ms: match field(message, "durationMs") { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 }, text, model: text_of(field(message, "model")), streaming: false, output_tokens: ot, input_tokens: it, cache_read: cr, timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
                 }
                 let mut tool_seen = 0usize;
                 if let Some(SettingsValue::Array(blocks)) = field(message, "content") {

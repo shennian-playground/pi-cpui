@@ -3954,15 +3954,37 @@ pub fn thinking_default_expanded() -> bool {
     THINKING_DEFAULT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str) -> (bool, Option<String>) {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64) -> (bool, Option<String>) {
     match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms, content_w);
             (false, None)
         }
         Role::Assistant => {
-            let open = assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking, process_label, written_files, content_w);
+            let open = assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking, process_label, written_files, content_w, duration_ms);
             (false, open)
+        }
+        Role::Custom => {
+            // CustomMessageView: header customType mono + chevron, body text.
+            let title = if model_label.is_empty() { "extension".to_string() } else { model_label.to_string() };
+            let (_, resp) = ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
+                .bg(c(theme::BG())).children_with_response(|ui| {
+                    ui.row().w_fill().px(10).py(7).gap(8).items_center()
+                        .border_b(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                        .children(|ui| {
+                            ui.text(title).mono().text_size(11).font_bold()
+                                .text_color(c(theme::MUTED()));
+                            ui.spacer();
+                            if timestamp_ms > 0 {
+                                ui.text(format_message_time(timestamp_ms)).text_size(10)
+                                    .text_color(c(theme::DIM()));
+                            }
+                        });
+                    ui.column().w_fill().px(9).py(6).children(|ui| {
+                        markdown::render(ui, text);
+                    });
+                });
+            (resp.clicked(), None)
         }
         Role::Compaction => {
             // CompactionMessageView: card, header compaction + time,
@@ -4142,7 +4164,7 @@ thread_local! {
 }
 
 /// The assistant's bubble: its header line, its markdown, its stats line.
-fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str, process_label: &str, written_files: &[String], content_w: i32) -> Option<String> {
+fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str, process_label: &str, written_files: &[String], content_w: i32, duration_ms: u64) -> Option<String> {
     thread_local! {
         static COPIED: std::cell::RefCell<(String, std::time::Instant)> =
             std::cell::RefCell::new((String::new(), std::time::Instant::now()));
@@ -4201,8 +4223,14 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                     if open {
                         ui.text(thinking.to_string()).text_size(11).mono().text_color(c(theme::MUTED()));
                     } else {
-                        ui.text(if preview.is_empty() { "...".to_string() } else { preview })
-                            .text_size(11).mono().truncate().text_color(c(theme::MUTED()));
+                        ui.column().w_fill().children(|ui| {
+                            ui.text(if preview.is_empty() { "...".to_string() } else { preview })
+                                .text_size(11).mono().truncate().text_color(c(theme::MUTED()));
+                        });
+                    }
+                    if duration_ms > 0 {
+                        ui.text(format!("{}s", (duration_ms + 500) / 1000))
+                            .text_size(11).mono().text_color(c(theme::DIM()));
                     }
                 });
             if resp.clicked() {
@@ -4222,7 +4250,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             };
             let chip_w = |path: &str| -> i32 {
                 let name = path.rsplit('/').next().unwrap_or(path);
-                8 + 12 + 4 + (name.chars().count() as i32) * 7 + 6 + 22 + 2
+                8 + 12 + 4 + name.chars().map(|ch| if (ch as u32) > 0x2e7f { 12 } else { 7 }).sum::<i32>() + 6 + 22 + 2
             };
             let mut rows: Vec<Vec<&String>> = vec![Vec::new()];
             let mut row_w = 0;

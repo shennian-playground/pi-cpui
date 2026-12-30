@@ -1,0 +1,12 @@
+# components 翻译合并（2026-12-30 用户任务：65 个慢慢合并，取最大集，归一化，接上线）
+
+原则：渲染手写、规则引用翻译（provider_usage_summary 形态）。每批：
+核翻译规则 vs 手写 → 手写数值换翻译常量/函数 → 翻译有手写没有的补上
+（最大集）→ 编译/测试/重启/提交。合并完的文件从零引用清单划掉。
+
+## 进度
+- [x] debug_panel.rs — BADGE_CAP_SESSION/COPY_RESET_MS 接线（复制反馈已复制
+  1400ms）；BAR/SPARK 120、MAX_NOTCHES 12 手写已一致。剩余翻译规则
+  （provider/server cap、ROW_TITLE_MAX）对应行手写未渲染，待渲染补齐时接。
+- [x] provider_usage_summary.rs — 已引用（format_*）
+- [x] branch_navigator.rs — 已引用（pi_rpc_events）

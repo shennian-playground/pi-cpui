@@ -4232,13 +4232,22 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.text("正常").text_size(12).text_color(c(theme::TEXT()));
                 });
                 ui.spacer();
+                // Copy feedback resets after COPY_RESET_MS (DebugPanel.tsx).
+                let copied_recently = DEBUG_COPIED_AT.lock().unwrap()
+                    .map(|at| at.elapsed().as_millis()
+                        < crate::components::debug_panel::COPY_RESET_MS as u128)
+                    .unwrap_or(false);
                 let (_, cp) = ui.row().px(8).py(2).rounded(4).border(1, c(theme::BORDER()))
                     .children_with_response(|ui| {
-                        ui.text("复制 JSON").text_size(11).text_color(c(theme::MUTED()));
+                        ui.text(if copied_recently { "已复制" } else { "复制 JSON" })
+                            .text_size(11)
+                            .text_color(c(if copied_recently { theme::SUCCESS() } else { theme::MUTED() }));
                     });
                 if cp.clicked() {
                     if let Some(j) = DEBUG_JSON.lock().unwrap().clone() {
                         crate::clipboard::copy_text(j);
+                        *DEBUG_COPIED_AT.lock().unwrap() =
+                            Some(std::time::Instant::now());
                     }
                 }
             });
@@ -4456,7 +4465,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                         crate::ui::chip(ui, "SSE", crate::ui::Tone::Muted, false);
                                                     }
                                                 } else {
-                                                    for (holder, dropped) in detail_streams.iter().take(3) {
+                                                    for (holder, dropped) in detail_streams.iter().take(crate::components::debug_panel::BADGE_CAP_SESSION) {
                                                         let tone = if *dropped > 0 { crate::ui::Tone::Warning }
                                                             else if holder.is_some() { crate::ui::Tone::Muted }
                                                             else { crate::ui::Tone::Dim };
@@ -4730,6 +4739,8 @@ static DEBUG_INFLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 static DEBUG_DETAIL: std::sync::Mutex<Option<(String, std::time::Instant, Option<DbgDetail>)>> = std::sync::Mutex::new(None);
 static DEBUG_DETAIL_INFLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DEBUG_JSON: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static DEBUG_COPIED_AT: std::sync::Mutex<Option<std::time::Instant>> =
+    std::sync::Mutex::new(None);
 static DEBUG_SAMPLES: std::sync::Mutex<Vec<(f64, bool)>> = std::sync::Mutex::new(Vec::new());
 
 fn debug_snapshot() -> Option<DbgSnap> {

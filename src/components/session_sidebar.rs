@@ -1285,7 +1285,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .hover(|s| s.bg(c(theme::SELECTED())));
                             if pressed { key_row = key_row.bg(c(theme::SELECTED())); }
                             let (_, key) = key_row.children_with_response(|ui| {
-                                crate::icons::draw(ui, shown, 13.0, c(if disabled { theme::BORDER() } else { theme::DIM() }));
+                                crate::icons::draw(ui, shown, super::sidebar_icons::SIDEBAR_ICON_SIZE, c(if disabled { theme::BORDER() } else { theme::DIM() }));
                             });
                             {
                                 let tip = match icon {

@@ -39,3 +39,6 @@
 - [x] extension_status_bar.rs — sanitize_extension_status_text 接 notice 文本。
 - [x] agent_mini_strip.rs — STRIP_HEIGHT/GAP/DIVIDER/SCROLLER_GAP 接 Agent 条。
 - [x] http_proxy_form.rs — 代理地址字段 + HTTP_PROXY_PLACEHOLDER。
+- [x] codemode_tool_view.rs — CODEMODE_VISIBLE_CALLS/GAP 接调用列表。
+- [x] sidebar_icons.rs — SIDEBAR_ICON_SIZE 接侧栏图标。
+- [x] svg_block.rs — svg 围栏图片预览。

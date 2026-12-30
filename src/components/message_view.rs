@@ -4656,9 +4656,9 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                         .and_then(|n| n.parse().ok());
                     let call_lines: Vec<&str> = args_text.lines()
                         .filter(|l| !l.starts_with('\u{1}')).collect();
-                    let hidden = if show_all { 0 } else { call_lines.len().saturating_sub(20) };
+                    let hidden = if show_all { 0 } else { call_lines.len().saturating_sub(super::codemode_tool_view::CODEMODE_VISIBLE_CALLS) };
                     let mut show_clicked = false;
-                    ui.column().w_fill().px(10).py(6).gap(3).border_t(1, c(theme::TOOL_BORDER()))
+                    ui.column().w_fill().px(10).py(6).gap(super::codemode_tool_view::CODEMODE_TOOL_VIEW_GAP as i32).border_t(1, c(theme::TOOL_BORDER()))
                         .bg(c(theme::PANEL())).children(|ui| {
                             ui.text("工具调用").mono().text_size(11).text_color(c(theme::DIM()));
                             if omitted > 0 {

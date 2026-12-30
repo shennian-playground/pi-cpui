@@ -536,6 +536,16 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                             } else {
                                 code_body(ui, lang, lines);
                             }
+                        } else if lang == "svg" {
+                            // SvgBlock: picture only, never DOM.
+                            let code = lines.join("\n");
+                            if let Ok(bmp) = cpui::Bitmap::from_svg(code.as_bytes()) {
+                                let bmp: &'static cpui::Bitmap = Box::leak(Box::new(bmp));
+                                let (bw, bh) = (bmp.size().0 as i32, bmp.size().1 as i32);
+                                ui.column().w_fill().px(13).py(11).items_center().children(|ui| {
+                                    ui.image(bmp).size(bw.min(640), if bw > 640 { bh * 640 / bw } else { bh }).response();
+                                });
+                            } else { code_body(ui, lang, lines); }
                         } else if lang == "plantuml" {
                             // PlantUmlBlock: source + render-on-plantuml.com
                             // button (nothing leaves before the click).

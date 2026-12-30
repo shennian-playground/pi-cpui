@@ -659,7 +659,7 @@ pub fn civil_parts(ms: f64) -> CivilParts {
 pub fn ms_from_civil(year: i64, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> f64 {
     let date = time::Date::from_calendar_date(
         year as i32,
-        time::Month::from_number(month as u8).unwrap_or(time::Month::January),
+        time::Month::try_from(month as u8).unwrap_or(time::Month::January),
         day as u8,
     )
     .unwrap_or(time::Date::from_julian_day(0).unwrap());

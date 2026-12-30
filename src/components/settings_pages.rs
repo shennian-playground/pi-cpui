@@ -6,7 +6,7 @@ use cpui::Ui;
 
 use crate::ui::config_button;
 use crate::theme::{self, c};
-pub use crate::ui::{checkbox_row, checked_switch, hover_is, ptr, scope_tag, set_hover, status_dot, toggle_switch, txt, unchecked_switch};
+pub use crate::ui::{checkbox_row, checked_switch, field_box, field_label, group_label, hover_is, ptr, scope_tag, section_desc, section_title, set_hover, status_dot, toggle_switch, txt, unchecked_switch};
 
 
 impl CfgState {
@@ -104,10 +104,7 @@ impl CfgState {
     }
 }
 
-fn field_label(ui: &mut Ui<'_>, label: &str) {
-    ui.text(label).text_size(11).line_height(14.85).font_medium()
-        .text_color(c(theme::MUTED()));
-}
+
 
 fn edit_field(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, mono: bool, initial: &str) {
     let val = cfg.texts.entry(key.to_string()).or_insert_with(|| initial.to_string());
@@ -126,26 +123,11 @@ fn edit_area(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, initial: &s
         .children(|ui| { ui.text_input(val).unframed().w_fill().multiline(10); });
 }
 
-fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
-    let (_, resp) = ui.row().w_fill().h(h).px(9).items_center().rounded(5)
-        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
-        .children_with_response(|ui| {
-            if mono {
-                ui.text(text).text_size(12).mono().truncate().text_color(c(theme::DIM()));
-            } else {
-                ui.text(text).text_size(12).truncate().text_color(c(theme::DIM()));
-            }
-        });
-    txt(ui, &resp);
-}
 
 
 
-fn group_label(ui: &mut Ui<'_>, label: &str) {
-    ui.row().w_fill().h(21).px(8).items_center().gap(6).children(|ui| {
-        ui.text(label).text_size(10).font_semibold().text_color(c(theme::DIM()));
-    });
-}
+
+
 
 fn sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: Option<bool>, muted: bool, selected: bool) -> bool {
     // Explicit width: w_fill shrink-wraps inside the scroll column
@@ -928,18 +910,9 @@ pub fn footer_summary(section: &str) -> Option<String> {
 }
 
 // ── General settings page (settings.css settings-general-*) ─────────────────
-fn section_title(ui: &mut Ui<'_>, title: &str) {
-    ui.row().w_fill().h(19).mb(5).items_center().children(|ui| {
-        ui.text(title).text_size(13).font_bold().line_height(19.5)
-            .text_color(c(theme::TEXT()));
-    });
-}
 
-fn section_desc(ui: &mut Ui<'_>, text: &str) {
-    ui.column().w_fill().mb(12).children(|ui| {
-        ui.text(text).text_size(11).line_height(16.5).text_color(c(theme::DIM()));
-    });
-}
+
+
 
 fn slider_row(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str, width: i32, pct: f32) {
     // Chrome accent-color range (measured from web): 8px track (1px #858585

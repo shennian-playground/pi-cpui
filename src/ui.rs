@@ -274,3 +274,41 @@ pub fn menu_panel(ui: &mut Ui<'_>, body: impl FnOnce(&mut Ui<'_>)) {
     ui.column().p(4).rounded(8).border(1, c(theme::BORDER()))
         .bg(c(theme::BG())).children(body);
 }
+
+/// Field/section text shapes (settings.css config-field/section).
+pub fn field_label(ui: &mut Ui<'_>, label: &str) {
+    ui.text(label).text_size(11).line_height(14.85).font_medium()
+        .text_color(c(theme::MUTED()));
+}
+
+pub fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
+    let (_, resp) = ui.row().w_fill().h(h).px(9).items_center().rounded(5)
+        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+        .children_with_response(|ui| {
+            if mono {
+                ui.text(text).text_size(12).mono().truncate().text_color(c(theme::DIM()));
+            } else {
+                ui.text(text).text_size(12).truncate().text_color(c(theme::DIM()));
+            }
+        });
+    txt(ui, &resp);
+}
+
+pub fn group_label(ui: &mut Ui<'_>, label: &str) {
+    ui.row().w_fill().h(21).px(8).items_center().gap(6).children(|ui| {
+        ui.text(label).text_size(10).font_semibold().text_color(c(theme::DIM()));
+    });
+}
+
+pub fn section_title(ui: &mut Ui<'_>, title: &str) {
+    ui.row().w_fill().h(19).mb(5).items_center().children(|ui| {
+        ui.text(title).text_size(13).font_bold().line_height(19.5)
+            .text_color(c(theme::TEXT()));
+    });
+}
+
+pub fn section_desc(ui: &mut Ui<'_>, text: &str) {
+    ui.column().w_fill().mb(12).children(|ui| {
+        ui.text(text).text_size(11).line_height(16.5).text_color(c(theme::DIM()));
+    });
+}

@@ -214,6 +214,7 @@ pub fn minimap(
                             let (_, resp) = ui
                                 .row()
                                 .w(320)
+                                .items_start()
                                 .children_with_response(|ui| {
                                     ui.column()
                                         .w(34)

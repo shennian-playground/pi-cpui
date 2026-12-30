@@ -441,34 +441,13 @@ impl Xim {
                 .map_err(|_| ())?;
             return Ok(false);
         }
-        self.handler.expected = Some((raw.detail, raw.response_type));
-        self.handler.forwarded = false;
-        self.pending_sync = self.pending_sync.saturating_add(1);
+        // pi-cpui patch: asynchronous, like winc. Forward and return at
+        // once; an unconsumed key comes back through handle_forward_event
+        // and is re-injected as a TextEvent. Never block, never guess.
         self.client
-            .forward_event(self.handler.im_id, ic, ForwardEventFlag::SYNCHRONOUS, &raw)
+            .forward_event(self.handler.im_id, ic, ForwardEventFlag::empty(), &raw)
             .map_err(|_| ())?;
-        let deadline = Instant::now() + KEY_TIMEOUT;
-        let result = loop {
-            self.pump()?;
-            if self.pending_sync == 0 {
-                // The server may forward an unconsumed event just after the reply.
-                self.pump()?;
-                break Ok(!self.handler.forwarded);
-            }
-            let now = Instant::now();
-            if now >= deadline {
-                // pi-cpui patch: a slow IME reply must not kill the connection
-                // (Err drops XIM for 5s and composition keys leak as Latin).
-                // Assume the key was consumed, like winc PENDING_KEY_TTL.
-                self.pending_sync = 0;
-                // Editing keys (Backspace 22, Delete 119, Enter 36, arrows
-                // 111/116/113/114) must reach the app, not be swallowed.
-                break Ok(!matches!(raw.detail, 22 | 119 | 36 | 111 | 116 | 113 | 114));
-            }
-            std::thread::sleep((deadline - now).min(Duration::from_millis(1)));
-        };
-        self.handler.expected = None;
-        result
+        Ok(true)
     }
 
     /// The raw X key event matching the next winit key event of `window`.
@@ -883,8 +862,11 @@ impl ClientHandler<XimClient> for Handler {
         _flag: ForwardEventFlag,
         xev: KeyPressEvent,
     ) -> Result<(), ClientError> {
-        if self.expected == Some((xev.detail, xev.response_type)) {
-            self.forwarded = true;
+        // pi-cpui patch: unconsumed key returned by the IME.
+        if xev.response_type == KEY_PRESS_EVENT {
+            if let Some(ev) = forwarded_text_event(&xev) {
+                self.push(_input_context_id, ev);
+            }
         }
         Ok(())
     }
@@ -1200,4 +1182,40 @@ mod tests {
         assert_eq!(decode_compound_text(b"\x1b$("), None);
         assert_eq!(decode_compound_text(b"\x1b%/0"), None);
     }
+}
+
+// pi-cpui patch: map an X keycode (evdev) to the text/key it produces.
+fn forwarded_text_event(xev: &KeyPressEvent) -> Option<TextEvent> {
+    use crate::input::Key;
+    let shift = xev.state.contains(x11rb::protocol::xproto::KeyButMask::SHIFT);
+    let key = match xev.detail {
+        22 => Some(Key::Backspace),
+        119 => Some(Key::Delete),
+        36 => Some(Key::Enter),
+        23 => Some(Key::Tab),
+        9 => Some(Key::Escape),
+        111 => Some(Key::Up),
+        116 => Some(Key::Down),
+        113 => Some(Key::Left),
+        114 => Some(Key::Right),
+        _ => None,
+    };
+    if let Some(k) = key {
+        return Some(TextEvent::Key(k));
+    }
+    let ch = match xev.detail {
+        10 => '1', 11 => '2', 12 => '3', 13 => '4', 14 => '5',
+        15 => '6', 16 => '7', 17 => '8', 18 => '9', 19 => '0',
+        24 => 'q', 25 => 'w', 26 => 'e', 27 => 'r', 28 => 't',
+        29 => 'y', 30 => 'u', 31 => 'i', 32 => 'o', 33 => 'p',
+        38 => 'a', 39 => 's', 40 => 'd', 41 => 'f', 42 => 'g',
+        43 => 'h', 44 => 'j', 45 => 'k', 46 => 'l',
+        52 => 'z', 53 => 'x', 54 => 'c', 55 => 'v', 56 => 'b',
+        57 => 'n', 58 => 'm', 65 => ' ',
+        20 => '-', 21 => '=', 34 => '[', 35 => ']', 47 => ';',
+        48 => '\'', 49 => '`', 51 => '\\', 59 => ',', 60 => '.', 61 => '/',
+        _ => return None,
+    };
+    let ch = if shift { ch.to_ascii_uppercase() } else { ch };
+    Some(TextEvent::Commit(ch.to_string()))
 }

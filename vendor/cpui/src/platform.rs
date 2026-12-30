@@ -972,8 +972,7 @@ pub(crate) enum TextEvent {
     Preedit(String, Option<(usize, usize)>),
     /// A key the control leaves to the text input, such as Enter, an arrow, or Backspace with
     /// nothing left in the control.
-    #[cfg(any(target_os = "ios", target_os = "android"))]
-    Key(crate::input::Key),
+    Key(crate::input::Key), // pi-cpui patch: XIM async forwarded keys
 }
 
 /// Syncs the system text control and returns true, where one handles input (iOS, `CpuiActivity`
@@ -1091,7 +1090,6 @@ pub(crate) fn take_text(window: Option<&Window>, input: &mut Input, trace: bool)
             TextEvent::Preedit(text, cursor) => {
                 (input.preedit, input.preedit_cursor) = (text, cursor);
             }
-            #[cfg(any(target_os = "ios", target_os = "android"))]
             TextEvent::Key(key) => input.push_key(key),
         }
     }

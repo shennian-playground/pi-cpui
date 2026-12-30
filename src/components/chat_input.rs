@@ -688,33 +688,16 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 if at.elapsed().as_secs() >= 6 {
                     shell.compact_result = None;
                 } else {
-                    ui.row().w(box_w).px(10).py(5).gap(6).items_center().rounded(6)
-                        .bg(c(if theme::is_dark() { 0x12241c } else { 0xe7f6ef }))
-                        .border(1, c(0x2f7d5c)).children(|ui| {
-                            crate::icons::draw(ui, crate::icons::WebIcon::Check, 11.0, c(0x059669));
-                            ui.text(&text).text_size(12).text_color(c(0x059669));
-                        });
+                    crate::ui::banner(ui, box_w, crate::ui::Tone::Success,
+                        None, std::slice::from_ref(&text), false);
                 }
             }
-            // ModelScopeWarningBanner: enabledModels patterns that
-            // matched nothing (exact always; glob only on total miss
-            // or malformed suffix, model-scope.ts filter).
+            // ModelScopeWarningBanner via ui::banner.
             {
                 let warnings = model_scope_warnings(shell);
                 if !warnings.is_empty() {
-                    ui.row().w(box_w).px(10).py(7).gap(8).items_start().rounded(6)
-                        .bg(c(if theme::is_dark() { 0x2a2410 } else { 0xfdf6e0 }))
-                        .border(1, c(theme::AMBER())).children(|ui| {
-                            crate::icons::draw(ui, crate::icons::WebIcon::Warning, 13.0, c(theme::AMBER()));
-                            ui.column().w_fill().gap(2).children(|ui| {
-                                ui.text("模型范围警告").text_size(11).font_semibold()
-                                    .line_height(15.95).text_color(c(theme::AMBER()));
-                                for w in &warnings {
-                                    ui.text(w).text_size(11).line_height(15.95)
-                                        .text_color(c(theme::AMBER()));
-                                }
-                            });
-                        });
+                    crate::ui::banner(ui, box_w, crate::ui::Tone::Warning,
+                        Some("模型范围警告"), &warnings, false);
                 }
             }
             if !shell.attached_images.is_empty() {
@@ -745,32 +728,16 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 if let Some(i) = remove_idx { shell.attached_images.remove(i); }
             }
             if let Some(err) = shell.notice_error.clone() {
-                ui.row().w(box_w).pl(10).pr(3).py(3).gap(6).items_start().rounded(6)
-                    .bg(c(if theme::is_dark() { 0x2a1717 } else { 0xfdf0f0 }))
-                    .border(1, c(0x8a3a3a)).children(|ui| {
-                        ui.row().w_fill().py(4).children(|ui| {
-                            ui.text(&err).text_size(12).mono().text_color(c(0xef4444));
-                        });
-                        let (_, x) = ui.row().w(24).h(24).rounded(4).items_center().justify_center()
-                            .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
-                                ui.text("×").text_size(13).text_color(c(0xef4444));
-                            });
-                        if x.clicked() { shell.notice_error = None; }
-                    });
+                if crate::ui::banner(ui, box_w, crate::ui::Tone::Error,
+                    None, std::slice::from_ref(&err), true) {
+                    shell.notice_error = None;
+                }
             }
             if let Some(err) = shell.compact_error.clone() {
-                ui.row().w(box_w).pl(10).pr(3).py(3).gap(6).items_start().rounded(6)
-                    .bg(c(if theme::is_dark() { 0x2a1717 } else { 0xfdf0f0 }))
-                    .border(1, c(0x8a3a3a)).children(|ui| {
-                        ui.row().w_fill().py(4).children(|ui| {
-                            ui.text(&err).text_size(12).mono().text_color(c(0xef4444));
-                        });
-                        let (_, x) = ui.row().w(24).h(24).rounded(4).items_center().justify_center()
-                            .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
-                                ui.text("×").text_size(13).text_color(c(0xef4444));
-                            });
-                        if x.clicked() { shell.compact_error = None; }
-                    });
+                if crate::ui::banner(ui, box_w, crate::ui::Tone::Error,
+                    None, std::slice::from_ref(&err), true) {
+                    shell.compact_error = None;
+                }
             }
             if let Some(request) = shell.extension_ui.first().cloned() {
                 ui.column().gap(6).children(|ui| {

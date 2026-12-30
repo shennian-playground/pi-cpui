@@ -4462,22 +4462,14 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                     .map(|d| d.streams).unwrap_or_default();
                                                 if detail_streams.is_empty() {
                                                     for _ in 0..streams.min(3) {
-                                                        ui.row().h(16).px(4).rounded(3).border(1, c(theme::MUTED()))
-                                                            .items_center().children(|ui| {
-                                                            ui.text("SSE").text_size(10).font_bold().mono()
-                                                                .text_color(c(theme::MUTED()));
-                                                        });
+                                                        crate::ui::chip(ui, "SSE", crate::ui::Tone::Muted, false);
                                                     }
                                                 } else {
                                                     for (holder, dropped) in detail_streams.iter().take(3) {
-                                                        let tone = if *dropped > 0 { theme::AMBER() }
-                                                            else if holder.is_some() { theme::MUTED() }
-                                                            else { theme::DIM() };
-                                                        ui.row().h(16).px(4).rounded(3).border(1, c(tone))
-                                                            .items_center().children(|ui| {
-                                                            ui.text("SSE").text_size(10).font_bold().mono()
-                                                                .text_color(c(tone));
-                                                        });
+                                                        let tone = if *dropped > 0 { crate::ui::Tone::Warning }
+                                                            else if holder.is_some() { crate::ui::Tone::Muted }
+                                                            else { crate::ui::Tone::Dim };
+                                                        crate::ui::chip(ui, "SSE", tone, false);
                                                     }
                                                     if detail_streams.len() > 3 {
                                                         ui.text(&format!("+{}", detail_streams.len() - 3))
@@ -4556,11 +4548,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         });
                                         ui.row().w(150).gap(8).items_center().justify_end().children(|ui| {
                                             for _ in 0..streams.min(3) {
-                                                ui.row().h(16).px(4).rounded(3).border(1, c(theme::MUTED()))
-                                                    .items_center().children(|ui| {
-                                                    ui.text("SSE").text_size(10).font_bold().mono()
-                                                        .text_color(c(theme::MUTED()));
-                                                });
+                                                crate::ui::chip(ui, "SSE", crate::ui::Tone::Muted, false);
                                             }
                                         });
                                         ui.row().w(104).gap(4).items_center().justify_end().children(|ui| {

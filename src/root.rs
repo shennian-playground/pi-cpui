@@ -18,6 +18,7 @@ pub mod frame_log;
 pub mod markdown;
 pub mod model;
 pub mod theme;
+pub mod ui;
 pub mod tokens;
 pub mod view;
 pub mod hooks;

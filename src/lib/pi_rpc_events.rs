@@ -90,14 +90,50 @@ fn thinking_text(message: &SettingsValue) -> String {
 }
 
 /// A tool card's one-line detail: the command/path argument when present.
-fn tool_detail(args: Option<&SettingsValue>) -> String {
-    for key in ["command", "path", "file_path", "pattern", "query"] {
-        let value = text_of(args.and_then(|args| field(args, key)));
+fn tool_detail(name: &str, args: Option<&SettingsValue>) -> String {
+    // lib/tool-fields.ts toolInputPreview order.
+    let get = |key: &str| text_of(args.and_then(|a| field(a, key)));
+    let clean = |v: String| v.replace(['\n', '\r', '|'], " ");
+    if name == "grep" || name == "find" {
+        let pattern = get("pattern");
+        if !pattern.is_empty() { return clean(pattern); }
+    }
+    for key in ["command", "path", "file_path"] {
+        // argv-style command joins with spaces.
+        if key == "command" {
+            if let Some(SettingsValue::Array(items)) = args.and_then(|a| field(a, key)) {
+                let joined: Vec<String> = items.iter().map(|i| text_of(Some(i))).collect();
+                if !joined.is_empty() { return clean(joined.join(" ")); }
+            }
+        }
+        let value = get(key);
         if !value.is_empty() {
-            return value.replace(['\n', '\r', '|'], " ");
+            let value = if key != "command" && ["read", "edit", "write", "ls"].contains(&name) {
+                shorten_home(&value)
+            } else { value };
+            return clean(value);
+        }
+    }
+    for key in ["pattern", "query"] {
+        let value = get(key);
+        if !value.is_empty() { return clean(value); }
+    }
+    if let Some(SettingsValue::Object(map)) = args {
+        for value in map.values() {
+            let text = text_of(Some(value));
+            if !text.is_empty() { return clean(text); }
         }
     }
     String::new()
+}
+
+fn shorten_home(path: &str) -> String {
+    if let Ok(home) = std::env::var("HOME") {
+        if let Some(rest) = path.strip_prefix(&home) {
+            return format!("~{rest}");
+        }
+    }
+    path.to_string()
 }
 
 /// Apply-patch input text from a tool call's arguments (`input.input` or a
@@ -291,7 +327,7 @@ impl ConversationState {
                     else { apply_patch_input_paths(&patch_text) };
                 self.rows.push(ConversationRow::Tool { image: String::new(), model: String::new(),
                     tool_call_id: text_of(field(&event, "toolCallId")),
-                    detail: tool_detail(args),
+                    detail: tool_detail(&name, args),
                     output: edit_diff(args),
                     running: true,
                     is_error: false,
@@ -580,7 +616,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                             let (it, ot, cr) = if tool_seen == tool_count { (usage_field(message, "input"), usage_output(message), usage_field(message, "cacheRead")) } else { (0, 0, 0) };
                             rows.push(ConversationRow::Tool { image: String::new(), model: header_model,
                                 tool_call_id: text_of(field(block, "id")),
-                                detail: tool_detail(args),
+                                detail: tool_detail(&name, args),
                                 output: String::new(),
                                 running: false,
                                 is_error: false,
@@ -602,12 +638,28 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
             }
             "toolResult" => {
                 let id = text_of(field(message, "toolCallId"));
-                if let Some(ConversationRow::Tool { output, is_error, duration_ms, started_ms, image, patch_text, written_files, diff_text, .. }) = rows
+                if let Some(ConversationRow::Tool { output, is_error, duration_ms, started_ms, image, patch_text, written_files, diff_text, args_text, name, .. }) = rows
                     .iter_mut()
                     .rev()
                     .find(|row| matches!(row, ConversationRow::Tool { tool_call_id, .. } if *tool_call_id == id))
                 {
                     *output = message_text(message);
+                    if name == "codemode" {
+                        if let Some(SettingsValue::Array(calls)) = field(message, "details").and_then(|d| field(d, "calls")) {
+                            let mut rows = Vec::new();
+                            for call in calls {
+                                let call_name = text_of(field(call, "name"));
+                                if call_name.is_empty() { continue; }
+                                let status = text_of(field(call, "status"));
+                                let dur = match field(call, "durationMs") {
+                                    Some(SettingsValue::Number(n)) => format!(" {:.1}s", n / 1000.0),
+                                    _ => String::new(),
+                                };
+                                rows.push(format!("{call_name}\t{}{}", text_of(field(call, "args")), if status.is_empty() || status == "ok" { dur } else { format!(" {status}{dur}") }));
+                            }
+                            if !rows.is_empty() { *args_text = rows.join("\n"); }
+                        }
+                    }
                     let result_diff = result_diff_text(message);
                     if !result_diff.is_empty() { *diff_text = result_diff; }
                     if !patch_text.is_empty() {

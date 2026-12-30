@@ -4385,7 +4385,7 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
         .bg(c(theme::TOOL_BG()))
         .children_with_response(|ui| {
             ui.row().w_fill().px(10).py(6).gap(7).items_center().children(|ui| {
-                ui.text(name)
+                ui.text(name.clone())
                     .mono()
                     .text_size(11)
                     .font_bold()
@@ -4423,12 +4423,14 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                 if !body_text.is_empty() {
                     // write file text / codemode script / apply_patch files.
                     if let Some(files) = parse_apply_patch_input(body_text) {
-                        ui.column().w_fill().border_t(1, c(theme::TOOL_BORDER()))
-                            .bg(c(theme::BG())).children(|ui| {
-                                for file in &files {
-                                    render_split_rows(ui, file, PatchDiffLayout::Split);
-                                }
-                            });
+                        ui.scroll().w_fill().max_h(560).children(|ui| {
+                            ui.column().w_fill().border_t(1, c(theme::TOOL_BORDER()))
+                                .bg(c(theme::BG())).children(|ui| {
+                                    for file in &files {
+                                        render_split_rows(ui, file, PatchDiffLayout::Split);
+                                    }
+                                });
+                        });
                     } else {
                         ui.column().w_fill().px(10).py(8).border_t(1, c(theme::TOOL_BORDER()))
                             .bg(c(theme::PANEL())).children(|ui| {
@@ -4439,8 +4441,25 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                             });
                     }
                 }
+                if name == "codemode" && !args_text.is_empty() {
+                    ui.column().w_fill().px(10).py(6).border_t(1, c(theme::TOOL_BORDER()))
+                        .bg(c(theme::PANEL())).children(|ui| {
+                            for row in args_text.lines() {
+                                let mut it = row.splitn(2, '\t');
+                                let call_name = it.next().unwrap_or("").to_string();
+                                let call_args = it.next().unwrap_or("").to_string();
+                                ui.row().w_fill().py(2).gap(8).items_start().children(|ui| {
+                                    ui.text(call_name).mono().text_size(11).font_bold()
+                                        .text_color(c(theme::MUTED()));
+                                    ui.text(call_args).mono().text_size(11)
+                                        .text_color(c(theme::DIM()));
+                                });
+                            }
+                        });
+                }
                 if !diff_text.is_empty() {
                     // PairedDiffResult: split diff, no args/result text.
+                    ui.scroll().w_fill().max_h(560).children(|ui| {
                     ui.column().w_fill().border_t(1, c(theme::TOOL_BORDER()))
                         .bg(c(theme::BG())).children(|ui| {
                             match parse_unified_patch(diff_text) {
@@ -4452,6 +4471,7 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                                 None => render_patch_text(ui, diff_text),
                             }
                         });
+                    });
                 } else {
                     // ToolFieldRows: flat args table on bg-subtle.
                     if body_text.is_empty() && !args_text.is_empty() {
@@ -4465,12 +4485,24 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                                         ui.column().w(64).children(|ui| {
                                             ui.text(key).text_size(11).text_color(c(theme::DIM()));
                                         });
-                                        ui.column().w_fill().children(|ui| {
-                                            for line in value.lines() {
-                                                ui.text(line.to_string()).mono().text_size(12)
+                                        if value.contains('\n') {
+                                            // TOOL_FIELD_BLOCK: bordered pre, maxHeight 260.
+                                            ui.scroll().w_fill().max_h(260).children(|ui| {
+                                                ui.column().w_fill().px(10).py(8)
+                                                    .border(1, c(theme::BORDER())).rounded(6)
+                                                    .bg(c(theme::BG())).children(|ui| {
+                                                        for line in value.lines() {
+                                                            ui.text(line.to_string()).mono().text_size(12)
+                                                                .text_color(c(theme::MUTED()));
+                                                        }
+                                                    });
+                                            });
+                                        } else {
+                                            ui.column().w_fill().children(|ui| {
+                                                ui.text(value).mono().text_size(12)
                                                     .text_color(c(theme::MUTED()));
-                                            }
-                                        });
+                                            });
+                                        }
                                     });
                                 }
                             });

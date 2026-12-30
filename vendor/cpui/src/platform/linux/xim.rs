@@ -461,7 +461,9 @@ impl Xim {
                 // (Err drops XIM for 5s and composition keys leak as Latin).
                 // Assume the key was consumed, like winc PENDING_KEY_TTL.
                 self.pending_sync = 0;
-                break Ok(true);
+                // Editing keys (Backspace 22, Delete 119, Enter 36, arrows
+                // 111/116/113/114) must reach the app, not be swallowed.
+                break Ok(!matches!(raw.detail, 22 | 119 | 36 | 111 | 116 | 113 | 114));
             }
             std::thread::sleep((deadline - now).min(Duration::from_millis(1)));
         };

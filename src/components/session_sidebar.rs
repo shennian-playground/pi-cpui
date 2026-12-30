@@ -311,6 +311,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         when: String,
         path: String,
         pinned: bool,
+        pinned_at: i64,
         modified_ms: i64,
         /// Project name: the recent/pinned row meta (SessionTree.tsx
         /// context pinned|recent shows the project, not the time).
@@ -343,6 +344,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         when: s.when.to_string(),
                         path: String::new(),
                         pinned: false,
+                        pinned_at: 0,
                         modified_ms: 0,
                         project: g.name.to_string(),
                         running: false,
@@ -369,6 +371,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     when: relative_when(r.modified_ms),
                     path: r.path.clone(),
                     pinned: shell.pinned_ids.contains(&r.id),
+                    pinned_at: shell.pinned_at.get(&r.id).copied().unwrap_or(0.0) as i64,
                     modified_ms: r.modified_ms as i64,
                     project: name.clone(),
                     running: (r.path == shell.selected_path && shell.waiting())
@@ -396,9 +399,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }),
                 })
                 .collect();
-            // Pinned first within the group, activity order otherwise
-            // (rows arrive newest-first from the scanner).
-            visible.sort_by_key(|r| !r.pinned);
+            // Pinned first within the group, newest pin first
+            // (session-tree.ts:529), ties keep activity order (rows
+            // arrive newest-first; sort is stable).
+            visible.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(b.pinned_at.cmp(&a.pinned_at)));
             // session-tree.ts: projects come from live families +
             // current + pinned; a group whose sessions are all
             // archived/hidden has no live family and is not shown.
@@ -436,6 +440,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             when: r.when.clone(),
             path: r.path.clone(),
             pinned: r.pinned,
+            pinned_at: r.pinned_at,
             modified_ms: r.modified_ms,
             project: r.project.clone(),
             running: r.running,
@@ -445,7 +450,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         let mut all: Vec<Row> = groups.into_iter().flat_map(|g| g.rows).collect();
         all.sort_by(|a, b| b.running.cmp(&a.running).then(b.modified_ms.cmp(&a.modified_ms)));
         let mut sections: Vec<Group> = Vec::new();
-        let pinned_rows: Vec<Row> = all.iter().filter(|r| r.pinned).map(clone_row).collect();
+        let mut pinned_rows: Vec<Row> = all.iter().filter(|r| r.pinned).map(clone_row).collect();
+        // Pinned section: newest pin first, ties by activity.
+        pinned_rows.sort_by(|a, b| b.pinned_at.cmp(&a.pinned_at).then(b.modified_ms.cmp(&a.modified_ms)));
         if !pinned_rows.is_empty() {
             sections.push(Group {
                 name: "置顶".to_string(),

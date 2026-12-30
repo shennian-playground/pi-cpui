@@ -184,6 +184,7 @@ pub struct Shell {
     pub slash_dismissed: bool,
     pub archived_ids: std::collections::HashMap<String, f64>,
     pub pinned_ids: std::collections::HashSet<String>,
+    pub pinned_at: std::collections::HashMap<String, f64>,
     pub cwd: String,
     pub jump_row: Option<usize>,
     /// pi-web useTranscriptScroll: first paint of a session lands
@@ -363,6 +364,7 @@ impl Default for Shell {
             slash_dismissed: false,
             archived_ids: archived_ids_std(),
             pinned_ids: pinned_ids_std(),
+            pinned_at: session_state_times_std("pinnedAt"),
             cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| ".".into())),
             jump_row: None,
             scroll_tail: true,
@@ -1797,7 +1799,9 @@ fn pinned_ids_std() -> std::collections::HashSet<String> {
     session_state_ids_std("pinnedAt")
 }
 
-fn archived_ids_std() -> std::collections::HashMap<String, f64> {
+fn archived_ids_std() -> std::collections::HashMap<String, f64> { session_state_times_std("archivedAt") }
+
+fn session_state_times_std(key: &str) -> std::collections::HashMap<String, f64> {
     let agent = crate::agent_dir();
     let path = format!("{agent}/pi-web-session-state.json");
     let Ok(text) = std::fs::read_to_string(path) else { return Default::default() };
@@ -1809,7 +1813,7 @@ fn archived_ids_std() -> std::collections::HashMap<String, f64> {
         if let Some(crate::lib::codemode_settings::SettingsValue::Object(sessions)) = map.get("sessions") {
             for (id, value) in sessions {
                 if let crate::lib::codemode_settings::SettingsValue::Object(entry) = value {
-                    if let Some(crate::lib::codemode_settings::SettingsValue::Number(at)) = entry.get("archivedAt") {
+                    if let Some(crate::lib::codemode_settings::SettingsValue::Number(at)) = entry.get(key) {
                         out.insert(id.clone(), *at);
                     }
                 }
@@ -2373,9 +2377,13 @@ impl Shell {
         let session_id = session_path.rsplit('/').next().unwrap_or(session_path)
             .trim_end_matches(".jsonl").rsplit('_').next().unwrap_or(session_path).to_string();
         if self.pinned_ids.remove(&session_id) {
+            self.pinned_at.remove(&session_id);
             self.unmark_session(&session_id, "pinnedAt");
         } else {
             self.mark_session(session_path, "pinnedAt");
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as f64).unwrap_or(0.0);
+            self.pinned_at.insert(session_id.clone(), now);
             self.pinned_ids.insert(session_id);
         }
     }

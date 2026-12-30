@@ -13,6 +13,9 @@ fn render(width: f32, height: f32) -> (usize, usize, Vec<u32>) {
     let mut ctx = Context::new(Theme::dark());
     let mut target = Offscreen::with_fonts(width, height, 1.0, &pi_cpui::fonts::font_set()).expect("offscreen");
     let mut shell = Shell::default();
+    // Isolate from the saved cfg: a dragged sidebar width must not
+    // break the 260 source-constant assertion.
+    shell.sidebar_width = None;
     for _ in 0..3 {
         ctx.frame(&mut target, &mut shell);
     }

@@ -23,20 +23,16 @@ pub fn is_hidden_entry(name: &str) -> bool {
 }
 
 /// Real git changes of the files cwd (FileExplorer fetchGitStatus):
-/// (relative path, porcelain code) rows plus +/- line stats, cached
-/// 2s so a frame never spawns git; refresh busts the cache.
-pub fn git_changes(cwd: &str) -> (Vec<(String, String)>, i64, i64) {
-    use std::sync::Mutex;
-    static CACHE: Mutex<Option<(String, std::time::Instant, Vec<(String, String)>, i64, i64)>> = Mutex::new(None);
-    static BUST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if BUST.swap(false, std::sync::atomic::Ordering::Relaxed) {
-        *CACHE.lock().unwrap() = None;
-    }
-    if let Some((c, t, rows, add, del)) = CACHE.lock().unwrap().as_ref() {
-        if c == cwd && t.elapsed() < std::time::Duration::from_secs(2) {
-            return (rows.clone(), *add, *del);
-        }
-    }
+/// (relative path, porcelain code) rows plus +/- line stats. A frame
+/// never spawns git: on a cache miss/expiry a background thread runs
+/// the three git commands and fills the cache, the frame returns the
+/// stale value (empty on the first frame). Cached 2s; refresh busts.
+static GIT_CACHE: std::sync::Mutex<Option<(String, std::time::Instant, Vec<(String, String)>, i64, i64)>> =
+    std::sync::Mutex::new(None);
+static GIT_INFLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static GIT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn compute_git_changes(cwd: &str) -> (Vec<(String, String)>, i64, i64) {
     let git = |args: &[&str]| -> String {
         std::process::Command::new("git")
             .arg("-C").arg(cwd).args(args)
@@ -65,13 +61,49 @@ pub fn git_changes(cwd: &str) -> (Vec<(String, String)>, i64, i64) {
             }
         }
     }
-    *CACHE.lock().unwrap() = Some((cwd.to_string(), std::time::Instant::now(), rows.clone(), add, del));
     (rows, add, del)
 }
 
+pub fn git_changes(cwd: &str) -> (Vec<(String, String)>, i64, i64) {
+    use std::sync::atomic::Ordering;
+    let (stale, fresh) = {
+        let cache = GIT_CACHE.lock().unwrap();
+        match cache.as_ref() {
+            Some((c, t, rows, add, del)) if c == cwd => {
+                ((rows.clone(), *add, *del), t.elapsed() < std::time::Duration::from_secs(2))
+            }
+            _ => ((Vec::new(), 0, 0), false),
+        }
+    };
+    if fresh {
+        return stale;
+    }
+    if !GIT_INFLIGHT.swap(true, Ordering::Relaxed) {
+        let cwd = cwd.to_string();
+        let gen = GIT_GEN.load(Ordering::Relaxed);
+        std::thread::spawn(move || {
+            let (rows, add, del) = compute_git_changes(&cwd);
+            if GIT_GEN.load(Ordering::Relaxed) == gen {
+                *GIT_CACHE.lock().unwrap() =
+                    Some((cwd, std::time::Instant::now(), rows, add, del));
+            }
+            GIT_INFLIGHT.store(false, Ordering::Relaxed);
+        });
+    }
+    stale
+}
+
 pub fn bust_git_changes() {
-    // Next git_changes call re-runs git (the refresh key).
-    let _ = git_changes("\u{0}bust");
+    // Drop the cache and invalidate any in-flight result; the next
+    // frame's git_changes call spawns the background refresh.
+    GIT_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    *GIT_CACHE.lock().unwrap() = None;
+}
+
+/// True while the background git refresh runs; the sidebar requests
+/// a repaint so the result lands without waiting for interaction.
+pub fn git_changes_pending() -> bool {
+    GIT_INFLIGHT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Recursive filename search under cwd (sidebar.searchFiles), hidden
@@ -1221,6 +1253,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
             }
             let (change_rows, change_add, change_del) = git_changes(&shell.files_cwd());
+            if git_changes_pending() { ui.request_repaint(); }
             let changes_count = change_rows.len();
             if changes_count == 0 { shell.changes_open = false; }
             let mut upload_key: Option<cpui::Response> = None;

@@ -1497,7 +1497,7 @@ impl App for Shell {
         {
             let (vw, vh) = ui.window_size();
             if (self.right_panel_open || self.right_panel_anim > 0.001)
-                && (self.right_panel_expanded || vw < 960.0)
+                && self.right_panel_expanded
             {
                 let panel_w = if self.right_panel_expanded || vw <= 640.0 {
                     vw as i32

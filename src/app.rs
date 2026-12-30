@@ -73,6 +73,18 @@ pub const LIB_DEFAULT_PREFS: fn(&str) -> String = crate::lib::default_preference
 pub const LIB_ENTRY_LABELS: fn(&[crate::lib::entry_labels::AgentMessage], usize, &str) -> usize = crate::lib::entry_labels::tool_call_owner;
 pub const LIB_NORMALIZE: fn(&crate::lib::codemode_settings::SettingsValue) -> crate::lib::codemode_settings::SettingsValue = crate::lib::normalize::normalize_tool_calls;
 pub const LIB_CHAT_SCROLL: fn(&[crate::lib::chat_scroll_position::ChatScrollAnchorCandidate], f64) -> Option<crate::lib::chat_scroll_position::ChatScrollAnchor> = crate::lib::chat_scroll_position::find_chat_scroll_anchor;
+pub const LIB_EXTENSION_UI_HOST: &str = crate::lib::extension_ui_host::MODULE;
+pub const LIB_PROVIDER_USAGE: &str = crate::lib::provider_usage::MODULE;
+pub const LIB_PLUGIN_UPDATES: &str = crate::lib::plugin_updates::MODULE;
+pub const LIB_WEB_PLUGINS: &str = crate::lib::web_plugins::MODULE;
+pub const LIB_SKILL_UPDATES: &str = crate::lib::skill_updates::MODULE;
+pub const LIB_MCP_SIGN_IN: &str = crate::lib::mcp_sign_in::MODULE;
+pub const LIB_MODEL_CATALOG: &str = crate::lib::model_catalog::MODULE;
+pub const LIB_EXTENSION_UI_THEME: &str = crate::lib::extension_ui_theme::MODULE;
+pub const LIB_SUBAGENT_RUNTIME: usize = crate::lib::subagent_runtime::SUBAGENT_CONTEXT_LIMIT;
+pub const LIB_HTML_PREVIEW: u64 = crate::lib::html_preview::GRANT_IDLE_MS;
+pub const LIB_EXTENSION_UI_QUEUE: fn(Option<&crate::lib::extension_ui_queue::WebCardOnRequest>) -> bool = crate::lib::extension_ui_queue::is_panel_web_card_request;
+pub const LIB_CUSTOM_UI_TERMINAL: u32 = crate::lib::custom_ui_terminal::DEFAULT_CUSTOM_UI_COLUMNS;
 pub struct Shell {
     pub selected: usize,
     pub input: String,

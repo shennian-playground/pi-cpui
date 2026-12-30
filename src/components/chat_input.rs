@@ -735,6 +735,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 });
             }
+            let composer_h = if lay.mobile { 50 } else { 55 };
             // Input history (ChatInput.tsx historyMenu): Up on empty
             // input opens, Up/Down move, Enter applies, Esc closes.
             // pi-web ChatWindow: history = user texts from session
@@ -778,7 +779,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 let items = history_items.clone();
                 let active = shell.history_index;
                 let mut picked: Option<usize> = None;
-                ui.column().w(box_w).max_h(320).rounded(12).border(1, c(theme::BORDER()))
+                ui.column().absolute().left(0).bottom(composer_h + 8).w(box_w).max_h(320).rounded(12).border(1, c(theme::BORDER()))
                     .bg(c(theme::PANEL())).py(6).children(|ui| {
                         ui.row().px(12).py(4).children(|ui| {
                             ui.text("◷").text_size(13).text_color(c(theme::MUTED()));
@@ -806,7 +807,6 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             // 70% border (amber while streaming); textarea flexes,
             // the send key sits at the row's end, bottom-aligned.
             let has_text = !shell.input.trim().is_empty();
-            let composer_h = if lay.mobile { 50 } else { 55 };
             let (_, box_resp) = ui.stack().w(box_w).h(composer_h).children_with_response(|ui| {
             let (_, box_resp) = ui.row()
                 .w(box_w)

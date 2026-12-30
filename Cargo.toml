@@ -37,6 +37,7 @@ time = "0.3.44"
 syntect = { version = "5.3.0", default-features = false, features = ["parsing", "default-syntaxes", "regex-fancy"] }
 # 导入模型 GET /models，替代 shell curl；带 rustls TLS 栈。
 ureq = "3.6.1"
+resvg = "0.51.0"
 
 # Fastest iteration on Optane (target stays here, write freely; never CARGO_TARGET_DIR to big disk).
 # codegen-units 64: 256 bloated target to 8.2G.

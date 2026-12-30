@@ -539,7 +539,18 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                         } else if lang == "svg" {
                             // SvgBlock: picture only, never DOM.
                             let code = lines.join("\n");
-                            if let Ok(bmp) = cpui::Bitmap::from_svg(code.as_bytes()) {
+                            let svg_bmp = (|| -> Option<cpui::Bitmap> {
+                                let tree = resvg::usvg::Tree::from_str(
+                                    &code, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).ok()?;
+                                let size = tree.size().to_int_size();
+                                let mut pixmap = resvg::tiny_skia::Pixmap::new(
+                                    size.width().min(1280), size.height().min(1280))?;
+                                resvg::render(&tree, resvg::tiny_skia::Transform::identity(),
+                                    &mut pixmap.as_mut());
+                                cpui::Bitmap::from_rgba(pixmap.width(), pixmap.height(),
+                                    pixmap.data().to_vec())
+                            })();
+                            if let Some(bmp) = svg_bmp {
                                 let bmp: &'static cpui::Bitmap = Box::leak(Box::new(bmp));
                                 let (bw, bh) = (bmp.size().0 as i32, bmp.size().1 as i32);
                                 ui.column().w_fill().px(13).py(11).items_center().children(|ui| {

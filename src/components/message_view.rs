@@ -27,7 +27,7 @@
 //! - `pretty_mcp_result_text` → `lib/mcp_tool_display.rs`
 //! - `format_message_bytes` → `lib/text_cut.rs` (nothing similar there yet)
 
-use cpui::{IconName, Ui};
+use cpui::Ui;
 
 use crate::lib::ansi::strip_ansi;
 use crate::lib::apply_patch::extract_apply_patch_paths;
@@ -4109,7 +4109,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             // gap 8, min-h 24, padding 2px 0, 12px muted, marginBottom 14;
             // parts "N 条消息" (+ tool calls / duration when known).
             ui.row().h(24).mb(14).gap(8).items_center().children(|ui| {
-                ui.icon(IconName::ChevronRight).size(12).text_color(c(theme::MUTED()));
+                crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 12.0, c(theme::MUTED()));
                 ui.text(process_label).text_size(12).text_color(c(theme::MUTED()));
             });
         }
@@ -4363,13 +4363,12 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str) -> 
                             .text_color(c(theme::DIM()));
                     });
                 }
-                ui.icon(if expanded {
-                    IconName::ChevronDown
-                } else {
-                    IconName::ChevronRight
-                })
-                .size(14)
-                .text_color(c(theme::DIM()));
+                crate::icons::draw(
+                    ui,
+                    if expanded { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight },
+                    14.0,
+                    c(theme::DIM()),
+                );
             });
             if expanded {
                 ui.text(detail.clone())

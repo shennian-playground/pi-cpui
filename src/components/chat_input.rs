@@ -15,7 +15,7 @@
 //! desktop 32, run labels hidden at container <= 480
 //! (app/globals.css .chat-composer-row).
 
-use cpui::{IconName, Ui};
+use cpui::Ui;
 
 use crate::app::Shell;
 use crate::lib::lib_i18n_messages_en::message;
@@ -229,8 +229,7 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
                             let (_, resp) = row.children_with_response(|ui| {
                                 ui.row().w(10).justify_center().children(|ui| {
                                     if active {
-                                        ui.text("✓").text_size(10)
-                                            .text_color(c(theme::ACCENT()));
+crate::icons::draw(ui, crate::icons::WebIcon::Check, 10.0, c(theme::ACCENT()));
                                     }
                                 });
                                 {
@@ -248,9 +247,7 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
                                     let show_star = is_default || shell.model_row_hover == option.model_id;
                                     let (_, sresp) = star.children_with_response(|ui| {
                                         if show_star {
-                                        ui.text(if is_default { "★" } else { "☆" })
-                                            .text_size(10)
-                                            .text_color(c(if is_default { theme::DIM() } else { theme::MUTED() }));
+crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else { crate::icons::WebIcon::Star }, if is_default { 10.0 } else { 12.0 }, c(if is_default { theme::DIM() } else { theme::MUTED() }));
                                         }
                                     });
                                     star_resp = Some(sresp);
@@ -646,7 +643,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.row().w(box_w).px(10).py(5).gap(6).items_center().rounded(6)
                         .bg(c(if theme::is_dark() { 0x12241c } else { 0xe7f6ef }))
                         .border(1, c(0x2f7d5c)).children(|ui| {
-                            ui.text("✓").text_size(11).text_color(c(0x059669));
+                            crate::icons::draw(ui, crate::icons::WebIcon::Check, 11.0, c(0x059669));
                             ui.text(&text).text_size(12).text_color(c(0x059669));
                         });
                 }
@@ -846,28 +843,28 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             shell.enqueue();
                         }
                     } else {
-                        if ui
-                            .button(if labels { "引导" } else { "" })
-                            .icon(IconName::ArrowRight)
-                            .outline()
-                            .clicked()
-                        {
+                        // Run buttons: source SVG icons, no built-ins.
+                        let run_btn = |ui: &mut Ui<'_>, label: &str, icon: crate::icons::WebIcon, danger: bool| -> bool {
+                            let col = if danger { theme::DANGER() } else { theme::TEXT() };
+                            let (_, resp) = ui.row().h(35).px(12).gap(6).items_center().justify_center()
+                                .rounded(8).border(1, c(theme::BORDER()))
+                                .hover(|s| s.bg(c(theme::HOVER())))
+                                .children_with_response(|ui| {
+                                    crate::icons::draw(ui, icon, 14.0, c(col));
+                                    if labels {
+                                        ui.text(label).text_size(13).text_color(c(col));
+                                    }
+                                });
+                            crate::components::settings_pages::ptr(ui, &resp);
+                            resp.clicked()
+                        };
+                        if run_btn(ui, "引导", crate::icons::WebIcon::ArrowRight, false) {
                             shell.steer();
                         }
-                        if ui
-                            .button(if labels { "后续消息" } else { "" })
-                            .icon(IconName::ArrowUp)
-                            .outline()
-                            .clicked()
-                        {
+                        if run_btn(ui, "后续消息", crate::icons::WebIcon::ArrowUp, false) {
                             shell.enqueue();
                         }
-                        if ui
-                            .button(if labels { "停止" } else { "" })
-                            .icon(IconName::Ban)
-                            .danger()
-                            .clicked()
-                        {
+                        if run_btn(ui, "停止", crate::icons::WebIcon::StopSquare, true) {
                             shell.stop();
                         }
                     }
@@ -1105,7 +1102,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     let mut star_resp = None;
                                     let (_, resp) = row.children_with_response(|ui| {
                                         ui.row().w(10).justify_center().children(|ui| {
-                                            if active { ui.text("✓").text_size(10).text_color(c(theme::ACCENT())); }
+                                            if active { crate::icons::draw(ui, crate::icons::WebIcon::Check, 10.0, c(theme::ACCENT())); }
                                         });
                                         {
                                             let label = ui.text(level).text_size(12)
@@ -1132,11 +1129,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             };
                                             let (_, sresp) = star.children_with_response(|ui| {
                                                 if show {
-                                                    ui.text(if is_default { "★" } else { "☆" })
-                                                        .text_size(if is_default { 10 } else { 12 })
-                                                        .text_color(c(if is_default {
-                                                            theme::DIM()
-                                                        } else { theme::MUTED() }));
+crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else { crate::icons::WebIcon::Star }, if is_default { 10.0 } else { 12.0 }, c(if is_default { theme::DIM() } else { theme::MUTED() }));
                                                 }
                                             });
                                             star_resp = Some(sresp);
@@ -1235,7 +1228,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                               else { row.hover(|s| s.bg(c(theme::HOVER()))) };
                                     let (_, resp) = row.children_with_response(|ui| {
                                         ui.row().w(10).justify_center().children(|ui| {
-                                            if active { ui.text("✓").text_size(10).text_color(c(theme::ACCENT())); }
+                                            if active { crate::icons::draw(ui, crate::icons::WebIcon::Check, 10.0, c(theme::ACCENT())); }
                                         });
                                         {
                                             let label = ui.text(preset).text_size(12)

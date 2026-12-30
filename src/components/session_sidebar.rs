@@ -1,6 +1,6 @@
 //! Translated from pi-web components/SessionSidebar.tsx.
 
-use cpui::{IconName, Ui};
+use cpui::Ui;
 
 use crate::app::Shell;
 use crate::model::GROUPS;

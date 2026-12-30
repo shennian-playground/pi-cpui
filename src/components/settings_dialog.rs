@@ -1,7 +1,7 @@
 //! Settings dialog (pi-web SettingsPanel + app/settings.css:1533-1760).
 //! Surface 1080x84vh, header min-height 50 pad 0 52 0 18, tabs w96 gap2
 //! ml22, config-sidebar w240, item h30 pad 0 8 radius5, detail pad20.
-use cpui::{IconName, Ui};
+use cpui::Ui;
 use crate::app::Shell;
 use crate::theme::{self, c};
 
@@ -516,8 +516,15 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             let (_, mresp) = row.children_with_response(|ui| {
                                                     if shell.cfg.toggle("model:multi", false) {
                                                         let checked = shell.cfg.toggle(&format!("model:check:{provider}/{id}"), false);
-                                                        ui.text(if checked { "☑" } else { "☐" }).text_size(row_fs)
-                                                            .text_color(c(if checked { theme::ACCENT() } else { theme::DIM() }));
+ui.column().w(13).h(13).rounded(3)
+                                                            .border(1, c(if checked { theme::ACCENT() } else { theme::DIM() }))
+                                                            .bg(c(if checked { theme::ACCENT() } else { theme::PANEL() }))
+                                                            .items_center().justify_center()
+                                                            .children(|ui| {
+                                                                if checked {
+                                                                    crate::icons::draw(ui, crate::icons::WebIcon::Check, 10.0, c(theme::BG()));
+                                                                }
+                                                            });
                                                     }
                                                     // ConfigSidebarText: id → text-muted.
                                                     ui.text(id).text_size(row_fs).truncate()

@@ -5,7 +5,7 @@
 //! after ~250ms. Locked (persisted): hover never opens it. The lock
 //! toggle sits at the rail bottom.
 
-use cpui::{IconName, Ui};
+use cpui::Ui;
 
 use crate::theme::{self, c};
 
@@ -134,13 +134,12 @@ pub fn minimap(
                     .h(30)
                     .items_center()
                     .children_with_response(|ui| {
-                        ui.icon(IconName::Lock)
-                            .size(MINIMAP_LOCK_SIZE)
-                            .text_color(c(if *locked {
-                                theme::AMBER()
-                            } else {
-                                theme::DIM()
-                            }));
+                        crate::icons::draw(
+                            ui,
+                            if *locked { crate::icons::WebIcon::Lock } else { crate::icons::WebIcon::Unlock },
+                            MINIMAP_LOCK_SIZE as f32,
+                            c(if *locked { theme::AMBER() } else { theme::DIM() }),
+                        );
                     });
                 crate::components::settings_pages::ptr(ui, &lock_resp);
                 if lock_resp.clicked() {

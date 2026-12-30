@@ -26,7 +26,7 @@
 //! as are `lib/panel-layout.ts`'s `getLastSettingsSection` input and
 //! `lib/initial-navigation.ts`'s `withTabOpen`.
 
-use cpui::{IconName, Ui};
+use cpui::Ui;
 
 use crate::app::Shell;
 use crate::lib::agent_strip_lock::AGENT_STRIP_LOCK_STORAGE_KEY;
@@ -1102,56 +1102,6 @@ pub fn minimap_toggle_unavailable(show_chat: bool, has_turns: bool) -> bool {
 
 fn vsep(ui: &mut Ui<'_>) {
     ui.column().w(3).ml(-3).h(36).bg(c(theme::BORDER())).children(|_| {});
-}
-
-/// One top-bar cell (sidebar.css .sidebar-tab/.sidebar-new-button and
-/// AppShell's chat-bar cells): full bar height, padding 0 12, gap 6,
-/// 12px muted label, 15px icon; icon-only cells are 36 wide
-/// (TOP_BAR_ICON_BUTTON_SIZE = var(--top-bar-height)).
-fn top_cell(ui: &mut Ui<'_>, label: &str, icon: IconName) -> bool {
-    top_cell_state(ui, label, icon, false)
-}
-
-/// Disabled cells (AppShell: no selected session / no messages):
-/// text-dim at opacity 0.45, no hover.
-fn top_cell_state(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool) -> bool {
-    top_cell_w(ui, label, icon, disabled, 0)
-}
-
-/// Fixed-width variant: web action cells keep natural width (87/88/78/65/65
-/// at 1280 geom) and stats truncates instead (AppShell:2438 minWidth0).
-fn top_cell_w(ui: &mut Ui<'_>, label: &str, icon: IconName, disabled: bool, fixed_w: i32) -> bool {
-    top_cell_wsz(ui, label, icon, disabled, fixed_w, 13)
-}
-
-/// Same, with the source svg's own size (panels 16, search 16, clock 15,
-/// system/tools 12, new plus 12; others 13).
-fn top_cell_wsz(
-    ui: &mut Ui<'_>,
-    label: &str,
-    icon: IconName,
-    disabled: bool,
-    fixed_w: i32,
-    icon_size: i32,
-) -> bool {
-    // opacity 0.45 over the panel: muted #b7b7b7 on #242424 -> ~#5c5c5c.
-    let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
-    let row = ui.row().h(36).gap(6).items_center().justify_center();
-    let row = if disabled { row } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
-    let row = if fixed_w > 0 {
-        row.w(fixed_w)
-    } else if label.is_empty() {
-        row.w(36)
-    } else {
-        row.px(12)
-    };
-    let (_, resp) = row.children_with_response(|ui| {
-        ui.icon(icon).size(icon_size).text_color(c(color));
-        if !label.is_empty() {
-            ui.text(label).text_size(12).truncate().text_color(c(color));
-        }
-    });
-    !disabled && resp.clicked()
 }
 
 /// Same cell with a web-source SVG icon drawn on a canvas.
@@ -2339,13 +2289,13 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // 481..640 shows the whole icon row. Desktop as before.
                 // The chat's actions, then the panels they open. A compact bar
                 // keeps the icons and drops the words.
-                let actions: [(&str, IconName, Option<TopPanel>); 6] = [
-                    ("完整历史", IconName::History, None),
-                    (match shell.auto_name_status.as_str() { "naming" => "生成中…", "success" => "已更新", x if x.starts_with("error") => "生成失败", _ => "生成标题" }, IconName::Edit, None),
-                    ("Agents", IconName::Cpu, Some(TopPanel::Agents)),
-                    ("分支", IconName::GitBranch, Some(TopPanel::Branches)),
-                    ("系统", IconName::FileText, Some(TopPanel::System)),
-                    ("工具", IconName::Wrench, Some(TopPanel::Tools)),
+                let actions: [(&str, crate::icons::WebIcon, Option<TopPanel>); 6] = [
+                    ("完整历史", crate::icons::WebIcon::History, None),
+                    (match shell.auto_name_status.as_str() { "naming" => "生成中…", "success" => "已更新", x if x.starts_with("error") => "生成失败", _ => "生成标题" }, crate::icons::WebIcon::Edit, None),
+                    ("Agents", crate::icons::WebIcon::Agents, Some(TopPanel::Agents)),
+                    ("分支", crate::icons::WebIcon::Changes, Some(TopPanel::Branches)),
+                    ("系统", crate::icons::WebIcon::System, Some(TopPanel::System)),
+                    ("工具", crate::icons::WebIcon::Tools, Some(TopPanel::Tools)),
                 ];
                 // Narrow bar: cells keep icons, drop words (the
                 // 879px container query computed above).

@@ -68,6 +68,13 @@ pub enum WebIcon {
     Trash,
     Lock,
     Unlock,
+    // SelectorRow StarIcon (24 grid, stroke 2)
+    Star,
+    StarFilled,
+    // ChatInput run buttons
+    ArrowRight,
+    ArrowUp,
+    StopSquare,
     // FileViewer toolbar (24 grid, stroke 2 / 2.2)
     FileEdit,
     Wrap,
@@ -417,6 +424,35 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
         }
         WebIcon::Check => {
             poly(p, k, S, color, &[(20.0, 6.0), (9.0, 17.0), (4.0, 12.0)], false);
+        }
+        WebIcon::Star | WebIcon::StarFilled => {
+            // SelectorRow.tsx StarIcon polygon.
+            let pts = [
+                (12.0, 2.5), (14.9, 8.6), (21.5, 9.4), (16.6, 13.9),
+                (17.9, 20.5), (12.0, 17.2), (6.1, 20.5), (7.4, 13.9),
+                (2.5, 9.4), (9.1, 8.6),
+            ];
+            if icon == WebIcon::StarFilled {
+                let mut path = Path::new();
+                path.move_to(pts[0].0 * k, pts[0].1 * k);
+                for pt in &pts[1..] {
+                    path.line_to(pt.0 * k, pt.1 * k);
+                }
+                path.close();
+                p.fill_path(&path, FillRule::NonZero, color);
+            }
+            poly(p, k, S, color, &pts, true);
+        }
+        WebIcon::ArrowRight => {
+            line(p, k, S, color, (4.0, 12.0), (20.0, 12.0));
+            poly(p, k, S, color, &[(13.0, 5.0), (20.0, 12.0), (13.0, 19.0)], false);
+        }
+        WebIcon::ArrowUp => {
+            line(p, k, S, color, (12.0, 20.0), (12.0, 4.0));
+            poly(p, k, S, color, &[(5.0, 11.0), (12.0, 4.0), (19.0, 11.0)], false);
+        }
+        WebIcon::StopSquare => {
+            poly(p, k, S, color, &[(6.0, 6.0), (18.0, 6.0), (18.0, 18.0), (6.0, 18.0)], true);
         }
         WebIcon::Copy => {
             // SidebarIcons CopyIcon: rect 9 9 13 13 rx2 + back sheet path.

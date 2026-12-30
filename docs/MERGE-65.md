@@ -51,3 +51,6 @@
 - [x] password_icons.rs — PASSWORD_ICON_SIZE 接眼睛图标。
 - [x] system_prompt_panel.rs — system_prompt_body 接空状态。
 - [x] tool_definitions_panel.rs — selected_tool_name/declared_tools 接工具面板。
+- [x] thinking_icon.rs — THINKING_ICON_SIZE 接灯泡。
+- [x] ansi_text.rs — split_reverse_video 接文本块。
+- [x] font_settings.rs — FONT_SETTINGS_ICON_* 接刷新图标。

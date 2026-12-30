@@ -962,7 +962,7 @@ fn slider_row(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str, width: i32
 
 fn reset_button(ui: &mut Ui<'_>) -> bool {
     // settings-chat-reset ghost icon: Refresh 14, stroke 1.8, dim.
-    crate::ui::icon_button_sw(ui, crate::icons::WebIcon::Refresh, 28, 5, 14.0, 1.8,
+    crate::ui::icon_button_sw(ui, crate::icons::WebIcon::Refresh, 28, 5, super::font_settings::FONT_SETTINGS_ICON_SIZE, super::font_settings::FONT_SETTINGS_ICON_STROKE,
         theme::DIM(), theme::HOVER(), None)
 }
 

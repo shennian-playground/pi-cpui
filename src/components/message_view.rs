@@ -3296,7 +3296,9 @@ pub fn thinking_pieces(thinking: &str) -> Vec<String> {
 
 /// `TextBlock`'s content: the text without terminal escapes.
 pub fn text_block_content(text: &str) -> String {
-    strip_ansi(text)
+    // ansi_text split_reverse_video runs, joined plain.
+    super::ansi_text::split_reverse_video(&strip_ansi(text))
+        .into_iter().map(|r| r.text).collect()
 }
 
 /// A user message's content: its text, `\r\n`/`\r` line endings normalized.
@@ -4334,7 +4336,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                         } else {
                             c(theme::MUTED())
                         };
-                        crate::icons::draw(ui, crate::icons::WebIcon::Lightbulb, 14.0, col);
+                        crate::icons::draw(ui, crate::icons::WebIcon::Lightbulb, super::thinking_icon::THINKING_ICON_SIZE as f32, col);
                     });
                     if open {
                         ui.text(thinking.to_string()).text_size(11).mono().text_color(c(theme::MUTED()));

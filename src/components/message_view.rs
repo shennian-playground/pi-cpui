@@ -4133,10 +4133,20 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             };
             let open = thinking_default_expanded() ^ OPEN.with(|o| o.borrow().contains(&key));
             let preview = thinking_preview(thinking);
-            let (_, resp) = ui.row().w_fill().px(10).py(6).gap(6).items_center()
+            // ThinkingIcon: 14px, gold #d4a017 when expanded, muted
+            // otherwise; button min-height 1.5em centres it on the
+            // first line, container align-items flex-start.
+            let (_, resp) = ui.row().w_fill().px(10).py(6).gap(6).items_start()
                 .border(1, c(theme::BORDER())).rounded(7)
                 .children_with_response(|ui| {
-                    ui.text("\u{1f4a1}").text_size(11).text_color(c(theme::MUTED()));
+                    ui.column().w(14).h(17).justify_center().items_center().children(|ui| {
+                        let col = if open {
+                            cpui::Color::hex(0xd4a017)
+                        } else {
+                            c(theme::MUTED())
+                        };
+                        crate::icons::draw(ui, crate::icons::WebIcon::Lightbulb, 14.0, col);
+                    });
                     if open {
                         ui.text(thinking.to_string()).text_size(11).mono().text_color(c(theme::MUTED()));
                     } else {

@@ -288,6 +288,19 @@ impl Default for Shell {
             Vec::new()
         };
         crate::frame_log::startup("scan_sessions", __st.elapsed());
+        // pi-web computes stats server-side off the open path; prewarm
+        // the incremental file_stats cache in the background so opening
+        // any session never pays a first-build scan.
+        {
+            let paths: Vec<String> = groups.iter()
+                .flat_map(|(_, rows)| rows.iter().map(|r| r.path.clone()))
+                .collect();
+            std::thread::spawn(move || {
+                for path in &paths {
+                    let _ = crate::lib::pi_rpc_events::file_stats(path);
+                }
+            });
+        }
         let __st = std::time::Instant::now();
         crate::config_watch::start();
         let cfg = crate::components::settings_pages::CfgState::load();
@@ -436,7 +449,7 @@ impl Default for Shell {
             cwd: std::env::var("PI_CPUI_CWD").unwrap_or_else(|_| std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| ".".into())),
             jump_row: None,
             scroll_tail: true,
-            visible_count: 50, loaded_tail: 200, has_earlier: false,
+            visible_count: 50, loaded_tail: 50, has_earlier: false,
             more_shown: Default::default(),
             group_expansion: {
                 let dir = crate::agent_dir();
@@ -1020,7 +1033,7 @@ impl Shell {
             let (percent, window) = self.stats.map(|s| (s.0, s.1)).unwrap_or((0.0, 0));
             self.stats = Some((percent, window, input, output, cache, cost));
         }
-        self.loaded_tail = 200;
+        self.loaded_tail = 50;
         let (rows, has_more) = crate::lib::pi_rpc_events::rows_from_session_file_tail(path, self.loaded_tail);
         self.has_earlier = has_more;
         self.conversation.rows = rows;

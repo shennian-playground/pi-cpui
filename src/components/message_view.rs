@@ -4212,6 +4212,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
         static HOVERED_TS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     }
     let bubble_hovered = HOVERED_TS.with(|h| h.get()) == timestamp_ms && timestamp_ms > 0;
+    let stats_hovered = std::cell::Cell::new(false);
     let (_, bubble_resp) = ui.column().w_fill().gap(4).children_with_response(|ui| {
         // AssistantMessageHeader: 11px dim, min-height 1.5em+2, mb 4.
         // Display name is provider/model (drop a routing prefix).
@@ -4379,7 +4380,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
         if duration_ms > 0 {
             parts.push((None, format!("\u{b7} {}", format_turn_duration(duration_ms as f64))));
         }
-        ui.row().w_fill().mt(4).gap(8).items_center().children(|ui| {
+        let (_, stats_resp) = ui.row().w_fill().mt(4).gap(8).items_center().children_with_response(|ui| {
             if !parts.is_empty() {
                 ui.row().gap(7).items_center().children(|ui| {
                     for (icon, part) in &parts {
@@ -4430,8 +4431,10 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             ui.spacer();
             ui.text(&format_message_time(timestamp_ms)).text_size(10).text_color(c(theme::DIM()));
         });
+        stats_hovered.set(stats_resp.hovered());
     });
-    if bubble_resp.hovered() {
+    let _ = bubble_resp;
+    if stats_hovered.get() {
         HOVERED_TS.with(|h| h.set(timestamp_ms));
     } else if bubble_hovered {
         HOVERED_TS.with(|h| h.set(0));

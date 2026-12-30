@@ -50,6 +50,8 @@ pub struct Shell {
     pub right_handle_anim: f32,
     pub file_watch_last: Instant,
     pub file_tabs: Vec<String>,
+    pub file_workspace_key: Option<String>,
+    pub parked_file_workspaces: Vec<(String, Vec<String>, Option<String>, bool)>,
     pub terminals: Vec<crate::terminal::Terminal>,
     pub term_input: String,
     pub term_seq: u32,
@@ -243,6 +245,8 @@ impl Default for Shell {
             right_handle_anim: 0.0,
             file_watch_last: Instant::now(),
             file_tabs: Vec::new(),
+            file_workspace_key: None,
+            parked_file_workspaces: Vec::new(),
             terminals: Vec::new(),
             term_input: String::new(),
             term_seq: 0,
@@ -571,6 +575,7 @@ impl Shell {
     }
 
     pub fn open_project(&mut self, cwd: &str) {
+        self.change_file_workspace(cwd);
         self.cwd = cwd.to_string();
         self.conversation = ConversationState::default();
         self.stats = None;
@@ -839,7 +844,9 @@ impl Shell {
         // Current project follows the selected session (session-tree current).
         for (_, rows) in &self.groups {
             if let Some(row) = rows.iter().find(|r| r.path == path) {
-                self.cwd = row.cwd.clone();
+                let cwd = row.cwd.clone();
+                self.change_file_workspace(&cwd);
+                self.cwd = cwd;
                 break;
             }
         }
@@ -2056,6 +2063,45 @@ impl Shell {
         if self.file_tabs.is_empty() {
             self.right_panel_open = false;
             self.right_panel_expanded = false;
+        }
+    }
+
+
+    /// AppShell changeFileWorkspace: file tabs are parked per project
+    /// (cwd); switching project restores that project's tabs/active/open.
+    /// Agent and terminal tabs span workspaces and stay.
+    pub fn change_file_workspace(&mut self, next_key: &str) {
+        if self.file_workspace_key.as_deref() == Some(next_key) {
+            return;
+        }
+        let is_file = |t: &String| !t.starts_with("agent:") && !t.starts_with("term:");
+        if let Some(current) = self.file_workspace_key.clone() {
+            let tabs: Vec<String> = self.file_tabs.iter().filter(|t| is_file(t)).cloned().collect();
+            let active = self.active_file_tab.clone().filter(|t| is_file(t));
+            let open = self.right_panel_open && active.is_some();
+            self.parked_file_workspaces.retain(|(k, _, _, _)| k != &current);
+            self.parked_file_workspaces.push((current, tabs, active, open));
+        }
+        let parked = self.parked_file_workspaces.iter()
+            .position(|(k, _, _, _)| k == next_key)
+            .map(|i| self.parked_file_workspaces.remove(i));
+        let (tabs, active, open) = match parked {
+            Some((_, tabs, active, open)) => (tabs, active, open),
+            None => (Vec::new(), None, false),
+        };
+        let had_key = self.file_workspace_key.is_some();
+        self.file_workspace_key = Some(next_key.to_string());
+        self.file_tabs.retain(|t| !is_file(t));
+        self.file_tabs.extend(tabs);
+        let active_spans = self.active_file_tab.as_ref().is_some_and(|t| !is_file(t));
+        if !active_spans {
+            self.active_file_tab = active;
+            if had_key {
+                self.right_panel_open = open;
+                if !open {
+                    self.right_panel_expanded = false;
+                }
+            }
         }
     }
 

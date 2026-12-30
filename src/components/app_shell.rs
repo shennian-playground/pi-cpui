@@ -2175,9 +2175,58 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                 });
             });
         } else {
+            // FrontmatterCard (frontmatter_card translation) + body.
+            use crate::components::frontmatter_card as fc;
+            use crate::lib::codemode_settings::SettingsValue as SV;
+            use crate::lib::frontmatter::FrontmatterValue as FV;
+            fn conv(v: &SV) -> FV {
+                match v {
+                    SV::Null | SV::Undefined => FV::Null,
+                    SV::Bool(b) => FV::Bool(*b),
+                    SV::Number(n) => FV::Number(*n),
+                    SV::String(s) => FV::Text(s.clone()),
+                    SV::Array(a) => FV::Array(a.iter().map(conv).collect()),
+                    SV::Object(_) => FV::Json(format!("{v:?}")),
+                }
+            }
+            let split = crate::lib::frontmatter::split_metadata(&text);
+            let entries: Option<fc::FrontmatterEntries> = match &split.data {
+                Some(SV::Object(map)) => Some(map.iter().map(|(k, v)| (k.clone(), conv(v))).collect()),
+                _ => None,
+            };
+            let spec = fc::frontmatter_card_spec(entries.as_ref());
+            let body = split.body.clone();
             ui.scroll().w(panel_w - 1).h_fill().children(|ui| {
-                ui.column().w(panel_w - 1).px(32).py(24).children(|ui| {
-                    crate::markdown::render(ui, &text);
+                ui.column().w(panel_w - 1).px(32).py(24).gap(12).children(|ui| {
+                    if spec.visible {
+                        ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
+                            .bg(c(theme::PANEL())).px(16).py(12).gap(6).children(|ui| {
+                            if let Some(title) = &spec.title {
+                                ui.text(title.clone()).text_size(16).font_bold()
+                                    .text_color(c(theme::TEXT()));
+                            }
+                            if !spec.tags.is_empty() {
+                                ui.row().gap(6).children(|ui| {
+                                    for tag in &spec.tags {
+                                        crate::ui::chip(ui, tag, crate::ui::Tone::Muted);
+                                    }
+                                });
+                            }
+                            for (k, cell) in &spec.rows {
+                                let val = match cell {
+                                    fc::FrontmatterCell::Empty => String::new(),
+                                    fc::FrontmatterCell::Text(s) => s.clone(),
+                                    fc::FrontmatterCell::Link { text, .. } => text.clone(),
+                                };
+                                ui.row().w_fill().gap(12).children(|ui| {
+                                    ui.text(k.clone()).w(140).text_size(12).mono()
+                                        .text_color(c(theme::MUTED()));
+                                    ui.text(val).text_size(12).text_color(c(theme::TEXT()));
+                                });
+                            }
+                        });
+                    }
+                    crate::markdown::render(ui, &body);
                 });
             });
         }

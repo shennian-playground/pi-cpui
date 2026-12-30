@@ -55,3 +55,4 @@
 - [x] ansi_text.rs — split_reverse_video 接文本块。
 - [x] font_settings.rs — FONT_SETTINGS_ICON_* 接刷新图标。
 - [x] get_started.rs — CHECK_ICON_SIZE 接复制对勾。
+- [x] frontmatter_card.rs — frontmatter_card_spec 接 md 预览卡片（标题/标签/键值）。

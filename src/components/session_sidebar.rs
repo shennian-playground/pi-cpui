@@ -508,7 +508,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         .count();
 
 
-    let searching = shell.search_open && !shell.search_query.trim().is_empty();
+    let searching = super::session_search::session_search_shows_results(shell.search_open, &shell.search_query);
     let hits: Vec<(String, String, String, String, String, bool)> = if searching {
         search_hits(shell)
     } else {
@@ -1781,6 +1781,7 @@ pub const ARCHIVE_OLDER_THAN_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 pub const ARCHIVED_DELETE_AFTER_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// A toast's title is cut to this many code points.
 pub const TOAST_TITLE_MAX: usize = 28;
+pub const TOAST_DURATION_MS: u64 = super::sidebar_toast::DEFAULT_TOAST_DURATION_MS;
 /// The files section below the sessions: its limits, its default, and the
 /// share of the sidebar it takes when the user has not set one.
 pub const FILES_SECTION_MIN_HEIGHT: f64 = 220.0;

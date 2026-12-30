@@ -61,3 +61,5 @@
 - [x] tab_bar.rs — TAB_PADDING/GAP/ICON/FONT/CLOSE 接右栏标签条。
 - [x] entry_label.rs — ENTRY_LABEL_PADDING_X/FONT_SIZE 接消息操作标签。
 - [x] settings_ui.rs — LIST_ACTION_ICON_SIZE 接 ui banner 图标。
+- [x] session_search.rs — session_search_shows_results 接搜索开关。
+- [x] sidebar_toast.rs — DEFAULT_TOAST_DURATION_MS 接 TOAST_DURATION_MS。

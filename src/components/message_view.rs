@@ -3992,15 +3992,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                                 }
                             });
                             if !details_text.is_empty() && details_open {
-                                ui.scroll().w_fill().max_h(360).children(|ui| {
-                                    ui.column().w_fill().px(10).py(9).border_t(1, c(theme::BORDER()))
-                                        .bg(c(theme::BG())).children(|ui| {
-                                            for line in details_text.lines() {
-                                                ui.text(if line.is_empty() { " ".to_string() } else { line.to_string() })
-                                                    .mono().text_size(12).text_color(c(theme::MUTED()));
-                                            }
-                                        });
-                                });
+                                crate::ui::pre_scroll(ui, 360, details_text, theme::MUTED());
                             }
                         }
                     });
@@ -4794,20 +4786,12 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                     // border so the output area reads as a box.
                     ui.column().w_fill().border_t(1, c(theme::TOOL_BORDER()))
                         .bg(c(theme::PANEL())).px(8).py(8).children(|ui| {
-                    ui.scroll().w_fill().max_h(400).children(|ui| {
-                    ui.column().w_fill().px(10).py(8).border(1, c(theme::BORDER())).rounded(6)
-                        .bg(c(theme::BG())).children(|ui| {
-                            if empty {
-                                ui.text("(无输出)").mono().text_size(12).text_color(c(theme::DIM()));
-                            } else {
-                                for line in tool_output.lines() {
-                                    ui.text(if line.is_empty() { " ".to_string() } else { line.to_string() })
-                                        .mono().text_size(12)
-                                        .text_color(c(if state == ToolState::Error { theme::DANGER() } else { theme::MUTED() }));
-                                }
-                            }
-                        });
-                    });
+                    if empty {
+                        crate::ui::pre_scroll(ui, 400, "(无输出)", theme::DIM());
+                    } else {
+                        crate::ui::pre_scroll(ui, 400, tool_output,
+                            if state == ToolState::Error { theme::DANGER() } else { theme::MUTED() });
+                    }
                     });
                 }
             }

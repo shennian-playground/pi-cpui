@@ -31,7 +31,7 @@
 - [x] section_header（section_title+section_desc）
 - [x] toggle/checkbox/scope_tag/status_dot/ptr/hover 上提；select 上提（ui::select 状态外置）
 - [ ] tooltip 包装（hover overlay 全局一套）
-- [ ] scroll_frame（工具输出/详情 pre 的边框滚动框）
+- [x] pre_scroll（工具输出/详情 pre 边框滚动框）
 
 ## 迁移顺序
 1. chat_input 横幅群（scope/compact/notice）→ banner

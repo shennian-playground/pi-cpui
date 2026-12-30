@@ -361,3 +361,18 @@ pub fn select(ui: &mut Ui<'_>, width: i32, options: &[&str], cur: usize,
     });
     action
 }
+
+/// Scrollable mono pre block (PairedResult / details JSON shape):
+/// scroll max_h, inner column px10 py8 border radius 6 bg, 12px mono
+/// lines, empty lines kept as a space so height holds.
+pub fn pre_scroll(ui: &mut Ui<'_>, max_h: i32, text: &str, color: u32) {
+    ui.scroll().w_fill().max_h(max_h).children(|ui| {
+        ui.column().w_fill().px(10).py(8).border(1, c(theme::BORDER()))
+            .rounded(6).bg(c(theme::BG())).children(|ui| {
+                for line in text.lines() {
+                    ui.text(if line.is_empty() { " ".to_string() } else { line.to_string() })
+                        .mono().text_size(12).text_color(c(color));
+                }
+            });
+    });
+}

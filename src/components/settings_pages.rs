@@ -292,7 +292,7 @@ pub fn select_box_dir(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str,
                   options: &[&'static str], width: i32, up: bool) {
     let cur = cfg.choices.get(key).copied().unwrap_or(0).min(options.len() - 1);
     let open = cfg.open_select == Some(key);
-    match crate::ui::select(ui, width, options, cur, open, up) {
+    match crate::ui::select_disabled(ui, width, options, cur, open, up, options.len() <= 1) {
         crate::ui::SelectAction::Toggle => {
             cfg.open_select = if open { None } else { Some(key) };
         }

@@ -330,19 +330,29 @@ pub enum SelectAction {
 /// SELECTED, hover HOVER, opening down or up. State with caller.
 pub fn select(ui: &mut Ui<'_>, width: i32, options: &[&str], cur: usize,
     open: bool, up: bool) -> SelectAction {
+    select_disabled(ui, width, options, cur, open, up, false)
+}
+
+/// Disabled state per web disabledInputStyle: bg --bg-panel, text
+/// --text-dim, no pointer, no toggle.
+pub fn select_disabled(ui: &mut Ui<'_>, width: i32, options: &[&str], cur: usize,
+    open: bool, up: bool, disabled: bool) -> SelectAction {
     let mut action = SelectAction::None;
     ui.stack().w(width).h(34).children(|ui| {
         let (_, resp) = ui.row().w(width).h(34).px(9).rounded(5)
-            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+            .border(1, c(theme::BORDER()))
+            .bg(c(if disabled { theme::PANEL() } else { theme::BG() }))
             .items_center().justify_between()
             .children_with_response(|ui| {
                 ui.text(options[cur]).text_size(12).truncate()
-                    .text_color(c(theme::TEXT()));
+                    .text_color(c(if disabled { theme::DIM() } else { theme::TEXT() }));
                 icons::draw(ui, WebIcon::ChevronDown, 12.0, c(theme::DIM()));
             });
-        ptr(ui, &resp);
-        if resp.clicked() { action = SelectAction::Toggle; }
-        if open {
+        if !disabled {
+            ptr(ui, &resp);
+            if resp.clicked() { action = SelectAction::Toggle; }
+        }
+        if open && !disabled {
             let menu_h = options.len() as i32 * 30 + 8;
             ui.column().absolute().left(0)
                 .top(if up { -menu_h - 4 } else { 38 })

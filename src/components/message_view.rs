@@ -3836,7 +3836,7 @@ pub const MESSAGE_ACTION_GAP: f64 = 4.0;
 pub const MESSAGE_ACTION_RADIUS: f64 = 5.0;
 pub const MESSAGE_ACTION_FONT_SIZE: f64 = 11.0;
 pub const MESSAGE_ROW_MARGIN_BOTTOM: f64 = 16.0;
-pub const COPY_RESET_MS: u64 = 1500;
+pub const COPY_RESET_MS: u64 = super::markdown_body::MARKDOWN_COPY_RESET_MS;
 pub const MESSAGE_COPY_ICON_SIZE: f64 = 11.0;
 
 /// `MESSAGE_ACTION_STYLE`'s copy color, by copied state.

@@ -124,6 +124,7 @@ struct McpServerRow {
     direct: bool,
     url: String,
     path: String,
+    header_names: Vec<String>,
 }
 
 fn mcp_servers() -> Vec<McpServerRow> {
@@ -145,12 +146,17 @@ fn mcp_servers() -> Vec<McpServerRow> {
                     _ => true,
                 };
                 let direct = get("exposure") == "direct";
+                let header_names = match o.and_then(|m| m.get("headers")) {
+                    Some(SV::Object(h)) => h.keys().cloned().collect(),
+                    _ => Vec::new(),
+                };
                 out.push(McpServerRow {
                     name: name.clone(),
                     enabled,
                     direct,
                     url: get("url"),
                     path: "~/.pi/agent/mcp.json".to_string(),
+                    header_names,
                 });
             }
         }
@@ -779,9 +785,18 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
     }
     let servers = mcp_servers();
     let sel = servers.get(cfg.sel("MCP") - 1).or_else(|| servers.first());
-    let (name, url, path, enabled, direct) = match sel {
-        Some(s) => (s.name.clone(), s.url.clone(), s.path.clone(), s.enabled, s.direct),
-        None => ("（未配置 MCP）".to_string(), String::new(), String::new(), false, false),
+    let (name, url, path, enabled, direct, header_names) = match sel {
+        Some(s) => (s.name.clone(), s.url.clone(), s.path.clone(), s.enabled, s.direct, s.header_names.clone()),
+        None => ("（未配置 MCP）".to_string(), String::new(), String::new(), false, false, Vec::new()),
+    };
+    // mcp_sign_in_row_kind (mcp_sign_in_comp translation): own Authorization
+    // header => no sign-in row at all.
+    let sign_in_hidden = {
+        use super::mcp_config_helpers::McpScope;
+        let mut srv = super::mcp_sign_in_comp::McpSignInServer::new(McpScope::Global, &name, false);
+        srv.header_names = header_names;
+        matches!(super::mcp_sign_in_comp::mcp_sign_in_row_kind(&srv),
+            super::mcp_sign_in_comp::McpSignInRowKind::Hidden)
     };
     ui.column().w_fill().gap(16).children(|ui| {
         // MCP_CATALOGS (mcp_add_server translation): discovery links row.
@@ -850,6 +865,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                         });
                 });
             });
+            if !sign_in_hidden {
             ui.row().w_fill().gap(14).items_start().children(|ui| {
                 ui.column().w(130).children(|ui| {
                     ui.text("登录").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
@@ -861,6 +877,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     }
                 });
             });
+            }
             ui.row().w_fill().gap(14).items_start().children(|ui| {
                 ui.column().w(130).children(|ui| {
                     ui.text("工具").text_size(12).line_height(17.4).text_color(c(theme::DIM()));

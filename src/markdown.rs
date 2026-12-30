@@ -520,11 +520,11 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                                     for (a, b) in &edges {
                                         ui.row().gap(8).items_center().children(|ui| {
                                             ui.column().rounded(6).border(1, c(theme::BORDER())).px(10).py(5).children(|ui| {
-                                                ui.text(a.clone()).text_size(12).text_color(c(theme::TEXT()));
+                                                ui.text(a.clone()).text_size(crate::components::mermaid_block::MERMAID_FONT_SIZE as i32).text_color(c(theme::TEXT()));
                                             });
                                             ui.text("→").text_size(13).text_color(c(theme::DIM()));
                                             ui.column().rounded(6).border(1, c(theme::BORDER())).px(10).py(5).children(|ui| {
-                                                ui.text(b.clone()).text_size(12).text_color(c(theme::TEXT()));
+                                                ui.text(b.clone()).text_size(crate::components::mermaid_block::MERMAID_FONT_SIZE as i32).text_color(c(theme::TEXT()));
                                             });
                                         });
                                     }

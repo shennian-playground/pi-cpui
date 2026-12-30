@@ -22,3 +22,8 @@
   MENU_MARGIN/ANCHOR_GAP/SWALLOW_CLICK_MS 待菜单定位统一时接。
 - [x] mcp_add_server.rs — MCP_CATALOGS 五个发现链接接 MCP 详情。
   粘贴导入解析待 add pane 扩建时接。
+- [x] mcp_sign_in_comp.rs — mcp_sign_in_row_kind 接详情：自带 Authorization
+  header 的服务器不显示登录行。
+- [x] markdown_body.rs — MARKDOWN_COPY_RESET_MS 接 message_view COPY_RESET_MS。
+- [x] mermaid_block.rs — MERMAID_FONT_SIZE 接 mermaid 边标签。ZOOM_* 待
+  图表缩放查看器扩建时接。

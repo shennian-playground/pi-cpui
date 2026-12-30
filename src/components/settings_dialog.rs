@@ -445,6 +445,19 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     // Built-in providers render only when the runtime
                                     // offers them (web getAvailable); with no built-in
                                     // auth the sidebar starts at the custom group.
+                                    // FILTER_THRESHOLD (enabled_models_section):
+                                    // filter box only past 8 models total.
+                                    let total_models: usize = groups.iter().map(|(_, ids)| ids.len()).sum();
+                                    let model_filter = if total_models
+                                        > crate::components::enabled_models_section::FILTER_THRESHOLD {
+                                        let q = shell.cfg.texts.entry("model:filter".into()).or_default();
+                                        ui.row().w(if phone { vw - 12 } else { 227 }).h(28).px(8)
+                                            .rounded(5).border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                                            .items_center().children(|ui| {
+                                                ui.text_input(q).unframed().w_fill();
+                                            });
+                                        q.to_lowercase()
+                                    } else { String::new() };
                                     ui.column().gap(0).children(|ui| {
                                     let mut flat = 0usize;
                                     for (pidx, (provider, ids)) in groups.iter().enumerate() {
@@ -472,6 +485,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         }
                                         for (id, reasoning) in ids {
                                             let idx = flat; flat += 1;
+                                            if !model_filter.is_empty()
+                                                && !id.to_lowercase().contains(&model_filter) {
+                                                continue;
+                                            }
                                             let sel = shell.cfg.selected.get("模型").copied() == Some(idx);
                                             let row = ui.row().w(if phone { vw - 12 } else { 227 }).h(row_h).pl(26).pr(8).gap(8).items_center().rounded(5);
                                             let row = if sel { row.bg(c(theme::SELECTED())) }

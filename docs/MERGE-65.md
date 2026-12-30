@@ -16,3 +16,5 @@
   thinkingLevelMap 编辑器/DeepSeek compat 开关待模型详情扩字段时接。
 - [x] agents_config.rs — duplicate_profile_name 接创建副本（-copy/-copy-2
   不覆盖）。剩余草稿/请求体规则待子代理编辑扩字段时接。
+- [x] enabled_models_section.rs — FILTER_THRESHOLD(8) 模型过滤框接侧栏。
+  剩余 bulk/provider 开关写回规则待 enabledModels 写路径统一时接。

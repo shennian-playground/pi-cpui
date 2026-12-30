@@ -3883,7 +3883,9 @@ pub(crate) fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
     if matches!(panel, TopPanel::System | TopPanel::Tools) {
         let sections = crate::lib::pi_rpc_events::system_sections_from_session_file(&shell.selected_path);
         if panel == TopPanel::System {
-            let text = if sections.is_empty() {
+            let text = if matches!(super::system_prompt_panel::system_prompt_body(
+                if sections.is_empty() { None } else { Some("x") }, false),
+                super::system_prompt_panel::SystemPromptBody::Load) {
                 "（暂无系统提示词，先打开一个会话）".to_string()
             } else {
                 sections.iter().map(|(_, v)| v.trim_end()).collect::<Vec<_>>().join("\n\n")
@@ -3905,7 +3907,13 @@ pub(crate) fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
         if names.is_empty() { names = vec!["read".into(), "bash".into(), "edit".into(), "write".into()]; }
         thread_local! { static SEL_TOOL: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
         let mut sel = SEL_TOOL.with(|v| v.borrow().clone());
-        if !names.contains(&sel) { sel = names[0].clone(); }
+        // tool_definitions_panel selected_tool_name rule.
+        let entries: Vec<super::tool_definitions_panel::ToolEntry> = names.iter()
+            .map(|n| super::tool_definitions_panel::ToolEntry {
+                name: n.clone(), description: None, parameters: None, required: None, prompt_guidelines: None, active: true, declaration_hidden: false }).collect();
+        let declared = super::tool_definitions_panel::declared_tools(Some(&entries));
+        sel = super::tool_definitions_panel::selected_tool_name(
+            declared.as_deref(), Some(&sel)).unwrap_or_else(|| names[0].clone());
         let mut clicked: Option<String> = None;
         ui.row().w_fill().h(460).bg(c(theme::PANEL())).children(|ui| {
             ui.column().w(300).h(460).children(|ui| {

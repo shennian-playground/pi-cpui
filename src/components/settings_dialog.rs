@@ -725,7 +725,7 @@ ui.column().w(13).h(13).rounded(3)
                                                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
                                             } else if is_key {
                                                 ui.spacer();
-                                                crate::icons::draw(ui, crate::icons::WebIcon::Eye, 14.0, c(theme::DIM()));
+                                                crate::icons::draw(ui, crate::icons::WebIcon::Eye, super::password_icons::PASSWORD_ICON_SIZE, c(theme::DIM()));
                                             }
                                         });
                                     });

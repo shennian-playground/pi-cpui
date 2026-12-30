@@ -48,3 +48,6 @@
 - [x] settings_section_icon.rs — SETTINGS_SECTION_ICON_SIZE 接设置图标。
 - [x] dismiss_button.rs — DISMISS_BUTTON_SIZE 接关闭按钮。
 - [x] lock_toggle.rs — LOCK_ICON_SIZE 接 Agent 条锁（14→16 按源码）。
+- [x] password_icons.rs — PASSWORD_ICON_SIZE 接眼睛图标。
+- [x] system_prompt_panel.rs — system_prompt_body 接空状态。
+- [x] tool_definitions_panel.rs — selected_tool_name/declared_tools 接工具面板。

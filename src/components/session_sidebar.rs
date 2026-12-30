@@ -1784,6 +1784,7 @@ pub const TOAST_TITLE_MAX: usize = 28;
 pub const TOAST_DURATION_MS: u64 = super::sidebar_toast::DEFAULT_TOAST_DURATION_MS;
 pub const ROW_TITLE_MAX: usize = super::session_tree_comp::ROW_TITLE_MAX;
 pub const CATALOG_MERGE_RESET_KEYS: [&str; 4] = super::session_catalog_helpers::MERGE_RESET_KEYS;
+pub const BRAND_TEXT: &str = super::pi_web_title::BRAND_TEXT;
 /// The files section below the sessions: its limits, its default, and the
 /// share of the sidebar it takes when the user has not set one.
 pub const FILES_SECTION_MIN_HEIGHT: f64 = 220.0;

@@ -4228,6 +4228,7 @@ fn fmt_thousands(n: u64) -> String {
 /// page column 355 then server+sessions column (margin/padding-left 20,
 /// border-left). All text 11–12px: section titles 11/700, values 11 mono,
 /// rows 24px, idle bar 36x3, cards 4px radius.
+pub const OPEN_SESSION_NONE: fn() -> super::open_session_context::OpenSessionContext = super::open_session_context::OpenSessionContext::none;
 fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     let snap = debug_snapshot();
     ui.column().w_fill().bg(c(theme::PANEL())).border_b(1, c(theme::BORDER()))

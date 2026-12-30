@@ -79,3 +79,9 @@
 - [x] custom_ui_key_input.rs — as_bracketed_paste 接右栏。
 - [x] file_text_editor.rs — editor_wrap 接右栏。
 - [x] oauth_paste_panel.rs — oauth_paste_can_submit 接设置。
+- [x] pi_web_title.rs — BRAND_TEXT 接侧栏。
+- [x] plugin_tool_card.rs — 组件名接右栏（web 卡片本体待扩展页）。
+- [x] plugin_ui_card.rs — shows_plugin_ui_card 接右栏。
+- [x] pwa_registration.rs — 版本 fallback 接 app（原生无 SW）。
+- [x] open_session_context.rs — 默认 handler 接聊天窗。
+- [x] web_card_context.rs — 默认 context 接右栏。

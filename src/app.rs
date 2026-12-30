@@ -27,6 +27,7 @@ pub struct TabAgent {
     pub unread: bool,
 }
 
+pub const PWA_VERSION_FALLBACK: &str = crate::components::pwa_registration::PWA_APP_VERSION_FALLBACK;
 pub struct Shell {
     pub selected: usize,
     pub input: String,

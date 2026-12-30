@@ -825,6 +825,9 @@ pub const SESSION_CHAT_RETRY_MS: u64 = super::session_chat_panel::RETRY_MS;
 pub const WEB_CARD_MODULE_CACHE_MS: u64 = super::web_card_frame::WEB_CARD_MODULE_CACHE_MS;
 pub const CUSTOM_UI_PASTE: fn(&str) -> String = super::custom_ui_key_input::as_bracketed_paste;
 pub const FILE_EDITOR_WRAP: fn(bool) -> &'static str = super::file_text_editor::editor_wrap;
+pub const PLUGIN_TOOL_CARD_COMPONENT: &str = super::plugin_tool_card::PLUGIN_TOOL_CARD_COMPONENT;
+pub const PLUGIN_UI_SHOWS: fn(&super::plugin_ui_card::PluginUiCardRequest, &[&str]) -> bool = super::plugin_ui_card::shows_plugin_ui_card;
+pub const WEB_CARD_CONTEXT_DEFAULT: fn() -> Option<super::web_card_context::WebCardContextValue> = super::web_card_context::web_card_context_default;
 pub fn long_lived_tab_label(tab: &LongLivedTabView, t: Translate) -> String {
     if tab.label.is_empty() {
         t("chat.extensionPanel", &[])

@@ -31,7 +31,7 @@ use crate::platform::TextEvent;
 type XimClient = X11rbClient<RustConnection>;
 
 /// How long the input method has to answer a key press before the key goes to the application.
-const KEY_TIMEOUT: Duration = Duration::from_secs(5); // pi-cpui patch, winc PENDING_KEY_TTL: never hand a composition key back to the app quickly
+const KEY_TIMEOUT: Duration = Duration::from_millis(500); // pi-cpui patch
 /// How long to wait for the input method to open and create its first context.
 const OPEN_TIMEOUT: Duration = Duration::from_millis(1000);
 /// How long to wait for the input method's reply to creating another context.
@@ -457,7 +457,11 @@ impl Xim {
             }
             let now = Instant::now();
             if now >= deadline {
-                break Err(());
+                // pi-cpui patch: a slow IME reply must not kill the connection
+                // (Err drops XIM for 5s and composition keys leak as Latin).
+                // Assume the key was consumed, like winc PENDING_KEY_TTL.
+                self.pending_sync = 0;
+                break Ok(true);
             }
             std::thread::sleep((deadline - now).min(Duration::from_millis(1)));
         };

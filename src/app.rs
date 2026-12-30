@@ -1413,7 +1413,7 @@ impl App for Shell {
             });
         });
         if rp_visible {
-        let rp_overlay = self.right_panel_expanded || ui.window_size().0 < 960.0;
+        let rp_overlay = self.right_panel_expanded;
         if (self.right_panel_open || self.right_panel_anim > 0.001) && !rp_overlay {
             // panel-resize-handle.right-panel-resize-handle: 6px
             // drag strip on the panel's left edge, width clamped

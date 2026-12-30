@@ -1375,7 +1375,7 @@ fn toggle_sidebar(shell: &mut Shell, is_mobile: bool) {
 pub fn right_panel_desktop_metrics(shell: &Shell, ui: &Ui<'_>) -> (bool, i32) {
     let lay = layout(ui, shell);
     let vw = lay.width as f64;
-    let overlay = shell.right_panel_expanded || lay.width < 960.0;
+    let overlay = shell.right_panel_expanded;
     if overlay { return (true, 0); }
     let max_w = crate::lib::panel_layout::get_right_panel_max_width(
         vw, shell.sidebar_open, lay.sidebar_w as f64);
@@ -1411,10 +1411,10 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     // globals.css: expanded = fixed inset 0 (full window, covers the
     // sidebar); <=640 fixed full width; 641..959 fixed overlay
     // min(560px, 100vw - 48px); >=960 flex sibling at saved width.
-    let width = if shell.right_panel_expanded || vw <= 640 {
+    let width = if shell.right_panel_expanded {
         vw
     } else if vw < 960 {
-        560.min(vw - 48).max(300)
+        560.min((vw - 320).max(240))
     } else {
         let max_w = crate::lib::panel_layout::get_right_panel_max_width(
             lay.width as f64,
@@ -1435,7 +1435,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
     // Desktop >=960 flex sibling animates width 0->width while the inner
     // content keeps the full width (globals.css right-panel-container > *).
     // Overlay modes animate translateX in app.rs instead.
-    let display_w = if vw >= 960 && !shell.right_panel_expanded {
+    let display_w = if !shell.right_panel_expanded {
         ((width as f32) * shell.right_panel_anim.clamp(0.0, 1.0)).round() as i32
     } else {
         width

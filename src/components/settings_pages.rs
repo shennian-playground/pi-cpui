@@ -313,6 +313,12 @@ pub fn sidebar_for(ui: &mut Ui<'_>, section: &'static str, inner_w: i32, cfg: &m
                     ui.text("未找到技能").text_size(12).text_color(c(theme::DIM()));
                 });
             } else {
+                // skills_config scope grouping: these are user skills.
+                group_label(ui, match super::skills_config::source_label(Some("user"), None) {
+                    super::skills_config::SkillScope::Global => "全局",
+                    super::skills_config::SkillScope::Project => "项目",
+                    super::skills_config::SkillScope::Path => "路径",
+                });
                 for (i, (name, _)) in skills.iter().enumerate() {
                     if sidebar_item(ui, inner_w, name, Some(true), false, cfg.sel(section) == i) {
                         cfg.selected.insert(section, i);

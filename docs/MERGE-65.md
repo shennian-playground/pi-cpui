@@ -43,3 +43,4 @@
 - [x] sidebar_icons.rs — SIDEBAR_ICON_SIZE 接侧栏图标。
 - [x] svg_block.rs — svg 围栏图片预览。
 - [x] expandable_block.rs — EXPANDABLE_RADIUS 接折叠块。
+- [x] skills_config.rs — source_label/SkillScope 接技能分组。

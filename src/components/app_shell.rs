@@ -1409,7 +1409,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     } else {
                         get_file_name(tab)
                     };
-                    let (_, resp) = ui.row().h(theme::TOP_BAR_H).px(10).gap(6)
+                    let (_, resp) = ui.row().h(theme::TOP_BAR_H).pl(super::tab_bar::TAB_PADDING_LEFT as i32).pr(super::tab_bar::TAB_PADDING_RIGHT as i32).gap(super::tab_bar::TAB_GAP as i32)
                         .items_center()
                         .bg(c(if is_active { theme::BG() } else { theme::PANEL() }))
                         .hover(|s| s.bg(c(theme::HOVER())))
@@ -1421,9 +1421,9 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 crate::icons::draw(ui, crate::icons::WebIcon::AgentSide, 14.0,
                                     c(if is_active { theme::TEXT() } else { theme::DIM() }));
                             } else {
-                                crate::components::file_icons::draw_file_icon(ui, &name, 13.0);
+                                crate::components::file_icons::draw_file_icon(ui, &name, super::tab_bar::TAB_ICON_SIZE);
                             }
-                            ui.text(&name).text_size(12).truncate()
+                            ui.text(&name).text_size(super::tab_bar::TAB_FONT_SIZE as i32).truncate()
                                 .text_color(c(if is_active { theme::TEXT() } else { theme::MUTED() }));
                         });
                     crate::ui::ptr(ui, &resp);
@@ -1459,7 +1459,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if resp.clicked() {
                         select = Some(tab.clone());
                     }
-                    let (_, xresp) = ui.row().w(18).h(theme::TOP_BAR_H)
+                    let (_, xresp) = ui.row().w(super::tab_bar::TAB_CLOSE_SIZE as i32).h(theme::TOP_BAR_H)
                         .items_center().justify_center()
                         .bg(c(if is_active { theme::BG() } else { theme::PANEL() }))
                         .hover(|s| s.bg(c(theme::HOVER())))

@@ -58,3 +58,4 @@
 - [x] frontmatter_card.rs — frontmatter_card_spec 接 md 预览卡片（标题/标签/键值）。
 - [x] provider_icon.rs — provider_icon_label/font_size/badge 接 provider 行。
 - [x] model_context_window.rs — model_context_invalid 接字段校验提示。
+- [x] tab_bar.rs — TAB_PADDING/GAP/ICON/FONT/CLOSE 接右栏标签条。

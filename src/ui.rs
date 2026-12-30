@@ -109,16 +109,17 @@ pub fn chip(ui: &mut Ui<'_>, label: &str, tone: Tone, filled: bool) {
     }
 }
 
-/// Square ghost icon button: hover bg, pointer cursor, centred icon.
-/// Returns true when clicked.
-pub fn icon_button(ui: &mut Ui<'_>, icon: WebIcon, size: i32,
-    icon_size: f32, color: u32) -> bool {
-    let (_, resp) = ui.row().w(size).h(size).rounded(5).items_center()
-        .justify_center().hover(|s| s.bg(c(theme::HOVER())))
+/// Square ghost icon button: hover bg, pointer cursor, centred icon,
+/// optional tooltip. Returns true when clicked.
+pub fn icon_button(ui: &mut Ui<'_>, icon: WebIcon, size: i32, radius: i32,
+    icon_size: f32, color: u32, hover_bg: u32, tooltip: Option<&str>) -> bool {
+    let (_, resp) = ui.row().w(size).h(size).rounded(radius).items_center()
+        .justify_center().hover(|s| s.bg(c(hover_bg)))
         .children_with_response(|ui| {
             icons::draw(ui, icon, icon_size, c(color));
         });
     ptr(ui, &resp);
+    if let Some(tip) = tooltip { ui.tooltip(&resp, tip); }
     resp.clicked()
 }
 

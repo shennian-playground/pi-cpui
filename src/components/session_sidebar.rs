@@ -705,25 +705,16 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // overlaying the header end (28px buttons).
                     if !shell.list_recent && (header.hovered() || shell.group_menu.as_deref() == Some(&group.name)) {
                         ui.row().absolute().left((header.rect().w as i32 - 54).max(0)).top(0).h(28).items_center().children(|ui| {
-                            let (_, plus) = ui.row().w(28).h(28).items_center().justify_center().rounded(8)
-                                .hover(|s| s.bg(c(theme::SELECTED())))
-                                .children_with_response(|ui| {
-                                    crate::icons::draw(ui, crate::icons::WebIcon::Plus, 16.0, c(theme::DIM()));
-                                });
-                            crate::ui::ptr(ui, &plus);
-                            ui.tooltip(&plus, format!("在 {} 新建会话", group.name));
-                            if plus.clicked() && !group.cwd.is_empty() {
+                            if crate::ui::icon_button(ui, crate::icons::WebIcon::Plus, 28, 8, 16.0,
+                                theme::DIM(), theme::SELECTED(),
+                                Some(&format!("在 {} 新建会话", group.name)))
+                                && !group.cwd.is_empty() {
                                 shell.group_menu = None;
                                 shell.open_project(&group.cwd.clone());
                             }
-                            let (_, more) = ui.row().w(28).h(28).items_center().justify_center().rounded(8)
-                                .hover(|s| s.bg(c(theme::SELECTED())))
-                                .children_with_response(|ui| {
-                                    crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 13.0, c(theme::DIM()));
-                                });
-                            crate::ui::ptr(ui, &more);
-                            ui.tooltip(&more, format!("{} 的操作", group.name));
-                            if more.clicked() {
+                            if crate::ui::icon_button(ui, crate::icons::WebIcon::MoreDots, 28, 8, 13.0,
+                                theme::DIM(), theme::SELECTED(),
+                                Some(&format!("{} 的操作", group.name))) {
                                 shell.group_menu = if shell.group_menu.as_deref() == Some(&group.name) { None } else { Some(group.name.clone()) };
                             }
                         });

@@ -1009,14 +1009,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             } else {
             let (_, controls_resp) = ui.row().w_fill().min_w(if lay.mobile { 0 } else { 430 }).gap(6).items_center().h(if lay.mobile { 44 } else { 32 }).children_with_response(|ui| {
                 ui.row().gap(2).items_center().children(|ui| {
-                    let (_, attach) = ui.row().w(32).h(32).rounded(9)
-                        .items_center().justify_center()
-                        .hover(|s| s.bg(c(theme::HOVER())))
-                        .children_with_response(|ui| {
-                            crate::icons::draw(ui, crate::icons::WebIcon::Attach, 15.0, c(theme::MUTED()));
-                        });
-                    ui.tooltip(&attach, "附加文件");
-                    crate::ui::ptr(ui, &attach); if attach.clicked() {
+                    if crate::ui::icon_button(ui, crate::icons::WebIcon::Attach, 32, 9, 15.0,
+                        theme::MUTED(), theme::HOVER(), Some("附加文件")) {
                         ui.show_file_dialog("attach-images", cpui::FileDialog::open_files());
                     }
                     let model_label = if shell.model_label.is_empty() {
@@ -1313,32 +1307,22 @@ crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else 
                         crate::ui::ptr(ui, &stop_btn);
                         if stop_btn.clicked() { shell.stop(); }
                     }
-                    let (_, sound_btn) = ui.row().w(32).h(32).rounded(9)
-                        .items_center().justify_center()
-                        .hover(|s| s.bg(c(theme::HOVER())))
-                        .children_with_response(|ui| {
-                            let icon = if shell.sound_on {
-                                crate::icons::WebIcon::Volume
-                            } else {
-                                crate::icons::WebIcon::VolumeOff
-                            };
-                            crate::icons::draw(ui, icon, 12.0, c(if shell.sound_on { theme::MUTED() } else { theme::DIM() }));
-                        });
-                    ui.tooltip(&sound_btn, if shell.sound_on { "关闭完成提示音" } else { "开启完成提示音" });
-                    crate::ui::ptr(ui, &sound_btn); if sound_btn.clicked() {
+                    if crate::ui::icon_button(ui,
+                        if shell.sound_on { crate::icons::WebIcon::Volume }
+                        else { crate::icons::WebIcon::VolumeOff },
+                        32, 9, 12.0,
+                        if shell.sound_on { theme::MUTED() } else { theme::DIM() },
+                        theme::HOVER(),
+                        Some(if shell.sound_on { "关闭完成提示音" } else { "开启完成提示音" })) {
                         shell.sound_on = !shell.sound_on;
                         shell.cfg.values.insert("sound-enabled", if shell.sound_on { 1.0 } else { 0.0 });
                         shell.cfg.save();
                     }
                     if lay.mobile {
-                        let (_, collapse_btn) = ui.row().w(32).h(32).rounded(9)
-                            .items_center().justify_center()
-                            .hover(|s| s.bg(c(theme::HOVER())))
-                            .children_with_response(|ui| {
-                                crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 14.0, c(theme::MUTED()));
-                            });
-                        ui.tooltip(&collapse_btn, "收起控件");
-                        if collapse_btn.clicked() { shell.mobile_controls_open = false; }
+                        if crate::ui::icon_button(ui, crate::icons::WebIcon::ChevronDown,
+                            32, 9, 14.0, theme::MUTED(), theme::HOVER(), Some("收起控件")) {
+                            shell.mobile_controls_open = false;
+                        }
                     }
                 });
             });

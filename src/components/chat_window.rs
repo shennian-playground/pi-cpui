@@ -1856,7 +1856,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     let lay = layout(ui, shell);
     let messages = shell.messages.clone();
     let waiting = shell.waiting();
-    let streaming = shell.stream.is_some();
+    let streaming = shell.streaming();
     let queued = shell.queue.len();
     let expanded = shell.expanded_tools.clone();
     let empty_new = is_empty_new(false, messages.len(), streaming, streaming);
@@ -2079,7 +2079,15 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     turn_row_starts.push(drows.len());
                     let mut end = i + 1;
                     while end < messages.len() && messages[end].role != crate::model::Role::User { end += 1; }
-                    let final_idx = (user_idx + 1..end).rev().find(|j| messages[*j].role == crate::model::Role::Assistant && !messages[*j].text.trim().is_empty());
+                    // findFinalAssistantIndex + splitFinalAssistantBlocks:
+                    // the answer is text after the last tool call, so a
+                    // partial text before tool rows is process, not the
+                    // final answer. No trailing text = unanswered turn.
+                    let final_idx = (user_idx + 1..end).rev().find(|j| {
+                        messages[*j].role == crate::model::Role::Assistant
+                            && !messages[*j].text.trim().is_empty()
+                            && !messages[*j + 1..end].iter().any(|m| m.role == crate::model::Role::Tool)
+                    });
                     let live = end == messages.len() && (waiting || streaming);
                     // TurnWrittenFiles: the finished turn's write/edit tool
                     // rows (detail = path), deduped first-seen, resolved
@@ -2125,26 +2133,38 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                             if !files.is_empty() { written_map.insert(f, files); }
                         }
                     }
+                    // ProcessDetailsGroup for every finished turn: with
+                    // an answer it starts folded, without one expanded
+                    // (defaultExpanded = !answered); manual toggle wins.
+                    let process_end = final_idx.unwrap_or(end);
                     match final_idx {
-                        Some(f) if !live && f > user_idx + 1 => {
+                        _ if !live && process_end > user_idx + 1 => {
                             drows.push(DRow::Msg(user_idx));
-                            let turn = &messages[user_idx + 1..f];
-                            let msg_count = turn.iter().filter(|m| m.role != crate::model::Role::User).count();
+                            let turn = &messages[user_idx + 1..process_end];
+                            let msg_count = {
+                                let n = turn.iter().filter(|m| matches!(m.role, crate::model::Role::Assistant | crate::model::Role::Custom)).count();
+                                if n > 0 { n } else { turn.len() }
+                            };
                             let tool_count = turn.iter().filter(|m| m.role == crate::model::Role::Tool).count();
                             let mut parts = vec![format!("{msg_count} 条消息")];
                             if tool_count > 0 { parts.push(format!("{tool_count} 次工具调用")); }
                             let user_ts = messages[user_idx].timestamp_ms;
-                            let final_ts = messages[f].timestamp_ms;
+                            let final_ts = messages[process_end - 1].timestamp_ms;
                             if user_ts > 0 && final_ts >= user_ts {
                                 let secs = (final_ts - user_ts) / 1000;
                                 parts.push(if secs >= 60 { format!("耗时 {}m{}s", secs / 60, secs % 60) } else { format!("耗时 {secs}s") });
                             }
-                            let open = shell.expanded_turns.contains(&user_idx);
+                            let answered = final_idx.is_some();
+                            let open = if answered {
+                                shell.expanded_turns.contains(&user_idx)
+                            } else {
+                                !shell.collapsed_turns.contains(&user_idx)
+                            };
                             drows.push(DRow::Fold(user_idx, parts.join(" · "), open));
                             if open {
-                                for j in user_idx + 1..f { drows.push(DRow::Msg(j)); }
+                                for j in user_idx + 1..process_end { drows.push(DRow::Msg(j)); }
                             }
-                            for j in f..end { drows.push(DRow::Msg(j)); }
+                            for j in process_end..end { drows.push(DRow::Msg(j)); }
                         }
                         _ => { for j in user_idx..end { drows.push(DRow::Msg(j)); } }
                     }
@@ -2178,7 +2198,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.text(if open { "\u{2304}" } else { "\u{203a}" }).text_size(12).text_color(c(theme::MUTED()));
                                 ui.text(label).text_size(12).text_color(c(theme::MUTED()));
                             });
-                            if resp.clicked() { fold_toggled_cell.borrow_mut().push(index); }
+                            if resp.clicked() { fold_toggled_cell.borrow_mut().push((index, open)); }
                             ui.spacer();
                         });
                         return;
@@ -2256,8 +2276,12 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             for path in open_file_cell.into_inner() {
                 shell.open_file(&path);
             }
-            for user_idx in fold_toggled_cell.into_inner() {
-                if !shell.expanded_turns.remove(&user_idx) {
+            for (user_idx, was_open) in fold_toggled_cell.into_inner() {
+                if was_open {
+                    shell.expanded_turns.remove(&user_idx);
+                    shell.collapsed_turns.insert(user_idx);
+                } else {
+                    shell.collapsed_turns.remove(&user_idx);
                     shell.expanded_turns.insert(user_idx);
                 }
             }

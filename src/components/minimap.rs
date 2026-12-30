@@ -217,10 +217,12 @@ pub fn minimap(
                                 .children_with_response(|ui| {
                                     ui.column()
                                         .w(34)
+                                        .h(32)
                                         .layout_priority(10.0)
                                         .items_center()
+                                        .justify_center()
+                                        .gap(1)
                                         .children(|ui| {
-                                            ui.spacer();
                                             ui.text(format!("{:02}", turns_before + idx + 1))
                                                 .text_size(10)
                                                 .mono()
@@ -243,7 +245,6 @@ pub fn minimap(
                                                         .text_color(c(theme::MUTED()));
                                                     });
                                             }
-                                            ui.spacer();
                                         });
                                     ui.column().w_fill().children(|ui| {
                                         ui.column()

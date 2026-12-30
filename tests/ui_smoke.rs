@@ -72,3 +72,12 @@ fn shell_snapshot_baseline() {
     harness.settle();
     harness.assert_snapshot("shell-1280x800");
 }
+
+#[test]
+fn shell_snapshot_mobile() {
+    std::env::set_var("PI_CPUI_AGENT", "off");
+    std::env::set_var("PI_CPUI_AGENT_DIR", "/tmp/pi-cpui-test-agent");
+    let mut harness = Harness::with(Setup::new().size(390, 844), Shell::default());
+    harness.settle();
+    harness.assert_snapshot("shell-mobile-390x844");
+}

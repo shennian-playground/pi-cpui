@@ -4317,8 +4317,10 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ui.spacer();
                     ui.text(&format!("SSE 共 {} 个", snap.sse_total)).text_size(10).text_color(c(theme::DIM()));
                 });
-                for (pi, pg) in snap.pages.iter().enumerate() {
-                    let current = pi == 0;
+                for pg in snap.pages.iter() {
+                    // debugHolderLabel with myHolder = null (native client
+                    // is not a page): holder short id, or none.
+                    let current = false;
                     let mut r = ui.row().w_fill().h(22).px(4).gap(8).items_center().rounded(4);
                     if current { r = r.bg(c(theme::SELECTED())); }
                     r.children(|ui| {
@@ -4335,9 +4337,12 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.text(&pg.address).text_size(11).mono().truncate().text_color(c(theme::MUTED()));
                         });
                         ui.row().w_fill().children(|ui| {
-                            if current {
-                                ui.text("本页面").text_size(11).text_color(c(theme::DIM()));
-                            }
+                            let holder_text = match &pg.holder {
+                                Some(h) => key8(h).to_string(),
+                                None => "尚无".to_string(),
+                            };
+                            ui.text(holder_text).text_size(11).mono().truncate()
+                                .text_color(c(theme::DIM()));
                         });
                         ui.row().w(32).justify_end().children(|ui| {
                             ui.text(&pg.agent.to_string()).text_size(11).mono().text_color(c(theme::MUTED()));
@@ -4449,12 +4454,35 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 }
                                             });
                                             ui.row().w(150).gap(8).items_center().justify_end().children(|ui| {
-                                                for _ in 0..streams.min(3) {
-                                                    ui.row().h(16).px(4).rounded(3).border(1, c(theme::ACCENT()))
-                                                        .bg(c(theme::ACCENT())).items_center().children(|ui| {
-                                                        ui.text("SSE").text_size(10).font_bold().mono()
-                                                            .text_color(c(0x1a1a1a));
-                                                    });
+                                                // BadgeRun cap 3: tone by holder
+                                                // (mine accent filled / other
+                                                // muted / none dim; dropped =
+                                                // warning). Native myHolder null.
+                                                let detail_streams = debug_detail(&r.id)
+                                                    .map(|d| d.streams).unwrap_or_default();
+                                                if detail_streams.is_empty() {
+                                                    for _ in 0..streams.min(3) {
+                                                        ui.row().h(16).px(4).rounded(3).border(1, c(theme::MUTED()))
+                                                            .items_center().children(|ui| {
+                                                            ui.text("SSE").text_size(10).font_bold().mono()
+                                                                .text_color(c(theme::MUTED()));
+                                                        });
+                                                    }
+                                                } else {
+                                                    for (holder, dropped) in detail_streams.iter().take(3) {
+                                                        let tone = if *dropped > 0 { theme::AMBER() }
+                                                            else if holder.is_some() { theme::MUTED() }
+                                                            else { theme::DIM() };
+                                                        ui.row().h(16).px(4).rounded(3).border(1, c(tone))
+                                                            .items_center().children(|ui| {
+                                                            ui.text("SSE").text_size(10).font_bold().mono()
+                                                                .text_color(c(tone));
+                                                        });
+                                                    }
+                                                    if detail_streams.len() > 3 {
+                                                        ui.text(&format!("+{}", detail_streams.len() - 3))
+                                                            .text_size(10).mono().text_color(c(theme::DIM()));
+                                                    }
                                                 }
                                             });
                                             ui.row().w(104).gap(4).items_center().justify_end().children(|ui| {
@@ -4703,7 +4731,7 @@ struct DbgSnap {
     pages: Vec<DbgPage>, sessions: Vec<DbgSession>,
 }
 #[derive(Clone)]
-struct DbgPage { client: String, address: String, agent: i64 }
+struct DbgPage { client: String, address: String, agent: i64, holder: Option<String> }
 #[derive(Clone)]
 struct DbgSession {
     id: String, state: String, running: bool, event_streams: i64,
@@ -4715,6 +4743,7 @@ struct DbgDetail {
     last_cmd_type: String, last_cmd_at: f64, next_check: f64,
     mcp: Vec<(String, String)>, mcp_release: Option<f64>,
     chips: Vec<(String, bool)>,
+    streams: Vec<(Option<String>, i64)>,
 }
 
 static DEBUG_CACHE: std::sync::Mutex<Option<(std::time::Instant, Option<DbgSnap>)>> = std::sync::Mutex::new(None);
@@ -4757,6 +4786,7 @@ fn debug_fetch() {
                     client: pg["client"].as_str().unwrap_or("?").to_string(),
                     address: pg["address"].as_str().unwrap_or("?").to_string(),
                     agent: pg["agent"].as_i64().unwrap_or(0),
+                    holder: pg["holder"].as_str().map(str::to_string),
                 }).collect()).unwrap_or_default();
                 let sessions: Vec<DbgSession> = v["sessions"].as_array().map(|a| a.iter().map(|ss| DbgSession {
                     id: ss["sessionId"].as_str().unwrap_or("?").to_string(),
@@ -4843,6 +4873,10 @@ fn debug_detail(session_id: &str) -> Option<DbgDetail> {
                                 push(run["waitingForMcp"].as_bool() == Some(true), "等待 MCP".into(), true);
                                 chips
                             },
+                            streams: d["eventStreams"].as_array().map(|a| a.iter().map(|s| (
+                                s["holder"].as_str().map(str::to_string),
+                                s["droppedEvents"].as_i64().unwrap_or(0),
+                            )).collect()).unwrap_or_default(),
                         });
                     }
                 }

@@ -476,12 +476,30 @@ pub fn rows_from_session_file_tail(path: &str, tail: usize) -> (Vec<Conversation
             chunk = chunk.saturating_mul(4);
         }
     };
+    // Parse only the suffix that can contribute: walk lines from the
+    // end counting message entries, skip JSON parsing for earlier lines
+    // (a 1MiB tail chunk holds far more than `tail` messages).
+    let lines: Vec<&str> = text.lines().collect();
+    let mut needed_from = 0;
+    let mut seen = 0;
+    for (i, line) in lines.iter().enumerate().rev() {
+        if line.contains("\"type\":\"message\"") || line.contains("\"type\": \"message\"")
+            || line.contains("\"type\":\"branch_summary\"") || line.contains("\"type\":\"custom_message\"")
+            || line.contains("\"type\":\"compaction\"")
+        {
+            seen += 1;
+            if seen > tail + 8 {
+                needed_from = i + 1;
+                break;
+            }
+        }
+    }
     let mut messages = Vec::new();
-    for line in text.lines() {
+    for line in &lines[needed_from..] {
         let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
         if let Some(message) = entry_message(&root) { messages.push(message); }
     }
-    let has_more = messages.len() > tail;
+    let has_more = messages.len() > tail || needed_from > 0;
     if has_more { messages.drain(..messages.len() - tail); }
     (rows_from_messages(&messages), has_more)
 }
@@ -1634,17 +1652,64 @@ pub fn delete_family_member(path: &str) -> Result<(), String> {
 /// ALL session-file entries (assistant/toolResult messages plus
 /// compaction/branch_summary/usage entries), mtime-cached. Returns
 /// (input, output, cacheRead, cost).
+
 pub fn file_stats(path: &str) -> Option<(u64, u64, u64, f64)> {
+    use std::collections::HashMap;
+    use std::io::{Read, Seek, SeekFrom};
     use std::sync::Mutex;
-    static CACHE: Mutex<Option<(String, std::time::SystemTime, (u64, u64, u64, f64))>> = Mutex::new(None);
-    let mtime = std::fs::metadata(path).ok()?.modified().ok()?;
-    if let Ok(guard) = CACHE.lock() {
-        if let Some((p, t, v)) = &*guard {
-            if p == path && *t == mtime { return Some(*v); }
-        }
+    // Incremental: session files are append-only, so cache (scanned
+    // bytes, totals) per path in memory and persisted in agent_dir.
+    // A whole-file rescan of a 99MB session took 591ms on open.
+    type Totals = (u64, u64, u64, f64);
+    static CACHE: Mutex<Option<HashMap<String, (u64, Totals)>>> = Mutex::new(None);
+    fn cache_file() -> String {
+        format!("{}/pi-cpui-file-stats.txt", crate::agent_dir())
     }
-    let text = std::fs::read_to_string(path).ok()?;
-    let (mut input, mut output, mut cache, mut cost) = (0u64, 0u64, 0u64, 0f64);
+    fn load_cache() -> HashMap<String, (u64, Totals)> {
+        let mut map = HashMap::new();
+        if let Ok(text) = std::fs::read_to_string(cache_file()) {
+            for line in text.lines() {
+                let f: Vec<&str> = line.split('\t').collect();
+                if f.len() == 6 {
+                    if let (Ok(bytes), Ok(i), Ok(o), Ok(c), Ok(cost)) = (
+                        f[1].parse(), f[2].parse(), f[3].parse(), f[4].parse(), f[5].parse(),
+                    ) {
+                        map.insert(f[0].to_string(), (bytes, (i, o, c, cost)));
+                    }
+                }
+            }
+        }
+        map
+    }
+    fn save_cache(map: &HashMap<String, (u64, Totals)>) {
+        let mut text = String::new();
+        for (path, (bytes, (i, o, c, cost))) in map {
+            text.push_str(&format!("{path}\t{bytes}\t{i}\t{o}\t{c}\t{cost}\n"));
+        }
+        let _ = std::fs::write(cache_file(), text);
+    }
+    let len = std::fs::metadata(path).ok()?.len();
+    let mut guard = CACHE.lock().ok()?;
+    let map = guard.get_or_insert_with(load_cache);
+    let (mut scanned, mut totals) = match map.get(path) {
+        Some(&(bytes, totals)) if bytes <= len => (bytes, totals),
+        _ => (0, (0, 0, 0, 0.0)),
+    };
+    if scanned == len {
+        return Some(totals);
+    }
+    // Scan only the appended tail; back up to the last newline so a
+    // partially-written final line is rescanned next time.
+    let mut file = std::fs::File::open(path).ok()?;
+    file.seek(SeekFrom::Start(scanned)).ok()?;
+    let mut buf = Vec::new();
+    file.read_to_end(&mut buf).ok()?;
+    let complete = match buf.iter().rposition(|&b| b == b'\n') {
+        Some(pos) => pos + 1,
+        None => 0,
+    };
+    let text = String::from_utf8_lossy(&buf[..complete]);
+    let (mut input, mut output, mut cache, mut cost) = totals;
     for line in text.lines() {
         if !line.contains("\"usage\"") { continue; }
         let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
@@ -1667,9 +1732,11 @@ pub fn file_stats(path: &str) -> Option<(u64, u64, u64, f64)> {
             }
         }
     }
-    let v = (input, output, cache, cost);
-    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, v)); }
-    Some(v)
+    totals = (input, output, cache, cost);
+    scanned += complete as u64;
+    map.insert(path.to_string(), (scanned, totals));
+    save_cache(map);
+    Some(totals)
 }
 
 /// `get_session_stats` RPC data → the info panel's SessionStatsView.

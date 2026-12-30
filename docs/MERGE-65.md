@@ -10,3 +10,5 @@
   （provider/server cap、ROW_TITLE_MAX）对应行手写未渲染，待渲染补齐时接。
 - [x] provider_usage_summary.rs — 已引用（format_*）
 - [x] branch_navigator.rs — 已引用（pi_rpc_events）
+- [x] mcp_config_comp.rs — 移除 60 秒撤销接线（McpUndoNotice 规则）；
+  组开关/测试/登录手写已有。剩余 OAuth 轮询细节待 sign-in 页合并时接。

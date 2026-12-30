@@ -183,6 +183,11 @@ pub fn add_mcp(cfg: &mut CfgState) -> String {
     }
 }
 
+/// Removed MCP entry held for undo (McpConfig.tsx: 60 seconds to undo).
+pub static MCP_UNDO: std::sync::Mutex<Option<(String, serde_json::Value, std::time::Instant)>> =
+    std::sync::Mutex::new(None);
+pub const MCP_UNDO_WINDOW_MS: u64 = 60_000;
+
 pub fn remove_mcp(name: &str) -> String {
     let agent = crate::agent_dir();
     let path = format!("{agent}/mcp.json");
@@ -193,12 +198,40 @@ pub fn remove_mcp(name: &str) -> String {
     let Some(servers) = v.get_mut("mcpServers").and_then(|p| p.as_object_mut()) else {
         return "移除失败：mcp.json 无 mcpServers".to_string();
     };
-    if servers.remove(name).is_none() {
+    let Some(entry) = servers.remove(name) else {
         return format!("移除失败：无 {name}");
-    }
+    };
     match write_json_value(&path, &v) {
-        Ok(()) => format!("已移除 {name}"),
+        Ok(()) => {
+            *MCP_UNDO.lock().unwrap() =
+                Some((name.to_string(), entry, std::time::Instant::now()));
+            format!("已移除 {name}（60 秒内可撤销）")
+        }
         Err(e) => format!("移除失败：{e}"),
+    }
+}
+
+/// Undo the last MCP removal inside the 60 s window.
+pub fn undo_remove_mcp() -> String {
+    let Some((name, entry, at)) = MCP_UNDO.lock().unwrap().take() else {
+        return "无可撤销的移除".to_string();
+    };
+    if at.elapsed().as_millis() > MCP_UNDO_WINDOW_MS as u128 {
+        return "撤销窗口已过（60 秒）".to_string();
+    }
+    let agent = crate::agent_dir();
+    let path = format!("{agent}/mcp.json");
+    let mut v = match read_jsonc_value(&path) {
+        Ok(v) => v,
+        Err(e) => return format!("撤销失败：{e}"),
+    };
+    let Some(servers) = v.get_mut("mcpServers").and_then(|p| p.as_object_mut()) else {
+        return "撤销失败：mcp.json 无 mcpServers".to_string();
+    };
+    servers.insert(name.clone(), entry);
+    match write_json_value(&path, &v) {
+        Ok(()) => format!("已恢复 {name}"),
+        Err(e) => format!("撤销失败：{e}"),
     }
 }
 
@@ -306,7 +339,7 @@ mod save_tests {
         cfg.texts.insert("mcp:iso-mcp:url".into(), "http://new/mcp".into());
         cfg.toggles.insert("mcp:iso-mcp:enabled".into(), false);
         assert_eq!(save_mcp(&cfg), "已保存到 mcp.json");
-        assert_eq!(remove_mcp("gone"), "已移除 gone");
+        assert_eq!(remove_mcp("gone"), "已移除 gone（60 秒内可撤销）");
         let v = read_jsonc_value(dir.join("mcp.json").to_str().unwrap()).unwrap();
         assert_eq!(v["mcpServers"]["iso-mcp"]["url"], "http://new/mcp");
         assert_eq!(v["mcpServers"]["iso-mcp"]["enabled"], false);

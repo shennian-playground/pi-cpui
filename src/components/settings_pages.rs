@@ -789,6 +789,15 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     if config_button(ui, "移除", 1, true, 44) {
                         cfg.notice = remove_mcp(&name);
                     }
+                    // 60 s undo window (McpConfig.tsx McpUndoNotice).
+                    let undo_fresh = super::settings_save::MCP_UNDO.lock().unwrap()
+                        .as_ref()
+                        .map(|(_, _, at)| at.elapsed().as_millis()
+                            <= super::settings_save::MCP_UNDO_WINDOW_MS as u128)
+                        .unwrap_or(false);
+                    if undo_fresh && config_button(ui, "撤销移除", 1, true, 66) {
+                        cfg.notice = super::settings_save::undo_remove_mcp();
+                    }
                     let key = format!("mcp:{name}:enabled");
                     if toggle_switch(ui, cfg.toggle(&key, enabled)) { cfg.flip(&key, enabled); }
                 });

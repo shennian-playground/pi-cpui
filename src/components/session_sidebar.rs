@@ -312,6 +312,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         path: String,
         pinned: bool,
         modified_ms: i64,
+        /// Project name: the recent/pinned row meta (SessionTree.tsx
+        /// context pinned|recent shows the project, not the time).
+        project: String,
+        running: bool,
     }
     struct Group {
         name: String,
@@ -338,6 +342,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         path: String::new(),
                         pinned: false,
                         modified_ms: 0,
+                        project: g.name.to_string(),
+                        running: false,
                     })
                     .collect(),
             });
@@ -360,6 +366,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     path: r.path.clone(),
                     pinned: shell.pinned_ids.contains(&r.id),
                     modified_ms: r.modified_ms as i64,
+                    project: name.clone(),
+                    running: (r.path == shell.selected_path && shell.waiting())
+                        || shell.tab_agents.iter().any(|t| t.path == r.path && t.conversation.agent_running),
                 })
                 .collect();
             // Pinned first within the group, activity order otherwise
@@ -393,25 +402,46 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
         // recentSectionOf: local calendar days, not sliding windows.
         let today = start_of_local_day_ms(now_ms);
         let day = 86_400_000i64;
+        // session-tree.ts pushRecentRows: pinned families leave the
+        // date sections for their own pinned section on top; running
+        // families are today's and sort first (by creation there;
+        // activity is the closest field here), the rest by activity.
+        let clone_row = |r: &Row| Row {
+            title: r.title.clone(),
+            when: r.when.clone(),
+            path: r.path.clone(),
+            pinned: r.pinned,
+            modified_ms: r.modified_ms,
+            project: r.project.clone(),
+            running: r.running,
+        };
         let mut all: Vec<Row> = groups.into_iter().flat_map(|g| g.rows).collect();
-        all.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms));
+        all.sort_by(|a, b| b.running.cmp(&a.running).then(b.modified_ms.cmp(&a.modified_ms)));
         let mut sections: Vec<Group> = Vec::new();
+        let pinned_rows: Vec<Row> = all.iter().filter(|r| r.pinned).map(clone_row).collect();
+        if !pinned_rows.is_empty() {
+            sections.push(Group {
+                name: "置顶".to_string(),
+                cwd: String::new(),
+                current: true,
+                pinned: true,
+                rows: pinned_rows,
+            });
+        }
         for (name, lo, hi) in [
             ("今天", today, i64::MAX),
             ("昨天", today - day, today),
-            ("本周", today - 7 * day, today - day),
+            ("过去 7 天", today - 7 * day, today - day),
             ("更早", i64::MIN, today - 7 * day),
         ] {
             let rows: Vec<Row> = all
                 .iter()
-                .filter(|r| r.modified_ms >= lo && r.modified_ms < hi)
-                .map(|r| Row {
-                    title: r.title.clone(),
-                    when: r.when.clone(),
-                    path: r.path.clone(),
-                    pinned: r.pinned,
-                    modified_ms: r.modified_ms as i64,
+                .filter(|r| !r.pinned)
+                .filter(|r| {
+                    // recentSectionOf: a running family is today's.
+                    if r.running { name == "今天" } else { r.modified_ms >= lo && r.modified_ms < hi }
                 })
+                .map(clone_row)
                 .collect();
             if !rows.is_empty() {
                 sections.push(Group {
@@ -598,6 +628,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 } else {
                                     theme::MUTED()
                                 }));
+                            // Recent/pinned section header count
+                            // (SessionTree recent-header: label + · count).
+                            if shell.list_recent {
+                                ui.text(format!("· {}", group.rows.len()))
+                                    .text_size(12)
+                                    .text_color(c(theme::DIM()));
+                            }
                         });
                     crate::geom::record_first("group_header", header.rect());
                     if header.clicked() { header_clicked = true; }
@@ -608,7 +645,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // Group actions (SessionTree.tsx): + new session,
                     // ... project menu; shown on hover / menu open,
                     // overlaying the header end (28px buttons).
-                    if header.hovered() || shell.group_menu.as_deref() == Some(&group.name) {
+                    if !shell.list_recent && (header.hovered() || shell.group_menu.as_deref() == Some(&group.name)) {
                         ui.row().absolute().left((header.rect().w as i32 - 54).max(0)).top(0).h(28).items_center().children(|ui| {
                             let (_, plus) = ui.row().w(28).h(28).items_center().justify_center().rounded(8)
                                 .hover(|s| s.bg(c(theme::SELECTED())))
@@ -738,8 +775,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if !expanded {
                         continue;
                     }
-                    let limit =
-                        GROUP_VISIBLE_LIMIT + shell.more_shown.get(&group.name).copied().unwrap_or(0);
+                    // Date sections have no show-more cap (pushRecentRows
+                    // emits every family); only project groups fold.
+                    let limit = if shell.list_recent {
+                        group.rows.len()
+                    } else {
+                        GROUP_VISIBLE_LIMIT + shell.more_shown.get(&group.name).copied().unwrap_or(0)
+                    };
                     let budget = ROW_BUDGET.with(|b| b.get());
                     let build = limit.min(budget);
                     ROW_BUDGET.with(|b| b.set(budget - build));
@@ -801,12 +843,24 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         } else {
                                             // Meta: min-width 26, right, 11px dim
                                             // (sidebar.css .session-tree-meta).
-                                            ui.column().w(26).items_end().children(|ui| {
-                                                ui.text(&row.when)
+                                            // Recent/pinned rows name their
+                                            // project instead of the time
+                                            // (SessionTree context recent).
+                                            if shell.list_recent && row.running {
+                                                ui.spinner();
+                                            } else if shell.list_recent {
+                                                ui.text(&row.project)
                                                     .text_size(11)
                                                     .truncate()
                                                     .text_color(c(theme::DIM()));
-                                            });
+                                            } else {
+                                                ui.column().w(26).items_end().children(|ui| {
+                                                    ui.text(&row.when)
+                                                        .text_size(11)
+                                                        .truncate()
+                                                        .text_color(c(theme::DIM()));
+                                                });
+                                            }
                                         }
                                     });
                                 row_response = Some(inner);

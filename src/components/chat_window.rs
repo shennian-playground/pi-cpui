@@ -2049,7 +2049,12 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             }
             // Explicit viewport height: list fill does not grow in a
             // CPUI column, so it rendered only half the transcript.
-            let list_h = (ui.window_size().1 as i32 - 37 - 13 - 103 - if strip_shown { 34 } else { 0 }).max(120);
+            // Waiting/queued lines live in the transcript scroll in
+            // pi-web (ChatWindow py-2 status line), so they never move
+            // the composer: their height comes out of the list, not
+            // added under it.
+            let status_h = if waiting || streaming { 36 } else { 0 } + if queued > 0 { 20 } else { 0 };
+            let list_h = (ui.window_size().1 as i32 - 37 - 13 - 103 - status_h - if strip_shown { 34 } else { 0 }).max(120);
             let win_start = messages.len().saturating_sub(shell.visible_count.max(50));
             // ProcessDetailsGroup (ChatWindow.tsx): a finished turn folds
             // its process rows behind one header; final answer stays out.
@@ -2257,7 +2262,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             // pl/pr + spacer wrapper); bare rows here pinned them
             // to the chat column's left edge, half under the sidebar.
             if waiting || streaming {
-                ui.row().w_fill().pl(16).pr(pad_r).children(|ui| {
+                ui.row().w_fill().h(36).pl(16).pr(pad_r).items_center().children(|ui| {
                     ui.spacer();
                     ui.row().w(lay.content_w).gap(8).items_center().children(|ui| {
                         ui.spinner();
@@ -2268,7 +2273,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
             }
             if queued > 0 {
-                ui.row().w_fill().pl(16).pr(pad_r).children(|ui| {
+                ui.row().w_fill().h(20).pl(16).pr(pad_r).items_center().children(|ui| {
                     ui.spacer();
                     ui.column().w(lay.content_w).children(|ui| {
                         ui.text(format_args!("排队后续消息 {queued} 条"))

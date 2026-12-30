@@ -555,7 +555,24 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
             }
             Block::Item { nest, marker, body } => {
                 // li margin 3; marker mix(accent 72%, muted) weight 600.
+                // ol padding calc(0.8em + digits*0.62em) + li pl2 puts
+                // the body at ~31 with the marker right-aligned in the
+                // gutter; ul padding 22 + 2, disc centred in 22.
+                let ordered = marker.ends_with('.') && marker.chars().next().is_some_and(|ch| ch.is_ascii_digit());
                 ui.row().w_fill().my(3).pl(*nest).children(|ui| {
+                    if ordered {
+                        ui.column().w(18).items_end().children(|ui| {
+                            ui.text(marker.clone())
+                                .text_size((14 + crate::theme::chat_font_offset()).max(8) as u32)
+                                .line_height(24)
+                                .font_semibold()
+                                .text_color(c(mix(theme::ACCENT(), theme::MUTED(), 0.72)));
+                        });
+                        ui.column().w_fill().pl(13).children(|ui| {
+                            inline_runs(ui, body, false, 14, 24)
+                        });
+                        return;
+                    }
                     ui.column().w(22).items_center().children(|ui| {
                         ui.text(marker.clone())
                             .text_size((14 + crate::theme::chat_font_offset()).max(8) as u32)

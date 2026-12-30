@@ -12,3 +12,5 @@
 - [x] branch_navigator.rs — 已引用（pi_rpc_events）
 - [x] mcp_config_comp.rs — 移除 60 秒撤销接线（McpUndoNotice 规则）；
   组开关/测试/登录手写已有。剩余 OAuth 轮询细节待 sign-in 页合并时接。
+- [x] models_config.rs — level_color 七色点接思考菜单。剩余
+  thinkingLevelMap 编辑器/DeepSeek compat 开关待模型详情扩字段时接。

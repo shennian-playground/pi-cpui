@@ -1134,6 +1134,13 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         ui.row().w(10).justify_center().children(|ui| {
                                             if active { crate::icons::draw(ui, crate::icons::WebIcon::Check, 10.0, c(theme::ACCENT())); }
                                         });
+                                        // LEVEL_COLORS dot (models_config translation).
+                                        if let Some(hex) = crate::components::models_config::level_color(level) {
+                                            let col = if hex.starts_with('#') {
+                                                u32::from_str_radix(&hex[1..], 16).unwrap_or(theme::DIM())
+                                            } else { theme::DIM() };
+                                            ui.row().w(7).h(7).rounded(4).bg(c(col)).children(|_| {});
+                                        }
                                         {
                                             let label = ui.text(level).text_size(12)
                                                 .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));

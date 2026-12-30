@@ -1272,9 +1272,6 @@ impl App for Shell {
         // translateX 0.2s ease (compact overlay). Cap dt so a sleeping
         // frame does not jump the animation.
         let adt = dt.clamp(0.0, 1.0 / 60.0);
-        if self.right_panel_open && self.file_tabs.is_empty() {
-            self.right_panel_open = false;
-        }
         let rp_target = if self.right_panel_open { 1.0 } else { 0.0 };
         if self.right_panel_expanded && self.right_panel_open {
             self.right_panel_anim = 1.0;

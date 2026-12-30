@@ -784,6 +784,19 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
         None => ("（未配置 MCP）".to_string(), String::new(), String::new(), false, false),
     };
     ui.column().w_fill().gap(16).children(|ui| {
+        // MCP_CATALOGS (mcp_add_server translation): discovery links row.
+        ui.row().w_fill().gap(8).items_center().children(|ui| {
+            ui.text("发现服务器：").text_size(11).text_color(c(theme::DIM()));
+            for (url, label) in super::mcp_add_server::MCP_CATALOGS {
+                let (_, r) = ui.row().px(6).py(2).rounded(4).hover(|s| s.bg(c(theme::HOVER())))
+                    .children_with_response(|ui| {
+                        ui.text(label).text_size(11).text_color(c(theme::ACCENT()));
+                    });
+                crate::ui::ptr(ui, &r);
+                crate::ui::tooltip(ui, &r, url);
+                if r.clicked() { let _ = std::process::Command::new("xdg-open").arg(url).spawn(); }
+            }
+        });
         ui.column().w_fill().gap(9).children(|ui| {
             // Header to first grid row gap 16 (rows gap 9): mb7 + gap9.
             let (_, dh) = ui.row().w_fill().h(28).mb(7).gap(12).items_center().children_with_response(|ui| {

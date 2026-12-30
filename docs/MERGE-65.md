@@ -20,3 +20,5 @@
   剩余 bulk/provider 开关写回规则待 enabledModels 写路径统一时接。
 - [x] sidebar_menu.rs — DEFAULT_MENU_WIDTH 208 接 ui::menu_panel。
   MENU_MARGIN/ANCHOR_GAP/SWALLOW_CLICK_MS 待菜单定位统一时接。
+- [x] mcp_add_server.rs — MCP_CATALOGS 五个发现链接接 MCP 详情。
+  粘贴导入解析待 add pane 扩建时接。

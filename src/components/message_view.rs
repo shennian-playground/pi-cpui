@@ -4379,7 +4379,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
         if duration_ms > 0 {
             parts.push((None, format!("\u{b7} {}", format_turn_duration(duration_ms as f64))));
         }
-        ui.row().w_fill().mt(4).gap(8).items_center().children(|ui| {
+        ui.row().w_fill().h(22).mt(4).gap(8).items_center().children(|ui| {
             if !parts.is_empty() {
                 ui.row().gap(7).items_center().children(|ui| {
                     for (icon, part) in &parts {
@@ -4392,7 +4392,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                     }
                 });
             }
-            if !text.trim().is_empty() && bubble_hovered {
+            if !text.trim().is_empty() {
                 // MessageCopyButton: icon 11 + label, h22 px8 gap4 r5,
                 // dim, accent on hover/copied (1500ms).
                 thread_local! {
@@ -4406,14 +4406,16 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                 let (_, resp) = ui.row().h(22).px(8).gap(4).items_center().rounded(5)
                     .hover(|st| st.bg(c(theme::HOVER())))
                     .children_with_response(|ui| {
-                        crate::icons::draw(ui, if copied { crate::icons::WebIcon::Check } else { crate::icons::WebIcon::Copy }, 11.0,
-                            c(if copied { theme::ACCENT() } else { theme::DIM() }));
-                        ui.text(if copied { "已复制" } else { "复制" }).text_size(11)
-                            .text_color(c(if copied { theme::ACCENT() } else { theme::DIM() }));
+                        let fg = if !bubble_hovered { cpui::Color::hex(0).alpha(0.0) }
+                            else { c(if copied { theme::ACCENT() } else { theme::DIM() }) };
+                        crate::icons::draw(ui, if copied { crate::icons::WebIcon::Check } else { crate::icons::WebIcon::Copy }, 11.0, fg);
+                        ui.text(if copied { "已复制" } else { "复制" }).text_size(11).text_color(fg);
                     });
-                crate::components::settings_pages::ptr(ui, &resp);
-                ui.tooltip(&resp, "复制消息".to_string());
-                if resp.clicked() {
+                if bubble_hovered {
+                    crate::components::settings_pages::ptr(ui, &resp);
+                    ui.tooltip(&resp, "复制消息".to_string());
+                }
+                if bubble_hovered && resp.clicked() {
                     use std::io::Write;
                     if let Ok(mut child) = std::process::Command::new("xclip")
                         .args(["-selection", "clipboard"])

@@ -118,6 +118,136 @@ pub fn icon_button(ui: &mut Ui<'_>, icon: WebIcon, size: i32,
         .children_with_response(|ui| {
             icons::draw(ui, icon, icon_size, c(color));
         });
-    crate::components::settings_pages::ptr(ui, &resp);
+    ptr(ui, &resp);
     resp.clicked()
 }
+
+pub fn scope_tag(ui: &mut Ui<'_>, label: &str, project: bool) {
+    let (bg, fg) = if project {
+        (0x2b2c3d, 0x5659c8)
+    } else {
+        (0x262626, theme::DIM())
+    };
+    ui.row().px(5).py(1).rounded(3).bg(c(bg)).children(|ui| {
+        ui.text(label).text_size(10).text_color(c(fg));
+    });
+}
+
+pub fn status_dot(ui: &mut Ui<'_>, active: bool) {
+    ui.row().w(7).h(7).rounded(4)
+        .bg(c(if active { theme::ACCENT() } else { theme::DIM() }))
+        .children(|_| {});
+}
+
+
+/// Previous-frame hover key: CPUI hover Style has no text color, so
+/// color-only hovers (web: tab/button/close MUTED->TEXT) read last
+/// frame's hovered element. One frame lag, invisible in practice.
+static HOVER_KEY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+pub fn hover_is(key: &str) -> bool {
+    HOVER_KEY.lock().map(|g| g.as_deref() == Some(key)).unwrap_or(false)
+}
+pub fn set_hover(key: &str, hovered: bool) {
+    if let Ok(mut g) = HOVER_KEY.lock() {
+        if hovered { *g = Some(key.to_string()); }
+        else if g.as_deref() == Some(key) { *g = None; }
+    }
+}
+
+/// Web cursor:pointer on every clickable (probe 2026-12-27: tabs,
+/// sidebar items, switches, buttons, theme tiles, language rows...).
+pub fn ptr(ui: &mut Ui<'_>, resp: &cpui::Response) {
+    if resp.hovered() { ui.set_cursor(cpui::CursorIcon::Pointer); }
+}
+pub fn txt(ui: &mut Ui<'_>, resp: &cpui::Response) {
+    if resp.hovered() { ui.set_cursor(cpui::CursorIcon::Text); }
+}
+/// Clickable switch; returns true when clicked this frame.
+pub fn toggle_switch(ui: &mut Ui<'_>, on: bool) -> bool {
+    let (_, resp) = ui.stack().w(32).h(18).children_with_response(|ui| {
+        if on { checked_switch(ui); } else { unchecked_switch(ui); }
+    });
+    set_hover("switch", resp.hovered());
+    ptr(ui, &resp); resp.clicked()
+}
+
+pub fn unchecked_switch(ui: &mut Ui<'_>) {
+    ui.stack().w(32).h(18).children(|ui| {
+        // Web .config-switch:hover border BORDER->MUTED (probe 2026-12-27).
+        // No .hover() here: a hover-styled child swallows the parent
+        // stack's click (headless test: switch stuck after first toggle).
+        let border = if hover_is("switch") { theme::MUTED() } else { theme::BORDER() };
+        ui.row().w(32).h(18).rounded(9)
+            .border(1, c(border)).bg(c(theme::SELECTED())).children(|_| {});
+        ui.row().absolute().left(3).top(3).w(12).h(12)
+            .rounded(6).bg(c(theme::MUTED())).children(|_| {});
+    });
+}
+
+pub fn checked_switch(ui: &mut Ui<'_>) {
+    ui.stack().w(32).h(18).children(|ui| {
+        ui.row().w(32).h(18).rounded(9)
+            .border(1, c(theme::ACCENT())).bg(c(theme::ACCENT())).children(|_| {});
+        ui.row().absolute().left(17).top(3).w(12).h(12)
+            .rounded(6).bg(c(theme::BG())).children(|_| {});
+    });
+}
+
+
+pub fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) -> bool {
+    let (_, resp) = ui.row().gap(6).min_h(18).items_center().children_with_response(|ui| {
+        // Native input[type=checkbox] with accent-color: var(--accent):
+        // checked fill is the theme accent (light blue #a4c2f4 in dark),
+        // with a dark check mark; 13x13 box, label 12px/1.5.
+        ui.row().w(13).h(13).rounded(2)
+            .border(1, c(if checked { theme::ACCENT() } else { theme::BORDER() }))
+            .bg(c(if checked { theme::ACCENT() } else { theme::BG() }))
+            .items_center().justify_center()
+            .children(|ui| {
+                if checked {
+                    crate::icons::draw(ui, crate::icons::WebIcon::Check, 9.0, c(theme::BG()));
+                }
+            });
+        ui.text(label).text_size(12).line_height(18).text_color(c(theme::MUTED()));
+    });
+    ptr(ui, &resp); resp.clicked()
+}
+
+/// settings.css .config-button small/default (h28 px10 fs11 / h32 px14 fs12),
+/// radius 5, 1px border. secondary / danger / primary variants.
+pub fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool, min_w: i32) -> bool {
+    let (h, px, fs) = if small { (28, 10, 11) } else { (32, 14, 12) };
+    let (border, bg, fg) = match kind {
+        1 => (0x642929u32, 0x271d1d, theme::DANGER()),
+        2 => (theme::ACCENT(), theme::ACCENT(), 0x182234),
+        _ => (theme::BORDER(), theme::PANEL(),
+              if hover_is(label) { theme::TEXT() } else { theme::MUTED() }),
+    };
+    let row = ui
+        .row()
+        .h(h)
+        .px(px)
+        .rounded(5)
+        .border(1, c(border))
+        .bg(c(bg))
+        .items_center()
+        .justify_center()
+        .hover(|s| if kind == 1 {
+            // Web danger hover: bg alpha .06->.12, border .35->.5 over PANEL.
+            s.bg(c(0x3c2828)).border(1, c(0x893434))
+        } else {
+            s.bg(c(if kind == 2 { 0x1d4ed8 } else { theme::HOVER() }))
+        });
+    let row = if min_w > 0 { row.min_w(min_w) } else { row };
+    let (_, resp) = row.children_with_response(|ui| {
+        if kind == 2 {
+            ui.text(label).text_size(fs).font_semibold().text_color(c(fg));
+        } else {
+            ui.text(label).text_size(fs).text_color(c(fg));
+        }
+    });
+    set_hover(label, resp.hovered());
+    ptr(ui, &resp);
+    resp.clicked()
+}
+

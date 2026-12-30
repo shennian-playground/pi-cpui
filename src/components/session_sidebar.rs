@@ -614,7 +614,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .text_color(c(theme::MUTED()));
                                 }
                             });
-                        crate::components::settings_pages::ptr(ui, &item);
+                        crate::ui::ptr(ui, &item);
                         if item.clicked() {
                             shell.select_session(path);
                         }
@@ -710,7 +710,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .children_with_response(|ui| {
                                     crate::icons::draw(ui, crate::icons::WebIcon::Plus, 16.0, c(theme::DIM()));
                                 });
-                            crate::components::settings_pages::ptr(ui, &plus);
+                            crate::ui::ptr(ui, &plus);
                             ui.tooltip(&plus, format!("在 {} 新建会话", group.name));
                             if plus.clicked() && !group.cwd.is_empty() {
                                 shell.group_menu = None;
@@ -721,7 +721,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .children_with_response(|ui| {
                                     crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 13.0, c(theme::DIM()));
                                 });
-                            crate::components::settings_pages::ptr(ui, &more);
+                            crate::ui::ptr(ui, &more);
                             ui.tooltip(&more, format!("{} 的操作", group.name));
                             if more.clicked() {
                                 shell.group_menu = if shell.group_menu.as_deref() == Some(&group.name) { None } else { Some(group.name.clone()) };
@@ -730,7 +730,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                     header
                         }).1;
-                    crate::components::settings_pages::ptr(ui, &header); if header.clicked() || header_clicked {
+                    crate::ui::ptr(ui, &header); if header.clicked() || header_clicked {
                         shell.group_expansion.insert(group.name.clone(), !expanded); shell.persist_group_expansion();
                     }
                     if shell.group_menu.as_deref() == Some(&group.name) {
@@ -747,7 +747,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .children_with_response(|ui| {
                                             ui.text(label).text_size(12).text_color(c(theme::TEXT()));
                                         });
-                                    crate::components::settings_pages::ptr(ui, &item);
+                                    crate::ui::ptr(ui, &item);
                                     if item.clicked() {
                                         shell.group_menu = None;
                                         match action {
@@ -889,17 +889,17 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         if shell.row_menu_path.as_deref() == Some(&row.path)
                                             && !row.path.is_empty()
                                         {
-                                            let __r = ui.button("置顶").ghost().small().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
+                                            let __r = ui.button("置顶").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
                                                 let path = row.path.clone();
                                                 shell.pin_session(&path);
                                                 shell.row_menu_path = None;
                                             }
-                                            let __r = ui.button("归档").ghost().small().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
+                                            let __r = ui.button("归档").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
                                                 let path = row.path.clone();
                                                 shell.archive_session(&path);
                                                 shell.row_menu_path = None;
                                             }
-                                            let __r = ui.button(if row.unread { "已读" } else { "未读" }).ghost().small().response(); crate::components::settings_pages::ptr(ui, &__r); if __r.clicked() {
+                                            let __r = ui.button(if row.unread { "已读" } else { "未读" }).ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
                                                 if row.unread {
                                                     crate::lib::running_poll::clear_unread(&row.path);
                                                 } else {
@@ -964,7 +964,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                         .children_with_response(|ui| {
                                                             crate::icons::draw(ui, crate::icons::WebIcon::Archive, 14.0, c(theme::DIM()));
                                                         });
-                                                    crate::components::settings_pages::ptr(ui, &aresp);
+                                                    crate::ui::ptr(ui, &aresp);
                                                     if aresp.clicked() {
                                                         let path = row.path.clone();
                                                         shell.archive_session(&path);
@@ -975,7 +975,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                     .children_with_response(|ui| {
                                                         crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 14.0, c(theme::DIM()));
                                                     });
-                                                crate::components::settings_pages::ptr(ui, &mresp);
+                                                crate::ui::ptr(ui, &mresp);
                                                 if mresp.clicked() {
                                                     shell.row_menu_path = Some(row.path.clone());
                                                 }
@@ -1005,7 +1005,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 HOVERED_ROW.with(|h| h.borrow_mut().clear());
                             }
                         }
-                        crate::geom::record_first("session_row", response.rect()); crate::components::settings_pages::ptr(ui, &response); if (response.clicked() || row_response.map(|r| r.clicked()).unwrap_or(false)) && !row.path.is_empty() {
+                        crate::geom::record_first("session_row", response.rect()); crate::ui::ptr(ui, &response); if (response.clicked() || row_response.map(|r| r.clicked()).unwrap_or(false)) && !row.path.is_empty() {
                             let path = row.path.clone();
                             shell.select_session(&path);
                         }
@@ -1026,7 +1026,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .text_size(12)
                                     .text_color(c(theme::DIM()));
                             });
-                        crate::geom::record_first("show_more", more.rect()); crate::components::settings_pages::ptr(ui, &more); if more.clicked() {
+                        crate::geom::record_first("show_more", more.rect()); crate::ui::ptr(ui, &more); if more.clicked() {
                             *shell.more_shown.entry(group.name.clone()).or_default() += 20;
                         }
                     }
@@ -1038,7 +1038,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .children_with_response(|ui| {
                                 ui.text("收起").text_size(12).text_color(c(theme::DIM()));
                             });
-                        crate::components::settings_pages::ptr(ui, &less);
+                        crate::ui::ptr(ui, &less);
                         if less.clicked() {
                             shell.more_shown.remove(&group.name);
                         }
@@ -1064,7 +1064,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         crate::icons::draw(ui, crate::icons::WebIcon::FolderOpen, 12.0, c(theme::DIM()));
                         ui.text("打开其他项目…").text_size(12).text_color(c(theme::DIM()));
                     });
-                crate::geom::record_first("open_project", open.rect()); crate::components::settings_pages::ptr(ui, &open);
+                crate::geom::record_first("open_project", open.rect()); crate::ui::ptr(ui, &open);
                 if open.clicked() {
                     shell.toggle_sidebar_panel("项目");
                 }
@@ -1093,7 +1093,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.spacer();
                             crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 10.0, c(theme::DIM()));
                         });
-                    crate::geom::record_first("archived_row", archived.rect()); crate::components::settings_pages::ptr(ui, &archived); if archived.clicked() {
+                    crate::geom::record_first("archived_row", archived.rect()); crate::ui::ptr(ui, &archived); if archived.clicked() {
                         shell.toggle_sidebar_panel("归档");
                     }
                     if shell.sidebar_panel == Some("归档") {
@@ -1160,7 +1160,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 .children_with_response(|ui| {
                                                     ui.text(label).text_size(12).text_color(c(theme::TEXT()));
                                                 });
-                                            crate::components::settings_pages::ptr(ui, &mi);
+                                            crate::ui::ptr(ui, &mi);
                                             if mi.clicked() {
                                                 shell.archived_menu = None;
                                                 match action {
@@ -1181,7 +1181,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         }
                                     });
                             }
-                            crate::components::settings_pages::ptr(ui, &item); if item.clicked() {
+                            crate::ui::ptr(ui, &item); if item.clicked() {
                                 shell.unarchive_session(&path);
                             }
                         }
@@ -1270,7 +1270,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .text_color(c(theme::MUTED()));
                             }
                         });
-                    crate::components::settings_pages::ptr(ui, &toggle); if toggle.clicked() {
+                    crate::ui::ptr(ui, &toggle); if toggle.clicked() {
                         let next = !shell.files_collapsed;
                         shell.set_files_collapsed(next);
                     }
@@ -1330,7 +1330,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 ui.tooltip(&key, tip);
                             }
                             if icon == crate::icons::WebIcon::Upload { upload_key = Some(key); }
-                            if !disabled { crate::components::settings_pages::ptr(ui, &key); }
+                            if !disabled { crate::ui::ptr(ui, &key); }
                             if key.clicked() && !disabled {
                                 match icon {
                                     // Web opens a right-panel terminal tab
@@ -1395,7 +1395,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.spacer();
                         ui.text("×").text_size(12).text_color(c(theme::DIM()));
                     });
-                    crate::components::settings_pages::ptr(ui, &nresp);
+                    crate::ui::ptr(ui, &nresp);
                     if nresp.clicked() { shell.file_notice.clear(); }
                 }
                 crate::geom::record("files_section", fs_resp.rect());
@@ -1442,7 +1442,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             .children_with_response(|ui| {
                                                 ui.text("×").text_size(12).text_color(c(theme::DIM()));
                                             });
-                                        crate::components::settings_pages::ptr(ui, &xresp);
+                                        crate::ui::ptr(ui, &xresp);
                                         if xresp.clicked() { shell.file_search.clear(); }
                                     }
                                 });
@@ -1473,7 +1473,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .children_with_response(|ui| {
                                         ui.text(if shell.changes_tree { "列表" } else { "树" }).text_size(11).text_color(c(theme::DIM()));
                                     });
-                                crate::components::settings_pages::ptr(ui, &tresp);
+                                crate::ui::ptr(ui, &tresp);
                                 if tresp.clicked() { shell.changes_tree = !shell.changes_tree; }
                             });
                             for (rel, code) in change_rows.iter() {
@@ -1490,7 +1490,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         ui.spacer();
                                         ui.text(code).text_size(11).mono().text_color(c(code_color));
                                     });
-                                crate::components::settings_pages::ptr(ui, &crow);
+                                crate::ui::ptr(ui, &crow);
                                 if crow.clicked() {
                                     // Changes rows open with modeHint "diff"
                                     // (FileExplorer onOpenFile).
@@ -1516,7 +1516,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         crate::components::file_icons::draw_file_icon(ui, rel, 14.0);
                                         ui.text(rel).text_size(12).truncate().text_color(c(theme::TEXT()));
                                     });
-                                crate::components::settings_pages::ptr(ui, &rresp);
+                                crate::ui::ptr(ui, &rresp);
                                 if rresp.clicked() {
                                     let cwd = shell.files_cwd();
                                     let mut acc = cwd.clone();
@@ -1686,7 +1686,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 ui.text("@").text_size(13).text_color(c(theme::DIM()));
                                             });
                                         ui.tooltip(&aresp, "将路径插入聊天");
-                                        crate::components::settings_pages::ptr(ui, &aresp);
+                                        crate::ui::ptr(ui, &aresp);
                                         if aresp.clicked() {
                                             shell.input.push_str(&format!("@{full} "));
                                         }
@@ -1696,13 +1696,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 14.0, c(theme::DIM()));
                                             });
                                         ui.tooltip(&mresp, "更多操作");
-                                        crate::components::settings_pages::ptr(ui, &mresp);
+                                        crate::ui::ptr(ui, &mresp);
                                         if inner_resp.hovered() { file_menu_trigger = Some((mresp, full.clone(), *is_dir, name.clone())); }
                                     });
                             }
                             });
                             let fresp = fresp.1;
-                            crate::components::settings_pages::ptr(ui, &fresp);
+                            crate::ui::ptr(ui, &fresp);
                             if (fresp.clicked() || row_clicked) && *is_dir {
                                 if let Some(i) = shell.expanded_dirs.iter().position(|x| x == full) { shell.expanded_dirs.remove(i); } else { shell.expanded_dirs.push(full.clone()); }
                             } else if fresp.clicked() || row_clicked {
@@ -1780,7 +1780,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.text(label).text_size(12).text_color(c(theme::MUTED()));
                         });
                     ui.tooltip(&key, label);
-                    crate::components::settings_pages::ptr(ui, &key); if key.clicked() {
+                    crate::ui::ptr(ui, &key); if key.clicked() {
                         shell.toggle_sidebar_panel(panel);
                     }
                 }

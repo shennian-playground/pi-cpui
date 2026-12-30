@@ -4,45 +4,8 @@
 use cpui::Ui;
 use crate::app::Shell;
 use crate::theme::{self, c};
+use crate::ui::config_button;
 
-
-/// settings.css .config-button small/default (h28 px10 fs11 / h32 px14 fs12),
-/// radius 5, 1px border. secondary / danger / primary variants.
-pub(crate) fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool, min_w: i32) -> bool {
-    let (h, px, fs) = if small { (28, 10, 11) } else { (32, 14, 12) };
-    let (border, bg, fg) = match kind {
-        1 => (0x642929u32, 0x271d1d, theme::DANGER()),
-        2 => (theme::ACCENT(), theme::ACCENT(), 0x182234),
-        _ => (theme::BORDER(), theme::PANEL(),
-              if crate::components::settings_pages::hover_is(label) { theme::TEXT() } else { theme::MUTED() }),
-    };
-    let row = ui
-        .row()
-        .h(h)
-        .px(px)
-        .rounded(5)
-        .border(1, c(border))
-        .bg(c(bg))
-        .items_center()
-        .justify_center()
-        .hover(|s| if kind == 1 {
-            // Web danger hover: bg alpha .06->.12, border .35->.5 over PANEL.
-            s.bg(c(0x3c2828)).border(1, c(0x893434))
-        } else {
-            s.bg(c(if kind == 2 { 0x1d4ed8 } else { theme::HOVER() }))
-        });
-    let row = if min_w > 0 { row.min_w(min_w) } else { row };
-    let (_, resp) = row.children_with_response(|ui| {
-        if kind == 2 {
-            ui.text(label).text_size(fs).font_semibold().text_color(c(fg));
-        } else {
-            ui.text(label).text_size(fs).text_color(c(fg));
-        }
-    });
-    crate::components::settings_pages::set_hover(label, resp.hovered());
-    crate::components::settings_pages::ptr(ui, &resp);
-    resp.clicked()
-}
 
 /// enabledModels patterns from ~/.pi/agent/settings.json (pi-web
 /// EnabledModelsBanner: enabledTotal/availableTotal over runtime models;
@@ -174,11 +137,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             .items_center().justify_center().rounded(5)
                             .hover(|s| s.bg(c(theme::HOVER())))
                             .children_with_response(|ui| {
-                                ui.text("×").text_size(24).text_color(c(if crate::components::settings_pages::hover_is("close") { theme::TEXT() } else { theme::MUTED() }));
+                                ui.text("×").text_size(24).text_color(c(if crate::ui::hover_is("close") { theme::TEXT() } else { theme::MUTED() }));
                             });
                         crate::geom::record("close", close.rect());
-                        crate::components::settings_pages::set_hover("close", close.hovered());
-                        crate::components::settings_pages::ptr(ui, &close);
+                        crate::ui::set_hover("close", close.hovered());
+                        crate::ui::ptr(ui, &close);
                         if close.clicked() {
                             shell.sidebar_panel = Some("文件");
                         }
@@ -197,7 +160,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             ] {
                                 let active = tab == section || (section == "设置" && tab == "常规");
                                 // Web tab hover: color MUTED->TEXT, no bg (probe).
-                                let lit = active || crate::components::settings_pages::hover_is(&format!("tab:{tab}"));
+                                let lit = active || crate::ui::hover_is(&format!("tab:{tab}"));
                                 let (_, tab_resp) = ui.stack().w(96).h(50).children_with_response(|ui| {
                                     ui.row().w(96).h(50).gap(5).items_center().justify_center()
                                         .children(|ui| {
@@ -211,8 +174,8 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             .bg(c(theme::ACCENT())).children(|_| {});
                                     }
                                 });
-                                if tab_resp.hovered() != lit && !active { ui.request_repaint(); } crate::components::settings_pages::set_hover(&format!("tab:{tab}"), tab_resp.hovered());
-                                crate::components::settings_pages::ptr(ui, &tab_resp);
+                                if tab_resp.hovered() != lit && !active { ui.request_repaint(); } crate::ui::set_hover(&format!("tab:{tab}"), tab_resp.hovered());
+                                crate::ui::ptr(ui, &tab_resp);
                                 if tab_resp.clicked() {
                                     shell.sidebar_panel = Some(match tab {
                                         "常规" => "设置",
@@ -233,11 +196,11 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                             .hover(|s| s.bg(c(theme::HOVER())))
                             .children_with_response(|ui| {
                                 ui.text("×").text_size(20).text_color(c(
-                                    if crate::components::settings_pages::hover_is("close") { theme::TEXT() } else { theme::MUTED() }));
+                                    if crate::ui::hover_is("close") { theme::TEXT() } else { theme::MUTED() }));
                             });
                         crate::geom::record("close", close.rect());
-                        crate::components::settings_pages::set_hover("close", close.hovered());
-                        crate::components::settings_pages::ptr(ui, &close);
+                        crate::ui::set_hover("close", close.hovered());
+                        crate::ui::ptr(ui, &close);
                         if close.clicked() {
                             shell.sidebar_panel = Some("文件");
                         }
@@ -265,7 +228,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     ui.spacer();
                                     crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 16.0, c(theme::DIM()));
                                 });
-                            crate::components::settings_pages::ptr(ui, &resp);
+                            crate::ui::ptr(ui, &resp);
                             if resp.clicked() { shell.sidebar_panel = Some(tab); }
                         }
                     });
@@ -502,7 +465,7 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                                 }
                                             });
                                         crate::geom::record_first("cfg_sidebar_item", presp.rect());
-                                        crate::components::settings_pages::ptr(ui, &presp);
+                                        crate::ui::ptr(ui, &presp);
                                         if presp.clicked() {
                                             shell.cfg.selected.insert("provider", pidx);
                                             shell.cfg.texts.remove("model:selected");
@@ -542,7 +505,7 @@ ui.column().w(13).h(13).rounded(3)
                                                     }
                                                 });
                                             crate::geom::record_first("cfg_model_row", mresp.rect());
-                                            crate::components::settings_pages::ptr(ui, &mresp);
+                                            crate::ui::ptr(ui, &mresp);
                                             if mresp.clicked() && shell.cfg.toggle("model:multi", false) {
                                                 let key = format!("model:check:{provider}/{id}");
                                                 shell.cfg.flip(&key, false);
@@ -567,7 +530,7 @@ ui.column().w(13).h(13).rounded(3)
                                                 .children_with_response(|ui| {
                                                     ui.text("+ 模型").text_size(row_fs).text_color(c(theme::DIM()));
                                                 });
-                                            crate::components::settings_pages::ptr(ui, &addresp);
+                                            crate::ui::ptr(ui, &addresp);
                                             if addresp.clicked() {
                                                 shell.cfg.notice = crate::components::settings_save::add_model(&mut shell.cfg, provider);
                                             }
@@ -576,7 +539,7 @@ ui.column().w(13).h(13).rounded(3)
                                                 .children_with_response(|ui| {
                                                     ui.text("A–Z").text_size(if phone { 12 } else { 10 }).text_color(c(theme::DIM()));
                                                 });
-                                            crate::components::settings_pages::ptr(ui, &sortresp);
+                                            crate::ui::ptr(ui, &sortresp);
                                             if sortresp.clicked() {
                                                 shell.cfg.notice = crate::components::settings_save::sort_models(provider);
                                             }
@@ -587,7 +550,7 @@ ui.column().w(13).h(13).rounded(3)
                                                     ui.text(if multi { "完成" } else { "选择" }).text_size(if phone { 12 } else { 10 })
                                                         .text_color(c(if multi { theme::ACCENT() } else { theme::DIM() }));
                                                 });
-                                            crate::components::settings_pages::ptr(ui, &selresp);
+                                            crate::ui::ptr(ui, &selresp);
                                             if selresp.clicked() {
                                                 shell.cfg.flip("model:multi", false);
                                             }
@@ -607,7 +570,7 @@ ui.column().w(13).h(13).rounded(3)
                                                     ui.text(&format!("删除所选 {} 个模型", checked.len()))
                                                         .text_size(11).text_color(c(0xe06c6c));
                                                 });
-                                            crate::components::settings_pages::ptr(ui, &delresp);
+                                            crate::ui::ptr(ui, &delresp);
                                             if delresp.clicked() {
                                                 let mut by_provider: std::collections::HashMap<String, Vec<String>> = Default::default();
                                                 for (prov, id) in &checked {
@@ -630,7 +593,7 @@ ui.column().w(13).h(13).rounded(3)
                             let act_label = crate::components::settings_pages::list_action_label(section);
                             ui.row().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
                             ui.row().w_fill().px(6).py(8).children(|ui| {
-                                let lit = crate::components::settings_pages::hover_is("list-action");
+                                let lit = crate::ui::hover_is("list-action");
                                 let fg = if lit { theme::MUTED() } else { theme::DIM() };
                                 let (_, aresp) = ui.row().w_fill().h(act_h).px(8).gap(6)
                                     .items_center().rounded(5)
@@ -639,8 +602,8 @@ ui.column().w(13).h(13).rounded(3)
                                         crate::icons::draw(ui, crate::icons::WebIcon::Plus, 13.0, c(fg));
                                         ui.text(act_label).text_size(if phone { 14 } else { 12 }).text_color(c(fg));
                                     });
-                                crate::components::settings_pages::set_hover("list-action", aresp.hovered());
-                                crate::components::settings_pages::ptr(ui, &aresp);
+                                crate::ui::set_hover("list-action", aresp.hovered());
+                                crate::ui::ptr(ui, &aresp);
                                 if aresp.clicked() {
                                     shell.cfg.notice = crate::components::settings_pages::list_action(section, &mut shell.cfg);
                                 }
@@ -669,7 +632,7 @@ ui.column().w(13).h(13).rounded(3)
                                             // config-switch: 32x18 radius9 border accent,
                                             // knob 12x12 left16+1 top2+1 bg var(--bg).
                                             let key = "model:provider:enabled";
-                                            if crate::components::settings_pages::toggle_switch(
+                                            if crate::ui::toggle_switch(
                                                 ui, shell.cfg.toggle(key, true)) {
                                                 shell.cfg.flip(key, true);
                                             }
@@ -766,7 +729,7 @@ ui.column().w(13).h(13).rounded(3)
                                             let (_, xresp) = ui.row().w(28).h(28).items_center().justify_center().rounded(5).hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
                                                 ui.text("✕").text_size(11).text_color(c(theme::MUTED()));
                                             });
-                                            crate::components::settings_pages::ptr(ui, &xresp);
+                                            crate::ui::ptr(ui, &xresp);
                                             if xresp.clicked() {
                                                 shell.cfg.values.insert("model:headers", (nheaders - 1) as f32);
                                             }
@@ -780,7 +743,7 @@ ui.column().w(13).h(13).rounded(3)
                                             .children_with_response(|ui| {
                                                 ui.text("+ 添加 Header").text_size(11).text_color(c(theme::MUTED()));
                                             });
-                                        crate::components::settings_pages::ptr(ui, &hresp);
+                                        crate::ui::ptr(ui, &hresp);
                                         if hresp.clicked() {
                                             shell.cfg.values.insert("model:headers", (nheaders + 1) as f32);
                                         }
@@ -799,7 +762,7 @@ ui.column().w(13).h(13).rounded(3)
                                             .children_with_response(|ui| {
                                                 ui.text("导入模型…").text_size(11).text_color(c(theme::MUTED()));
                                             });
-                                        crate::components::settings_pages::ptr(ui, &iresp);
+                                        crate::ui::ptr(ui, &iresp);
                                         if iresp.clicked() {
                                             let base = shell.cfg.texts.get(&format!("model:provider:{}:Base URL", field_values[0].1)).cloned().unwrap_or_default();
                                             shell.cfg.notice = crate::components::settings_pages::fetch_models_into(&mut shell.cfg, &base);
@@ -815,7 +778,7 @@ ui.column().w(13).h(13).rounded(3)
                                             let added = existing.iter().any(|e| e == id);
                                             let key = format!("import:{id}");
                                             let label = if added { format!("{id}（已添加）") } else { id.to_string() };
-                                            if crate::components::settings_pages::checkbox_row(ui, &label, shell.cfg.toggle(&key, false)) && !added {
+                                            if crate::ui::checkbox_row(ui, &label, shell.cfg.toggle(&key, false)) && !added {
                                                 shell.cfg.flip(&key, false);
                                             }
                                         }
@@ -826,7 +789,7 @@ ui.column().w(13).h(13).rounded(3)
                                                 .children_with_response(|ui| {
                                                     ui.text("添加所选模型").text_size(11).font_semibold().text_color(c(0x182234));
                                                 });
-                                            crate::components::settings_pages::ptr(ui, &aresp);
+                                            crate::ui::ptr(ui, &aresp);
                                             if aresp.clicked() {
                                                 shell.cfg.notice = crate::components::settings_pages::add_selected_models(&shell.cfg);
                                             }
@@ -982,11 +945,11 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
         ui.column().w_fill().gap(0).children(|ui| {
             ui.text("能力").text_size(11).font_semibold().line_height(14.85).text_color(c(theme::DIM()));
             ui.row().mt(8).gap(20).min_h(18).items_center().children(|ui| {
-                if crate::components::settings_pages::checkbox_row(ui, "推理 / 思考", shell.cfg.toggle("model:sel:reasoning", false)) {
+                if crate::ui::checkbox_row(ui, "推理 / 思考", shell.cfg.toggle("model:sel:reasoning", false)) {
                     shell.cfg.flip("model:sel:reasoning", false);
                     ui.request_repaint();
                 }
-                if crate::components::settings_pages::checkbox_row(ui, "图片输入", shell.cfg.toggle("model:sel:image", false)) {
+                if crate::ui::checkbox_row(ui, "图片输入", shell.cfg.toggle("model:sel:image", false)) {
                     shell.cfg.flip("model:sel:image", false);
                     ui.request_repaint();
                 }
@@ -1003,7 +966,7 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                         ui.text(if editing { "完成" } else { "编辑价格" }).text_size(10)
                             .text_color(c(theme::ACCENT()));
                     });
-                crate::components::settings_pages::ptr(ui, &presp);
+                crate::ui::ptr(ui, &presp);
                 if presp.clicked() {
                     shell.cfg.flip("model:edit-price", false);
                     ui.request_repaint();
@@ -1068,7 +1031,7 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                                 16.0, c(theme::DIM()));
                         });
                     });
-                crate::components::settings_pages::ptr(ui, &btn);
+                crate::ui::ptr(ui, &btn);
                 if btn.clicked() {
                     shell.cfg.flip("model:advanced", false);
                     ui.request_repaint();
@@ -1106,7 +1069,7 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                                 let (_, xresp) = ui.row().w(28).h(28).items_center().justify_center().rounded(5).hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
                                     ui.text("✕").text_size(11).text_color(c(theme::MUTED()));
                                 });
-                                crate::components::settings_pages::ptr(ui, &xresp);
+                                crate::ui::ptr(ui, &xresp);
                                 if xresp.clicked() {
                                     shell.cfg.values.insert("model:headers", (nheaders - 1) as f32);
                                     ui.request_repaint();
@@ -1121,7 +1084,7 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                                 .children_with_response(|ui| {
                                     ui.text("+ 添加 Header").text_size(11).text_color(c(theme::MUTED()));
                                 });
-                            crate::components::settings_pages::ptr(ui, &hresp);
+                            crate::ui::ptr(ui, &hresp);
                             if hresp.clicked() {
                                 shell.cfg.values.insert("model:headers", (nheaders + 1) as f32);
                                 ui.request_repaint();
@@ -1173,7 +1136,7 @@ fn provider_usage_section(ui: &mut Ui<'_>, shell: &mut Shell, provider: &str) {
                 .children_with_response(|ui| {
                     crate::icons::draw(ui, crate::icons::WebIcon::Refresh, 14.0, c(theme::DIM()));
                 });
-            crate::components::settings_pages::ptr(ui, &resp);
+            crate::ui::ptr(ui, &resp);
             if resp.clicked() {
                 let base = std::env::var("PI_CPUI_WEB_URL")
                     .unwrap_or_else(|_| "http://127.0.0.1:30141".to_string());

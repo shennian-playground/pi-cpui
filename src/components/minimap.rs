@@ -122,7 +122,7 @@ pub fn minimap(
                         .bg(c(bg))
                         .border(1, c(border))
                         .children_with_response(|_| {});
-                    crate::components::settings_pages::ptr(ui, &resp);
+                    crate::ui::ptr(ui, &resp);
                     if resp.clicked() || (resp.pressed() && is_nearest) {
                         action = Some(MinimapAction::Jump(turn));
                     }
@@ -148,7 +148,7 @@ pub fn minimap(
                             c(if *locked { theme::AMBER() } else { theme::DIM() }),
                         );
                     });
-                crate::components::settings_pages::ptr(ui, &lock_resp);
+                crate::ui::ptr(ui, &lock_resp);
                 if lock_resp.clicked() {
                     *locked = !*locked;
                     if *locked {
@@ -197,7 +197,7 @@ pub fn minimap(
                                         .text_color(c(theme::DIM()));
                                         ui.spacer();
                                     });
-                                crate::components::settings_pages::ptr(ui, &resp);
+                                crate::ui::ptr(ui, &resp);
                                 if resp.clicked() {
                                     *clicked.borrow_mut() = Some(MinimapAction::Earlier);
                                 }
@@ -319,7 +319,7 @@ pub fn minimap(
                                         }
                                     });
                                 });
-                            crate::components::settings_pages::ptr(ui, &resp);
+                            crate::ui::ptr(ui, &resp);
                             if resp.clicked() {
                                 *clicked.borrow_mut() = Some(MinimapAction::Jump(idx));
                             }

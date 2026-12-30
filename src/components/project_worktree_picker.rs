@@ -673,7 +673,7 @@ pub fn render_classic_project_menu(
                     });
                 }
             });
-        crate::components::settings_pages::ptr(ui, &item);
+        crate::ui::ptr(ui, &item);
         ui.tooltip(&item, cwd.as_str());
         if item.clicked() {
             action = Some(ProjectMenuAction::Pick(cwd.to_string()));
@@ -696,7 +696,7 @@ pub fn render_classic_project_menu(
                 });
                 ui.text(label).text_size(11).truncate().text_color(theme::c(theme::MUTED()));
             });
-        crate::components::settings_pages::ptr(ui, &item);
+        crate::ui::ptr(ui, &item);
         if item.clicked() {
             action = Some(act);
         }
@@ -757,7 +757,7 @@ pub fn render_classic_worktree_menu(
                     ui.text(label).text_size(10).text_color(theme::c(theme::DIM()));
                 }
             });
-        crate::components::settings_pages::ptr(ui, &item);
+        crate::ui::ptr(ui, &item);
         ui.tooltip(&item, worktree.path.as_str());
         if item.clicked() && !checked {
             action = Some(WorktreeMenuAction::Pick(worktree.path.clone()));
@@ -773,7 +773,7 @@ pub fn render_classic_worktree_menu(
                 ui.text("新建 worktree…").text_size(11).truncate()
                     .text_color(theme::c(theme::MUTED()));
             });
-        crate::components::settings_pages::ptr(ui, &item);
+        crate::ui::ptr(ui, &item);
         if item.clicked() {
             action = Some(WorktreeMenuAction::NewWorktree);
         }
@@ -803,7 +803,7 @@ pub fn render_classic_worktree_menu(
                             .font_semibold()
                             .text_color(theme::c(if can_create { 0x182234 } else { theme::DIM() }));
                     });
-                crate::components::settings_pages::ptr(ui, &create_btn);
+                crate::ui::ptr(ui, &create_btn);
                 if create_btn.clicked() && can_create {
                     action = Some(WorktreeMenuAction::Create);
                 }
@@ -813,7 +813,7 @@ pub fn render_classic_worktree_menu(
                     .children_with_response(|ui| {
                         ui.text("取消").text_size(11).text_color(theme::c(theme::MUTED()));
                     });
-                crate::components::settings_pages::ptr(ui, &cancel_btn);
+                crate::ui::ptr(ui, &cancel_btn);
                 if cancel_btn.clicked() {
                     action = Some(WorktreeMenuAction::Cancel);
                 }

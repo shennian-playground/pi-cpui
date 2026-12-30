@@ -4,8 +4,9 @@
 
 use cpui::Ui;
 
-use crate::components::settings_dialog::config_button;
+use crate::ui::config_button;
 use crate::theme::{self, c};
+pub use crate::ui::{checkbox_row, checked_switch, hover_is, ptr, scope_tag, set_hover, status_dot, toggle_switch, txt, unchecked_switch};
 
 
 impl CfgState {
@@ -68,23 +69,6 @@ impl CfgState {
 }
 
 
-pub fn scope_tag(ui: &mut Ui<'_>, label: &str, project: bool) {
-    let (bg, fg) = if project {
-        (0x2b2c3d, 0x5659c8)
-    } else {
-        (0x262626, theme::DIM())
-    };
-    ui.row().px(5).py(1).rounded(3).bg(c(bg)).children(|ui| {
-        ui.text(label).text_size(10).text_color(c(fg));
-    });
-}
-
-pub fn status_dot(ui: &mut Ui<'_>, active: bool) {
-    ui.row().w(7).h(7).rounded(4)
-        .bg(c(if active { theme::ACCENT() } else { theme::DIM() }))
-        .children(|_| {});
-}
-
 /// Interactive settings state (behavior layer): per-section sidebar
 /// selection, switch/checkbox toggles, chosen theme tile name.
 /// MCP selection: 0 = codemode row, 1.. = servers (default 1, first server).
@@ -118,59 +102,6 @@ impl CfgState {
         let v = self.toggle(key, default);
         self.toggles.insert(key.to_string(), !v);
     }
-}
-
-/// Previous-frame hover key: CPUI hover Style has no text color, so
-/// color-only hovers (web: tab/button/close MUTED->TEXT) read last
-/// frame's hovered element. One frame lag, invisible in practice.
-static HOVER_KEY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-pub fn hover_is(key: &str) -> bool {
-    HOVER_KEY.lock().map(|g| g.as_deref() == Some(key)).unwrap_or(false)
-}
-pub fn set_hover(key: &str, hovered: bool) {
-    if let Ok(mut g) = HOVER_KEY.lock() {
-        if hovered { *g = Some(key.to_string()); }
-        else if g.as_deref() == Some(key) { *g = None; }
-    }
-}
-
-/// Web cursor:pointer on every clickable (probe 2026-12-27: tabs,
-/// sidebar items, switches, buttons, theme tiles, language rows...).
-pub fn ptr(ui: &mut Ui<'_>, resp: &cpui::Response) {
-    if resp.hovered() { ui.set_cursor(cpui::CursorIcon::Pointer); }
-}
-pub fn txt(ui: &mut Ui<'_>, resp: &cpui::Response) {
-    if resp.hovered() { ui.set_cursor(cpui::CursorIcon::Text); }
-}
-/// Clickable switch; returns true when clicked this frame.
-pub fn toggle_switch(ui: &mut Ui<'_>, on: bool) -> bool {
-    let (_, resp) = ui.stack().w(32).h(18).children_with_response(|ui| {
-        if on { checked_switch(ui); } else { unchecked_switch(ui); }
-    });
-    set_hover("switch", resp.hovered());
-    ptr(ui, &resp); resp.clicked()
-}
-
-pub fn unchecked_switch(ui: &mut Ui<'_>) {
-    ui.stack().w(32).h(18).children(|ui| {
-        // Web .config-switch:hover border BORDER->MUTED (probe 2026-12-27).
-        // No .hover() here: a hover-styled child swallows the parent
-        // stack's click (headless test: switch stuck after first toggle).
-        let border = if hover_is("switch") { theme::MUTED() } else { theme::BORDER() };
-        ui.row().w(32).h(18).rounded(9)
-            .border(1, c(border)).bg(c(theme::SELECTED())).children(|_| {});
-        ui.row().absolute().left(3).top(3).w(12).h(12)
-            .rounded(6).bg(c(theme::MUTED())).children(|_| {});
-    });
-}
-
-pub fn checked_switch(ui: &mut Ui<'_>) {
-    ui.stack().w(32).h(18).children(|ui| {
-        ui.row().w(32).h(18).rounded(9)
-            .border(1, c(theme::ACCENT())).bg(c(theme::ACCENT())).children(|_| {});
-        ui.row().absolute().left(17).top(3).w(12).h(12)
-            .rounded(6).bg(c(theme::BG())).children(|_| {});
-    });
 }
 
 fn field_label(ui: &mut Ui<'_>, label: &str) {
@@ -208,24 +139,7 @@ fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
     txt(ui, &resp);
 }
 
-pub fn checkbox_row(ui: &mut Ui<'_>, label: &str, checked: bool) -> bool {
-    let (_, resp) = ui.row().gap(6).min_h(18).items_center().children_with_response(|ui| {
-        // Native input[type=checkbox] with accent-color: var(--accent):
-        // checked fill is the theme accent (light blue #a4c2f4 in dark),
-        // with a dark check mark; 13x13 box, label 12px/1.5.
-        ui.row().w(13).h(13).rounded(2)
-            .border(1, c(if checked { theme::ACCENT() } else { theme::BORDER() }))
-            .bg(c(if checked { theme::ACCENT() } else { theme::BG() }))
-            .items_center().justify_center()
-            .children(|ui| {
-                if checked {
-                    crate::icons::draw(ui, crate::icons::WebIcon::Check, 9.0, c(theme::BG()));
-                }
-            });
-        ui.text(label).text_size(12).line_height(18).text_color(c(theme::MUTED()));
-    });
-    ptr(ui, &resp); resp.clicked()
-}
+
 
 fn group_label(ui: &mut Ui<'_>, label: &str) {
     ui.row().w_fill().h(21).px(8).items_center().gap(6).children(|ui| {

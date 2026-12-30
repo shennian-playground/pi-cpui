@@ -917,7 +917,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                             ui.text("×").text_size(20).line_height(20)
                                 .text_color(c(theme::MUTED()));
                         });
-                    crate::components::settings_pages::ptr(ui, &close);
+                    crate::ui::ptr(ui, &close);
                     ui.tooltip(&close, "关闭");
                     if close.clicked() { cancel = true; }
                 });
@@ -931,7 +931,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                         c(theme::MUTED()));
                 });
                 if can_up {
-                    crate::components::settings_pages::ptr(ui, &up);
+                    crate::ui::ptr(ui, &up);
                     ui.tooltip(&up, "转到上级目录");
                     if up.clicked() {
                         navigate = shell.dir_picker_parent.clone();
@@ -950,7 +950,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                     ui.text("转到").text_size(13).text_color(c(theme::MUTED()));
                 });
                 if !typed.is_empty() {
-                    crate::components::settings_pages::ptr(ui, &go);
+                    crate::ui::ptr(ui, &go);
                     ui.tooltip(&go, "转到目录");
                     if go.clicked() { navigate = Some(typed.clone()); }
                 }
@@ -975,7 +975,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                                 ui.text(name).text_size(11).mono().truncate()
                                     .text_color(c(theme::MUTED()));
                             });
-                        crate::components::settings_pages::ptr(ui, &entry);
+                        crate::ui::ptr(ui, &entry);
                         ui.tooltip(&entry, path.clone());
                         if entry.clicked() { navigate = Some(path); }
                     }
@@ -996,7 +996,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                     ui.text("新建目录").text_size(13).text_color(c(theme::MUTED()));
                 });
                 if can_create {
-                    crate::components::settings_pages::ptr(ui, &new_dir);
+                    crate::ui::ptr(ui, &new_dir);
                     if new_dir.clicked() {
                         shell.dir_picker_create_open = true;
                         shell.dir_picker_create_error = None;
@@ -1008,7 +1008,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                     .children_with_response(|ui| {
                         ui.text("取消").text_size(13).text_color(c(theme::MUTED()));
                     });
-                crate::components::settings_pages::ptr(ui, &cancel_btn);
+                crate::ui::ptr(ui, &cancel_btn);
                 if cancel_btn.clicked() { cancel = true; }
                 let (_, select_btn) = ui.row().px(16).py(6).items_center()
                     .rounded(6).bg(c(theme::ACCENT()))
@@ -1017,7 +1017,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                             .text_color(cpui::Color::hex(0x182234));
                     });
                 if can_select {
-                    crate::components::settings_pages::ptr(ui, &select_btn);
+                    crate::ui::ptr(ui, &select_btn);
                     ui.tooltip(&select_btn, if uncommitted {
                         format!("选择 {typed}")
                     } else {
@@ -1071,7 +1071,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                                     .text_color(cpui::Color::hex(0x182234));
                             });
                         if !shell.dir_picker_new_name.trim().is_empty() {
-                            crate::components::settings_pages::ptr(ui, &create_btn);
+                            crate::ui::ptr(ui, &create_btn);
                             if create_btn.clicked() { create = true; }
                         }
                         let (_, cancel_btn) = ui.row().w((dlg_w - 42) / 2).py(6)
@@ -1081,7 +1081,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
                                 ui.text("取消").text_size(13)
                                     .text_color(c(theme::MUTED()));
                             });
-                        crate::components::settings_pages::ptr(ui, &cancel_btn);
+                        crate::ui::ptr(ui, &cancel_btn);
                         if cancel_btn.clicked() { close_create = true; }
                     });
                 });

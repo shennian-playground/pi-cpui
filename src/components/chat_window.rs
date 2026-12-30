@@ -1983,7 +1983,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     });
                                     crate::geom::record("hero_project", proj_resp.rect());
                                     shell.hero_project_rect = (proj_resp.rect().x, proj_resp.rect().y);
-                                    crate::components::settings_pages::ptr(ui, &proj_resp);
+                                    crate::ui::ptr(ui, &proj_resp);
                                     ui.tooltip(&proj_resp, hero_cwd.clone());
                                     if proj_resp.clicked() {
                                         shell.hero_project_menu_open = !shell.hero_project_menu_open;
@@ -2011,7 +2011,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         });
                                         crate::geom::record("hero_worktree", wt_resp.rect());
                                         shell.hero_worktree_rect = (wt_resp.rect().x, wt_resp.rect().y);
-                                        crate::components::settings_pages::ptr(ui, &wt_resp);
+                                        crate::ui::ptr(ui, &wt_resp);
                                         ui.tooltip(&wt_resp, wt_title.clone());
                                         if wt_resp.clicked() {
                                             shell.hero_worktree_menu_open = !shell.hero_worktree_menu_open;
@@ -3544,7 +3544,7 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
                 ui.text(&label).text_size(11).truncate()
                     .text_color(c(if current { theme::TEXT() } else { theme::MUTED() }));
             });
-        crate::components::settings_pages::ptr(ui, &resp);
+        crate::ui::ptr(ui, &resp);
         resp.clicked()
     };
     ui.row().w_fill().h(34).px(8).gap(6).items_center()
@@ -3576,7 +3576,7 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
                         if locked { crate::icons::WebIcon::Lock } else { crate::icons::WebIcon::Unlock },
                         14.0, c(if locked { theme::ACCENT() } else { theme::DIM() }));
                 });
-            crate::components::settings_pages::ptr(ui, &lock_resp);
+            crate::ui::ptr(ui, &lock_resp);
             if lock_resp.clicked() {
                 shell.cfg.values.insert("agent-strip-locked", if locked { 0.0 } else { 1.0 });
             }
@@ -3674,7 +3674,7 @@ pub(crate) fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .children_with_response(|ui| {
                                 crate::icons::draw(ui, crate::icons::WebIcon::MessagePlus, 17.0, c(theme::MUTED()));
                             });
-                        crate::components::settings_pages::ptr(ui, &side_resp);
+                        crate::ui::ptr(ui, &side_resp);
                         if side_resp.clicked() {
                             // handleNewSideChat: fork into a side chat, open it.
                             if let Ok(path) = crate::lib::pi_rpc_events::create_side_session(&root_path.clone()) {
@@ -3772,7 +3772,7 @@ pub(crate) fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         ui.text("当前").text_size(11).text_color(c(theme::DIM()));
                                     }
                                 });
-                            crate::components::settings_pages::ptr(ui, &row_resp);
+                            crate::ui::ptr(ui, &row_resp);
                             if row_resp.clicked() {
                                 shell.select_session(&member.path.clone());
                             }
@@ -3784,7 +3784,7 @@ pub(crate) fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     crate::icons::draw(ui, crate::icons::WebIcon::PanelRight, 14.0,
                                         c(if tab_shown { theme::ACCENT() } else { theme::MUTED() }));
                                 });
-                            crate::components::settings_pages::ptr(ui, &tab_resp);
+                            crate::ui::ptr(ui, &tab_resp);
                             if tab_resp.clicked() {
                                 shell.toggle_agent_tab(&member.path.clone());
                             }
@@ -3798,7 +3798,7 @@ pub(crate) fn top_panel_strip(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         crate::icons::draw(ui, crate::icons::WebIcon::Trash, 14.0, c(theme::MUTED()));
                                     }
                                 });
-                            crate::components::settings_pages::ptr(ui, &del_resp);
+                            crate::ui::ptr(ui, &del_resp);
                             if del_resp.clicked() {
                                 if armed {
                                     let _ = crate::lib::pi_rpc_events::delete_family_member(&member.path);

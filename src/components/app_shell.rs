@@ -1426,7 +1426,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.text(&name).text_size(12).truncate()
                                 .text_color(c(if is_active { theme::TEXT() } else { theme::MUTED() }));
                         });
-                    crate::components::settings_pages::ptr(ui, &resp);
+                    crate::ui::ptr(ui, &resp);
                     ui.tooltip(&resp, tab.clone());
                     if resp.middle_clicked() {
                         close = Some(tab.clone());
@@ -1467,7 +1467,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                             ui.text("×").text_size(13)
                                 .text_color(c(theme::MUTED()));
                         });
-                    crate::components::settings_pages::ptr(ui, &xresp);
+                    crate::ui::ptr(ui, &xresp);
                     if xresp.clicked() {
                         close = Some(tab.clone());
                     }
@@ -1493,7 +1493,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 theme::TEXT()
                             }), 1.7);
                     });
-                crate::components::settings_pages::ptr(ui, &eresp);
+                crate::ui::ptr(ui, &eresp);
                 if eresp.clicked() {
                     toggle_expand = true;
                 }
@@ -1505,7 +1505,7 @@ pub fn right_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                         crate::icons::draw(ui, crate::icons::WebIcon::PanelRight, 16.0,
                             c(theme::TEXT()));
                     });
-                crate::components::settings_pages::ptr(ui, &hresp);
+                crate::ui::ptr(ui, &hresp);
                 if hresp.clicked() {
                     hide = true;
                 }
@@ -1635,7 +1635,7 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
                         ui.text(&format!("加载更早的 {} 条", start.min(50)))
                             .text_size(11).text_color(c(theme::DIM()));
                     });
-                crate::components::settings_pages::ptr(ui, &resp);
+                crate::ui::ptr(ui, &resp);
                 if resp.clicked() { load_earlier = true; }
             }
             // Process folding, same rule as the main chat: a settled turn
@@ -1701,7 +1701,7 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
 
                             ui.text(label).text_size(12).text_color(c(theme::MUTED()));
                         });
-                    crate::components::settings_pages::ptr(ui, &resp);
+                    crate::ui::ptr(ui, &resp);
                     if resp.clicked() { fold_toggled.push(index); }
                 }
             }
@@ -1725,7 +1725,7 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
                         ui.text(if running { "停止" } else { "发送" }).text_size(11)
                             .text_color(c(theme::TEXT()));
                     });
-                crate::components::settings_pages::ptr(ui, &resp);
+                crate::ui::ptr(ui, &resp);
                 if resp.clicked() {
                     if running { stop = true; } else { send = true; }
                 }
@@ -1901,7 +1901,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                 c(if active { theme::TEXT() } else { theme::MUTED() }), sw);
         });
         ui.tooltip(&resp, title);
-        crate::components::settings_pages::ptr(ui, &resp);
+        crate::ui::ptr(ui, &resp);
         resp.clicked()
     };
     ui.row().w(panel_w - 1).h(35).px(12).gap(8).items_center()
@@ -1920,7 +1920,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                             .children_with_response(|ui| {
                                 ui.text("取消").text_size(11).font_medium().text_color(c(theme::MUTED()));
                             });
-                        crate::components::settings_pages::ptr(ui, &cbtn);
+                        crate::ui::ptr(ui, &cbtn);
                         if cbtn.clicked() { act = "cancel"; }
                         let (_, sbtn) = ui.row().h(22).px(8).items_center().justify_center()
                             .bg(c(if dirty { theme::ACCENT() } else { theme::BG() }))
@@ -1928,7 +1928,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                                 ui.text("保存").text_size(11).font_medium()
                                     .text_color(c(if dirty { 0x182234 } else { theme::MUTED() }));
                             });
-                        crate::components::settings_pages::ptr(ui, &sbtn);
+                        crate::ui::ptr(ui, &sbtn);
                         if sbtn.clicked() { act = "save"; }
                     });
             } else {
@@ -1970,7 +1970,7 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
                                             .font_medium()
                                             .text_color(c(if active { theme::TEXT() } else { theme::MUTED() }));
                                     });
-                                crate::components::settings_pages::ptr(ui, &bresp);
+                                crate::ui::ptr(ui, &bresp);
                                 if *m == "diff" {
                                     ui.tooltip(&bresp, "比较工作区与 HEAD");
                                 }

@@ -4449,7 +4449,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                                             ui.text(name.clone()).text_size(12).mono()
                                                 .text_color(c(theme::TEXT()));
                                         });
-                                    crate::components::settings_pages::ptr(ui, &open_resp);
+                                    crate::ui::ptr(ui, &open_resp);
                                     ui.tooltip(&open_resp, path.clone());
                                     if open_resp.clicked() {
                                         open_file = Some(path.clone());
@@ -4468,7 +4468,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                                                 crate::icons::draw(ui, crate::icons::WebIcon::Copy, 11.0, c(theme::DIM()));
                                             }
                                         });
-                                    crate::components::settings_pages::ptr(ui, &copy_resp);
+                                    crate::ui::ptr(ui, &copy_resp);
                                     ui.tooltip(&copy_resp, if copied { "已复制路径" } else { "复制路径" });
                                     if copy_resp.clicked() {
                                         COPIED.with(|cell| *cell.borrow_mut() =
@@ -4540,7 +4540,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                         ui.text(if copied { "已复制" } else { "复制" }).text_size(11).text_color(fg);
                     });
                 if bubble_hovered {
-                    crate::components::settings_pages::ptr(ui, &resp);
+                    crate::ui::ptr(ui, &resp);
                     ui.tooltip(&resp, "复制消息".to_string());
                 }
                 if bubble_hovered && resp.clicked() {

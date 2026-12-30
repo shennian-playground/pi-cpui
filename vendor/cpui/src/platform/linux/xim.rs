@@ -441,6 +441,12 @@ impl Xim {
                 .map_err(|_| ())?;
             return Ok(false);
         }
+        // pi-cpui patch: Ctrl/Alt shortcuts belong to the app, not the IME.
+        if raw.state.contains(x11rb::protocol::xproto::KeyButMask::CONTROL)
+            || raw.state.contains(x11rb::protocol::xproto::KeyButMask::MOD1)
+        {
+            return Ok(false);
+        }
         // pi-cpui patch: asynchronous, like winc. Forward and return at
         // once; an unconsumed key comes back through handle_forward_event
         // and is re-injected as a TextEvent. Never block, never guess.

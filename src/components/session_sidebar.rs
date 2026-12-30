@@ -765,10 +765,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 let path = group.cwd.clone();
                                                 std::thread::spawn(move || {
                                                     use std::io::Write;
-                                                    if let Ok(mut child) = std::process::Command::new("xclip").args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
-                                                        if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(path.as_bytes()); }
-                                                        let _ = child.wait();
-                                                    }
+                                                    crate::clipboard::copy_text(path.to_string());
                                                 });
                                             }
                                         }
@@ -1164,10 +1161,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                         let p2 = path.clone();
                                                         std::thread::spawn(move || {
                                                             use std::io::Write;
-                                                            if let Ok(mut child) = std::process::Command::new("xclip").args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
-                                                                if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(p2.as_bytes()); }
-                                                                let _ = child.wait();
-                                                            }
+                                                            crate::clipboard::copy_text(p2.to_string());
                                                         });
                                                     }
                                                 }
@@ -1714,10 +1708,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     shell.input.push_str(&format!("@{rel} "));
                                 }
                                 if ui.menu_item("复制绝对路径").clicked() {
-                                    if let Ok(mut child) = std::process::Command::new("xclip").args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
-                                        use std::io::Write;
-                                        if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(full.as_bytes()); }
-                                    }
+                                    crate::clipboard::copy_text(full.to_string());
                                 }
                                 if !is_dir && ui.menu_item("下载").clicked() {
                                     let home = std::env::var("HOME").unwrap_or_default();

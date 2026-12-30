@@ -4220,11 +4220,7 @@ fn base64_decode(s: &str) -> Option<Vec<u8>> {
 fn copy_to_clipboard(text: String) {
     std::thread::spawn(move || {
         use std::io::Write;
-        if let Ok(mut child) = std::process::Command::new("xclip")
-            .args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
-            if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(text.as_bytes()); }
-            let _ = child.wait();
-        }
+        crate::clipboard::copy_text(text.to_string());
     });
 }
 
@@ -4307,11 +4303,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
                         let text = normalized.clone();
                         std::thread::spawn(move || {
                             use std::io::Write;
-                            if let Ok(mut child) = std::process::Command::new("xclip")
-                                .args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
-                                if let Some(stdin) = child.stdin.as_mut() { let _ = stdin.write_all(text.as_bytes()); }
-                                let _ = child.wait();
-                            }
+                            crate::clipboard::copy_text(text.to_string());
                         });
                     }
                 }
@@ -4476,14 +4468,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                                         let text = path.clone();
                                         std::thread::spawn(move || {
                                             use std::io::Write;
-                                            if let Ok(mut child) = std::process::Command::new("xclip")
-                                                .args(["-selection", "clipboard"])
-                                                .stdin(std::process::Stdio::piped()).spawn() {
-                                                if let Some(stdin) = child.stdin.as_mut() {
-                                                    let _ = stdin.write_all(text.as_bytes());
-                                                }
-                                                let _ = child.wait();
-                                            }
+                                            crate::clipboard::copy_text(text.to_string());
                                         });
                                     }
                                 });
@@ -4545,15 +4530,7 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                 }
                 if bubble_hovered && resp.clicked() {
                     use std::io::Write;
-                    if let Ok(mut child) = std::process::Command::new("xclip")
-                        .args(["-selection", "clipboard"])
-                        .stdin(std::process::Stdio::piped())
-                        .spawn()
-                    {
-                        if let Some(stdin) = child.stdin.as_mut() {
-                            let _ = stdin.write_all(text.as_bytes());
-                        }
-                    }
+                    crate::clipboard::copy_text(text.to_string());
                     COPIED_AT.with(|t| t.set(now));
                 }
             }

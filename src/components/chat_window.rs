@@ -4186,11 +4186,7 @@ fn session_copy_button(ui: &mut Ui<'_>, field: crate::components::app_shell::Ses
             12.0, c(if copied { theme::ACCENT() } else { theme::DIM() }));
     });
     if resp.clicked() {
-        if let Ok(mut child) = std::process::Command::new("xclip")
-            .args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn() {
-            use std::io::Write;
-            let _ = child.stdin.as_mut().map(|w| w.write_all(value.as_bytes()));
-        }
+        crate::clipboard::copy_text(value.to_string());
         let _ = SessionCopyField::File;
         SESSION_COPIED.with(|c| *c.borrow_mut() = Some((field, std::time::Instant::now())));
     }
@@ -4242,12 +4238,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 if cp.clicked() {
                     if let Some(j) = DEBUG_JSON.lock().unwrap().clone() {
-                        if let Ok(mut ch) = std::process::Command::new("bash")
-                            .args(["-c", "xclip -selection clipboard 2>/dev/null || xsel -b 2>/dev/null || true"])
-                            .stdin(std::process::Stdio::piped()).spawn() {
-                            use std::io::Write;
-                            let _ = ch.stdin.as_mut().unwrap().write_all(j.as_bytes());
-                        }
+                        crate::clipboard::copy_text(j);
                     }
                 }
             });

@@ -5,6 +5,7 @@
 #![allow(special_module_name)]
 
 pub mod app;
+pub mod clipboard;
 pub mod fonts;
 pub mod icons;
 pub mod geom;

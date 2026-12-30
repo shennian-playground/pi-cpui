@@ -177,15 +177,7 @@ impl Terminal {
             match event {
                 Event::PtyWrite(text) => self.write(text.as_bytes()),
                 Event::ClipboardStore(_, text) => {
-                    if let Ok(mut child) = std::process::Command::new("xclip")
-                        .args(["-selection", "clipboard"])
-                        .stdin(std::process::Stdio::piped())
-                        .spawn()
-                    {
-                        if let Some(mut stdin) = child.stdin.take() {
-                            let _ = stdin.write_all(text.as_bytes());
-                        }
-                    }
+                    crate::clipboard::copy_text(text.to_string());
                 }
                 Event::Title(title) => self.title = title,
                 Event::Exit | Event::ChildExit(_) => self.exited = true,

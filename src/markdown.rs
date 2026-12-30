@@ -431,16 +431,7 @@ fn code_line(ui: &mut Ui<'_>, runs: &[(u32, String)]) {
 fn copy_to_clipboard(text: String) {
     std::thread::spawn(move || {
         use std::io::Write;
-        if let Ok(mut child) = std::process::Command::new("xclip")
-            .args(["-selection", "clipboard"])
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-        {
-            if let Some(stdin) = child.stdin.as_mut() {
-                let _ = stdin.write_all(text.as_bytes());
-            }
-            let _ = child.wait();
-        }
+        crate::clipboard::copy_text(text.to_string());
     });
 }
 

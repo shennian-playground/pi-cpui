@@ -3721,14 +3721,7 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
                                     text.push_str(line.trim_end());
                                 }
                                 if !text.is_empty() {
-                                    if let Ok(mut child) = std::process::Command::new("xclip")
-                                        .args(["-selection", "clipboard"])
-                                        .stdin(std::process::Stdio::piped()).spawn() {
-                                        use std::io::Write;
-                                        if let Some(mut stdin) = child.stdin.take() {
-                                            let _ = stdin.write_all(text.as_bytes());
-                                        }
-                                    }
+                                    crate::clipboard::copy_text(text.to_string());
                                 }
                             }
                         }

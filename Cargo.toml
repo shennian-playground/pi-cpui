@@ -7,6 +7,8 @@ license = "MIT"
 
 [dependencies]
 alacritty_terminal = "0.26.0"
+# Clipboard (replaces per-site xclip spawns; xclip fallback inside).
+arboard = "3.6.1"
 # CPUI 全框架（渲染层 cpui-render + UI 层）；Winc 只用渲染层因其为编辑器，
 # pi-cpui 复刻 pi-web 界面用全框架省几万行（docs/WINC-借鉴.md）。
 cpui = { version = "0.4.3", features = ["jpeg"] }

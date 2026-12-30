@@ -1466,11 +1466,10 @@ impl App for Shell {
             let (vw, vh) = ui.window_size();
             // Drawer slide 0.25s (globals.css transition): anim
             // advances ~1/15 per frame at 60fps toward open/closed.
-            let target = if self.sidebar_open_mobile { 1.0 } else { 0.0 };
-            if (self.drawer_anim - target).abs() > 0.001 {
-                self.drawer_anim += (target - self.drawer_anim).clamp(-1.0 / 15.0, 1.0 / 15.0);
-                ui.request_repaint();
-            }
+            let target = if self.sidebar_open_mobile { 1.0_f32 } else { 0.0 };
+            // cpui-motion spring drives the drawer slide.
+            use cpui_motion::prelude::*;
+            self.drawer_anim = ui.motion("drawer", target, Spring::snappy()).clamp(0.0, 1.0);
             if vw <= 640.0 && self.drawer_anim > 0.001 {
                 let drawer_w = 280.min((vw * 0.85) as i32);
                 let drawer_x = -((1.0 - self.drawer_anim) * drawer_w as f32) as i32;

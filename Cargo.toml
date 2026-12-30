@@ -10,6 +10,7 @@ alacritty_terminal = "0.26.0"
 # CPUI 全框架（渲染层 cpui-render + UI 层）；Winc 只用渲染层因其为编辑器，
 # pi-cpui 复刻 pi-web 界面用全框架省几万行（docs/WINC-借鉴.md）。
 cpui = { version = "0.4.3", features = ["jpeg"] }
+cpui-motion = { path = "vendor/cpui-motion" }
 # enabledModels glob（cpa/**），替代手写递归匹配。
 glob = "0.3.4"
 # JSONC 去注释/尾逗号；注意含 // 字符串的 pretty JSON 会被弄坏，
@@ -61,3 +62,6 @@ path = "src/root.rs"
 # Local fork: multiline textarea scrollbar Never (web hides it); one-word change in text_input.rs.
 [patch.crates-io]
 cpui = { path = "vendor/cpui" }
+
+[dev-dependencies]
+cpui-test = "0.4.3"

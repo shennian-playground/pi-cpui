@@ -733,6 +733,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d51f0c7bf121307a9761bd66107007fc58ffd8332cd782adc6ea844f892b99c"
 
 [[package]]
+name = "cpui-motion"
+version = "0.2.0"
+dependencies = [
+ "cpui",
+]
+
+[[package]]
 name = "cpui-render"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -766,6 +773,16 @@ dependencies = [
  "x11rb",
  "yeslogic-fontconfig-sys",
  "zeno",
+]
+
+[[package]]
+name = "cpui-test"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca60bb157952e1cbd8d5ded2316cf0b29e495f03a2bf13cc1f379cd4eb5e32be"
+dependencies = [
+ "cpui",
+ "cpui-render",
 ]
 
 [[package]]
@@ -2120,6 +2137,8 @@ version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
  "cpui",
+ "cpui-motion",
+ "cpui-test",
  "glob",
  "jsonc-to-json",
  "notify",

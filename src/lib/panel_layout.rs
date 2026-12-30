@@ -92,6 +92,9 @@ pub struct Layout {
     pub mobile: bool,
     pub compact: bool,
     pub sidebar_w: i32,
+    /// Desktop flex-sibling right panel width (0 when closed,
+    /// expanded, or below 960 where it overlays).
+    pub right_w: i32,
     pub content_w: i32,
     pub minimap: bool,
 }
@@ -152,7 +155,7 @@ pub fn layout(ui: &Ui<'_>, shell: &Shell) -> Layout {
         .map(|pct| (820.0 + pct.clamp(0.0, 1.0) * 1180.0) as i32)
         .unwrap_or(theme::CONTENT_W);
     let content_w = want.min(avail).max(280);
-    Layout { width, mobile, compact, sidebar_w, content_w, minimap }
+    Layout { width, mobile, compact, sidebar_w, right_w, content_w, minimap }
 }
 
 #[cfg(test)]

@@ -2319,6 +2319,20 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             if top_cell_web_h(ui, "", sidebar_toggle_icon, false, cell_outer, sidebar_toggle_size, bar_h) {
                 toggle_sidebar(shell, is_mobile);
             }
+            // globals.css .top-bar-actions is a size container: at
+            // max-width 879px the action labels drop, icons only.
+            // The container is the centre column minus the sidebar
+            // toggle and the file toggle; the centre column is what
+            // the right panel leaves, so an open panel counts here.
+            // (Judging by window-minus-sidebar alone kept the labels
+            // with the panel open and the fixed cells pushed the
+            // panel's own buttons off the window's right edge.)
+            let right_display_w = ((lay.right_w as f32)
+                * shell.right_panel_anim.clamp(0.0, 1.0)).round() as i32;
+            let left_w = lay.width as i32 - right_display_w;
+            let bar_sidebar_w = if is_mobile { 0 } else { lay.sidebar_w.max(0) };
+            let actions_container_w = left_w - bar_sidebar_w - 72;
+            let compact_cells = is_mobile || actions_container_w <= 879;
             {
                 // Mobile toolbar (AppShell mobileToolbar): narrow keeps
                 // Agents + More, the rest move into the More strip;
@@ -2333,10 +2347,8 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     ("系统", IconName::FileText, Some(TopPanel::System)),
                     ("工具", IconName::Wrench, Some(TopPanel::Tools)),
                 ];
-                // Narrow bar: cells keep icons, drop words (web compact
-                // bar), else fixed widths compress and overlap.
-                let compact_cells = is_mobile
-                    || lay.width - (lay.sidebar_w.max(0) as f32) < 700.0;
+                // Narrow bar: cells keep icons, drop words (the
+                // 879px container query computed above).
                 for (label, icon, panel) in actions {
                     if narrow && label != "Agents" {
                         continue;
@@ -2459,12 +2471,16 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             // (new-session page: renderSessionStatsButton returns null).
             let show_stats = !shell.messages.is_empty()
                 && (shell.stats.is_some() || has_context);
-            let actions_w = if is_mobile { 0 } else { 383 };
+            // Six action cells: 36 each icon-only, else their fixed
+            // label widths 86+87+77+64+64+64.
+            let actions_w = if is_mobile { 0 } else if compact_cells { 216 } else { 442 };
             let debug_w = if shows_debug_button(true) { 36 } else { 0 };
             // Web: stats is content-width; spacer absorbs slack. Cap only
             // guards true overflow (was .max(24) alone: at scaled widths
             // the row squeezed and context text truncated to 13%/1…).
-            let stats_w = ((lay.width as i32) - lay.sidebar_w - 36 - actions_w - debug_w - 36)
+            // The cap is against the left column the right panel
+            // leaves (left_w), not the whole window.
+            let stats_w = (left_w - bar_sidebar_w - 36 - actions_w - debug_w - 36)
                 .clamp(0, 340);
             if show_stats {
             let stats_active = active_top_panel() == Some(TopPanel::Session);

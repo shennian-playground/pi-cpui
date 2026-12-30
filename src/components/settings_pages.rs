@@ -873,38 +873,16 @@ pub fn footer_summary(section: &str) -> Option<String> {
 
 
 fn slider_row(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &'static str, width: i32, pct: f32) {
-    // Chrome accent-color range (measured from web): 8px track (1px #858585
-    // outline, #3b3b3b fill, #a4c2f4 filled part) and a 16px accent thumb.
-    // Click/drag on the track sets the value from pointer x.
     let pct = cfg.values.get(key).copied().unwrap_or(pct);
-    let (_, resp) = ui.stack().w(width).h(16).children_with_response(|ui| {
-        ui.row().absolute().left(0).top(4).w(width).h(8).rounded(4)
-            .border(1, c(0x858585)).bg(c(0x3b3b3b)).children(|_| {});
-        let left = ((width as f32 - 16.0) * pct).round().max(0.0) as i32;
-        let fill_w = (left + 8).clamp(2, width);
-        ui.row().absolute().left(0).top(5).w(fill_w).h(6)
-            .bg(c(theme::ACCENT())).children(|_| {});
-        ui.row().absolute().left(left).top(0).w(16).h(16).rounded(8)
-            .bg(c(theme::ACCENT())).children(|_| {});
-    });
-    if resp.pressed() || resp.clicked() {
-        if let Some((px, _)) = ui.pointer() {
-            let r = resp.rect();
-            let v = ((px - r.x as f32 - 8.0) / (width as f32 - 16.0)).clamp(0.0, 1.0);
-            cfg.values.insert(key, v);
-        }
+    if let Some(v) = crate::ui::slider(ui, width, pct) {
+        cfg.values.insert(key, v);
     }
 }
 
 fn reset_button(ui: &mut Ui<'_>) -> bool {
-    let (_, resp) = ui.row().w(28).h(28).rounded(5).items_center().justify_center()
-        .hover(|s| s.bg(c(theme::HOVER())))
-        .children_with_response(|ui| {
-            // settings-chat-reset ghost icon: Refresh 14, stroke 1.8, dim.
-            crate::icons::draw_sw(ui, crate::icons::WebIcon::Refresh, 14.0, c(theme::DIM()), 1.8);
-        });
-    ptr(ui, &resp);
-    resp.clicked()
+    // settings-chat-reset ghost icon: Refresh 14, stroke 1.8, dim.
+    crate::ui::icon_button_sw(ui, crate::icons::WebIcon::Refresh, 28, 5, 14.0, 1.8,
+        theme::DIM(), theme::HOVER(), None)
 }
 
 fn serif_input(ui: &mut Ui<'_>, cfg: &mut CfgState, width: i32, h: i32, mono: bool, placeholder: &str) {

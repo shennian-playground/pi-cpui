@@ -424,3 +424,40 @@ pub fn sidebar_item(ui: &mut Ui<'_>, inner_w: i32, label: &str, dot: Option<bool
     crate::geom::record_first("cfg_sidebar_item", resp.rect());
     ptr(ui, &resp); resp.clicked()
 }
+
+/// Icon button with explicit stroke width (draw_sw variant).
+pub fn icon_button_sw(ui: &mut Ui<'_>, icon: WebIcon, size: i32, radius: i32,
+    icon_size: f32, stroke: f32, color: u32, hover_bg: u32,
+    tooltip: Option<&str>) -> bool {
+    let (_, resp) = ui.row().w(size).h(size).rounded(radius).items_center()
+        .justify_center().hover(|s| s.bg(c(hover_bg)))
+        .children_with_response(|ui| {
+            icons::draw_sw(ui, icon, icon_size, c(color), stroke);
+        });
+    ptr(ui, &resp);
+    if let Some(tip) = tooltip { ui.tooltip(&resp, tip); }
+    resp.clicked()
+}
+
+/// Chrome accent-color range slider: 8px track (1px #858585 outline,
+/// #3b3b3b fill, accent filled part), 16px accent thumb, h16.
+/// Returns the new 0..=1 value while pressed/clicked.
+pub fn slider(ui: &mut Ui<'_>, width: i32, pct: f32) -> Option<f32> {
+    let (_, resp) = ui.stack().w(width).h(16).children_with_response(|ui| {
+        ui.row().absolute().left(0).top(4).w(width).h(8).rounded(4)
+            .border(1, c(0x858585)).bg(c(0x3b3b3b)).children(|_| {});
+        let left = ((width as f32 - 16.0) * pct).round().max(0.0) as i32;
+        let fill_w = (left + 8).clamp(2, width);
+        ui.row().absolute().left(0).top(5).w(fill_w).h(6)
+            .bg(c(theme::ACCENT())).children(|_| {});
+        ui.row().absolute().left(left).top(0).w(16).h(16).rounded(8)
+            .bg(c(theme::ACCENT())).children(|_| {});
+    });
+    if resp.pressed() || resp.clicked() {
+        if let Some((px, _)) = ui.pointer() {
+            let r = resp.rect();
+            return Some(((px - r.x as f32 - 8.0) / (width as f32 - 16.0)).clamp(0.0, 1.0));
+        }
+    }
+    None
+}

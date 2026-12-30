@@ -570,7 +570,8 @@ pub struct NoticeLinkView {
 }
 
 pub fn notice_part_views(message: &str) -> Vec<NoticePartView> {
-    split_notice_text(message)
+    let message = super::extension_status_bar::sanitize_extension_status_text(message);
+    split_notice_text(&message)
         .into_iter()
         .map(|part| {
             let is_art = part.kind == "art";
@@ -3547,17 +3548,18 @@ fn agent_mini_strip(shell: &mut Shell, ui: &mut Ui<'_>) -> bool {
         crate::ui::ptr(ui, &resp);
         resp.clicked()
     };
-    ui.row().w_fill().h(34).px(8).gap(6).items_center()
+    ui.row().w_fill().h(super::agent_mini_strip::STRIP_HEIGHT as i32).px(8)
+        .gap(super::agent_mini_strip::STRIP_GAP as i32).items_center()
         .bg(c(theme::PANEL())).border_b(1, c(theme::BORDER()))
         .children(|ui| {
             let main_icon = if on_main { crate::icons::WebIcon::User } else { crate::icons::WebIcon::ChevronLeft };
             if chip(ui, "主 Agent", main_icon, on_main) && !on_main {
                 shell.select_session(&root.clone());
             }
-            ui.column().w(1).h(16).bg(c(theme::BORDER())).children(|_| {});
+            ui.column().w(super::agent_mini_strip::DIVIDER_WIDTH as i32).h(super::agent_mini_strip::DIVIDER_HEIGHT as i32).bg(c(theme::BORDER())).children(|_| {});
             // Member chips scroll sideways (AgentMiniStrip scroller).
             let mut clicked_member: Option<String> = None;
-            ui.scroll().flex_row().w_fill().h(34).gap(6).items_center().children(|ui| {
+            ui.scroll().flex_row().w_fill().h(super::agent_mini_strip::STRIP_HEIGHT as i32).gap(super::agent_mini_strip::SCROLLER_GAP as i32).items_center().children(|ui| {
                 for member in &members {
                     let current = member.path == shell.selected_path;
                     let icon = if member.kind == "side" { crate::icons::WebIcon::AgentSide } else { crate::icons::WebIcon::Bot };

@@ -36,3 +36,6 @@
 - [x] plugins_config.rs — status_color 状态点 + SUMMARY_SEPARATOR 接插件页。
 - [x] plant_uml_block.rs — plantuml 围栏渲染按钮（plant_uml_svg_url）。
 - [x] terminal_panel.rs — TERMINAL_LINE_HEIGHT 接终端行高。
+- [x] extension_status_bar.rs — sanitize_extension_status_text 接 notice 文本。
+- [x] agent_mini_strip.rs — STRIP_HEIGHT/GAP/DIVIDER/SCROLLER_GAP 接 Agent 条。
+- [x] http_proxy_form.rs — 代理地址字段 + HTTP_PROXY_PLACEHOLDER。

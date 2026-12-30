@@ -1224,6 +1224,17 @@ pub fn general_proxy(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
             }
         }
     });
+    if cfg.toggle("general:网络代理", false) {
+        // HttpProxyForm address field (placeholder from translation).
+        let val = cfg.texts.entry("httpProxy".to_string()).or_default();
+        ui.row().w(opt_w).px(10).children(|ui| {
+            crate::ui::text_field(ui, val, 34, true);
+        });
+        ui.row().w(opt_w).px(10).children(|ui| {
+            ui.text(super::http_proxy_form::HTTP_PROXY_PLACEHOLDER)
+                .text_size(11).mono().text_color(c(theme::DIM()));
+        });
+    }
 }
 
 pub fn general_push(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {

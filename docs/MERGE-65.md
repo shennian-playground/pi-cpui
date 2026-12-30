@@ -44,3 +44,4 @@
 - [x] svg_block.rs — svg 围栏图片预览。
 - [x] expandable_block.rs — EXPANDABLE_RADIUS 接折叠块。
 - [x] skills_config.rs — source_label/SkillScope 接技能分组。
+- [x] selector_row.rs — SELECTOR_STAR_*_SIZE 接模型星标。

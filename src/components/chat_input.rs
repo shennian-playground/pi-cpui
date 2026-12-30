@@ -247,7 +247,7 @@ crate::icons::draw(ui, crate::icons::WebIcon::Check, 10.0, c(theme::ACCENT()));
                                     let show_star = is_default || shell.model_row_hover == option.model_id;
                                     let (_, sresp) = star.children_with_response(|ui| {
                                         if show_star {
-crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else { crate::icons::WebIcon::Star }, if is_default { 10.0 } else { 12.0 }, c(if is_default { theme::DIM() } else { theme::MUTED() }));
+crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else { crate::icons::WebIcon::Star }, if is_default { super::selector_row::SELECTOR_STAR_FILLED_SIZE as f32 } else { super::selector_row::SELECTOR_STAR_OUTLINE_SIZE as f32 }, c(if is_default { theme::DIM() } else { theme::MUTED() }));
                                         }
                                     });
                                     star_resp = Some(sresp);
@@ -1166,7 +1166,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             };
                                             let (_, sresp) = star.children_with_response(|ui| {
                                                 if show {
-crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else { crate::icons::WebIcon::Star }, if is_default { 10.0 } else { 12.0 }, c(if is_default { theme::DIM() } else { theme::MUTED() }));
+crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else { crate::icons::WebIcon::Star }, if is_default { super::selector_row::SELECTOR_STAR_FILLED_SIZE as f32 } else { super::selector_row::SELECTOR_STAR_OUTLINE_SIZE as f32 }, c(if is_default { theme::DIM() } else { theme::MUTED() }));
                                                 }
                                             });
                                             star_resp = Some(sresp);

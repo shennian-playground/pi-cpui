@@ -819,6 +819,7 @@ impl Canvas<'_> {
         }
     }
 
+
     fn rounded_ring_as<const ALPHA: bool>(
         &mut self,
         area: IRect,
@@ -835,66 +836,94 @@ impl Canvas<'_> {
         let Some(v) = self.visible(area, clip) else {
             return;
         };
-        let center = (
-            (area.x0 + area.x1) as f32 / 2.0,
-            (area.y0 + area.y1) as f32 / 2.0,
-        );
-        // Inner shape: inset by width, radii shrunk by width.
-        let inner = IRect::new(
-            area.x0 + width.ceil() as i32,
-            area.y0 + width.ceil() as i32,
-            (area.x1 - area.x0) - 2 * width.ceil() as i32,
-            (area.y1 - area.y0) - 2 * width.ceil() as i32,
+        let opaque = color >> 24 == 0xff;
+        // Horizontal extent [l, r] of a rounded rect (bounds x0..x1, y0..y1,
+        // per-corner radii) on the row through py, or None if the row misses.
+        let extent = |x0: f32, y0: f32, x1: f32, y1: f32, radii: [f32; 4], py: f32| {
+            if py < y0 || py > y1 {
+                return None;
+            }
+            let side = |left: bool| {
+                let (r, cx, cy) = if py < (y0 + y1) / 2.0 {
+                    if left { (radii[0], x0 + radii[0], y0 + radii[0]) }
+                    else { (radii[1], x1 - radii[1], y0 + radii[1]) }
+                } else if left {
+                    (radii[3], x0 + radii[3], y1 - radii[3])
+                } else {
+                    (radii[2], x1 - radii[2], y1 - radii[2])
+                };
+                let dy = py - cy;
+                if r <= 0.0 || dy.abs() >= r {
+                    if left { x0 } else { x1 }
+                } else {
+                    let dx = (r * r - dy * dy).sqrt();
+                    if left { cx - dx } else { cx + dx }
+                }
+            };
+            Some((side(true), side(false)))
+        };
+        let (ax0, ay0, ax1, ay1) = (
+            area.x0 as f32,
+            area.y0 as f32,
+            area.x1 as f32,
+            area.y1 as f32,
         );
         let inner_radii = radii.map(|r| (r - width).max(0.0));
-        let r_max = radii.iter().copied().fold(0.0, f32::max).ceil() as i32;
-        let band = r_max.max(width.ceil() as i32) + 1;
-        let strip = width.ceil() as i32 + 1;
         for y in v.y0..v.y1 {
             let py = y as f32 + 0.5;
-            let middle = y >= area.y0 + band && y < area.y1 - band;
-            // (start, end) spans to visit on this row.
-            let spans: [(i32, i32); 2] = if middle {
-                [
-                    (v.x0, (area.x0 + strip).min(v.x1)),
-                    ((area.x1 - strip).max(v.x0), v.x1),
-                ]
-            } else {
-                [(v.x0, v.x1), (v.x1, v.x1)]
+            let Some((o0, o1)) = extent(ax0, ay0, ax1, ay1, radii, py) else {
+                continue;
             };
-            for (a, b) in spans {
-                if a >= b {
+            // Ring segments on this row: outer extent minus inner extent.
+            let inner = extent(
+                ax0 + width,
+                ay0 + width,
+                ax1 - width,
+                ay1 - width,
+                inner_radii,
+                py,
+            );
+            let segs: [(f32, f32); 2] = match inner {
+                Some((i0, i1)) if i1 > i0 => [(o0, i0), (i1, o1)],
+                _ => [(o0, o1), (o1, o1)],
+            };
+            for (s0, s1) in segs {
+                if s1 <= s0 {
                     continue;
                 }
-                for (i, p) in self.span(y, a, b).iter_mut().enumerate() {
-                    let x = a + i as i32;
-                    let px = x as f32 + 0.5;
-                    let r = corner_radius(radii, px < center.0, py < center.1);
-                    let d_out = rounded_distance(area, r, px, py);
-                    let cov_out = (0.5 - d_out).clamp(0.0, 1.0);
-                    if cov_out <= 0.0 {
+                // Pixels fully inside [s0, s1] fill solid; the boundary
+                // pixels get interval-coverage AA.
+                let solid0 = ((s0 + 0.5).ceil() as i32).clamp(v.x0, v.x1);
+                let solid1 = ((s1 - 0.5).floor() as i32 + 1).clamp(solid0, v.x1);
+                if solid1 > solid0 {
+                    let row = self.span(y, solid0, solid1);
+                    if opaque && !ALPHA {
+                        row.fill(color);
+                    } else if ALPHA {
+                        wide::mix_span_alpha(row, color, color >> 24);
+                    } else {
+                        wide::mix_span(row, color, color >> 24);
+                    }
+                }
+                let lo = ((s0 - 0.5).floor() as i32).max(v.x0);
+                let hi = ((s1 + 0.5).ceil() as i32).min(v.x1);
+                for x in lo..hi {
+                    if x >= solid0 && x < solid1 {
                         continue;
                     }
-                    let cov = if inner.is_empty() {
-                        cov_out
-                    } else {
-                        let ri = corner_radius(inner_radii, px < center.0, py < center.1);
-                        // Inner distance with fractional inset: shift the
-                        // sample toward the center by the fractional part.
-                        let frac = width.ceil() - width;
-                        let sx = if px < center.0 { px + frac } else { px - frac };
-                        let sy = if py < center.1 { py + frac } else { py - frac };
-                        let d_in = rounded_distance(inner, ri, sx, sy);
-                        (cov_out - (0.5 - d_in).clamp(0.0, 1.0)).clamp(0.0, 1.0)
-                    };
-                    let cov = (cov * 255.0) as u32;
-                    if cov > 0 {
-                        *p = if ALPHA {
-                            blend_alpha(*p, color, cov)
-                        } else {
-                            blend(*p, color, cov)
-                        };
+                    let px = x as f32 + 0.5;
+                    let overlap =
+                        ((px + 0.5).min(s1) - (px - 0.5).max(s0)).clamp(0.0, 1.0);
+                    let cov = (overlap * 255.0) as u32;
+                    if cov == 0 {
+                        continue;
                     }
+                    let p = &mut self.span(y, x, x + 1)[0];
+                    *p = if ALPHA {
+                        blend_alpha(*p, color, cov)
+                    } else {
+                        blend(*p, color, cov)
+                    };
                 }
             }
         }

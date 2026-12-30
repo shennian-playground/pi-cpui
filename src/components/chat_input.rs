@@ -771,7 +771,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         && (!ctrl_enter || ui.command_held())
                     {
                         shell.input.pop();
-                        shell.steer();
+                        if streaming { shell.steer(); } else { shell.enqueue(); }
                     }
                     if !streaming {
                         // Send: padding 7x14, radius 8, no border, bg accent

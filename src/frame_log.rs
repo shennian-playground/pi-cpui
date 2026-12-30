@@ -47,6 +47,12 @@ pub fn record_ui(dur: Duration) {
 }
 
 
+/// Startup segment timing, same gate as section().
+pub fn startup(name: &str, dur: Duration) {
+    if std::env::var_os("PI_CPUI_FRAME_LOG").is_none() { return; }
+    eprintln!("frame_log: startup {name}={dur:?}");
+}
+
 pub fn section(name: &str, dur: Duration) {
     if std::env::var_os("PI_CPUI_FRAME_LOG").is_none() { return; }
     if dur > Duration::from_millis(1) {

@@ -5,9 +5,15 @@ use cpui::{Appearance, Options};
 use pi_cpui::app::Shell;
 
 fn main() -> Result<(), cpui::Error> {
+    let t = std::time::Instant::now();
+    let fonts = pi_cpui::fonts::font_set();
+    pi_cpui::frame_log::startup("fonts", t.elapsed());
     let options = Options::new("pi-cpui")
         .size(1600, 1000)
         .appearance(Appearance::Dark)
-        .fonts(pi_cpui::fonts::font_set());
-    cpui::run(options, Shell::default())
+        .fonts(fonts);
+    let t = std::time::Instant::now();
+    let shell = Shell::default();
+    pi_cpui::frame_log::startup("shell_default", t.elapsed());
+    cpui::run(options, shell)
 }

@@ -269,11 +269,14 @@ pub struct Shell {
 impl Default for Shell {
     fn default() -> Self {
         // Real agent by default; PI_CPUI_AGENT=off keeps the seed demo.
+        let __st = std::time::Instant::now();
         let (agent, messages) = match std::env::var("PI_CPUI_AGENT").as_deref() {
             Ok("off") => (None, seed_messages()),
             Ok("pi-rust") => (spawn_agent(PiBinary::PiRust), Vec::new()),
             _ => (spawn_agent(PiBinary::Pi), Vec::new()),
         };
+        crate::frame_log::startup("spawn_agent", __st.elapsed());
+        let __st = std::time::Instant::now();
         let groups = if agent.is_some() {
             let agent = crate::agent_dir();
             let dir = std::env::var("PI_CPUI_SESSIONS_DIR")
@@ -284,8 +287,11 @@ impl Default for Shell {
         } else {
             Vec::new()
         };
+        crate::frame_log::startup("scan_sessions", __st.elapsed());
+        let __st = std::time::Instant::now();
         crate::config_watch::start();
         let cfg = crate::components::settings_pages::CfgState::load();
+        crate::frame_log::startup("cfg_load", __st.elapsed());
         let sidebar_width = cfg.values.get("sidebar-width").map(|v| *v as f64);
         let files_share = cfg.values.get("files-share").copied();
         let sound_on = cfg.values.get("sound-enabled").map(|v| *v > 0.5).unwrap_or(true);

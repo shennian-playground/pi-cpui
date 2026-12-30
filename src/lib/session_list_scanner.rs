@@ -1795,29 +1795,77 @@ pub fn scan_session_list_std(sessions_dir: &str) -> Vec<SessionListRow> {
     rows
 }
 
-/// Latest `session_info` name in a session file, cached by fingerprint:
-/// the entry can sit megabytes deep (a rename), so the whole file is
-/// searched for the marker, but only when size/mtime changed.
+/// Latest `session_info` name in a session file. The entry can sit
+/// megabytes deep (a rename) and session files are append-only, so
+/// the cache records how many bytes were already scanned: growth
+/// rescans only the appended tail (1MiB overlap for a partial last
+/// line), shrinkage rescans whole. The cache persists next to the
+/// agent dir so a cold start does not re-read every session file
+/// (414MB across 53 files measured 770ms before this).
 fn session_name_std(path: &str, fp: Option<Fingerprint>) -> Option<String> {
     use std::collections::HashMap;
+    use std::io::{Read, Seek, SeekFrom};
     use std::sync::{Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<HashMap<String, (u64, f64, Option<String>)>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(fp) = fp {
-        if let Ok(map) = cache.lock() {
-            if let Some((size, mtime, name)) = map.get(path) {
-                if *size == fp.size && *mtime == fp.mtime_ms {
-                    return name.clone();
-                }
+    type NameCache = HashMap<String, (u64, f64, Option<String>)>;
+    fn cache_path() -> String {
+        format!("{}/pi-cpui-session-names.txt", crate::agent_dir())
+    }
+    fn load_cache() -> NameCache {
+        let mut map = NameCache::new();
+        if let Ok(text) = std::fs::read_to_string(cache_path()) {
+            for line in text.lines() {
+                let mut it = line.split('\t');
+                let (Some(p), Some(size), Some(mtime), Some(name)) =
+                    (it.next(), it.next(), it.next(), it.next())
+                else { continue };
+                let (Ok(size), Ok(mtime)) = (size.parse::<u64>(), mtime.parse::<f64>())
+                else { continue };
+                let name = name.replace("\\t", "\t").replace("\\n", "\n").replace("\\\\", "\\");
+                map.insert(p.to_string(), (size, mtime, if name.is_empty() { None } else { Some(name) }));
             }
         }
+        map
     }
-    let data = std::fs::read(path).ok()?;
+    fn save_cache(map: &NameCache) {
+        let mut out = String::new();
+        for (p, (size, mtime, name)) in map {
+            let name = name.as_deref().unwrap_or("")
+                .replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n");
+            out.push_str(&format!("{p}\t{size}\t{mtime}\t{name}\n"));
+        }
+        let _ = std::fs::write(cache_path(), out);
+    }
+    static CACHE: OnceLock<Mutex<NameCache>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(load_cache()));
+    let fp = fp?;
+    let (scanned, mut name) = {
+        let map = cache.lock().ok()?;
+        match map.get(path) {
+            Some((size, mtime, name)) if *size == fp.size && *mtime == fp.mtime_ms => {
+                return name.clone();
+            }
+            Some((size, _, name)) if *size < fp.size => (*size, name.clone()),
+            _ => (0, None),
+        }
+    };
+    let start = scanned.saturating_sub(1 << 20);
+    let mut file = std::fs::File::open(path).ok()?;
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut data = Vec::new();
+    file.read_to_end(&mut data).ok()?;
     // Only a line-start entry counts; the marker inside message text
-    // (quoted code) must not rename the session.
+    // (quoted code) must not rename the session. A nonzero start lands
+    // mid-line, so the first fragment is skipped.
+    let body: &[u8] = if start > 0 {
+        match data.iter().position(|b| *b == b'\n') {
+            Some(i) => &data[i + 1..],
+            None => &[],
+        }
+    } else {
+        &data
+    };
     let marker: &[u8] = b"{\"type\":\"session_info\"";
-    let mut name = None;
-    for line in data.split(|b| *b == b'\n') {
+    for line in body.split(|b| *b == b'\n') {
         if line.starts_with(marker) {
             if let Ok(line) = std::str::from_utf8(line) {
                 if let Ok(entry) = crate::lib::global_settings_file::parse_json_value(line) {
@@ -1829,10 +1877,9 @@ fn session_name_std(path: &str, fp: Option<Fingerprint>) -> Option<String> {
             }
         }
     }
-    if let Some(fp) = fp {
-        if let Ok(mut map) = cache.lock() {
-            map.insert(path.to_string(), (fp.size, fp.mtime_ms, name.clone()));
-        }
+    if let Ok(mut map) = cache.lock() {
+        map.insert(path.to_string(), (fp.size, fp.mtime_ms, name.clone()));
+        save_cache(&map);
     }
     name
 }

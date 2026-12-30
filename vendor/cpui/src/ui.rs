@@ -623,6 +623,10 @@ impl<'a> Ui<'a> {
     /// }
     /// # });
     /// ```
+    // pi-cpui patch: global pointer press for click-outside close.
+    pub fn pointer_pressed(&self) -> bool {
+        self.ctx.input.pressed
+    }
     pub fn pointer(&self) -> Option<(f32, f32)> {
         self.ctx.input.pointer
     }

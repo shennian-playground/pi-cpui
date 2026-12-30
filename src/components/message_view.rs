@@ -639,56 +639,33 @@ pub struct CivilParts {
     pub second: u32,
 }
 
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = if year >= 0 { year } else { year - 399 } / 400;
-    let year_of_era = year - era * 400;
-    let month_index = if month > 2 { month - 3 } else { month + 9 };
-    let day_of_year = (153 * month_index + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
-}
-
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let day_of_era = z - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let year = year_of_era + era * 400;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = (day_of_year - (153 * month_index + 2) / 5 + 1) as u32;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    (if month <= 2 { year + 1 } else { year }, month as u32, day)
-}
-
 /// `new Date(ms)` in the browser's local zone; the tests use UTC, so this does
 /// too, and the caller passes a local-adjusted instant when it matters.
 pub fn civil_parts(ms: f64) -> CivilParts {
     let total_seconds = (ms / 1000.0).floor() as i64;
-    let days = total_seconds.div_euclid(86_400);
-    let rest = total_seconds.rem_euclid(86_400);
-    let (year, month, day) = civil_from_days(days);
+    let dt = time::OffsetDateTime::from_unix_timestamp(total_seconds)
+        .unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
     CivilParts {
-        year,
-        month,
-        day,
-        hour: (rest / 3600) as u32,
-        minute: ((rest % 3600) / 60) as u32,
-        second: (rest % 60) as u32,
+        year: dt.year() as i64,
+        month: dt.month() as u32,
+        day: dt.day() as u32,
+        hour: dt.hour() as u32,
+        minute: dt.minute() as u32,
+        second: dt.second() as u32,
     }
 }
 
 /// `new Date(y, m, d).getTime()`, for tests and callers holding parts.
 pub fn ms_from_civil(year: i64, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> f64 {
-    (days_from_civil(year, month as i64, day as i64) * 86_400
-        + (hour * 3600 + minute * 60 + second) as i64) as f64
-        * 1000.0
+    let date = time::Date::from_calendar_date(
+        year as i32,
+        time::Month::from_number(month as u8).unwrap_or(time::Month::January),
+        day as u8,
+    )
+    .unwrap_or(time::Date::from_julian_day(0).unwrap());
+    let time = time::Time::from_hms(hour as u8, minute as u8, second as u8)
+        .unwrap_or(time::Time::MIDNIGHT);
+    date.with_time(time).assume_utc().unix_timestamp() as f64 * 1000.0
 }
 
 // ── The patch parser (`lib/patch.ts`) ────────────────────────────────────────

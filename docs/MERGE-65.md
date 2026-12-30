@@ -14,3 +14,5 @@
   组开关/测试/登录手写已有。剩余 OAuth 轮询细节待 sign-in 页合并时接。
 - [x] models_config.rs — level_color 七色点接思考菜单。剩余
   thinkingLevelMap 编辑器/DeepSeek compat 开关待模型详情扩字段时接。
+- [x] agents_config.rs — duplicate_profile_name 接创建副本（-copy/-copy-2
+  不覆盖）。剩余草稿/请求体规则待子代理编辑扩字段时接。

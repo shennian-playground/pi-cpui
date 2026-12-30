@@ -666,11 +666,22 @@ pub fn create_agent_copy(pid: &str, pname: &str, pdesc: &str, pprompt: &str, pto
     // agents is still pending, so report the path.
     let agent = crate::agent_dir();
     let dir = format!("{agent}/agents");
-    let path = format!("{dir}/{pid}-copy.md");
+    // duplicate_profile_name (agents_config translation): -copy, then -copy-2…
+    // against existing agent files, never overwriting an earlier copy.
+    let existing: Vec<String> = std::fs::read_dir(&dir)
+        .map(|rd| rd.flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter_map(|n| n.strip_suffix(".md").map(str::to_string))
+            .collect())
+        .unwrap_or_default();
+    let refs: Vec<&str> = existing.iter().map(String::as_str).collect();
+    let copy_name = super::agents_config::duplicate_profile_name(pid, &refs);
+    let path = format!("{dir}/{copy_name}.md");
     let tools = ptools.join(", ");
-    let body = format!("---\nname: {pname} copy\ndescription: {pdesc}\ntools: [{tools}]\n---\n\n{pprompt}\n");
+    let body = format!("---\nname: {copy_name}\ndescription: {pdesc}\ntools: [{tools}]\n---\n\n{pprompt}\n");
+    let _ = pname;
     match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, body)) {
-        Ok(_) => format!("已创建副本 ~/.pi/agent/agents/{pid}-copy.md"),
+        Ok(_) => format!("已创建副本 ~/.pi/agent/agents/{copy_name}.md"),
         Err(e) => format!("创建副本失败：{e}"),
     }
 }

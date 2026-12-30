@@ -735,6 +735,57 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 });
             }
+            // Input history (ChatInput.tsx historyMenu): Up on empty
+            // input opens, Up/Down move, Enter applies, Esc closes.
+            if !shell.history_open && shell.input.is_empty() && !shell.input_history.is_empty()
+                && ui.take_key(cpui::Key::Up) {
+                shell.history_open = true;
+                shell.history_index = shell.input_history.len() - 1;
+            }
+            if shell.history_open {
+                if ui.take_key(cpui::Key::Up) {
+                    shell.history_index = shell.history_index.saturating_sub(1);
+                }
+                if ui.take_key(cpui::Key::Down) {
+                    shell.history_index = (shell.history_index + 1).min(shell.input_history.len() - 1);
+                }
+                if ui.take_key(cpui::Key::Escape) {
+                    shell.history_open = false;
+                }
+                if ui.take_key(cpui::Key::Enter) {
+                    if let Some(t) = shell.input_history.get(shell.history_index).cloned() {
+                        shell.input = t;
+                    }
+                    shell.history_open = false;
+                }
+            }
+            if shell.history_open {
+                let items = shell.input_history.clone();
+                let active = shell.history_index;
+                let mut picked: Option<usize> = None;
+                ui.column().w(box_w).max_h(320).rounded(12).border(1, c(theme::BORDER()))
+                    .bg(c(theme::PANEL())).py(6).children(|ui| {
+                        ui.row().px(12).py(4).children(|ui| {
+                            ui.text("◷").text_size(13).text_color(c(theme::MUTED()));
+                        });
+                        for (i, item) in items.iter().enumerate() {
+                            let (_, r) = ui.row().w(box_w - 12).ml(6).px(8).py(6).gap(10)
+                                .rounded(6)
+                                .bg(c(if i == active { theme::SELECTED() } else { theme::PANEL() }))
+                                .children_with_response(|ui| {
+                                    ui.text(&format!("{}", i + 1)).text_size(12)
+                                        .text_color(c(theme::MUTED()));
+                                    ui.text(item).text_size(14).w(box_w - 60);
+                                });
+                            if r.clicked() { picked = Some(i); }
+                            if r.hovered() { shell.history_index = i; }
+                        }
+                    });
+                if let Some(i) = picked {
+                    shell.input = items[i].clone();
+                    shell.history_open = false;
+                }
+            }
             // Composer box (ChatInput.tsx): row, gap 8, padding
             // 10px 10px 10px 14px, radius 14, bg var(--bg), border
             // 70% border (amber while streaming); textarea flexes,

@@ -30,6 +30,9 @@ pub struct TabAgent {
 pub struct Shell {
     pub selected: usize,
     pub input: String,
+    pub input_history: Vec<String>,
+    pub history_open: bool,
+    pub history_index: usize,
     pub messages: Vec<Message>,
     pub stream: Option<Stream>,
     pub queue: Vec<String>,
@@ -222,6 +225,9 @@ impl Default for Shell {
         Self {
             selected: 2, // muse1, as in the target screenshot
             input: String::new(),
+            input_history: Vec::new(),
+            history_open: false,
+            history_index: 0,
             messages,
             stream: None,
             queue: Vec::new(),

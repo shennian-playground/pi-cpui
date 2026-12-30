@@ -4199,7 +4199,8 @@ fn decode_image_cached(b64: &str) -> Option<&'static cpui::Bitmap> {
 
 fn base64_decode(s: &str) -> Option<Vec<u8>> {
     use base64::Engine;
-    let cleaned: String = s.chars().filter(|c| !matches!(c, '\n' | '\r')).collect();
+    let mut cleaned: String = s.chars().filter(|c| !matches!(c, '\n' | '\r')).collect();
+    while cleaned.len() % 4 != 0 { cleaned.push('='); }
     base64::engine::general_purpose::STANDARD.decode(cleaned).ok()
 }
 

@@ -116,8 +116,10 @@ pub fn url_base64_to_bytes(base64_string: &str) -> Vec<u8> {
 
 fn base64_decode(text: &str) -> Vec<u8> {
     use base64::Engine;
+    let mut padded = text.to_string();
+    while padded.len() % 4 != 0 { padded.push('='); }
     base64::engine::general_purpose::STANDARD
-        .decode(text)
+        .decode(padded)
         .unwrap_or_default()
 }
 

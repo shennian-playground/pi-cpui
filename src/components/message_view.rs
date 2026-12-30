@@ -4401,13 +4401,17 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                         .text_size(11)
                         .text_color(c(theme::DIM()));
                 });
+                if name == "codemode" && !args_text.is_empty() {
+                    ui.text(format!("{} 次调用", args_text.lines().count()))
+                        .text_size(11).text_color(c(theme::DIM()));
+                }
                 if !duration.is_empty() {
                     // MessageView time span: fontSize 10, marginLeft
                     // auto, whiteSpace nowrap — never wraps.
                     let w = duration.chars().count() as i32 * 6 + 4;
                     ui.column().w(w).items_end().children(|ui| {
                         ui.text(duration)
-                            .text_size(10)
+                            .text_size(11)
                             .truncate()
                             .text_color(c(theme::DIM()));
                     });
@@ -4477,12 +4481,15 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                     if body_text.is_empty() && !args_text.is_empty() {
                         ui.column().w_fill().px(10).py(6).border_t(1, c(theme::TOOL_BORDER()))
                             .bg(c(theme::PANEL())).children(|ui| {
+                                let label_w = args_text.lines()
+                                    .map(|r| r.split('\t').next().unwrap_or("").chars().count())
+                                    .max().unwrap_or(0) as i32 * 7;
                                 for row in args_text.lines() {
                                     let mut it = row.splitn(2, '\t');
                                     let key = it.next().unwrap_or("").to_string();
                                     let value = it.next().unwrap_or("").to_string();
                                     ui.row().w_fill().py(4).gap(12).items_start().children(|ui| {
-                                        ui.column().w(64).children(|ui| {
+                                        ui.column().w(label_w).children(|ui| {
                                             ui.text(key).text_size(11).text_color(c(theme::DIM()));
                                         });
                                         if value.contains('\n') {
@@ -4509,6 +4516,7 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                     }
                     // PairedResult: output pre on bg, divider above.
                     let empty = tool_output.trim().is_empty() || tool_output.trim() == "(no output)";
+                    ui.scroll().w_fill().max_h(400).children(|ui| {
                     ui.column().w_fill().px(10).py(8).border_t(1, c(theme::TOOL_BORDER()))
                         .bg(c(theme::BG())).children(|ui| {
                             if empty {
@@ -4521,6 +4529,7 @@ fn tool_card(ui: &mut Ui<'_>, text: &str, expanded: bool, tool_output: &str, arg
                                 }
                             }
                         });
+                    });
                 }
             }
         });

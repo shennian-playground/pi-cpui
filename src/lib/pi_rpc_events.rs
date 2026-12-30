@@ -645,6 +645,16 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                 {
                     *output = message_text(message);
                     if name == "codemode" {
+                        // stripCodemodeHeader: Script completed/failed + Wall time + Output:
+                        let mut lines = output.lines();
+                        if let (Some(first), Some(second), Some(third)) = (lines.next(), lines.next(), lines.next()) {
+                            if (first == "Script completed" || first == "Script failed")
+                                && second.starts_with("Wall time ") && third == "Output:" {
+                                *output = lines.collect::<Vec<_>>().join("\n");
+                            }
+                        }
+                    }
+                    if name == "codemode" {
                         if let Some(SettingsValue::Array(calls)) = field(message, "details").and_then(|d| field(d, "calls")) {
                             let mut rows = Vec::new();
                             for call in calls {

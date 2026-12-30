@@ -44,3 +44,22 @@ fn cpui_test_geometry_matches_piweb() {
     let col_changes: Vec<u32> = (1..1000).filter(|&y| px(900, y) != px(900, y - 1)).collect();
     assert!(col_changes.contains(&35) || col_changes.contains(&36), "topbar {col_changes:?}");
 }
+
+#[test]
+fn cpui_test_opens_lingsante_session() {
+    // Real session created with cpa/lingsante-3.1-flash in
+    // /tmp/cpui-test-session; skip when absent (other machines).
+    let dir = format!("{}/.pi/agent/sessions/--tmp-cpui-test-session--", std::env::var("HOME").unwrap());
+    let Ok(entries) = std::fs::read_dir(&dir) else { return };
+    let Some(path) = entries.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "jsonl")) else { return };
+    std::env::set_var("PI_CPUI_AGENT", "off");
+    let mut harness = Harness::with(Setup::new().size(1600, 1000), Shell::default());
+    harness.app.select_session(path.to_str().unwrap());
+    harness.settle();
+    assert!(!harness.app.messages.is_empty(), "no messages loaded");
+    let labels = harness.all(Role::Label);
+    assert!(!labels.is_empty());
+    let snap = harness.snapshot();
+    let non_bg = snap.pixels.iter().filter(|p| (*p & 0x00ff_ffff) != 0x1a1a1a).count();
+    assert!(non_bg > 100_000, "chat area looks blank: {non_bg}");
+}

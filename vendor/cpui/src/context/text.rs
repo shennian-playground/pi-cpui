@@ -411,6 +411,7 @@ impl Context {
         let text_menu = self.text_menu.is_some_and(|m| self.menus.contains_key(&m.target));
         let on_menu = text_menu || self.hot.is_some_and(|id| self.touch.contains(id));
         if self.input.pressed && !on_menu {
+            self.selection_focus = None;
             self.text_selection = hit.map(|((id, node), at)| {
                 let pos = self.text_offset(renderer, node, at);
                 let s = self.text_of_node(node);
@@ -473,7 +474,18 @@ impl Context {
             && self.dragged()
             && let Some(at) = self.input.pointer
         {
-            cursor.move_to(self.text_offset(renderer, node, at), true);
+            // Cross-element: dragging over another selectable moves
+            // the focus there; back over the anchor clears it.
+            let over = self.hot.and_then(|hid| node_of(&self.selectables, hid).map(|n| (hid, n)));
+            match over {
+                Some((hid, hnode)) if hid != id => {
+                    self.selection_focus = Some((hid, self.text_offset(renderer, hnode, at)));
+                }
+                _ => {
+                    self.selection_focus = None;
+                    cursor.move_to(self.text_offset(renderer, node, at), true);
+                }
+            }
         }
         cursor = cursor.clamp(self.text_of_node(node));
         if self.touch.owner == Some(id)
@@ -482,21 +494,24 @@ impl Context {
             cursor = move_end(cursor, end, self.text_offset(renderer, node, at));
         }
         if self.edit_command.take_if(|c| *c == (id, EditCommand::Copy)).is_some()
-            && cursor.has_selection()
+            && (cursor.has_selection() || self.selection_focus.is_some())
         {
-            let text = &self.text_of_node(node)[cursor.selection()];
-            self.clipboard = Some(text.to_owned());
+            self.clipboard = self.selected_text();
             self.touch.owner = None;
         }
         if self.input.keys.contains(&Key::Escape) {
             cursor = Cursor::at(cursor.caret);
+            self.selection_focus = None;
         }
         let range = cursor.selection();
-        if !range.is_empty() {
+        if !range.is_empty() || self.selection_focus.is_some() {
             self.claim_keys(KeySet::of(&[Key::Escape, Key::Copy]));
         }
-        if self.input.keys.contains(&Key::Copy) && self.focus.is_none() && !range.is_empty() {
-            self.clipboard = Some(self.text_of_node(node)[range.clone()].to_owned());
+        if self.input.keys.contains(&Key::Copy)
+            && self.focus.is_none()
+            && (!range.is_empty() || self.selection_focus.is_some())
+        {
+            self.clipboard = self.selected_text();
         }
         if self.touch.owner == Some(id) && !range.is_empty() {
             let ends = [(range.start, false), (range.end, true)]
@@ -505,29 +520,71 @@ impl Context {
             self.touch.write(theme, false, ends, false);
         }
         self.text_selection = Some((id, cursor));
-        if let Content::Text { selection, .. } | Content::Rich { selection, .. } =
-            &mut self.elements[node as usize]
-        {
-            *selection = range.start as u32..range.end as u32;
+        // Paint every segment (cross-element selections included).
+        for (seg_node, seg_range) in self.selection_segments() {
+            if let Content::Text { selection, .. } | Content::Rich { selection, .. } =
+                &mut self.elements[seg_node as usize]
+            {
+                *selection = seg_range.start as u32..seg_range.end as u32;
+            }
         }
+    }
+
+
+    /// pi-cpui patch: the selection as (node, byte range) segments in
+    /// document order, spanning elements when the focus left the anchor.
+    fn selection_segments(&self) -> Vec<(u32, std::ops::Range<usize>)> {
+        let Some((id, cursor)) = self.text_selection else { return Vec::new() };
+        let node_of = |want: Id| self.selectables.iter().find(|(i, _)| *i == want).map(|&(_, n)| n);
+        let Some(anchor_node) = node_of(id) else { return Vec::new() };
+        let Some((fid, fpos)) = self.selection_focus.filter(|(f, _)| *f != id) else {
+            let range = cursor.selection();
+            return if range.is_empty() { Vec::new() } else { vec![(anchor_node, range)] };
+        };
+        let pos_of = |want: Id| self.selectables.iter().position(|(i, _)| *i == want);
+        let (Some(ai), Some(fi)) = (pos_of(id), pos_of(fid)) else {
+            let range = cursor.selection();
+            return if range.is_empty() { Vec::new() } else { vec![(anchor_node, range)] };
+        };
+        let (lo, hi) = (ai.min(fi), ai.max(fi));
+        let mut out = Vec::new();
+        for idx in lo..=hi {
+            let (_, node) = self.selectables[idx];
+            let len = self.text_of_node(node).len();
+            let range = if idx == ai && ai < fi {
+                cursor.anchor.min(len)..len
+            } else if idx == ai {
+                0..cursor.anchor.min(len)
+            } else if idx == fi && fi > ai {
+                0..fpos.min(len)
+            } else if idx == fi {
+                fpos.min(len)..len
+            } else {
+                0..len
+            };
+            if !range.is_empty() {
+                out.push((node, range));
+            }
+        }
+        out
     }
 
     /// The current label/rich-text selection as owned text, if any.
     /// (pi-cpui patch: quote-selection popover needs the selected
     /// text, like the browser's window.getSelection().toString().)
     pub(crate) fn selected_text(&self) -> Option<String> {
-        let (id, cursor) = self.text_selection?;
-        if !cursor.has_selection() {
+        let segments = self.selection_segments();
+        if segments.is_empty() {
             return None;
         }
-        let node = self.selectables.iter().find(|(i, _)| *i == id).map(|&(_, n)| n)?;
-        let text = self.text_of_node(node);
-        let range = cursor.selection();
-        let text = text.get(range)?;
-        if text.is_empty() {
+        let parts: Vec<&str> = segments
+            .iter()
+            .filter_map(|(node, range)| self.text_of_node(*node).get(range.clone()))
+            .collect();
+        if parts.is_empty() {
             None
         } else {
-            Some(text.to_owned())
+            Some(parts.join("\n"))
         }
     }
 

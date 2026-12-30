@@ -1603,7 +1603,7 @@ impl App for Shell {
         // Quote-selection popover (QuoteSelectionPopover): while text
         // is selected and the setting is on, a small bar near the
         // pointer offers 引用, inserting the selection as a quote.
-        if self.cfg.toggle("general:选中文字时显示操作浮窗", true) {
+        if self.cfg.toggle("general:选中文字时显示操作浮窗", false) {
             if let (Some(selected), Some((px, py))) = (ui.selected_text(), ui.pointer()) {
                 let left = (px as i32).clamp(8, (vw as i32 - 180).max(8));
                 let top = (py as i32 - 44).max(8);

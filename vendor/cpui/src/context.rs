@@ -569,6 +569,11 @@ pub struct Context {
     pub(crate) selectables: Vec<(Id, u32)>,
     /// Selection in a label, in byte positions.
     pub(crate) text_selection: Option<(Id, Cursor)>,
+    /// pi-cpui patch: cross-element selection focus (element, byte
+    /// offset); the anchor stays in text_selection. Browsers select
+    /// continuously across blocks; single-element selection broke
+    /// at every paragraph/list item.
+    pub(crate) selection_focus: Option<(Id, usize)>,
     pub(crate) editables: Vec<Id>,
     /// Touch selection handles and edit menu.
     pub(crate) touch: touch::TouchSelection,
@@ -968,6 +973,7 @@ impl Context {
             node_widgets: Vec::new(),
             selectables: Vec::new(),
             text_selection: None,
+            selection_focus: None,
             editables: Vec::new(),
             edit_command: None,
             text_menu: None,

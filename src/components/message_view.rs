@@ -3965,8 +3965,14 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
             (false, open)
         }
         Role::Custom => {
-            // CustomMessageView: header customType mono + chevron, body text.
+            // CustomMessageView: expanded by default, chevron collapses.
             let title = if model_label.is_empty() { "extension".to_string() } else { model_label.to_string() };
+            thread_local! {
+                static COLLAPSED: std::cell::RefCell<std::collections::HashSet<u64>> =
+                    std::cell::RefCell::new(std::collections::HashSet::new());
+            }
+            let key = timestamp_ms ^ (title.len() as u64).wrapping_mul(0x9e3779b9);
+            let open = !COLLAPSED.with(|set| set.borrow().contains(&key));
             let (_, resp) = ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
                 .bg(c(theme::BG())).children_with_response(|ui| {
                     ui.row().w_fill().px(10).py(7).gap(8).items_center()
@@ -3974,17 +3980,26 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                         .children(|ui| {
                             ui.text(title).mono().text_size(11).font_bold()
                                 .text_color(c(theme::MUTED()));
-                            ui.spacer();
-                            if timestamp_ms > 0 {
-                                ui.text(format_message_time(timestamp_ms)).text_size(10)
-                                    .text_color(c(theme::DIM()));
+                            if !open {
+                                ui.text(text.lines().next().unwrap_or("")).text_size(11)
+                                    .truncate().text_color(c(theme::DIM()));
                             }
+                            ui.spacer();
+                            crate::icons::draw(ui, if open { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 10.0, c(theme::DIM()));
                         });
-                    ui.column().w_fill().px(9).py(6).children(|ui| {
-                        markdown::render(ui, text);
-                    });
+                    if open {
+                        ui.column().w_fill().px(9).py(6).children(|ui| {
+                            markdown::render(ui, text);
+                        });
+                    }
                 });
-            (resp.clicked(), None)
+            if resp.clicked() {
+                COLLAPSED.with(|set| {
+                    let mut set = set.borrow_mut();
+                    if !set.remove(&key) { set.insert(key); }
+                });
+            }
+            (false, None)
         }
         Role::Compaction => {
             // CompactionMessageView: card, header compaction + time,
@@ -4068,8 +4083,8 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                         ui.text(parts.join("   ")).text_size(11).text_color(c(theme::DIM()));
                     });
                 }
-                if !image_b64.is_empty() {
-                    if let Some(bmp) = decode_image_cached(image_b64) {
+                for img in image_b64.split('\n').filter(|i| !i.is_empty()) {
+                    if let Some(bmp) = decode_image_cached(img) {
                         let (bw, bh) = (bmp.size().0 as i32, bmp.size().1 as i32);
                         let w = bw.min(content_w);
                         let h = if bw > 0 { bh * w / bw } else { 0 };

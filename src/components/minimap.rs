@@ -217,12 +217,14 @@ pub fn minimap(
                                 .children_with_response(|ui| {
                                     ui.column()
                                         .w(34)
+                                        .layout_priority(10.0)
                                         .items_center()
                                         .children(|ui| {
                                             ui.spacer();
                                             ui.text(format!("{:02}", turns_before + idx + 1))
                                                 .text_size(10)
                                                 .mono()
+                                                .truncate()
                                                 .text_color(c(theme::DIM()));
                                             if turn.tools > 0 {
                                                 ui.column()
@@ -243,9 +245,9 @@ pub fn minimap(
                                             }
                                             ui.spacer();
                                         });
-                                    ui.column().w(286).children(|ui| {
+                                    ui.column().w_fill().children(|ui| {
                                         ui.column()
-                                            .w(286)
+                                            .w_fill()
                                             .pt(7)
                                             .pb(7)
                                             .pl(6)
@@ -253,23 +255,32 @@ pub fn minimap(
                                             .children(|ui| {
                                                 ui.text(clip(&turn.user, 76))
                                                     .text_size(14)
+                                                    .font_medium()
                                                     .line_height(18)
                                                     .text_color(c(theme::TEXT()));
                                             });
                                         if !turn.assistant.is_empty() {
                                             ui.separator();
-                                            ui.row().w(286).children(|ui| {
+                                            ui.stack().w_fill().children(|ui| {
+                                                // .assistantJump absolute
+                                                // left -29 (in the number
+                                                // column), w24 h26.
                                                 ui.column()
+                                                    .absolute()
+                                                    .left(-29)
+                                                    .top(0)
                                                     .w(24)
                                                     .h(26)
                                                     .items_center()
+                                                    .justify_center()
                                                     .children(|ui| {
                                                         ui.text("A")
                                                             .text_size(10)
                                                             .mono()
+                                                            .font_semibold()
                                                             .text_color(c(theme::DIM()));
                                                     });
-                                                ui.column().w(262).children(|ui| {
+                                                ui.column().w_fill().children(|ui| {
                                                     // .heading/.paragraph:
                                                     // h1 14/600 py7, h2
                                                     // 12/500 py5 pl+10, h3
@@ -283,7 +294,7 @@ pub fn minimap(
                                                             _ => (14, 4, 6, theme::MUTED()),
                                                         };
                                                         ui.column()
-                                                            .w(262)
+                                                            .w_fill()
                                                             .pt(pad_y)
                                                             .pb(pad_y)
                                                             .pl(pad_l)

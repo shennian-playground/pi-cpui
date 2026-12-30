@@ -368,7 +368,15 @@ impl Default for Shell {
             scroll_tail: true,
             visible_count: 50, loaded_tail: 200, has_earlier: false,
             more_shown: Default::default(),
-            group_expansion: Default::default(),
+            group_expansion: {
+                let dir = crate::agent_dir();
+                std::fs::read_to_string(format!("{dir}/pi-cpui-group-expansion.txt"))
+                    .map(|t| t.lines().filter_map(|l| {
+                        let (name, v) = l.rsplit_once('\t')?;
+                        Some((name.to_string(), v == "1"))
+                    }).collect())
+                    .unwrap_or_default()
+            },
             last_scan: Instant::now(),
             scan_rx: None,
             auto_name_status: String::new(),
@@ -885,6 +893,14 @@ impl Shell {
     }
 
     /// Switch the agent to an existing session file and backfill history.
+    pub fn persist_group_expansion(&self) {
+        let dir = crate::agent_dir();
+        let text: Vec<String> = self.group_expansion.iter()
+            .map(|(name, v)| format!("{name}\t{}", if *v { 1 } else { 0 }))
+            .collect();
+        let _ = std::fs::write(format!("{dir}/pi-cpui-group-expansion.txt"), text.join("\n"));
+    }
+
     pub fn select_session(&mut self, path: &str) {
         crate::lib::running_poll::clear_unread(path);
         self.selected_path = path.to_string();

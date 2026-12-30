@@ -714,7 +714,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     header
                         }).1;
                     crate::components::settings_pages::ptr(ui, &header); if header.clicked() || header_clicked {
-                        shell.group_expansion.insert(group.name.clone(), !expanded);
+                        shell.group_expansion.insert(group.name.clone(), !expanded); shell.persist_group_expansion();
                     }
                     if shell.group_menu.as_deref() == Some(&group.name) {
                         // Project menu (groupMenuItems subset wired to
@@ -746,8 +746,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             }
                                             11 => { shell.group_delete_confirm = Some(group.cwd.clone()); }
                                             0 => { if !group.cwd.is_empty() { shell.open_project(&group.cwd.clone()); } shell.right_panel_open = true; }
-                                            1 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, true); } }
-                                            2 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, false); } }
+                                            1 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, true); } shell.persist_group_expansion(); }
+                                            2 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, false); } shell.persist_group_expansion(); }
                                             3 => { shell.sidebar_panel = Some("归档"); }
                                             _ => {
                                                 let path = group.cwd.clone();

@@ -700,7 +700,11 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                     if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
                         for block in blocks {
                             if text_of(field(block, "type")) == "image" {
-                                *image = text_of(field(block, "data"));
+                                let data = text_of(field(block, "data"));
+                                if !data.is_empty() {
+                                    if !image.is_empty() { image.push('\n'); }
+                                    image.push_str(&data);
+                                }
                             }
                         }
                     }

@@ -71,3 +71,4 @@
 - [x] quote_selection_popover.rs — build_quoted_selection/QUOTE_VIEWPORT_MARGIN 接引用浮窗。
 - [x] side_tab_state.rs — SIDE_TABS_KEY_PREFIX 接右栏。
 - [x] session_catalog_helpers.rs — MERGE_RESET_KEYS 接侧栏。
+- [x] worktree_create_form.rs — worktree_can_submit 接创建表单。

@@ -787,13 +787,13 @@ pub fn render_classic_worktree_menu(
                     let submitted = ui.text_input(branch).unframed()
                         .w((form_w - 18).max(30)).mono()
                         .placeholder("分支名称").submitted();
-                    if submitted && !busy && !branch.trim().is_empty() {
+                    if submitted && super::worktree_create_form::worktree_can_submit(branch, busy) {
                         action = Some(WorktreeMenuAction::Create);
                     }
                 });
             ui.row().w(form_w).mt(5).gap(5).children(|ui| {
                 let btn_w = ((form_w - 5) / 2).max(30);
-                let can_create = !busy && !branch.trim().is_empty();
+                let can_create = super::worktree_create_form::worktree_can_submit(branch, busy);
                 let (_, create_btn) = ui.row().w(btn_w).h(23).items_center().justify_center()
                     .rounded(5)
                     .border(1, theme::c(if can_create { theme::ACCENT() } else { theme::BORDER() }))

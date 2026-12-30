@@ -4080,7 +4080,9 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                 if duration_ms > 0 { parts.push(format!("\u{b7} {}", format_turn_duration(duration_ms as f64))); }
                 if !parts.is_empty() {
                     ui.row().w_fill().mt(4).gap(7).items_center().children(|ui| {
-                        ui.text(parts.join("   ")).text_size(11).text_color(c(theme::DIM()));
+                        for part in &parts {
+                            ui.text(part).text_size(11).text_color(c(theme::DIM()));
+                        }
                     });
                 }
                 for img in image_b64.split('\n').filter(|i| !i.is_empty()) {
@@ -4368,9 +4370,48 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
         if duration_ms > 0 {
             parts.push(format!("\u{b7} {}", format_turn_duration(duration_ms as f64)));
         }
-        ui.row().w_fill().mt(4).gap(7).items_center().children(|ui| {
+        ui.row().w_fill().mt(4).gap(8).items_center().children(|ui| {
             if !parts.is_empty() {
-                ui.text(parts.join("   ")).text_size(11).text_color(c(theme::DIM()));
+                ui.row().gap(7).items_center().children(|ui| {
+                    for part in &parts {
+                        ui.text(part).text_size(11).text_color(c(theme::DIM()));
+                    }
+                });
+            }
+            if !text.trim().is_empty() {
+                // MessageCopyButton: icon 11 + label, h22 px8 gap4 r5,
+                // dim, accent on hover/copied (1500ms).
+                thread_local! {
+                    static COPIED_AT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+                }
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0);
+                let copied = COPIED_AT.with(|t| now.saturating_sub(t.get()) < 1500 && t.get() > 0);
+                let (_, resp) = ui.row().h(22).px(8).gap(4).items_center().rounded(5)
+                    .hover(|st| st.bg(c(theme::HOVER())))
+                    .children_with_response(|ui| {
+                        crate::icons::draw(ui, if copied { crate::icons::WebIcon::Check } else { crate::icons::WebIcon::Copy }, 11.0,
+                            c(if copied { theme::ACCENT() } else { theme::DIM() }));
+                        ui.text(if copied { "已复制" } else { "复制" }).text_size(11)
+                            .text_color(c(if copied { theme::ACCENT() } else { theme::DIM() }));
+                    });
+                crate::components::settings_pages::ptr(ui, &resp);
+                ui.tooltip(&resp, "复制消息".to_string());
+                if resp.clicked() {
+                    use std::io::Write;
+                    if let Ok(mut child) = std::process::Command::new("xclip")
+                        .args(["-selection", "clipboard"])
+                        .stdin(std::process::Stdio::piped())
+                        .spawn()
+                    {
+                        if let Some(stdin) = child.stdin.as_mut() {
+                            let _ = stdin.write_all(text.as_bytes());
+                        }
+                    }
+                    COPIED_AT.with(|t| t.set(now));
+                }
             }
             ui.spacer();
             ui.text(&format_message_time(timestamp_ms)).text_size(10).text_color(c(theme::DIM()));

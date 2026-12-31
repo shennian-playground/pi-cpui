@@ -61,6 +61,9 @@ SCENES = {
         "panel": "",
         "aria": "",
         "click": "pi-cpui-test>只回复两个字",
+        # web probe: the seeded text has no match on the live site, so open
+        # the first listed session row instead to land on a real chat page.
+        "first_session": True,
         "focus": None,
         "landmarks": [
             ("sessions_panel", "sidebar-sessions-panel", "sessions_panel"),
@@ -252,6 +255,12 @@ def probe_web(scene, w, h, base, click_override=""):
                 except Exception as e:
                     print(f"tab click failed: {cfg['tab']}: {e}")
         else:
+            if cfg.get("first_session"):
+                try:
+                    page.locator(".session-tree-session").first.click(timeout=3000)
+                    page.wait_for_timeout(1500)
+                except Exception as e:
+                    print(f"first session click failed: {e}")
             click = click_override or cfg.get("click", "")
             for part in [x for x in click.split(">") if x]:
                 try:

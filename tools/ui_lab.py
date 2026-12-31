@@ -278,6 +278,13 @@ def shot_cpui(scene, w, h, base, session=""):
     ppm, geo = d / "cpui.ppm", d / "geom.json"
     agent_dir = base / "agent"
     agent_dir.mkdir(parents=True, exist_ok=True)
+    # Mirror the real agent config (models.json/provider list) so the shot
+    # renders the same model sidebar as the live pi-web probe.
+    real_agent = Path(os.path.expanduser("~/.pi/agent"))
+    for name in ("models.json", "settings.json"):
+        src_file, dst = real_agent / name, agent_dir / name
+        if src_file.exists() and not dst.exists():
+            shutil.copyfile(src_file, dst)
     env = dict(os.environ, PI_CPUI_SHOT_GEOM=str(geo), PI_CPUI_CWD="/tmp", PI_CPUI_AGENT_DIR=str(agent_dir), **cfg.get("env", {}))
     if cfg["panel"]:
         env["PI_CPUI_SHOT_PANEL"] = cfg["panel"]
@@ -438,8 +445,12 @@ def responsive_gate(widths, height, panels, tol=1.5):
                 else:
                     top = s[1] + pad + 51
                     if scene == "model":
-                        expect("cfg_banner", (s[0] + pad, top, s[2] - 2 * pad, 43))
-                        top += 43
+                        # EnabledModelsBanner shows only while scoped
+                        # (enabledModels patterns in settings.json); when it
+                        # exists it is 43px above the split.
+                        if "cfg_banner" in g:
+                            expect("cfg_banner", (s[0] + pad, top, s[2] - 2 * pad, 43))
+                            top += 43
                     elif scene == "agents":
                         expect("agents_feature", (s[0] + pad, top, s[2] - 2 * pad, 68))
                         top += 68

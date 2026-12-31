@@ -447,17 +447,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                     // auth the sidebar starts at the custom group.
                                     // FILTER_THRESHOLD (enabled_models_section):
                                     // filter box only past 8 models total.
-                                    let total_models: usize = groups.iter().map(|(_, ids)| ids.len()).sum();
-                                    let model_filter = if total_models
-                                        > crate::components::enabled_models_section::FILTER_THRESHOLD {
-                                        let q = shell.cfg.texts.entry("model:filter".into()).or_default();
-                                        ui.row().w(if phone { vw - 12 } else { 227 }).h(28).px(8)
-                                            .rounded(5).border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
-                                            .items_center().children(|ui| {
-                                                ui.text_input(q).unframed().w_fill();
-                                            });
-                                        q.to_lowercase()
-                                    } else { String::new() };
+                                    // The filter belongs to the EnabledModelsSection
+                                    // inside the provider detail (`provider.models.length > 8`),
+                                    // never to the sidebar tree (ModelsConfig.tsx).
+                                    let model_filter = String::new();
                                     ui.column().gap(0).children(|ui| {
                                     let mut flat = 0usize;
                                     for (pidx, (provider, ids)) in groups.iter().enumerate() {
@@ -664,11 +657,9 @@ ui.column().w(13).h(13).rounded(3)
                                             if config_button(ui, "删除", 1, true, 44) { shell.cfg.notice = crate::components::settings_pages::delete_provider(&mut shell.cfg); }
                                         });
                                     });
-                                    ui.row().w_fill().justify_end().children(|ui| {
-                                        // .config-detail-heading-note: 11px, lh 1.5 → 16.5.
-                                        ui.text("至少需要保留一个启用的模型。").text_size(11)
-                                            .line_height(16.5).text_color(c(theme::DIM()));
-                                    });
+                                    // The last-model note shows only when disabling the
+                                    // last enabled model is blocked (EnabledModelsSection
+                                    // showLastModelNote), not on the default provider view.
                                 });
                                 // Field values from models.json first provider;
                                 // apiKey masked, never shown raw.

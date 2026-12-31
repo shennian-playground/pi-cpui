@@ -109,4 +109,5 @@ fn acceptance_sidebar_drag_and_small_screen() {
     harness.settle();
     let snap = harness.snapshot();
     assert_eq!((snap.width, snap.height), (800, 600));
+    let _ = std::fs::remove_file("/tmp/pi-cpui-test-agent/pi-cpui-settings.json");
 }

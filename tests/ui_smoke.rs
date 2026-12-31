@@ -111,3 +111,20 @@ fn acceptance_sidebar_drag_and_small_screen() {
     assert_eq!((snap.width, snap.height), (800, 600));
     let _ = std::fs::remove_file("/tmp/pi-cpui-test-agent/pi-cpui-settings.json");
 }
+
+#[test]
+fn acceptance_mobile_and_scroll() {
+    std::env::set_var("PI_CPUI_AGENT", "off");
+    std::env::set_var("PI_CPUI_AGENT_DIR", "/tmp/pi-cpui-test-agent");
+    let mut harness = Harness::with(Setup::new().size(390, 844), Shell::default());
+    harness.settle();
+    // Tap top-left toggle area to open drawer.
+    for x in (8..80).step_by(8) { harness.click_at((x as f32, 18.0)); harness.frame(); if harness.app.sidebar_open_mobile { break; } }
+    assert!(harness.app.sidebar_open_mobile);
+    harness.resize(1600, 1000);
+    harness.settle();
+    harness.scroll_at((900.0, 500.0), 0.0, 600.0);
+    harness.settle();
+    harness.scroll_at((900.0, 500.0), 0.0, -600.0);
+    harness.settle();
+}

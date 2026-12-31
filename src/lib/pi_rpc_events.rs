@@ -1228,135 +1228,243 @@ fn edit_diff(args: Option<&SettingsValue>) -> String {
 /// them as system messages with named sections; latest value wins,
 /// ordered as the prompt assembles them.
 pub fn system_sections_from_session_file(path: &str) -> Vec<(String, String)> {
-    use std::sync::Mutex;
-    static CACHE: Mutex<Option<(String, std::time::SystemTime, Vec<(String, String)>)>> = Mutex::new(None);
-    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
-    if let Ok(guard) = CACHE.lock() {
-        if let Some((p, t, v)) = &*guard {
-            if p == path && *t == mtime { return v.clone(); }
-        }
-    }
-    let value = system_sections_uncached(path);
-    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, value.clone())); }
-    value
-}
-
-fn system_sections_uncached(path: &str) -> Vec<(String, String)> {
     const ORDER: [&str; 12] = [
         "preamble", "tools", "rules", "docs", "project_context", "skills",
         "model", "cwd", "codemode", "mcp_servers", "append", "custom",
     ];
-    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
-    let mut found: std::collections::HashMap<String, String> = Default::default();
-    for line in text.lines() {
-        if !line.contains("\"role\":\"system\"") { continue; }
-        let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
-        let Some(message) = field(&root, "message") else { continue };
-        if let Some(SettingsValue::Object(sections)) = field(message, "sections") {
-            for (key, value) in sections {
-                if let SettingsValue::String(text) = value {
-                    if !text.is_empty() { found.insert(key.clone(), text.clone()); }
+    #[derive(Clone, Default)]
+    struct State {
+        consumed: u64,
+        found: std::collections::BTreeMap<String, String>,
+    }
+    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, State>>> = std::sync::Mutex::new(None);
+    // System-prompt entries sit near the head of the (possibly 100MB+)
+    // session file; scan each byte range once and only parse new lines.
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let (mut state, from) = CACHE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().and_then(|m| m.get(path).cloned()))
+        .map(|st| if st.consumed <= len { let f = st.consumed; (st, f) } else { (State::default(), 0) })
+        .unwrap_or_else(|| (State::default(), 0));
+    let mut changed = from == 0;
+    if from < len {
+        if let Ok(mut file) = std::fs::File::open(path) {
+            use std::io::{Read, Seek, SeekFrom};
+            if file.seek(SeekFrom::Start(from)).is_ok() {
+                let mut buf = Vec::new();
+                if file.read_to_end(&mut buf).is_ok() {
+                    if let Some(last_nl) = buf.iter().rposition(|b| *b == b'\n') {
+                        let text = String::from_utf8_lossy(&buf[..last_nl]);
+                        for line in text.lines() {
+                            if !line.contains("\"role\":\"system\"") && !line.contains("\"role\": \"system\"") { continue; }
+                            let Ok(root) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+                            let Some(sections) = root.get("message").and_then(|m| m.get("sections")).and_then(|v| v.as_object()) else { continue };
+                            for (key, value) in sections {
+                                if let Some(t) = value.as_str() {
+                                    if !t.is_empty() {
+                                        state.found.insert(key.clone(), t.to_string());
+                                    }
+                                }
+                            }
+                        }
+                        state.consumed = from + last_nl as u64 + 1;
+                        changed = true;
+                    }
                 }
             }
         }
     }
+    if changed {
+        if let Ok(mut guard) = CACHE.lock() {
+            guard.get_or_insert_with(Default::default).insert(path.to_string(), state.clone());
+        }
+    }
+    let mut found: std::collections::BTreeMap<String, String> = state.found.clone();
     let mut out: Vec<(String, String)> = ORDER.iter()
         .filter_map(|k| found.remove(*k).map(|v| (k.to_string(), v))).collect();
-    let mut rest: Vec<_> = found.into_iter().collect();
-    rest.sort();
-    out.extend(rest);
+    out.extend(found);
     out
 }
 
-/// Branch navigator rows from a session transcript, through the translated
-/// BranchNavigator logic: build the entry tree, selectTopLevelBranches,
-/// compressChain per row (skipped count, role badge, active/on-path).
+/// Branch navigator rows from a session transcript (lib/branch-navigator:
+/// build the entry tree, selectTopLevelBranches, compressChain per row).
+///
+/// The generic tree walk clones whole subtrees on every compressChain step
+/// (O(n²) on a linear session: a 40k-entry file never finished). Here the
+/// entries are kept flat (parent/children/label per id), parsed incrementally
+/// with serde_json, and chains are walked by id only.
 pub fn branch_tree_rows(
     path: &str,
 ) -> Vec<crate::components::branch_navigator::BranchRow> {
-    use std::sync::Mutex;
-    type Rows = Vec<crate::components::branch_navigator::BranchRow>;
-    static CACHE: Mutex<Option<(String, std::time::SystemTime, Rows)>> = Mutex::new(None);
-    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
-    if let Ok(guard) = CACHE.lock() {
-        if let Some((p, t, v)) = &*guard {
-            if p == path && *t == mtime { return v.clone(); }
-        }
-    }
-    // A linear session is a chain as deep as its entry count; building and
-    // compressing it recurses, so run on a big-stack thread.
-    let owned = path.to_string();
-    let value = std::thread::Builder::new()
-        .stack_size(512 * 1024 * 1024)
-        .spawn(move || branch_tree_rows_uncached(&owned))
-        .ok()
-        .and_then(|h| h.join().ok())
-        .unwrap_or_default();
-    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, value.clone())); }
-    value
-}
-
-fn branch_tree_rows_uncached(
-    path: &str,
-) -> Vec<crate::components::branch_navigator::BranchRow> {
     use crate::components::branch_navigator as bn;
-    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
-    let mut entries: std::collections::HashMap<String, bn::SessionEntry> = Default::default();
-    let mut children: std::collections::HashMap<String, Vec<String>> = Default::default();
-    let mut roots: Vec<String> = Vec::new();
-    let mut last_id = String::new();
-    for line in text.lines() {
-        let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
-        let id = text_of(field(&root, "id"));
-        if id.is_empty() { continue; }
-        let parent = match field(&root, "parentId") {
-            Some(SettingsValue::String(p)) if !p.is_empty() => Some(p.clone()),
-            _ => None,
+    use std::collections::HashMap;
+    #[derive(Clone)]
+    struct Meta {
+        entry_type: String,
+        role: Option<String>,
+        label: String,
+    }
+    #[derive(Clone, Default)]
+    struct State {
+        consumed: u64,
+        parents: HashMap<String, Option<String>>,
+        children: HashMap<String, Vec<String>>,
+        roots: Vec<String>,
+        last_id: String,
+        meta: HashMap<String, Meta>,
+    }
+    static ROWS: std::sync::Mutex<Option<(String, u64, Vec<bn::BranchRow>)>> = std::sync::Mutex::new(None);
+    static STATE: std::sync::Mutex<Option<HashMap<String, State>>> = std::sync::Mutex::new(None);
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    if let Ok(guard) = ROWS.lock() {
+        if let Some((p, l, rows)) = &*guard {
+            if p == path && *l == len {
+                return rows.clone();
+            }
+        }
+    }
+    // Take the state out instead of cloning the entry maps on every call.
+    let (mut state, from) = STATE
+        .lock()
+        .ok()
+        .and_then(|mut g| g.as_mut().and_then(|m| m.remove(path)))
+        .map(|st| if st.consumed <= len { let f = st.consumed; (st, f) } else { (State::default(), 0) })
+        .unwrap_or_else(|| (State::default(), 0));
+    if from < len {
+        if let Ok(mut file) = std::fs::File::open(path) {
+            use std::io::{Read, Seek, SeekFrom};
+            if file.seek(SeekFrom::Start(from)).is_ok() {
+                let mut buf = Vec::new();
+                if file.read_to_end(&mut buf).is_ok() {
+                    if let Some(last_nl) = buf.iter().rposition(|b| *b == b'\n') {
+                        let text = String::from_utf8_lossy(&buf[..last_nl]);
+                        for line in text.lines() {
+                            let Ok(root) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+                            let id = root.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                            if id.is_empty() { continue; }
+                            let parent = root.get("parentId").and_then(|v| v.as_str())
+                                .filter(|p| !p.is_empty()).map(|p| p.to_string());
+                            match &parent {
+                                Some(p) => state.children.entry(p.clone()).or_default().push(id.clone()),
+                                None => state.roots.push(id.clone()),
+                            }
+                            state.parents.insert(id.clone(), parent);
+                            let entry_type = root.get("type").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                            let message = root.get("message").map(|m| bn::EntryMessage {
+                                role: m.get("role").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                content: bn::EntryContent::Text(match m.get("content") {
+                                    Some(serde_json::Value::String(t)) => t.clone(),
+                                    Some(serde_json::Value::Array(blocks)) => blocks.iter()
+                                        .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("text"))
+                                        .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
+                                        .collect::<Vec<_>>().join(""),
+                                    _ => String::new(),
+                                }),
+                            });
+                            let entry = bn::SessionEntry { id: id.clone(), entry_type: entry_type.clone(), message };
+                            let label = bn::get_label(&entry);
+                            let role = entry.message.as_ref().map(|m| m.role.clone());
+                            state.meta.insert(id.clone(), Meta { entry_type, role, label });
+                            state.last_id = id;
+                        }
+                        state.consumed = from + last_nl as u64 + 1;
+                    }
+                }
+            }
+        }
+    }
+    // Active path: last_id up through parent links (buildActivePath).
+    let mut active: Vec<String> = Vec::new();
+    let mut cur = Some(state.last_id.clone()).filter(|s| !s.is_empty());
+    while let Some(id) = cur {
+        active.push(id.clone());
+        cur = state.parents.get(&id).cloned().flatten();
+    }
+    // chain_info: (final id, skipped, label entry id) following single children.
+    let chain_info = |start: &str| -> (String, usize, String) {
+        let mut cur = start.to_string();
+        let mut skipped = 0usize;
+        let mut label_id = String::new();
+        let mut consider = |id: &str, label_id: &mut String| {
+            if label_id.is_empty() {
+                if let Some(meta) = state.meta.get(id) {
+                    if meta.entry_type == "message" && meta.role.as_deref() != Some("system") {
+                        *label_id = id.to_string();
+                    }
+                }
+            }
         };
-        match &parent {
-            Some(p) => children.entry(p.clone()).or_default().push(id.clone()),
-            None => roots.push(id.clone()),
+        consider(&cur, &mut label_id);
+        while state.children.get(&cur).map(|k| k.len()) == Some(1) {
+            cur = state.children.get(&cur).unwrap()[0].clone();
+            skipped += 1;
+            consider(&cur, &mut label_id);
         }
-        let message = field(&root, "message").map(|m| bn::EntryMessage {
-            role: text_of(field(m, "role")),
-            content: bn::EntryContent::Text(message_text(m)),
-        });
-        entries.insert(id.clone(), bn::SessionEntry {
-            id: id.clone(),
-            entry_type: text_of(field(&root, "type")),
-            message,
-        });
-        last_id = id;
-    }
-    fn build(
-        id: &str,
-        entries: &std::collections::HashMap<String, bn::SessionEntry>,
-        children: &std::collections::HashMap<String, Vec<String>>,
-        depth: usize,
-    ) -> bn::SessionTreeNode {
-        bn::SessionTreeNode {
-            entry: entries.get(id).cloned().unwrap_or_default(),
-            children: if depth > 100_000 {
-                Vec::new()
-            } else {
-                children.get(id).map(|kids| {
-                    kids.iter().map(|k| build(k, entries, children, depth + 1)).collect()
-                }).unwrap_or_default()
-            },
-            label: None,
-            compressed_entry_ids: None,
-            branch_preview: None,
-        }
-    }
-    let tree: Vec<bn::SessionTreeNode> =
-        roots.iter().map(|r| build(r, &entries, &children, 0)).collect();
-    let active = bn::build_active_path(&tree, Some(&last_id));
-    let top = bn::select_top_level_branches(&tree);
+        if label_id.is_empty() { label_id = cur.clone(); }
+        (cur, skipped, label_id)
+    };
+    let top: Vec<String> = if state.roots.len() > 1 {
+        state.roots.clone()
+    } else if let Some(first) = state.roots.first() {
+        let (final_id, _, _) = chain_info(first);
+        let kids = state.children.get(&final_id).cloned().unwrap_or_default();
+        if kids.len() > 1 { kids } else { Vec::new() }
+    } else {
+        Vec::new()
+    };
     let count = top.len();
-    top.iter()
-        .enumerate()
-        .flat_map(|(i, node)| bn::branch_rows(node, &active, i + 1 == count, &[], true, None))
-        .collect()
+    let mut rows: Vec<bn::BranchRow> = Vec::new();
+    let mut stack: Vec<(String, bool, Vec<bool>)> = top.iter().enumerate().rev()
+        .map(|(i, id)| (id.clone(), i + 1 == count, Vec::new()))
+        .collect();
+    while let Some((cur, last, lines)) = stack.pop() {
+        let (final_id, skipped, label_id) = chain_info(&cur);
+        let label_meta = state.meta.get(&label_id);
+        let label = label_meta.map(|m| m.label.clone()).unwrap_or_default();
+        let role = label_meta.and_then(|m| {
+            if m.entry_type != "message" || m.role.as_deref() == Some("system") {
+                return None;
+            }
+            match m.role.as_deref() {
+                Some("user") => Some(bn::RowRole::User),
+                Some("assistant") => Some(bn::RowRole::Assistant),
+                _ => None,
+            }
+        });
+        let is_active = active.iter().any(|a| *a == final_id);
+        let is_on_path = active.iter().any(|a| *a == cur) || active.iter().any(|a| *a == final_id);
+        rows.push(bn::BranchRow {
+            id: final_id.clone(),
+            label,
+            active: is_active,
+            on_path: is_on_path,
+            skipped,
+            entry_labels: Vec::new(),
+            role,
+            dot_background: if is_active { bn::BRANCH_ACTIVE_COLOR } else if is_on_path { bn::BRANCH_ON_PATH_COLOR } else { bn::BRANCH_BORDER },
+            dot_border: if is_active { "none" } else { bn::BRANCH_DOT_BORDER },
+            label_color: if is_active { bn::BRANCH_LABEL_COLOR_ACTIVE } else if is_on_path { bn::BRANCH_LABEL_COLOR_ON_PATH } else { bn::BRANCH_LABEL_COLOR },
+            label_weight: if is_active { bn::BRANCH_LABEL_WEIGHT_ACTIVE } else { bn::BRANCH_LABEL_WEIGHT },
+            cursor: "pointer",
+            parent_lines: lines.clone(),
+            is_last: last,
+        });
+        let kids = state.children.get(&final_id).cloned().unwrap_or_default();
+        let child_count = kids.len();
+        for (index, child) in kids.into_iter().enumerate().rev() {
+            let mut next = lines.clone();
+            next.push(!last);
+            stack.push((child, index + 1 == child_count, next));
+        }
+    }
+    if let Ok(mut guard) = STATE.lock() {
+        guard.get_or_insert_with(Default::default).insert(path.to_string(), state);
+    }
+    if let Ok(mut guard) = ROWS.lock() {
+        *guard = Some((path.to_string(), len, rows.clone()));
+    }
+    rows
 }
 
 /// lib/session-timing.ts computeSessionTotalActiveMs over the file, cached
@@ -2012,67 +2120,110 @@ pub fn session_stats_view_from_response(line: &str) -> Option<crate::components:
 /// Cached by path + mtime.
 pub fn session_stats_from_file(path: &str) -> Option<crate::components::app_shell::SessionStatsView> {
     use crate::components::app_shell::{SessionStatsView, StatsTokens};
-    use std::sync::Mutex;
-    static CACHE: Mutex<Option<(String, std::time::SystemTime, SessionStatsView)>> = Mutex::new(None);
-    let mtime = std::fs::metadata(path).ok()?.modified().ok()?;
-    if let Ok(guard) = CACHE.lock() {
-        if let Some((p, t, v)) = &*guard {
-            if p == path && *t == mtime { return Some(v.clone()); }
-        }
+    #[derive(Clone, Default)]
+    struct Acc {
+        consumed: u64,
+        input: f64,
+        output: f64,
+        cache_read: f64,
+        cache_write: f64,
+        cost: f64,
+        total_messages: u64,
+        user_messages: u64,
+        tool_results: u64,
+        assistant_messages: u64,
+        tool_calls: u64,
     }
-    let text = std::fs::read_to_string(path).ok()?;
-    let mut view = SessionStatsView::default();
-    view.session_file = Some(path.to_string());
-    let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("");
-    view.session_id = name.rsplit('_').next().unwrap_or(name).trim_end_matches(".jsonl").to_string();
-    let (mut input, mut output, mut cache_read, mut cache_write) = (0f64, 0f64, 0f64, 0f64);
-    for line in text.lines() {
-        let Ok(root) = parse_json_value(line) else { continue };
-        let ty = text_of(field(&root, "type"));
-        let usage = if matches!(ty.as_str(), "compaction" | "branch_summary" | "usage") {
-            field(&root, "usage")
-        } else if ty == "message" {
-            field(&root, "message").and_then(|m| {
-                let role = text_of(field(m, "role"));
-                if role == "assistant" || role == "toolResult" { field(m, "usage") } else { None }
-            })
-        } else { None };
-        if let Some(u) = usage {
-            let num = |k: &str| match field(u, k) { Some(SettingsValue::Number(n)) => *n, _ => 0.0 };
-            input += num("input");
-            output += num("output");
-            cache_read += num("cacheRead");
-            cache_write += num("cacheWrite");
-            if let Some(c) = field(u, "cost") {
-                if let Some(SettingsValue::Number(n)) = field(c, "total") { view.cost += *n; }
-            }
-        }
-        if ty != "message" { continue }
-        view.total_messages += 1;
-        let Some(m) = field(&root, "message") else { continue };
-        let role = text_of(field(m, "role"));
-        match role.as_str() {
-            "user" => view.user_messages += 1,
-            "toolResult" => view.tool_results += 1,
-            "assistant" => {
-                view.assistant_messages += 1;
-                if let Some(SettingsValue::Array(blocks)) = field(m, "content") {
-                    for b in blocks {
-                        if text_of(field(b, "type")) == "toolCall" { view.tool_calls += 1; }
+    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, Acc>>> = std::sync::Mutex::new(None);
+    // Session files are append-only and can be huge: scan each byte range
+    // once and only parse bytes appended since the previous call.
+    let len = std::fs::metadata(path).ok()?.len();
+    let (mut acc, from) = CACHE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().and_then(|m| m.get(path).cloned()))
+        .map(|a| if a.consumed <= len { let f = a.consumed; (a, f) } else { (Acc::default(), 0) })
+        .unwrap_or_else(|| (Acc::default(), 0));
+    let mut changed = from == 0;
+    if from < len {
+        if let Ok(mut file) = std::fs::File::open(path) {
+            use std::io::{Read, Seek, SeekFrom};
+            if file.seek(SeekFrom::Start(from)).is_ok() {
+                let mut buf = Vec::new();
+                if file.read_to_end(&mut buf).is_ok() {
+                    if let Some(last_nl) = buf.iter().rposition(|b| *b == b'\n') {
+                        let text = String::from_utf8_lossy(&buf[..last_nl]);
+                        let num = |v: Option<&serde_json::Value>| v.and_then(|x| x.as_f64()).unwrap_or(0.0);
+                        for line in text.lines() {
+                            let Ok(root) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+                            let ty = root.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                            let usage = if matches!(ty, "compaction" | "branch_summary" | "usage") {
+                                root.get("usage")
+                            } else if ty == "message" {
+                                root.get("message").and_then(|m| {
+                                    let role = m.get("role").and_then(|v| v.as_str()).unwrap_or("");
+                                    if role == "assistant" || role == "toolResult" { m.get("usage") } else { None }
+                                })
+                            } else { None };
+                            if let Some(u) = usage {
+                                acc.input += num(u.get("input"));
+                                acc.output += num(u.get("output"));
+                                acc.cache_read += num(u.get("cacheRead"));
+                                acc.cache_write += num(u.get("cacheWrite"));
+                                acc.cost += num(u.get("cost").and_then(|c| c.get("total")));
+                            }
+                            if ty != "message" { continue }
+                            acc.total_messages += 1;
+                            let Some(m) = root.get("message") else { continue };
+                            match m.get("role").and_then(|v| v.as_str()).unwrap_or("") {
+                                "user" => acc.user_messages += 1,
+                                "toolResult" => acc.tool_results += 1,
+                                "assistant" => {
+                                    acc.assistant_messages += 1;
+                                    if let Some(blocks) = m.get("content").and_then(|v| v.as_array()) {
+                                        for b in blocks {
+                                            if b.get("type").and_then(|t| t.as_str()) == Some("toolCall") {
+                                                acc.tool_calls += 1;
+                                            }
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        acc.consumed = from + last_nl as u64 + 1;
+                        changed = true;
                     }
                 }
             }
-            _ => {}
         }
     }
-    view.tokens = StatsTokens {
-        input: input as u64,
-        output: output as u64,
-        cache_read: cache_read as u64,
-        cache_write: cache_write as u64,
-        total: (input + output + cache_read + cache_write) as u64,
+    if changed || CACHE.lock().ok().map(|g| g.is_none()).unwrap_or(false) {
+        if let Ok(mut guard) = CACHE.lock() {
+            guard.get_or_insert_with(Default::default).insert(path.to_string(), acc.clone());
+        }
+    }
+    let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let view = SessionStatsView {
+        tokens: StatsTokens {
+            input: acc.input as u64,
+            output: acc.output as u64,
+            cache_read: acc.cache_read as u64,
+            cache_write: acc.cache_write as u64,
+            total: (acc.input + acc.output + acc.cache_read + acc.cache_write) as u64,
+        },
+        cost: acc.cost,
+        user_messages: acc.user_messages,
+        assistant_messages: acc.assistant_messages,
+        tool_calls: acc.tool_calls,
+        tool_results: acc.tool_results,
+        total_messages: acc.total_messages,
+        total_active_ms: 0.0,
+        session_id: name.rsplit('_').next().unwrap_or(name).trim_end_matches(".jsonl").to_string(),
+        session_file: Some(path.to_string()),
+        session_name: None,
+        context_usage: None,
     };
-    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, view.clone())); }
     Some(view)
 }
 
@@ -2321,5 +2472,140 @@ mod tool_selection_pin_tests {
         append_session_tool_selection(&p, None);
         assert_eq!(read_session_tool_selection_file(&p), None);
         let _ = std::fs::remove_file(&path);
+    }
+}
+
+#[cfg(test)]
+mod branch_rows_tests {
+    use super::*;
+
+    #[test]
+    fn branch_tree_rows_matches_tree_walk() {
+        use crate::components::branch_navigator as bn;
+        let dir = std::env::temp_dir().join(format!("pi-cpui-branch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.jsonl");
+        let body = concat!(
+            "{\"type\":\"session\",\"id\":\"root\",\"timestamp\":\"2026-01-01T00:00:00.000Z\"}\n",
+            "{\"type\":\"message\",\"id\":\"a1\",\"parentId\":null,\"timestamp\":\"2026-01-01T00:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}}\n",
+            "{\"type\":\"message\",\"id\":\"a2\",\"parentId\":\"a1\",\"timestamp\":\"2026-01-01T00:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}\n",
+            "{\"type\":\"message\",\"id\":\"a3\",\"parentId\":\"a1\",\"timestamp\":\"2026-01-01T00:00:03.000Z\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"branch b\"}]}}\n",
+            "{\"type\":\"message\",\"id\":\"a4\",\"parentId\":\"a3\",\"timestamp\":\"2026-01-01T00:00:04.000Z\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"b2\"}]}}\n",
+        );
+        std::fs::write(&path, body).unwrap();
+        let p = path.to_string_lossy().to_string();
+        let new_rows = branch_tree_rows(&p);
+        // Reference: build the generic tree and call branch_rows.
+        let mut entries: std::collections::HashMap<String, bn::SessionEntry> = Default::default();
+        let mut children: std::collections::HashMap<String, Vec<String>> = Default::default();
+        let mut roots: Vec<String> = Vec::new();
+        let mut last_id = String::new();
+        for line in body.lines() {
+            let Ok(root) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+            let id = root.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if id.is_empty() { continue; }
+            let parent = root.get("parentId").and_then(|v| v.as_str()).filter(|p| !p.is_empty()).map(|p| p.to_string());
+            match &parent { Some(p) => children.entry(p.clone()).or_default().push(id.clone()), None => roots.push(id.clone()) }
+            let message = root.get("message").map(|m| bn::EntryMessage {
+                role: m.get("role").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                content: bn::EntryContent::Text(match m.get("content") {
+                    Some(serde_json::Value::String(t)) => t.clone(),
+                    Some(serde_json::Value::Array(blocks)) => blocks.iter()
+                        .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("text"))
+                        .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
+                        .collect::<Vec<_>>().join(""),
+                    _ => String::new(),
+                }),
+            });
+            entries.insert(id.clone(), bn::SessionEntry { id: id.clone(), entry_type: root.get("type").and_then(|v| v.as_str()).unwrap_or("").to_string(), message });
+            last_id = id;
+        }
+        fn build(id: &str, entries: &std::collections::HashMap<String, bn::SessionEntry>, children: &std::collections::HashMap<String, Vec<String>>) -> bn::SessionTreeNode {
+            bn::SessionTreeNode {
+                entry: entries.get(id).cloned().unwrap_or_default(),
+                children: children.get(id).map(|kids| kids.iter().map(|k| build(k, entries, children)).collect()).unwrap_or_default(),
+                label: None,
+                compressed_entry_ids: None,
+                branch_preview: None,
+            }
+        }
+        let tree: Vec<bn::SessionTreeNode> = roots.iter().map(|r| build(r, &entries, &children)).collect();
+        let active = bn::build_active_path(&tree, Some(&last_id));
+        let top = bn::select_top_level_branches(&tree);
+        let count = top.len();
+        let ref_rows: Vec<bn::BranchRow> = top.iter().enumerate()
+            .flat_map(|(i, node)| bn::branch_rows(node, &active, i + 1 == count, &[], true, None))
+            .collect();
+        assert_eq!(new_rows.len(), ref_rows.len(), "row count");
+        for (a, b) in new_rows.iter().zip(ref_rows.iter()) {
+            assert_eq!(a.id, b.id, "id");
+            assert_eq!(a.label, b.label, "label {}", a.id);
+            assert_eq!(a.active, b.active, "active {}", a.id);
+            assert_eq!(a.on_path, b.on_path, "on_path {}", a.id);
+            assert_eq!(a.skipped, b.skipped, "skipped {}", a.id);
+            assert_eq!(a.role, b.role, "role {}", a.id);
+            assert_eq!(a.parent_lines, b.parent_lines, "parent_lines {}", a.id);
+            assert_eq!(a.is_last, b.is_last, "is_last {}", a.id);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod session_stats_tests {
+    use super::*;
+
+    #[test]
+    fn session_stats_incremental_counts() {
+        let p = std::env::temp_dir().join(format!("pi-cpui-stats-{}.jsonl", std::process::id()));
+        let body = concat!(
+            "{\"type\":\"session\",\"id\":\"root\",\"timestamp\":\"2026-01-01T00:00:00.000Z\"}\n",
+            "{\"type\":\"message\",\"id\":\"a1\",\"parentId\":null,\"timestamp\":\"2026-01-01T00:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n",
+            "{\"type\":\"message\",\"id\":\"a2\",\"parentId\":\"a1\",\"timestamp\":\"2026-01-01T00:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"c1\",\"name\":\"bash\",\"arguments\":{}}],\"usage\":{\"input\":10,\"output\":5,\"cacheRead\":2,\"cacheWrite\":1,\"cost\":{\"total\":0.5}}}}\n",
+            "{\"type\":\"message\",\"id\":\"a3\",\"parentId\":\"a2\",\"timestamp\":\"2026-01-01T00:00:03.000Z\",\"message\":{\"role\":\"toolResult\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"usage\":{\"input\":1,\"output\":2,\"cacheRead\":0,\"cacheWrite\":0,\"cost\":{\"total\":0.1}}}}\n",
+        );
+        std::fs::write(&p, body).unwrap();
+        let s = p.to_string_lossy().to_string();
+        let v = session_stats_from_file(&s).expect("stats");
+        assert_eq!(v.total_messages, 3);
+        assert_eq!(v.user_messages, 1);
+        assert_eq!(v.assistant_messages, 1);
+        assert_eq!(v.tool_results, 1);
+        assert_eq!(v.tool_calls, 1);
+        assert_eq!(v.tokens.input, 11);
+        assert!((v.cost - 0.6).abs() < 1e-9, "{}", v.cost);
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap();
+        f.write_all(b"{\"type\":\"message\",\"id\":\"a4\",\"parentId\":\"a3\",\"timestamp\":\"2026-01-01T00:00:04.000Z\",\"message\":{\"role\":\"user\",\"content\":\"again\"}}\n").unwrap();
+        let v = session_stats_from_file(&s).expect("stats");
+        assert_eq!(v.total_messages, 4);
+        assert_eq!(v.user_messages, 2);
+        assert_eq!(v.tokens.input, 11);
+        let _ = std::fs::remove_file(&p);
+    }
+}
+
+#[cfg(test)]
+mod system_sections_tests {
+    use super::*;
+
+    #[test]
+    fn system_sections_incremental() {
+        let p = std::env::temp_dir().join(format!("pi-cpui-sys-{}.jsonl", std::process::id()));
+        let line1 = "{\"type\":\"message\",\"id\":\"s1\",\"parentId\":null,\"timestamp\":\"2026-01-01T00:00:01.000Z\",\"message\":{\"role\":\"system\",\"sections\":{\"cwd\":\"/tmp\",\"preamble\":\"you are pi\"}}}\n";
+        std::fs::write(&p, line1).unwrap();
+        let s = p.to_string_lossy().to_string();
+        let sec = system_sections_from_session_file(&s);
+        assert_eq!(sec.len(), 2);
+        assert_eq!(sec[0].0, "preamble");
+        assert_eq!(sec[0].1, "you are pi");
+        // Append a second system section: incremental scan picks it up.
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap();
+        f.write_all(b"{\"type\":\"message\",\"id\":\"s2\",\"parentId\":\"s1\",\"timestamp\":\"2026-01-01T00:00:02.000Z\",\"message\":{\"role\":\"system\",\"sections\":{\"model\":\"x\"}}}\n").unwrap();
+        let sec = system_sections_from_session_file(&s);
+        assert_eq!(sec.len(), 3, "{sec:?}");
+        let _ = std::fs::remove_file(&p);
     }
 }

@@ -2095,28 +2095,42 @@ impl App for Shell {
 }
 
 
-/// Total user turns in a session file, cached by path+size+mtime.
+/// Total user turns in a session file. Append-only: scan each byte range once
+/// and only count bytes appended since the last call (a full rescan of a
+/// 100MB file on every new event would stall the frame).
 fn count_file_user_turns(path: &str) -> usize {
+    struct State {
+        consumed: u64,
+        count: usize,
+    }
     thread_local! {
-        static CACHE: std::cell::RefCell<Option<(String, u64, i64, usize)>> =
+        static CACHE: std::cell::RefCell<Option<(String, State)>> =
             const { std::cell::RefCell::new(None) };
     }
-    let Ok(meta) = std::fs::metadata(path) else { return 0 };
-    let mtime = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
-    if let Some((p, len, mt, n)) = CACHE.with(|c| c.borrow().clone()) {
-        if p == path && len == meta.len() && mt == mtime {
-            return n;
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let (mut state, from) = CACHE.with(|c| match &*c.borrow() {
+        Some((p, st)) if p == path && st.consumed <= len => (State { consumed: st.consumed, count: st.count }, st.consumed),
+        _ => (State { consumed: 0, count: 0 }, 0),
+    });
+    if from < len {
+        if let Ok(mut file) = std::fs::File::open(path) {
+            use std::io::{Read, Seek, SeekFrom};
+            if file.seek(SeekFrom::Start(from)).is_ok() {
+                let mut buf = Vec::new();
+                if file.read_to_end(&mut buf).is_ok() {
+                    // Only complete lines; a half-written tail waits.
+                    if let Some(last_nl) = buf.iter().rposition(|b| *b == b'\n') {
+                        let text = String::from_utf8_lossy(&buf[..last_nl]);
+                        state.count += text.matches("\"role\":\"user\"").count()
+                            + text.matches("\"role\": \"user\"").count();
+                        state.consumed = from + last_nl as u64 + 1;
+                    }
+                }
+            }
         }
     }
-    let n = std::fs::read_to_string(path)
-        .map(|text| text.matches("\"role\":\"user\"").count() + text.matches("\"role\": \"user\"").count())
-        .unwrap_or(0);
-    CACHE.with(|c| *c.borrow_mut() = Some((path.to_string(), meta.len(), mtime, n)));
+    let n = state.count;
+    CACHE.with(|c| *c.borrow_mut() = Some((path.to_string(), state)));
     n
 }
 
@@ -2963,4 +2977,25 @@ pub fn split_file_link_target(path: &str) -> (String, Option<(usize, usize)>) {
         }
     }
     (path.to_string(), None)
+}
+
+#[cfg(test)]
+mod turn_count_tests {
+    use super::count_file_user_turns;
+
+    #[test]
+    fn count_file_user_turns_incremental() {
+        let p = std::env::temp_dir().join(format!("pi-cpui-turns-{}.jsonl", std::process::id()));
+        std::fs::write(&p, "{\"type\":\"message\",\"message\":{\"role\":\"user\"}}\n").unwrap();
+        let s = p.to_string_lossy().to_string();
+        assert_eq!(count_file_user_turns(&s), 1);
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap();
+        // A half-written line (no newline yet) is not counted until complete.
+        f.write_all(b"{\"type\":\"message\",\"message\":{\"role\":\"user\"}}").unwrap();
+        assert_eq!(count_file_user_turns(&s), 1);
+        f.write_all(b"\n").unwrap();
+        assert_eq!(count_file_user_turns(&s), 2);
+        let _ = std::fs::remove_file(&p);
+    }
 }

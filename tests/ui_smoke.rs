@@ -93,3 +93,20 @@ fn settings_snapshot_baseline() {
     assert!(harness.all(Role::Label).len() > 10);
     harness.assert_snapshot("settings-1280x800");
 }
+
+#[test]
+fn acceptance_sidebar_drag_and_small_screen() {
+    std::env::set_var("PI_CPUI_AGENT", "off");
+    std::env::set_var("PI_CPUI_AGENT_DIR", "/tmp/pi-cpui-test-agent");
+    let mut harness = Harness::with(Setup::new().size(1600, 1000), Shell::default());
+    harness.settle();
+    // Drag sidebar divider (x~260) rightwards.
+    harness.press_at((254.0, 500.0)); harness.move_to((340.0, 500.0)); harness.frame(); harness.release_at((340.0, 500.0));
+    harness.settle();
+    assert!(harness.app.sidebar_width.is_some_and(|w| w > 280.0), "width={:?}", harness.app.sidebar_width);
+    // Small screen tier renders without panic.
+    harness.resize(800, 600);
+    harness.settle();
+    let snap = harness.snapshot();
+    assert_eq!((snap.width, snap.height), (800, 600));
+}

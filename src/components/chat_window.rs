@@ -2199,7 +2199,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                         ui.row().w_fill().pl(16).pr(pad_r).mb(14).children(|ui| {
                             ui.spacer();
                             let (_, resp) = ui.row().w(lay.content_w).gap(8).items_center().children_with_response(|ui| {
-                                ui.text(if open { "\u{2304}" } else { "\u{203a}" }).text_size(12).text_color(c(theme::MUTED()));
+                                ui.row().w(14).items_center().justify_center().children(|ui| { ui.text(if open { "\u{2304}" } else { "\u{203a}" }).text_size(12).text_color(c(theme::MUTED())); });
                                 ui.text(label).text_size(12).text_color(c(theme::MUTED()));
                             });
                             if resp.clicked() { fold_toggled_cell.borrow_mut().push((index, open)); }

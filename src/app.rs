@@ -251,6 +251,9 @@ pub struct Shell {
     pub attached_refs: Vec<crate::lib::session_reference_target::SessionReferenceTarget>,
     /// pendingMessageCount from the last get_state (queued prompts in pi).
     pub pending_queued: usize,
+    /// MissingCwdBanner state: the session's cwd no longer exists
+    /// (`cwdMissingBody`), shown in the composer with a fork offer.
+    pub missing_cwd: Option<String>,
     /// Locally sent queued prompts (steer / follow-up texts), kept in step
     /// with pi's pendingMessageCount so the composer can list them
     /// (pi-web queuedMessages.steering / followUp; the RPC exposes no texts).
@@ -463,6 +466,7 @@ impl Default for Shell {
             attached_images: Vec::new(),
             attached_refs: Vec::new(),
             pending_queued: 0,
+            missing_cwd: None,
             local_steer: Vec::new(),
             local_followup: Vec::new(),
             commands: Vec::new(),
@@ -767,6 +771,11 @@ impl Shell {
     pub fn open_project(&mut self, cwd: &str) {
         self.change_file_workspace(cwd);
         self.cwd = cwd.to_string();
+        self.missing_cwd = if !cwd.is_empty() && !std::path::Path::new(cwd).exists() {
+            Some(cwd.to_string())
+        } else {
+            None
+        };
         self.conversation = ConversationState::default();
         self.stats = None;
         // Carry the composer's draft and model pick over the project switch
@@ -1070,6 +1079,13 @@ impl Shell {
             }
         }
         self.selected_path = path.to_string();
+        // MissingCwdBanner: the session's folder gone shows the composer error
+        // with a fork offer (cwd-missing).
+        self.missing_cwd = if !self.cwd.is_empty() && !std::path::Path::new(&self.cwd).exists() {
+            Some(self.cwd.clone())
+        } else {
+            None
+        };
         self.session_stats = None;
         self.agent_commands.clear();
         self.reset_slash_commands();

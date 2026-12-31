@@ -770,6 +770,17 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
                 if let Some(i) = remove_ref { shell.attached_refs.remove(i); }
             }
+            if let Some(cwd) = shell.missing_cwd.clone() {
+                // MissingCwdBanner: error banner with the missing folder; the
+                // fork button opens the directory picker to fork into.
+                crate::ui::banner(ui, box_w, crate::ui::Tone::Error,
+                    Some("找不到项目文件夹"),
+                    &[format!("{cwd} 已不存在。如果项目已移动或重命名，请在新位置新建会话。")],
+                    false);
+                if crate::ui::config_button(ui, "分叉到其他文件夹…", 0, true, 150) {
+                    shell.open_dir_picker();
+                }
+            }
             if !shell.attached_images.is_empty() {
                 // Image warning (#584): attached images but the selected model is
                 // known not to accept image input; unknown models stay silent.

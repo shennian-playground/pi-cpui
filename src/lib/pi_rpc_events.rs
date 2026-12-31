@@ -287,7 +287,7 @@ impl ConversationState {
                         }
                         let stop_reason = text_of(field(message, "stopReason"));
                         let error_message = text_of(field(message, "errorMessage"));
-                        if !text.is_empty() || !error_message.trim().is_empty() {
+                        if !text.is_empty() || !error_message.trim().is_empty() || stop_reason == "error" {
                             self.rows.push(ConversationRow::Assistant { duration_ms: 0, model: String::new(),
                                 text,
                                 streaming: false,
@@ -772,7 +772,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                 let has_text = !text.is_empty();
                 let file_stop_reason = text_of(field(message, "stopReason"));
                 let file_error_message = text_of(field(message, "errorMessage"));
-                if has_text || !file_error_message.trim().is_empty() {
+                if has_text || !file_error_message.trim().is_empty() || file_stop_reason == "error" {
                     let (it, ot, cr) = if tool_count > 0 { (0, 0, 0) } else { (usage_field(message, "input"), usage_output(message), usage_field(message, "cacheRead")) };
                     rows.push(ConversationRow::Assistant { duration_ms: match field(message, "durationMs") { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 }, text, model: text_of(field(message, "model")), streaming: false, output_tokens: ot, input_tokens: it, cache_read: cr, timestamp_ms: timestamp_ms(message), thinking: thinking_text(message), stop_reason: file_stop_reason, error_message: file_error_message });
                 }

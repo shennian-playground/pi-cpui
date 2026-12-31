@@ -4434,13 +4434,19 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
             });
         }
         // Provider error block (MessageView.tsx: error alert box):
-        // danger-tinted box under the reply when stopReason=error.
-        if !error_message.trim().is_empty() {
+        // danger-tinted box under the reply when stopReason=error. The
+        // wording rule is assistant_error_message (empty message falls back
+        // to "Unknown provider error"); a non-error stop shows nothing.
+        if let Some(provider_error) = assistant_error_message(
+            false,
+            if stop_reason.is_empty() { None } else { Some(stop_reason) },
+            if error_message.is_empty() { None } else { Some(error_message) },
+        ) {
             let danger = c(theme::DANGER());
             let (_, _) = ui.column().w_fill().mt(8).px(10).py(7).rounded(6)
                 .border(1, danger.alpha(0.3)).bg(danger.alpha(0.07))
                 .children_with_response(|ui| {
-                    ui.text(format!("Error: {}", error_message.trim())).mono().text_size(12)
+                    ui.text(format!("Error: {}", provider_error)).mono().text_size(12)
                         .line_height(18.0).text_color(danger);
                 });
         }

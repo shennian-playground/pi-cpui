@@ -201,6 +201,8 @@ pub struct Shell {
     pub thinking_menu_just_opened: bool,
     pub tool_menu_just_opened: bool,
     pub models: Vec<(String, String)>,
+    /// Model.input modalities by (provider, id) from get_available_models.
+    pub model_inputs: std::collections::HashMap<(String, String), Vec<String>>,
     pub extension_ui: Vec<crate::lib::pi_rpc_events::ExtensionUiRequest>,
     pub model_menu_open: bool,
     pub model_filter: String,
@@ -424,6 +426,7 @@ impl Default for Shell {
             thinking_menu_just_opened: false,
             tool_menu_just_opened: false,
             models: Vec::new(),
+            model_inputs: Default::default(),
             extension_ui: Vec::new(),
             model_menu_open: false,
             model_filter: String::new(),
@@ -1403,6 +1406,7 @@ impl Shell {
                     }
                     if line.contains("\"command\":\"get_available_models\"") {
                         self.models = crate::lib::pi_rpc_events::models_from_response(line);
+                        self.model_inputs = crate::lib::pi_rpc_events::model_inputs_from_response(line);
                         continue;
                     }
                     if line.contains("\"command\":\"set_model\"")

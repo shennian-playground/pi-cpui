@@ -1038,6 +1038,27 @@ pub fn models_from_response(line: &str) -> Vec<(String, String)> {
     }
 }
 
+/// `get_available_models`' per-model input modalities (image support): the
+/// Model.input array (`["text","image"]`), keyed by (provider, id).
+pub fn model_inputs_from_response(line: &str) -> std::collections::HashMap<(String, String), Vec<String>> {
+    let mut out = std::collections::HashMap::new();
+    let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { return out };
+    if let Some(SettingsValue::Array(models)) = field(&root, "data").and_then(|d| field(d, "models")) {
+        for model in models {
+            let key = (text_of(field(model, "provider")), text_of(field(model, "id")));
+            if key.1.is_empty() { continue; }
+            if let Some(SettingsValue::Array(input)) = field(model, "input") {
+                let modalities: Vec<String> = input.iter().filter_map(|v| match v {
+                    SettingsValue::String(t) => Some(t.clone()),
+                    _ => None,
+                }).collect();
+                out.insert(key, modalities);
+            }
+        }
+    }
+    out
+}
+
 /// thinkingLevel from `get_state`.
 pub fn thinking_from_state(line: &str) -> Option<String> {
     let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;

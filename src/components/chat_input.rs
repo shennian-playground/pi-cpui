@@ -771,6 +771,28 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 if let Some(i) = remove_ref { shell.attached_refs.remove(i); }
             }
             if !shell.attached_images.is_empty() {
+                // Image warning (#584): attached images but the selected model is
+                // known not to accept image input; unknown models stay silent.
+                let supported = {
+                    let current = if shell.model_provider.is_empty() || shell.model_id.is_empty() {
+                        None
+                    } else {
+                        Some((shell.model_provider.as_str(), shell.model_id.as_str()))
+                    };
+                    match current {
+                        None => true,
+                        Some((p, id)) => match shell.model_inputs.get(&(p.to_string(), id.to_string())) {
+                            Some(inputs) => inputs.iter().any(|m| m == "image"),
+                            None => true,
+                        },
+                    }
+                };
+                if !supported {
+                    let body = image_not_supported_body(Some(&shell.model_id), Some(&shell.model_id));
+                    crate::ui::banner(ui, box_w, crate::ui::Tone::Warning, Some("图片输入不受支持"), &[body], false);
+                }
+            }
+            if !shell.attached_images.is_empty() {
                 // Image previews (ChatInput.tsx:2076): 56x56 cover, radius 6,
                 // border, remove x 16 circle at top -4 right -4.
                 let imgs = shell.attached_images.clone();

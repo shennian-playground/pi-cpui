@@ -1363,54 +1363,95 @@ fn branch_tree_rows_uncached(
 /// by mtime; plus the session title (sessionTitle: name, else first
 /// message, else id prefix) for the Agents panel's main row.
 pub fn session_active_ms_and_title(path: &str) -> (f64, String) {
-    use std::sync::Mutex;
-    static CACHE: Mutex<Option<(String, std::time::SystemTime, (f64, String))>> = Mutex::new(None);
-    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
-    if let Ok(guard) = CACHE.lock() {
-        if let Some((p, t, v)) = &*guard {
-            if p == path && *t == mtime { return v.clone(); }
-        }
+    // Session files are append-only and can be very large. Keep per-path
+    // state up to the last complete line and only scan bytes appended since
+    // (a fresh scan runs once per path, or when the file shrank).
+    #[derive(Clone, Default)]
+    struct State {
+        consumed: u64,
+        total: f64,
+        prev: Option<f64>,
+        name: String,
+        first: String,
     }
-    let mut total = 0.0f64;
-    let mut prev: Option<f64> = None;
-    let mut name = String::new();
-    let mut first = String::new();
-    if let Ok(text) = std::fs::read_to_string(path) {
-        for line in text.lines() {
-            let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
-            let ty = text_of(field(&root, "type"));
-            if ty == "session_info" {
-                let n = text_of(field(&root, "name"));
-                if !n.is_empty() { name = n; }
+    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, State>>> = std::sync::Mutex::new(None);
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let (mut state, from) = CACHE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().and_then(|m| m.get(path).cloned()))
+        .map(|st| {
+            if st.consumed <= len {
+                let from = st.consumed;
+                (st, from)
+            } else {
+                (State::default(), 0)
             }
-            if !crate::lib::session_timing::is_timing_entry(&ty) { continue }
-            let Some(ts) = crate::lib::session_timing::parse_timestamp(&text_of(field(&root, "timestamp"))) else { continue };
-            let role = field(&root, "message").map(|m| text_of(field(m, "role"))).unwrap_or_default();
-            if role == "user" {
-                if first.is_empty() {
-                    if let Some(m) = field(&root, "message") {
-                        first = message_text(m).lines().next().unwrap_or("").trim().to_string();
+        })
+        .unwrap_or_else(|| (State::default(), 0));
+    if from < len {
+        if let Ok(mut file) = std::fs::File::open(path) {
+            use std::io::{Read, Seek, SeekFrom};
+            if file.seek(SeekFrom::Start(from)).is_ok() {
+                let mut buf = Vec::new();
+                if file.read_to_end(&mut buf).is_ok() {
+                    // Only consume complete lines; a half-written tail waits
+                    // for the next call.
+                    if let Some(last_nl) = buf.iter().rposition(|b| *b == b'\n') {
+                        let text = String::from_utf8_lossy(&buf[..last_nl]);
+                        for line in text.lines() {
+                            // serde_json is ~4x faster than the generic
+                            // SettingsValue parser on these big lines.
+                            let Ok(root) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+                            let ty = root.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                            if ty == "session_info" {
+                                let n = root.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                                if !n.is_empty() { state.name = n.to_string(); }
+                            }
+                            if !crate::lib::session_timing::is_timing_entry(ty) { continue }
+                            let Some(ts) = crate::lib::session_timing::parse_timestamp(
+                                root.get("timestamp").and_then(|v| v.as_str()).unwrap_or("")) else { continue };
+                            let msg = root.get("message");
+                            let role = msg.and_then(|m| m.get("role")).and_then(|v| v.as_str()).unwrap_or("");
+                            if role == "user" {
+                                if state.first.is_empty() {
+                                    if let Some(m) = msg {
+                                        let content = m.get("content");
+                                        let text = match content {
+                                            Some(serde_json::Value::String(t)) => t.clone(),
+                                            Some(serde_json::Value::Array(blocks)) => blocks.iter()
+                                                .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("text"))
+                                                .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
+                                                .collect::<Vec<_>>().join(""),
+                                            _ => String::new(),
+                                        };
+                                        state.first = text.lines().next().unwrap_or("").trim().to_string();
+                                    }
+                                }
+                                state.prev = Some(ts);
+                                continue;
+                            }
+                            if role == "bashExecution" {
+                                state.prev = Some(ts);
+                                continue;
+                            }
+                            if let Some(p) = state.prev {
+                                if ts > p { state.total += ts - p; }
+                            }
+                            state.prev = Some(ts);
+                        }
+                        state.consumed = from + last_nl as u64 + 1;
                     }
                 }
-                prev = Some(ts);
-                continue;
             }
-            if role == "bashExecution" {
-                prev = Some(ts);
-                continue;
-            }
-            if let Some(p) = prev {
-                if ts > p { total += ts - p; }
-            }
-            prev = Some(ts);
         }
     }
-    let title = if !name.is_empty() { name } else { first };
-    let value = (total, title);
-    if let Ok(mut guard) = CACHE.lock() { *guard = Some((path.to_string(), mtime, value.clone())); }
-    value
+    if let Ok(mut guard) = CACHE.lock() {
+        guard.get_or_insert_with(Default::default).insert(path.to_string(), state.clone());
+    }
+    let title = if !state.name.is_empty() { state.name } else { state.first };
+    (state.total, title)
 }
-
 
 /// AgentSessionPanel family data (lib/session-family.ts + session-reader
 /// relation resolution): sessions beside the root whose metadata entry

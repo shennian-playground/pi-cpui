@@ -761,11 +761,11 @@ fn probe_url(url: &str) -> String {
         Some(a) => {
             let t = std::time::Instant::now();
             match std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_millis(1500)) {
-                Ok(_) => format!("连接成功（{}ms）", t.elapsed().as_millis()),
-                Err(e) => format!("连接失败：{e}"),
+                Ok(_) => format!("已连接（{}ms）", t.elapsed().as_millis()),
+                Err(e) => format!("未能连接：{e}"),
             }
         }
-        None => "连接失败：无法解析地址".to_string(),
+        None => "未能连接：无法解析地址".to_string(),
     }
 }
 
@@ -867,10 +867,18 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     ui.text("状态").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().gap(4).children(|ui| {
-                    ui.text(cfg.texts.get(&format!("mcp:{name}:status")).map(|s| s.as_str()).unwrap_or("未测试")).text_size(12).font_semibold().line_height(17.4)
-                        .text_color(c(theme::ACCENT()));
-                    ui.text("点「测试连接」做真实 TCP 探测。")
-                        .text_size(12).line_height(18.0).truncate().text_color(c(theme::DIM()));
+                    // McpStatusLines: a test's state word + summary, or
+                    // `mcp.test.never` ("尚未测试。") when there was none.
+                    match cfg.texts.get(&format!("mcp:{name}:status")) {
+                        Some(status) if !status.trim().is_empty() => {
+                            ui.text(status.as_str()).text_size(12).font_semibold().line_height(17.4)
+                                .text_color(c(theme::ACCENT()));
+                        }
+                        _ => {
+                            ui.text("尚未测试。").text_size(12).line_height(18.0)
+                                .text_color(c(theme::DIM()));
+                        }
+                    }
                 });
             });
             ui.row().w_fill().gap(14).items_start().children(|ui| {

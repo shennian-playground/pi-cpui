@@ -275,6 +275,25 @@ pub fn agents_feature(ui: &mut Ui<'_>, cfg: &mut CfgState) {
 /// click an option to choose + close. Option rows h30, hover HOVER bg,
 /// chosen row SELECTED bg (web config-select menu approximation).
 
+/// Disabled input look (AgentsConfig disabledInputStyle): bg-panel, border,
+/// 12px text-dim, padding 0 10 (web 0 9 + 1px border).
+fn readonly_field(ui: &mut Ui<'_>, value: &str, h: i32) {
+    ui.row().w_fill().h(h).px(10).items_center().rounded(5)
+        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+        .children(|ui| {
+            ui.text(value).text_size(12).truncate().text_color(c(theme::DIM()));
+        });
+}
+
+/// Disabled textarea (padding 9 + border, line-height 1.5 at 12px).
+fn readonly_area(ui: &mut Ui<'_>, value: &str, h: i32) {
+    ui.row().w_fill().h(h).pl(10).pt(11).pr(10).pb(10).rounded(5)
+        .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+        .items_start().children(|ui| {
+            ui.text(value).text_size(12).line_height(18.0).text_color(c(theme::DIM()));
+        });
+}
+
 fn edit_field(ui: &mut Ui<'_>, cfg: &mut CfgState, key: &str, h: i32, mono: bool, initial: &str) {
     let val = cfg.texts.entry(key.to_string()).or_insert_with(|| initial.to_string());
     crate::ui::text_field(ui, val, h, mono);
@@ -515,18 +534,19 @@ pub fn agents_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
             crate::geom::record_first("cfg_field", fresp.rect());
             ui.column().w_fill().gap(5).children(|ui| {
                 field_label(ui, "显示名称");
-                edit_field(ui, cfg, &format!("agent:{pid}:name"), 34, false, pname);
+                // Built-in profile: web renders these inputs disabled
+                // (disabledInputStyle: bg-panel, text-dim, cursor default).
+                readonly_field(ui, pname, 34);
             });
         });
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "描述");
             // BUILTIN_PROFILES explore (lib/subagents.ts).
-            edit_field(ui, cfg, &format!("agent:{pid}:desc"), 34, false, pdesc);
+            readonly_field(ui, pdesc, 34);
         });
         ui.column().w_fill().gap(5).children(|ui| {
             field_label(ui, "系统指令");
-            // Ink measured: web text x372 y423, cpui was x371 y421.
-edit_area(ui, cfg, &format!("agent:{pid}:prompt"), 195, pprompt);
+            readonly_area(ui, pprompt, 195);
         });
         ui.column().w_fill().gap(8).children(|ui| {
             field_label(ui, "工具");
@@ -886,11 +906,11 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     ui.text("URL").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().children(|ui| {
+                    // ConfigDetailGridRow tone="plain" mono .mcp-config-code:
+                    // plain text, 11px mono, not an input (McpConfig.tsx:1571).
                     let val = cfg.texts.entry(format!("mcp:{name}:url")).or_insert_with(|| url.clone());
-                    ui.row().w_fill().h(28).px(8).rounded(5).border(1, c(theme::BORDER()))
-                        .bg(c(theme::PANEL())).items_center().children(|ui| {
-                            ui.text_input(val).unframed().w_fill().mono().small();
-                        });
+                    ui.text(val.as_str()).text_size(11).mono().line_height(17.4)
+                        .text_color(c(theme::TEXT()));
                 });
             });
             if !sign_in_hidden {

@@ -159,7 +159,9 @@ pub fn cpui_theme() -> cpui::Theme {
     t.foreground = c(TEXT());
     t.surface = c(PANEL());
     t.muted = c(HOVER());
-    t.muted_foreground = c(MUTED());
+    // Web placeholders are currentColor at 50% (::placeholder default in
+    // Chromium with color inherit), not --text-muted.
+    t.muted_foreground = c(TEXT()).alpha(0.5);
     t.border = c(BORDER());
     t.border_strong = c(SELECTED());
     t.accent = c(ACCENT());

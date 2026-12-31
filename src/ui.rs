@@ -401,7 +401,7 @@ pub fn tooltip(ui: &mut Ui<'_>, resp: &cpui::Response, text: impl std::fmt::Disp
 /// Single-line text field box (web inputStyle): h, px9, radius 5,
 /// border, --bg, unframed input filling the box.
 pub fn text_field(ui: &mut Ui<'_>, val: &mut String, h: i32, mono: bool) {
-    ui.row().w_fill().h(h).px(9).items_center().rounded(5)
+    ui.row().w_fill().h(h).px(10).items_center().rounded(5)
         .border(1, c(theme::BORDER())).bg(c(theme::BG()))
         .children(|ui| {
             let inp = ui.text_input(val).unframed().w_fill().small();
@@ -411,7 +411,7 @@ pub fn text_field(ui: &mut Ui<'_>, val: &mut String, h: i32, mono: bool) {
 
 /// Multiline text area box: pl10 pt8 pr9 pb9, radius 5, border, --bg.
 pub fn text_area(ui: &mut Ui<'_>, val: &mut String, h: i32) {
-    ui.row().w_fill().h(h).pl(10).pt(8).pr(9).pb(9).rounded(5)
+    ui.row().w_fill().h(h).pl(11).pt(9).pr(10).pb(10).rounded(5)
         .border(1, c(theme::BORDER())).bg(c(theme::BG())).items_start()
         .children(|ui| { ui.text_input(val).unframed().w_fill().multiline(10).small(); });
 }

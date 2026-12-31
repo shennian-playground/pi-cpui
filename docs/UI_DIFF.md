@@ -94,11 +94,15 @@ python3 tools/ui_lab.py pipeline \
 ## 7. 当前基线（2026-12 基线，随改动更新）
 
 - `responsive`：模型/技能/设置 × 1280/800/641/360 = 12/12 PASS。
-- `model@1280`：几何 8/8 OK；inside 1.48% / backdrop 0.85% / full 1.90%（区域 header 2.53 sidebar 2.95 detail 1.01 footer 0.19）。
-- `model@800`：几何 8/8 OK；inside 2.03%。
-- `model@360`（手机列表态）：几何 OK（detail 两侧都不存在）；inside 5.41%（主要字号/行高差异待查）。
-- `general@1280`：几何 OK（surface/header/close）；inside 6.51%，聚类集中在字体/对话控件区。
-- `chat@800`：几何 6/6 OK；full 2.97%（topbar 8.43 sidebar 4.36 composer 4.9 chat 1.25）。
+- 统一视口 sweep（2026-12-31）：model/general/skills/agents/plugins/mcp/new × 1280/800/641/360 = 28 项几何全 OK；chat × 1280/800/641 6/6 OK。
+- `model@1280`：inside 1.37% / backdrop 0.85% / full 1.82%。
+- `new@1280`：full 2.14%（sidebar 聚类是会话列表内容差，web 工作目录与 shot 不同）。
+- `general@1280`：inside 1.37% / full 1.82%。
+- `agents@1280`：inside 1.22% / full 1.72%。
+- `plugins@1280`：inside 0.93% / full 1.51%。
+- `mcp@1280`：inside 2.23% / full 2.43%（主差是会话连接状态文本：web 有 origin:"session" 实时状态，cpui 无数据源）。
+- `skills@1280`：inside 0.28% / full 1.05%。
+- 关键修正：cpui 原生控件（输入框/下拉/开关）此前走 light 主题（前景 #18181b 在深色面板上几乎不可见），现在 `theme::cpui_theme()` 按 pi-web 调色板同步；设置输入框 12px（web inputStyle）；placeholder 为 text 50% alpha；composer 空闲 56 / 流式带标签 58 / 无标签 50。
 
 ## 8. 后续增强（待办）
 

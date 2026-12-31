@@ -705,15 +705,16 @@ ui.column().w(13).h(13).rounded(3)
                                     let (_, fresp) = ui.column().w_fill().gap(5).children_with_response(|ui| {
                                         ui.text(label).text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
                                         let input = ui.row().w_fill().h(if is_api { 30 } else { 32 })
-                                            .pl(if is_api { 15 } else { 10 }).pr(10)
+                                            .pl(if is_api { 14 } else { 10 }).pr(10)
                                             .items_center().rounded(5)
                                             .border(1, c(theme::BORDER())).bg(c(theme::PANEL()));
                                         let input = if is_api { input.gap(4).justify_between() } else { input };
                                         input.children(|ui| {
                                             if is_api {
+                                                // Select: web renders it in the UI font, not mono.
                                                 let fkey = format!("model:provider:{}:{label}", field_values[0].1);
                                                 let val = shell.cfg.texts.entry(fkey).or_insert_with(|| value.clone());
-                                                ui.text_input(val).unframed().w_fill().mono().small();
+                                                ui.text_input(val).unframed().w_fill().small();
                                             } else {
                                                 let fkey = format!("model:provider:{}:{label}", field_values[0].1);
                                                 let val = shell.cfg.texts.entry(fkey).or_insert_with(|| value.clone());

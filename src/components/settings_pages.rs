@@ -934,15 +934,38 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
 }
 
 pub fn footer_summary(section: &str) -> Option<String> {
-    match section {
-        "插件" => Some(format!("{}扩展{}0技能{}0提示词{}0主题", extensions_list().len(), super::plugins_config::SUMMARY_SEPARATOR, super::plugins_config::SUMMARY_SEPARATOR, super::plugins_config::SUMMARY_SEPARATOR)),
+    // Directory scans (extensions/skills) run once per frame while the
+    // settings dialog is open; memo them by the directory mtimes.
+    let stamp = |dir: &str| std::fs::metadata(dir).and_then(|m| m.modified()).ok();
+    let key = (stamp(&format!("{}/extensions", crate::agent_dir())),
+               stamp(&format!("{}/skills", crate::agent_dir())));
+    thread_local! {
+        static SUMMARY_CACHE: std::cell::RefCell<Option<((Option<std::time::SystemTime>, Option<std::time::SystemTime>), String, String)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    let cached = SUMMARY_CACHE.with(|c| {
+        let g = c.borrow();
+        g.as_ref().and_then(|(k, sec, out)| (*k == key && sec == section).then(|| out.clone()))
+    });
+    if let Some(out) = cached {
+        return Some(out);
+    }
+    let out = match section {
+        // totalsSummary (PluginsConfig.tsx): extensions, skills, prompts,
+        // themes joined by " · "; skills from the on-disk list, prompts/themes
+        // are pi's optional resource kinds (none here).
+        "插件" => { let sep = super::plugins_config::SUMMARY_SEPARATOR; Some(format!("{}扩展{sep}{}技能{sep}0提示词{sep}0主题", extensions_list().len(), skills_list().len())) }
         "MCP" => {
             let servers = mcp_servers();
             let on = servers.iter().filter(|s| s.enabled).count();
             Some(format!("已开启 {}/{} 个服务器", on, servers.len()))
         }
         _ => None,
+    };
+    if let Some(out) = &out {
+        SUMMARY_CACHE.with(|c| *c.borrow_mut() = Some((key, section.to_string(), out.clone())));
     }
+    out
 }
 
 // ── General settings page (settings.css settings-general-*) ─────────────────

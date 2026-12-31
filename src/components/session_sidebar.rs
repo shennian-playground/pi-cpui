@@ -764,7 +764,13 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .border(1, c(theme::BORDER())).bg(c(theme::BG()))
                             .children(|ui| {
                                 let pin_label = if shell.project_pinned_at.contains_key(&group.cwd) { "取消置顶项目" } else { "置顶项目" };
-                                for (label, action) in [(pin_label, 5), ("重命名项目", 6), ("上移", 7), ("下移", 8), ("在文件中打开", 0), ("展开全部项目", 1), ("折叠全部项目", 2), ("归档 7 天前的会话", 9), ("归档全部会话", 10), ("查看已归档", 3), ("复制项目路径", 4), ("删除项目会话…", 11)] {
+                                let has_custom_name = shell.project_names.contains_key(&group.cwd);
+                                let mut items: Vec<(&str, i32)> = vec![(pin_label, 5), ("重命名项目", 6)];
+                                // projectNameMenuEntries: Reset name only while the
+                                // project has a display name of its own.
+                                if has_custom_name { items.push(("重置项目名称", 12)); }
+                                items.extend([("上移", 7), ("下移", 8), ("在文件中打开", 0), ("在文件管理器中打开", 13), ("展开全部项目", 1), ("折叠全部项目", 2), ("归档 7 天前的会话", 9), ("归档全部会话", 10), ("查看已归档", 3), ("复制项目路径", 4), ("删除项目会话…", 11)]);
+                                for (label, action) in items {
                                     if crate::ui::menu_row(ui, label, action == 11, false) {
                                         shell.group_menu = None;
                                         match action {
@@ -780,6 +786,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 for path in paths { shell.archive_session(&path); }
                                             }
                                             11 => { shell.group_delete_confirm = Some(group.cwd.clone()); }
+                                            12 => { shell.project_names.remove(&group.cwd); shell.save_project_state(); }
+                                            13 => { if !group.cwd.is_empty() { let _ = std::process::Command::new("xdg-open").arg(&group.cwd).spawn(); } }
                                             0 => { if !group.cwd.is_empty() { shell.open_project(&group.cwd.clone()); } shell.right_panel_open = true; }
                                             1 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, true); } shell.persist_group_expansion(); }
                                             2 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, false); } shell.persist_group_expansion(); }
@@ -985,6 +993,19 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 let __r = ui.button("归档").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
                                                     let path = row.path.clone();
                                                     shell.archive_session(&path);
+                                                    shell.row_menu_path = None;
+                                                }
+                                                let __r = ui.button("插入到对话").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
+                                                    let id = row.path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl").rsplit('_').next().unwrap_or("").to_string();
+                                                    if crate::components::chat_input::can_add_session_reference(
+                                                        &shell.attached_refs.iter().map(|r| r.id.clone()).collect::<Vec<_>>(), &id) {
+                                                        shell.attached_refs.push(crate::lib::session_reference_target::SessionReferenceTarget {
+                                                            id,
+                                                            title: row.title.clone(),
+                                                            cwd: Some(group.cwd.clone()),
+                                                            modified: None,
+                                                        });
+                                                    }
                                                     shell.row_menu_path = None;
                                                 }
                                                 let __r = ui.button("复制 ID").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {

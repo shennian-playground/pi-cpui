@@ -701,6 +701,30 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         Some("模型范围警告"), &warnings, false);
                 }
             }
+            if !shell.attached_refs.is_empty() {
+                // Session reference chips (ChatInput attachedReferences):
+                // title + remove ×; converted to `[title](#session:id)` tokens
+                // at send (withSessionReferences).
+                let refs = shell.attached_refs.clone();
+                let mut remove_ref: Option<usize> = None;
+                ui.row().w(box_w).gap(6).mb(6).children(|ui| {
+                    for (i, r) in refs.iter().enumerate() {
+                        let title = crate::lib::session_reference_target::reference_title(r);
+                        let (_, chip) = ui.row().h(26).px(8).gap(4).items_center().rounded(5)
+                            .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                            .children_with_response(|ui| {
+                                ui.text(title).text_size(11).truncate().text_color(c(theme::MUTED()));
+                                let (_, x) = ui.row().w(16).h(16).items_center().justify_center()
+                                    .children_with_response(|ui| {
+                                        ui.text("×").text_size(11).text_color(c(theme::DIM()));
+                                    });
+                                if x.clicked() { remove_ref = Some(i); }
+                            });
+                        crate::ui::ptr(ui, &chip);
+                    }
+                });
+                if let Some(i) = remove_ref { shell.attached_refs.remove(i); }
+            }
             if !shell.attached_images.is_empty() {
                 // Image previews (ChatInput.tsx:2076): 56x56 cover, radius 6,
                 // border, remove x 16 circle at top -4 right -4.

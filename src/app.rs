@@ -244,6 +244,9 @@ pub struct Shell {
     pub notice_error: Option<String>,
     /// Attached images (web attachedImages): (path, mime), max 10, 10MB each.
     pub attached_images: Vec<(String, String)>,
+    /// Composer session references (ChatInput attachedReferences): chips
+    /// that become `[title](#session:id)` tokens at the end of the message.
+    pub attached_refs: Vec<crate::lib::session_reference_target::SessionReferenceTarget>,
     pub commands: Vec<String>,
     /// get_commands entries (extension/prompt/skill) for the slash palette.
     pub agent_commands: Vec<crate::lib::composer_slash_commands::SlashCommandPaletteItem>,
@@ -448,6 +451,7 @@ impl Default for Shell {
             compact_result: None,
             notice_error: None,
             attached_images: Vec::new(),
+            attached_refs: Vec::new(),
             commands: Vec::new(),
             agent_commands: Vec::new(),
             slash_requested: false,
@@ -683,6 +687,8 @@ impl Shell {
     }
 
     fn start_reply(&mut self, text: String) {
+        let refs = std::mem::take(&mut self.attached_refs);
+        let text = crate::lib::session_reference_target::with_session_references(&text, &refs);
         if let Some(agent) = &self.agent {
             let fields = message_fields(&text);
             let _ = agent.send_command("prompt", &fields);
@@ -948,9 +954,11 @@ impl Shell {
 
     pub fn steer(&mut self) {
         let text = self.input.trim().to_owned();
-        if text.is_empty() && self.attached_images.is_empty() {
+        if text.is_empty() && self.attached_images.is_empty() && self.attached_refs.is_empty() {
             return;
         }
+        let refs = std::mem::take(&mut self.attached_refs);
+        let text = crate::lib::session_reference_target::with_session_references(&text, &refs);
         self.input.clear();
         let attached = std::mem::take(&mut self.attached_images);
         crate::lib::pi_rpc_events::rename_side_on_first_message(&self.selected_path.clone(), &text);
@@ -967,9 +975,11 @@ impl Shell {
     /// 后续消息: queue behind the current reply.
     pub fn enqueue(&mut self) {
         let text = self.input.trim().to_owned();
-        if text.is_empty() && self.attached_images.is_empty() {
+        if text.is_empty() && self.attached_images.is_empty() && self.attached_refs.is_empty() {
             return;
         }
+        let refs = std::mem::take(&mut self.attached_refs);
+        let text = crate::lib::session_reference_target::with_session_references(&text, &refs);
         self.input.clear();
         let attached = std::mem::take(&mut self.attached_images);
         crate::lib::pi_rpc_events::rename_side_on_first_message(&self.selected_path.clone(), &text);

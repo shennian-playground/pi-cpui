@@ -213,6 +213,11 @@ pub struct Shell {
     pub project_order: Vec<String>,
     pub project_pinned_at: std::collections::HashMap<String, f64>,
     pub row_menu_path: Option<String>,
+    /// Session rename in the row menu (SessionSidebar rename): path + draft.
+    pub session_rename: Option<(String, String)>,
+    /// Row menu delete question (session family delete).
+    pub session_delete_confirm: Option<String>,
+    pub row_notice: String,
     pub group_hover: String,
     pub group_menu: Option<String>,
     pub archived_menu: Option<String>,
@@ -418,6 +423,9 @@ impl Default for Shell {
             active_turn: None,
             project_order: project_order_std(), project_pinned_at: project_pinned_at_std(),
             row_menu_path: None,
+            session_rename: None,
+            session_delete_confirm: None,
+            row_notice: String::new(),
             group_hover: String::new(),
             group_menu: None,
             archived_menu: None,

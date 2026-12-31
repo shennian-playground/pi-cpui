@@ -909,23 +909,92 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         if shell.row_menu_path.as_deref() == Some(&row.path)
                                             && !row.path.is_empty()
                                         {
-                                            let __r = ui.button("置顶").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                let path = row.path.clone();
-                                                shell.pin_session(&path);
-                                                shell.row_menu_path = None;
-                                            }
-                                            let __r = ui.button("归档").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                let path = row.path.clone();
-                                                shell.archive_session(&path);
-                                                shell.row_menu_path = None;
-                                            }
-                                            let __r = ui.button(if row.unread { "已读" } else { "未读" }).ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                if row.unread {
-                                                    crate::lib::running_poll::clear_unread(&row.path);
-                                                } else {
-                                                    crate::lib::running_poll::mark_unread(&row.path);
+                                            let pinned = row.pinned;
+                                            if shell.session_rename.as_ref().map(|(p, _)| p.as_str()) == Some(row.path.as_str()) {
+                                                // Rename…: inline input, Enter saves (session_info
+                                                // name appended, rename rule: noop when equal),
+                                                // Escape cancels.
+                                                let mut value = shell.session_rename.as_ref().map(|(_, v)| v.clone()).unwrap_or_default();
+                                                let resp = ui.row().gap(6).items_center().children_with_response(|ui| {
+                                                    ui.column().w(140).children(|ui| {
+                                                        crate::ui::text_field(ui, &mut value, 24, true);
+                                                    });
+                                                    if crate::ui::config_button(ui, "保存", 2, true, 44) {
+                                                        let path = row.path.clone();
+                                                        if !session_rename_is_noop(&value, &row.title, None) {
+                                                            crate::lib::pi_rpc_events::append_session_name(&path, value.trim());
+                                                        }
+                                                        shell.session_rename = None;
+                                                        shell.row_menu_path = None;
+                                                    }
+                                                    if crate::ui::config_button(ui, "取消", 1, true, 44) {
+                                                        shell.session_rename = None;
+                                                    }
+                                                }).1;
+                                                crate::ui::ptr(ui, &resp);
+                                                if ui.key_pressed(cpui::Key::Enter) {
+                                                    let path = row.path.clone();
+                                                    if !session_rename_is_noop(&value, &row.title, None) {
+                                                        crate::lib::pi_rpc_events::append_session_name(&path, value.trim());
+                                                    }
+                                                    shell.session_rename = None;
+                                                    shell.row_menu_path = None;
                                                 }
-                                                shell.row_menu_path = None;
+                                                if ui.key_pressed(cpui::Key::Escape) { shell.session_rename = None; }
+                                                if shell.session_rename.is_some() {
+                                                    shell.session_rename = Some((row.path.clone(), value));
+                                                }
+                                            } else if shell.session_delete_confirm.as_deref() == Some(row.path.as_str()) {
+                                                if crate::ui::config_button(ui, "确认删除", 1, true, 66) {
+                                                    let path = row.path.clone();
+                                                    if shell.selected_path == path { shell.selected_path.clear(); }
+                                                    let _ = std::fs::remove_file(&path);
+                                                    shell.session_delete_confirm = None;
+                                                    shell.row_menu_path = None;
+                                                }
+                                                if crate::ui::config_button(ui, "取消", 1, true, 44) {
+                                                    shell.session_delete_confirm = None;
+                                                }
+                                            } else {
+                                                let __r = ui.button(if pinned { "取消置顶" } else { "置顶" }).ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
+                                                    let path = row.path.clone();
+                                                    shell.pin_session(&path);
+                                                    shell.row_menu_path = None;
+                                                }
+                                                let __r = ui.button("重命名").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
+                                                    shell.session_rename = Some((row.path.clone(), row.title.clone()));
+                                                }
+                                                let __r = ui.button("分叉").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
+                                                    match crate::lib::pi_rpc_events::fork_session_branch(&row.path) {
+                                                        Ok((path, _id)) => {
+                                                            let title = path.rsplit('/').next().unwrap_or(&path).to_string();
+                                                            shell.file_notice = format!("已分叉：{title}");
+                                                            shell.row_menu_path = None;
+                                                        }
+                                                        Err(e) => { shell.file_notice = e; }
+                                                    }
+                                                }
+                                                let __r = ui.button(if row.unread { "已读" } else { "未读" }).ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
+                                                    if row.unread {
+                                                        crate::lib::running_poll::clear_unread(&row.path);
+                                                    } else {
+                                                        crate::lib::running_poll::mark_unread(&row.path);
+                                                    }
+                                                    shell.row_menu_path = None;
+                                                }
+                                                let __r = ui.button("归档").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
+                                                    let path = row.path.clone();
+                                                    shell.archive_session(&path);
+                                                    shell.row_menu_path = None;
+                                                }
+                                                let __r = ui.button("复制 ID").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
+                                                    let id = row.path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl").rsplit('_').next().unwrap_or("").to_string();
+                                                    crate::clipboard::copy_text(id);
+                                                    shell.row_menu_path = None;
+                                                }
+                                                let __r = ui.button("删除").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
+                                                    shell.session_delete_confirm = Some(row.path.clone());
+                                                }
                                             }
                                         } else {
                                             // Meta: min-width 26, right, 11px dim

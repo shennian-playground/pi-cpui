@@ -1597,6 +1597,95 @@ pub fn create_side_session(source_path: &str) -> Result<String, String> {
     Ok(path.to_string_lossy().to_string())
 }
 
+/// lib/session-fork.ts forkSessionBranch on disk: copy the active branch
+/// beside the source (header parentSession = source) and name the copy after
+/// the source's title plus 4 random hex digits (forkSessionName). Refuses
+/// side/subagent sources and empty sessions.
+pub fn fork_session_branch(source_path: &str) -> Result<(String, String), String> {
+    let text = std::fs::read_to_string(source_path).map_err(|_| "Session not found".to_string())?;
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    if lines.len() < 2 { return Err("Nothing to fork: the session has no messages".into()) }
+    let header = crate::lib::global_settings_file::parse_json_value(lines[0])
+        .map_err(|_| "Session not found".to_string())?;
+    let source_id = text_of(field(&header, "id"));
+    let source_is_fork = matches!(field(&header, "parentSession"), Some(SettingsValue::String(t)) if !t.is_empty());
+    let cwd = text_of(field(&header, "cwd"));
+    let mut by_id: std::collections::HashMap<String, usize> = Default::default();
+    let mut ids: Vec<String> = Vec::new();
+    let mut parents: Vec<String> = Vec::new();
+    let mut has_message = false;
+    let mut newest_name = String::new();
+    let mut first_user = String::new();
+    for (i, line) in lines.iter().enumerate().skip(1) {
+        let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
+        let ty = text_of(field(&root, "type"));
+        if ty == "custom" {
+            let custom = text_of(field(&root, "customType"));
+            if custom == "pi-web:side" { return Err("A side chat cannot be forked".into()) }
+            if custom == "pi-web:subagent" { return Err("A subagent session cannot be forked".into()) }
+        }
+        if ty == "message" {
+            has_message = true;
+            if first_user.is_empty() {
+                if let Some(m) = field(&root, "message") {
+                    if text_of(field(m, "role")) == "user" {
+                        first_user = message_text(m).lines().next().unwrap_or("").trim().to_string();
+                    }
+                }
+            }
+        }
+        if ty == "session_info" {
+            let n = text_of(field(&root, "name"));
+            if !n.is_empty() { newest_name = n; }
+        }
+        let id = text_of(field(&root, "id"));
+        if !id.is_empty() { by_id.insert(id.clone(), i); }
+        ids.push(id);
+        parents.push(text_of(field(&root, "parentId")));
+    }
+    if !has_message { return Err("Nothing to fork: the session has no messages".into()) }
+    let mut branch: Vec<usize> = Vec::new();
+    let mut cur = lines.len() - 1;
+    loop {
+        branch.push(cur);
+        let parent = &parents[cur - 1];
+        if parent.is_empty() { break }
+        match by_id.get(parent) {
+            Some(&next) if next < cur => cur = next,
+            _ => break,
+        }
+    }
+    branch.reverse();
+    // readForkSourceTitle: newest session_info name, else first user text,
+    // else (shell-only/no user text) the source id — never the "(no messages)"
+    // placeholder. Blank falls back to the source id.
+    let title = if !newest_name.is_empty() { newest_name.clone() }
+        else if !first_user.is_empty() { crate::lib::session_fork_name::session_display_title(&source_id, None, &first_user) }
+        else { source_id.chars().take(12).collect::<String>() };
+    let suffix = random_hex(2);
+    let name = crate::lib::session_fork_name::fork_session_name(&title, &suffix, source_is_fork);
+    let new_id = format!("{}-{}-4{}-a{}-{}", &random_hex(4), &random_hex(2), &random_hex(2)[1..], &random_hex(2)[1..], random_hex(6));
+    let now = iso_now();
+    let esc = crate::lib::builtin_extensions::json_string;
+    let new_header = format!(
+        "{{\"type\":\"session\",\"version\":3,\"id\":{},\"timestamp\":{},\"cwd\":{},\"parentSession\":{}}}",
+        esc(&new_id), esc(&now), esc(&cwd), esc(source_path)
+    );
+    let mut out: Vec<String> = vec![new_header];
+    for &i in &branch { out.push(lines[i].to_string()); }
+    let leaf_id = ids[branch[branch.len() - 1] - 1].clone();
+    let name_id = random_hex(4);
+    out.push(format!(
+        "{{\"type\":\"session_info\",\"id\":{},\"parentId\":{},\"timestamp\":{},\"name\":{}}}",
+        esc(&name_id), esc(&leaf_id), esc(&now), esc(&name)
+    ));
+    let dir = std::path::Path::new(source_path).parent().ok_or("Session not found")?;
+    let file_name = format!("{}_{}.jsonl", now.replace(':', "-").replace('.', "-"), new_id);
+    let path = dir.join(file_name);
+    std::fs::write(&path, out.join("\n") + "\n").map_err(|e| e.to_string())?;
+    Ok((path.to_string_lossy().to_string(), new_id))
+}
+
 /// The family root for a selected session: itself, unless it is a side
 /// chat / subagent whose header parentSession points at the root
 /// (getSessionFamily). Forks stay their own root.
@@ -1995,6 +2084,36 @@ pub fn append_session_name(path: &str, name: &str) {
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(path) {
         let _ = f.write_all(entry.as_bytes());
+    }
+}
+
+#[cfg(test)]
+mod fork_branch_tests {
+    use super::*;
+
+    #[test]
+    fn fork_copies_branch_and_names_copy() {
+        let dir = std::env::temp_dir().join(format!("pi-cpui-fork-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("2026-01-01T00-00-00-000Z_root_id.jsonl");
+        let content = concat!(
+            "{\"type\":\"session\",\"version\":3,\"id\":\"root_id\",\"timestamp\":\"2026-01-01T00:00:00.000Z\",\"cwd\":\"/tmp\"}\n",
+            "{\"type\":\"message\",\"id\":\"a1\",\"parentId\":null,\"timestamp\":\"2026-01-01T00:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello world\"}]}}\n",
+            "{\"type\":\"message\",\"id\":\"a2\",\"parentId\":\"a1\",\"timestamp\":\"2026-01-01T00:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}\n",
+        );
+        std::fs::write(&src, content).unwrap();
+        let (path, _id) = fork_session_branch(&src.to_string_lossy()).unwrap();
+        assert_ne!(path, src.to_string_lossy());
+        let copy = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = copy.lines().collect();
+        assert!(lines[0].contains("\"parentSession\""));
+        assert!(lines.iter().any(|l| l.contains("\"type\":\"message\"") && l.contains("hello world")));
+        // session_info name appended at the tail, starting with the source title.
+        let last = lines.last().unwrap();
+        assert!(last.contains("\"type\":\"session_info\""));
+        assert!(last.contains("hello world"), "{last}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

@@ -701,6 +701,14 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         Some("模型范围警告"), &warnings, false);
                 }
             }
+            if let Some(retry) = shell.retry_info() {
+                // Retry banner (ChatInput.tsx: retryInfo): warning-tinted strip
+                // "Retrying (attempt/max) — error".
+                crate::ui::banner(ui, box_w, crate::ui::Tone::Warning, None,
+                    &[format!("重试中（{}/{}）{}", retry.attempt, retry.max_attempts,
+                        if retry.error_message.is_empty() { String::new() } else { format!(" — {}", retry.error_message) })],
+                    false);
+            }
             if !shell.local_steer.is_empty() || !shell.local_followup.is_empty() {
                 // Queued steering / follow-up messages (ChatInput.tsx
                 // QueuedMessages): panel border 1 radius 6 bg-panel, header

@@ -1521,6 +1521,12 @@ impl Shell {
         }
     }
 
+    /// Retry info from the last auto_retry_start event, cleared on
+    /// auto_retry_end.
+    pub fn retry_info(&self) -> Option<crate::lib::pi_rpc_events::RetryInfo> {
+        self.conversation.retry_info.clone()
+    }
+
     pub fn waiting(&self) -> bool {
         if self.agent.is_some() {
             return self.conversation.agent_running;

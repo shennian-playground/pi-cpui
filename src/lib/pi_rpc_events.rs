@@ -43,11 +43,21 @@ pub enum ConversationRow {
     Custom { custom_type: String, text: String, timestamp_ms: u64, details_text: String, entry_id: String },
 }
 
+/// `auto_retry_start` info (useAgentSession retryInfo): attempt/maxAttempts
+/// and the provider error that triggered the retry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RetryInfo {
+    pub attempt: u64,
+    pub max_attempts: u64,
+    pub error_message: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConversationState {
     pub rows: Vec<ConversationRow>,
     pub agent_running: bool,
     pub settled: bool,
+    pub retry_info: Option<RetryInfo>,
 }
 
 fn field<'a>(value: &'a SettingsValue, key: &str) -> Option<&'a SettingsValue> {
@@ -243,6 +253,16 @@ impl ConversationState {
             // compaction_start/end: web shows state/banner only
             // (useAgentSession.ts:1884), never a transcript row.
             "compaction_start" | "compaction_end" => {}
+            "auto_retry_start" => {
+                self.retry_info = Some(RetryInfo {
+                    attempt: match field(&event, "attempt") { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 },
+                    max_attempts: match field(&event, "maxAttempts") { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 },
+                    error_message: text_of(field(&event, "errorMessage")),
+                });
+            }
+            "auto_retry_end" => {
+                self.retry_info = None;
+            }
             "agent_settled" => {
                 self.agent_running = false;
                 self.settled = true;

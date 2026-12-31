@@ -220,3 +220,4 @@ pub mod lib_i18n_messages_ko;
 pub mod lib_i18n_messages_ru;
 pub mod lib_i18n_messages_zh_cn;
 pub mod lib_i18n_messages_zh_tw;
+pub mod transcript_notices_server;

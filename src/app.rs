@@ -517,8 +517,8 @@ fn spawn_agent_cwd_with(
 pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
     rows.iter()
         .map(|row| match row {
-            ConversationRow::User { text, timestamp_ms, image } => Message { role: Role::User, text: text.clone(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: String::new(), model: String::new(), image: image.clone(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0, details_text: String::new(), cost_text: String::new(), stop_reason: String::new(), error_message: String::new() },
-            ConversationRow::Assistant { text, model, output_tokens, input_tokens, cache_read, timestamp_ms, thinking, duration_ms, stop_reason, error_message, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, input_tokens: *input_tokens, cache_read: *cache_read, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: thinking.clone(), model: model.clone(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: *duration_ms, details_text: String::new(), cost_text: String::new(), stop_reason: stop_reason.clone(), error_message: error_message.clone() },
+            ConversationRow::User { text, timestamp_ms, image, entry_id } => Message { role: Role::User, text: text.clone(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: String::new(), model: String::new(), image: image.clone(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0, details_text: String::new(), cost_text: String::new(), stop_reason: String::new(), error_message: String::new(), entry_id: entry_id.clone(), notices: Vec::new() },
+            ConversationRow::Assistant { text, model, output_tokens, input_tokens, cache_read, timestamp_ms, thinking, duration_ms, stop_reason, error_message, entry_id, .. } => Message { role: Role::Assistant, text: text.clone(), output_tokens: *output_tokens, input_tokens: *input_tokens, cache_read: *cache_read, timestamp_ms: *timestamp_ms, tool_output: String::new(), thinking: thinking.clone(), model: model.clone(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: *duration_ms, details_text: String::new(), cost_text: String::new(), stop_reason: stop_reason.clone(), error_message: error_message.clone(), entry_id: entry_id.clone(), notices: Vec::new() },
             ConversationRow::Tool {
                 image,
                 model,
@@ -535,6 +535,7 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 args_text,
                 diff_text,
                 body_text,
+                entry_id,
                 ..
             } => Message {
                 role: Role::Tool,
@@ -563,8 +564,10 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 cost_text: String::new(),
                 stop_reason: String::new(),
                 error_message: String::new(),
+                entry_id: entry_id.clone(),
+                notices: Vec::new(),
             },
-            ConversationRow::Compaction { summary, tokens_before, timestamp_ms, cost_text } => Message {
+            ConversationRow::Compaction { summary, tokens_before, timestamp_ms, cost_text, entry_id } => Message {
                 role: Role::Compaction,
                 text: summary.clone(),
                 output_tokens: 0,
@@ -585,8 +588,10 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 cost_text: cost_text.clone(),
                 stop_reason: String::new(),
                 error_message: String::new(),
+                entry_id: entry_id.clone(),
+                notices: Vec::new(),
             },
-            ConversationRow::Custom { custom_type, text, timestamp_ms, details_text } => Message {
+            ConversationRow::Custom { custom_type, text, timestamp_ms, details_text, entry_id } => Message {
                 role: Role::Custom,
                 text: text.clone(),
                 output_tokens: 0,
@@ -607,6 +612,8 @@ pub fn rows_to_messages(rows: &[ConversationRow]) -> Vec<Message> {
                 cost_text: String::new(),
                 stop_reason: String::new(),
                 error_message: String::new(),
+                entry_id: entry_id.clone(),
+                notices: Vec::new(),
             },
         })
         .collect()
@@ -1080,6 +1087,29 @@ impl Shell {
         self.has_earlier = has_more;
         self.conversation.rows = rows;
         self.messages = rows_to_messages(&self.conversation.rows);
+        let path = self.selected_path.clone();
+        self.attach_transcript_notices(&path);
+    }
+
+
+    /// Attach transcript notices (lib/transcript-notices-server.ts) to the
+    /// loaded messages: recomputed from the whole session file, keyed by entry
+    /// id (only the kinds the pi `notices` settings show).
+    fn attach_transcript_notices(&mut self, path: &str) {
+        if path.is_empty() || self.messages.is_empty() {
+            return;
+        }
+        let entries = crate::lib::transcript_notices_server::entries_from_session_file(path);
+        let Some(map) = crate::lib::transcript_notices_server::read_session_transcript_notices(
+            &entries, &self.cwd, None, &crate::agent_dir(),
+        ) else {
+            return;
+        };
+        for message in &mut self.messages {
+            if let Some(list) = map.get(&message.entry_id) {
+                message.notices = list.clone();
+            }
+        }
     }
 
     pub fn load_older_page(&mut self) {
@@ -1398,6 +1428,12 @@ impl Shell {
             }
             if changed {
                 self.messages = rows_to_messages(&self.conversation.rows);
+                // Notices are derived from finished entries: recompute when
+                // the run settled instead of once per streamed chunk.
+                if !self.conversation.agent_running {
+                    let path = self.selected_path.clone();
+                    self.attach_transcript_notices(&path);
+                }
             }
             let active_agent = self.active_file_tab.clone().unwrap_or_default();
             for tab in &mut self.tab_agents {

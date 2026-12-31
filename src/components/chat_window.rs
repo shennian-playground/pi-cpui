@@ -2262,7 +2262,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let header_label = if msg.role == crate::model::Role::Tool { &msg.model } else { own_model };
                             let process_label = String::new(); // fold header is DRow::Fold now
                             let written: &[String] = written_map.get(&index).map(|v| &v[..]).unwrap_or(&[]);
-                            let (msg_toggled, open_path) = message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, if final_set.contains(&index) { "" } else { &msg.thinking }, &process_label, lay.content_w, &msg.image, written, &msg.args_text, &msg.diff_text, msg.tokens_before, &msg.body_text, msg.duration_ms, &msg.details_text, &msg.cost_text, &msg.stop_reason, &msg.error_message);
+                            let (msg_toggled, open_path) = message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, if final_set.contains(&index) { "" } else { &msg.thinking }, &process_label, lay.content_w, &msg.image, written, &msg.args_text, &msg.diff_text, msg.tokens_before, &msg.body_text, msg.duration_ms, &msg.details_text, &msg.cost_text, &msg.stop_reason, &msg.error_message, &msg.notices);
                             if msg_toggled {
                                 toggled_cell.borrow_mut().push(index);
                             }

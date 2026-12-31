@@ -13,8 +13,8 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
-    User { text: String, timestamp_ms: u64, image: String },
-    Assistant { duration_ms: u64, text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String, stop_reason: String, error_message: String },
+    User { text: String, timestamp_ms: u64, image: String, entry_id: String },
+    Assistant { duration_ms: u64, text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String, stop_reason: String, error_message: String, entry_id: String },
     Tool {
         image: String,
         model: String,
@@ -37,9 +37,10 @@ pub enum ConversationRow {
         args_text: String,
         diff_text: String,
         body_text: String,
+        entry_id: String,
     },
-    Compaction { summary: String, tokens_before: u64, timestamp_ms: u64, cost_text: String },
-    Custom { custom_type: String, text: String, timestamp_ms: u64, details_text: String },
+    Compaction { summary: String, tokens_before: u64, timestamp_ms: u64, cost_text: String, entry_id: String },
+    Custom { custom_type: String, text: String, timestamp_ms: u64, details_text: String, entry_id: String },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -255,7 +256,7 @@ impl ConversationState {
                         let text = message_text(message);
                         let image = message_images(message);
                         if !text.is_empty() || !image.is_empty() {
-                            self.rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message), image });
+                            self.rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message), image, entry_id: String::new() });
                         }
                     }
                     "assistant" => {
@@ -292,7 +293,7 @@ impl ConversationState {
                                 text,
                                 streaming: false,
                                 output_tokens: usage_output(message), input_tokens: usage_field(message, "input"), cache_read: usage_field(message, "cacheRead"), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message),
-                                stop_reason, error_message,
+                                stop_reason, error_message, entry_id: String::new(),
                             });
                         }
                     }
@@ -328,6 +329,7 @@ impl ConversationState {
                         thinking: thinking_text(message),
                         stop_reason: String::new(),
                         error_message: String::new(),
+                        entry_id: String::new(),
                     }),
                 }
             }
@@ -356,6 +358,7 @@ impl ConversationState {
                     args_text: args_rows(args),
                     diff_text: edit_preview_diff(&name, args),
                     body_text: tool_body_text(&name, args),
+                    entry_id: String::new(),
                 });
             }
             "tool_execution_update" | "tool_execution_end" => {
@@ -441,11 +444,11 @@ mod pi_rpc_events_tests {
         apply(&mut state, "{\"type\":\"agent_settled\",\"aborted\":false}");
         assert!(state.settled && !state.agent_running);
         assert_eq!(state.rows.len(), 3);
-        assert_eq!(state.rows[0], ConversationRow::User { text: "run the tool".into(), timestamp_ms: 0, image: String::new() });
+        assert_eq!(state.rows[0], ConversationRow::User { text: "run the tool".into(), timestamp_ms: 0, image: String::new(), entry_id: String::new() });
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
-            ConversationRow::Assistant { duration_ms: 0, text: "mock reply done".into(), model: String::new(), streaming: false, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new(), stop_reason: String::new(), error_message: String::new() }
+            ConversationRow::Assistant { duration_ms: 0, text: "mock reply done".into(), model: String::new(), streaming: false, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new(), stop_reason: String::new(), error_message: String::new(), entry_id: String::new() }
         );
     }
 }
@@ -517,8 +520,15 @@ pub fn rows_from_session_file_tail(path: &str, tail: usize) -> (Vec<Conversation
 /// One session-file entry as a display message (message / branch_summary /
 /// custom_message / compaction), details and usage carried through.
 fn entry_message(root: &SettingsValue) -> Option<SettingsValue> {
+    let entry_id = text_of(field(root, "id"));
+    let tag = |mut message: SettingsValue| -> SettingsValue {
+        if let SettingsValue::Object(map) = &mut message {
+            map.insert("__entryId".to_string(), SettingsValue::String(entry_id.clone()));
+        }
+        message
+    };
     match text_of(field(root, "type")).as_str() {
-        "message" => field(root, "message").cloned(),
+        "message" => field(root, "message").cloned().map(tag),
         "branch_summary" => {
             let summary = text_of(field(root, "summary"));
             if summary.is_empty() { return None; }
@@ -529,7 +539,7 @@ fn entry_message(root: &SettingsValue) -> Option<SettingsValue> {
 
 {summary}")));
             map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(root, "timestamp"))) as f64));
-            Some(SettingsValue::Object(map))
+            Some(tag(SettingsValue::Object(map)))
         }
         "custom_message" => {
             if field(root, "display") == Some(&SettingsValue::Bool(false)) { return None; }
@@ -539,7 +549,7 @@ fn entry_message(root: &SettingsValue) -> Option<SettingsValue> {
             if let Some(v) = field(root, "content") { map.insert("content".to_string(), v.clone()); }
             if let Some(v) = field(root, "details") { map.insert("details".to_string(), v.clone()); }
             map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(root, "timestamp"))) as f64));
-            Some(SettingsValue::Object(map))
+            Some(tag(SettingsValue::Object(map)))
         }
         "compaction" => {
             let mut map = std::collections::BTreeMap::new();
@@ -548,7 +558,7 @@ fn entry_message(root: &SettingsValue) -> Option<SettingsValue> {
             if let Some(v) = field(root, "tokensBefore") { map.insert("tokensBefore".to_string(), v.clone()); }
             if let Some(v) = field(root, "usage") { map.insert("usage".to_string(), v.clone()); }
             map.insert("timestamp".to_string(), SettingsValue::Number(iso_timestamp_ms(&text_of(field(root, "timestamp"))) as f64));
-            Some(SettingsValue::Object(map))
+            Some(tag(SettingsValue::Object(map)))
         }
         _ => None,
     }
@@ -610,6 +620,7 @@ fn custom_row(message: &SettingsValue) -> Option<ConversationRow> {
             tokens_before: match details.and_then(|d| field(d, "tokensBefore")) { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 },
             timestamp_ms: timestamp_ms(message),
             cost_text: compaction_cost_text(field(message, "usage")),
+            entry_id: text_of(field(message, "__entryId")),
         });
     }
     Some(ConversationRow::Custom {
@@ -617,6 +628,7 @@ fn custom_row(message: &SettingsValue) -> Option<ConversationRow> {
         text: message_text(message),
         timestamp_ms: timestamp_ms(message),
         details_text: field(message, "details").map(|d| pretty_value(d, 0)).unwrap_or_default(),
+        entry_id: text_of(field(message, "__entryId")),
     })
 }
 
@@ -757,7 +769,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                 let text = message_text(message);
                 let image = message_images(message);
                 if !text.is_empty() || !image.is_empty() {
-                    rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message), image });
+                    rows.push(ConversationRow::User { text, timestamp_ms: timestamp_ms(message), image, entry_id: text_of(field(message, "__entryId")) });
                 }
             }
             "assistant" => {
@@ -774,7 +786,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                 let file_error_message = text_of(field(message, "errorMessage"));
                 if has_text || !file_error_message.trim().is_empty() || file_stop_reason == "error" {
                     let (it, ot, cr) = if tool_count > 0 { (0, 0, 0) } else { (usage_field(message, "input"), usage_output(message), usage_field(message, "cacheRead")) };
-                    rows.push(ConversationRow::Assistant { duration_ms: match field(message, "durationMs") { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 }, text, model: text_of(field(message, "model")), streaming: false, output_tokens: ot, input_tokens: it, cache_read: cr, timestamp_ms: timestamp_ms(message), thinking: thinking_text(message), stop_reason: file_stop_reason, error_message: file_error_message });
+                    rows.push(ConversationRow::Assistant { duration_ms: match field(message, "durationMs") { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 }, text, model: text_of(field(message, "model")), streaming: false, output_tokens: ot, input_tokens: it, cache_read: cr, timestamp_ms: timestamp_ms(message), thinking: thinking_text(message), stop_reason: file_stop_reason, error_message: file_error_message, entry_id: text_of(field(message, "__entryId")) });
                 }
                 let mut tool_seen = 0usize;
                 if let Some(SettingsValue::Array(blocks)) = field(message, "content") {
@@ -807,6 +819,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                                 args_text: args_rows(args),
                                 diff_text: edit_preview_diff(&name, args),
                                 body_text: tool_body_text(&name, args),
+                                entry_id: text_of(field(message, "__entryId")),
                             });
                         }
                     }
@@ -866,6 +879,7 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                     },
                     timestamp_ms: timestamp_ms(message),
                     cost_text: compaction_cost_text(field(message, "usage")),
+                    entry_id: text_of(field(message, "__entryId")),
                 });
             }
             "custom" => {

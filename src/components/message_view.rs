@@ -3937,8 +3937,8 @@ pub fn thinking_default_expanded() -> bool {
     THINKING_DEFAULT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64, details_text: &str, cost_text: &str, stop_reason: &str, error_message: &str) -> (bool, Option<String>) {
-    match role {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64, details_text: &str, cost_text: &str, stop_reason: &str, error_message: &str, notices: &[crate::lib::transcript_notices::TranscriptNotice]) -> (bool, Option<String>) {
+    let result = match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms, content_w, image_b64);
             (false, None)
@@ -4148,7 +4148,54 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
             });
             (toggled, None)
         }
+    };
+    // TranscriptNotices (components/TranscriptNotices.tsx): one line per
+    // notice under the message, 12px, warning icon 13px; only cache warming
+    // is dim, the others warn. A compaction summary cost is drawn in its card.
+    if !notices.is_empty() {
+        let t: crate::components::transcript_notices_comp::Translate<'_> = &|key, params| {
+            let msg = crate::lib::lib_i18n_messages_zh_cn::message(key).unwrap_or(key);
+            crate::lib::lib_i18n_format::interpolate_message(msg, params)
+        };
+        let comp_notices: Vec<crate::components::transcript_notices_comp::TranscriptNotice> = notices.iter().map(|n| {
+            use crate::lib::transcript_notices::TranscriptNotice as L;
+            use crate::components::transcript_notices_comp::TranscriptNotice as C;
+            match n {
+                L::CacheMiss { missed_tokens, missed_cost, idle_minutes, model_changed } => C::CacheMiss {
+                    missed_tokens: *missed_tokens as u64,
+                    missed_cost: *missed_cost,
+                    idle_minutes: idle_minutes.map(|m| m as u64),
+                    model_changed: model_changed.unwrap_or(false),
+                },
+                L::CacheWarm { cost, note } => C::CacheWarm { cost: *cost, note: note.clone() },
+                L::SummaryCost { source, tokens, cost } => C::SummaryCost {
+                    source: if source == "branch_summary" { "branch_summary" } else { "compaction" },
+                    tokens: *tokens as u64,
+                    cost: *cost,
+                },
+                L::ReasoningDropped { provider, count, reasons } => C::ReasoningDropped {
+                    provider: if provider == "openai" { "openai" } else { "anthropic" },
+                    count: *count as u64,
+                    reasons: reasons.clone(),
+                },
+            }
+        }).collect();
+        let lines = crate::components::transcript_notices_comp::transcript_notice_lines(t, &comp_notices);
+        if !lines.is_empty() {
+            ui.column().w_fill().mt(-6.0 as i32).mb(12).gap(2).children(|ui| {
+                for line in &lines {
+                    let color = if line.warning { c(theme::AMBER()) } else { c(theme::MUTED()) };
+                    ui.row().w_fill().gap(6).items_start().children(|ui| {
+                        if line.warning {
+                            crate::icons::draw(ui, crate::icons::WebIcon::Warning, 13.0, color);
+                        }
+                        ui.text(&line.text).text_size(12).line_height(18.0).text_color(color);
+                    });
+                }
+            });
+        }
     }
+    result
 }
 
 

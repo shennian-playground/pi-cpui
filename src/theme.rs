@@ -148,3 +148,33 @@ pub fn safe_insets() -> (i32, i32, i32, i32) {
          it.next().unwrap_or(0), it.next().unwrap_or(0))
     })
 }
+
+/// cpui's own native widgets (text inputs, selects, switches, tooltips) follow
+/// the same palette as the pi-web tokens above: built fresh each frame and
+/// applied with `ui.set_theme` so a theme switch (settings or system) recolours
+/// both layers together.
+pub fn cpui_theme() -> cpui::Theme {
+    let mut t = if is_dark() { cpui::Theme::dark() } else { cpui::Theme::light() };
+    t.background = c(BG());
+    t.foreground = c(TEXT());
+    t.surface = c(PANEL());
+    t.muted = c(HOVER());
+    t.muted_foreground = c(MUTED());
+    t.border = c(BORDER());
+    t.border_strong = c(SELECTED());
+    t.accent = c(ACCENT());
+    t.accent_hover = c(ACCENT());
+    t.accent_active = c(ACCENT());
+    t.accent_foreground = c(BG());
+    t.secondary = c(PANEL());
+    t.secondary_foreground = c(TEXT());
+    t.danger = c(DANGER());
+    t.success = c(STATUS_OK());
+    t.warning = c(AMBER());
+    // Web tooltips are the browser's own: black plate, white text.
+    t.tooltip = Color::hex(0x000000);
+    t.tooltip_foreground = Color::hex(0xffffff);
+    t.selection = c(ACCENT()).alpha(0.38);
+    t.scrim = Color::hex(0x000000).alpha(0.38);
+    t
+}

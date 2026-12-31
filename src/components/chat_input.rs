@@ -880,10 +880,12 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 });
             }
-            // Web: padding 10+10 + border 2 + row content (buttons 36 with run
-            // labels, 28 without them; textarea minHeight 24) → 58 or 50.
-            // Mobile 6+6+36+2 = 50.
-            let composer_h = if lay.mobile { 50 } else if labels { 58 } else { 50 };
+            // Web: padding 10+10 + border 2 + row content. Idle send button is
+            // 34 (padding 7px 14px, 12/13px text) → 56. Streaming run buttons:
+            // 36 with labels, 28 without → 58 or 50. Mobile 6+6+36+2 = 50.
+            let composer_h = if lay.mobile { 50 } else if streaming {
+                if labels { 58 } else { 50 }
+            } else { 56 };
             // Input history (ChatInput.tsx historyMenu): Up on empty
             // input opens, Up/Down move, Enter applies, Esc closes.
             // pi-web ChatWindow: history = user texts from session
@@ -978,10 +980,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         let bg = if has_text { theme::ACCENT() } else { theme::PANEL() };
                         let send_row = if lay.mobile {
                             ui.row().w(36).h(36).gap(0)
-                        } else if !labels {
-                            ui.row().h(28).px(12).gap(0)
                         } else {
-                            ui.row().h(36).px(14).gap(6)
+                            ui.row().h(34).px(14).gap(6)
                         };
                         let (_, send) = send_row
                             .rounded(8).bg(c(bg)).items_center().justify_center()

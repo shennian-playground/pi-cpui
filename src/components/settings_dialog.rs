@@ -705,7 +705,7 @@ ui.column().w(13).h(13).rounded(3)
                                     let (_, fresp) = ui.column().w_fill().gap(5).children_with_response(|ui| {
                                         ui.text(label).text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
                                         let input = ui.row().w_fill().h(if is_api { 30 } else { 32 })
-                                            .pl(if is_api { 14 } else { 9 }).pr(9)
+                                            .pl(if is_api { 15 } else { 10 }).pr(10)
                                             .items_center().rounded(5)
                                             .border(1, c(theme::BORDER())).bg(c(theme::PANEL()));
                                         let input = if is_api { input.gap(4).justify_between() } else { input };
@@ -713,11 +713,11 @@ ui.column().w(13).h(13).rounded(3)
                                             if is_api {
                                                 let fkey = format!("model:provider:{}:{label}", field_values[0].1);
                                                 let val = shell.cfg.texts.entry(fkey).or_insert_with(|| value.clone());
-                                                ui.text_input(val).unframed().w_fill().mono();
+                                                ui.text_input(val).unframed().w_fill().mono().small();
                                             } else {
                                                 let fkey = format!("model:provider:{}:{label}", field_values[0].1);
                                                 let val = shell.cfg.texts.entry(fkey).or_insert_with(|| value.clone());
-                                                let ti = ui.text_input(val).unframed().w_fill();
+                                                let ti = ui.text_input(val).unframed().w_fill().small();
                                                 let ti = if mono { ti.mono() } else { ti };
                                                 if is_key { ti.password(); }
                                             }
@@ -740,7 +740,7 @@ ui.column().w(13).h(13).rounded(3)
                                                 let hk = format!("model:header:{hi}:{part}");
                                                 let val = shell.cfg.texts.entry(hk).or_default();
                                                 ui.row().w_fill().h(28).px(8).rounded(5).border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_center().children(|ui| {
-                                                    ui.text_input(val).unframed().w_fill().mono();
+                                                    ui.text_input(val).unframed().w_fill().mono().small();
                                                 });
                                             }
                                             let (_, xresp) = ui.row().w(28).h(28).items_center().justify_center().rounded(5).hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
@@ -930,10 +930,10 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
         ui.column().w_fill().gap(5).children(|ui| {
             ui.text(label).text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
             let val = shell.cfg.texts.entry(format!("model:sel:{key}")).or_default();
-            ui.row().w_fill().h(32).px(9).items_center().rounded(5)
+            ui.row().w_fill().h(32).px(10).items_center().rounded(5)
                 .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
                 .children(|ui| {
-                    ui.text_input(val).unframed().w_fill().placeholder(placeholder);
+                    ui.text_input(val).unframed().w_fill().placeholder(placeholder).small();
                 });
         });
     };
@@ -1067,11 +1067,11 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                         ui.text("API 覆盖").text_size(11).line_height(14.85).font_medium().text_color(c(theme::MUTED()));
                         let fw = detail_w - 40;
                         let val = shell.cfg.texts.entry("model:sel:api".to_string()).or_default();
-                        ui.row().w(fw).h(32).px(9).gap(6).rounded(5)
+                        ui.row().w(fw).h(32).px(10).gap(6).rounded(5)
                             .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
                             .items_center()
                             .children(|ui| {
-                                ui.text_input(val).unframed().w(fw - 34).placeholder("— 默认 / none —");
+                                ui.text_input(val).unframed().w(fw - 34).placeholder("— 默认 / none —").small();
                                 crate::icons::draw(ui, crate::icons::WebIcon::ChevronDown, 12.0, c(theme::DIM()));
                             });
                     });
@@ -1083,8 +1083,8 @@ fn model_detail(shell: &mut Shell, ui: &mut Ui<'_>, detail_w: i32) {
                                 for part in ["key", "value"] {
                                     let hk = format!("model:header:{hi}:{part}");
                                     let val = shell.cfg.texts.entry(hk).or_default();
-                                    ui.row().w_fill().h(28).px(8).rounded(5).border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_center().children(|ui| {
-                                        ui.text_input(val).unframed().w_fill().mono();
+                                    ui.row().w_fill().h(28).px(10).rounded(5).border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_center().children(|ui| {
+                                        ui.text_input(val).unframed().w_fill().mono().small();
                                     });
                                 }
                                 let (_, xresp) = ui.row().w(28).h(28).items_center().justify_center().rounded(5).hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {

@@ -258,7 +258,7 @@ pub fn agents_feature(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                             .bg(c(theme::BG())).items_center()
                             .children(|ui| {
                                 let v = cfg.texts.entry("agent:concurrency".to_string()).or_insert_with(|| "10".to_string());
-                                ui.text_input(v).unframed().w_fill();
+                                ui.text_input(v).unframed().w_fill().small();
                             });
                     });
                     unchecked_switch(ui);
@@ -889,7 +889,7 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     let val = cfg.texts.entry(format!("mcp:{name}:url")).or_insert_with(|| url.clone());
                     ui.row().w_fill().h(28).px(8).rounded(5).border(1, c(theme::BORDER()))
                         .bg(c(theme::PANEL())).items_center().children(|ui| {
-                            ui.text_input(val).unframed().w_fill().mono();
+                            ui.text_input(val).unframed().w_fill().mono().small();
                         });
                 });
             });
@@ -992,7 +992,7 @@ fn serif_input(ui: &mut Ui<'_>, cfg: &mut CfgState, width: i32, h: i32, mono: bo
     ui.row().w(width).h(h).px(8).rounded(5)
         .border(1, c(theme::BORDER())).bg(c(theme::PANEL())).items_center()
         .children(|ui| {
-            let ti = ui.text_input(val).unframed().w_fill().placeholder(placeholder);
+            let ti = ui.text_input(val).unframed().w_fill().placeholder(placeholder).small();
             if mono { ti.mono(); }
         });
 }

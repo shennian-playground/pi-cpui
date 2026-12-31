@@ -1576,6 +1576,10 @@ impl Shell {
 
 impl App for Shell {
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        // Native cpui widgets (text inputs, selects, switches, tooltips) follow
+        // the pi-web palette; without this they kept cpui's own defaults and,
+        // once anything called set_themes, resolved to the light theme.
+        ui.set_theme(crate::theme::cpui_theme());
         // Settings › General steeringMode/followUpMode changes apply to the
         // running pi session (pi-web rpc-manager applyQueueModes sets
         // agent.steeringMode on each open session): push via RPC when the

@@ -285,7 +285,7 @@ pub fn field_label(ui: &mut Ui<'_>, label: &str) {
 }
 
 pub fn field_box(ui: &mut Ui<'_>, h: i32, mono: bool, text: &str) {
-    let (_, resp) = ui.row().w_fill().h(h).px(9).items_center().rounded(5)
+    let (_, resp) = ui.row().w_fill().h(h).px(10).items_center().rounded(5)
         .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
         .children_with_response(|ui| {
             if mono {
@@ -404,7 +404,7 @@ pub fn text_field(ui: &mut Ui<'_>, val: &mut String, h: i32, mono: bool) {
     ui.row().w_fill().h(h).px(9).items_center().rounded(5)
         .border(1, c(theme::BORDER())).bg(c(theme::BG()))
         .children(|ui| {
-            let inp = ui.text_input(val).unframed().w_fill();
+            let inp = ui.text_input(val).unframed().w_fill().small();
             if mono { inp.mono(); }
         });
 }
@@ -413,7 +413,7 @@ pub fn text_field(ui: &mut Ui<'_>, val: &mut String, h: i32, mono: bool) {
 pub fn text_area(ui: &mut Ui<'_>, val: &mut String, h: i32) {
     ui.row().w_fill().h(h).pl(10).pt(8).pr(9).pb(9).rounded(5)
         .border(1, c(theme::BORDER())).bg(c(theme::BG())).items_start()
-        .children(|ui| { ui.text_input(val).unframed().w_fill().multiline(10); });
+        .children(|ui| { ui.text_input(val).unframed().w_fill().multiline(10).small(); });
 }
 
 /// Settings sidebar row: h30 px8 gap8 radius 5, selected SELECTED bg

@@ -257,9 +257,10 @@ def probe_web(scene, w, h, base, click_override=""):
         else:
             if cfg.get("first_session"):
                 try:
-                    row = page.locator(".session-tree-session").first
-                    # Mobile widths keep the sidebar drawer off-screen: open it
-                    # with the top bar's first menu button before clicking a row.
+                    # An idle session: a running one shows the run buttons and a
+                    # taller composer, which the offline CPUI shot never has.
+                    sel = ".session-tree-session:not(.is-running)"
+                    row = page.locator(sel).first
                     box = row.bounding_box()
                     if box is None or box["x"] < 0:
                         page.evaluate("""() => {
@@ -268,7 +269,7 @@ def probe_web(scene, w, h, base, click_override=""):
                             if (b) b.click();
                         }""")
                         page.wait_for_timeout(700)
-                        row = page.locator(".session-tree-session").first
+                        row = page.locator(sel).first
                     row.click(timeout=3000)
                     page.wait_for_timeout(1500)
                 except Exception as e:

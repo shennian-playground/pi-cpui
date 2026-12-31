@@ -601,7 +601,10 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     let scrollbar = if transcript_shown && !lay.mobile { 10 } else { 0 };
     let inner = (lay.width as i32 - lay.sidebar_w
         - if lay.mobile { 32 } else { 16 + 52 + scrollbar }).max(280);
-    let box_w = lay.content_w.min(inner);
+    // Empty new session (no transcript): the composer spans the same inner
+    // box as the hero, min(820, chatW - 16 - 52); once a transcript exists it
+    // follows the column (chat-width setting, minimap/scrollbar room).
+    let box_w = if transcript_shown { lay.content_w.min(inner) } else { inner.min(820) };
     let pr = if lay.mobile { 16 } else { 52 + scrollbar - if minimap_col { 36 } else { 0 } };
     // Slash palette state: query from the draft, commands = builtins +
     // get_commands entries, filtered/grouped by the translated pure helpers.
@@ -1114,7 +1117,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
                 crate::geom::record("controls", c_resp.rect());
             } else {
-            let (_, controls_resp) = ui.row().w_fill().min_w(if lay.mobile { 0 } else { 430 }).gap(6).items_center().h(if lay.mobile { 44 } else { 32 }).children_with_response(|ui| {
+            let (_, controls_resp) = ui.row().w_fill().gap(6).items_center().h(if lay.mobile { 44 } else { 32 }).children_with_response(|ui| {
                 ui.row().gap(2).items_center().children(|ui| {
                     if crate::ui::icon_button(ui, crate::icons::WebIcon::Attach, 32, 9, 15.0,
                         theme::MUTED(), theme::HOVER(), Some("附加文件")) {

@@ -1868,9 +1868,12 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     // Empty new-session page: no transcript → no scrollbar gutter (10px);
     // web hero inner = min(820, chatW - 16 - 52) desktop, chatW - 32 mobile.
     let hero_w = if messages.is_empty() {
-        (lay.width as i32 - lay.sidebar_w - if lay.mobile { 32 } else { 68 })
-            .min(lay.content_w)
-            .max(280)
+        // .new-session-hero-inner: max-width 820, width = chatW - 16 - 52
+        // (16 left, 52 right; desktop) or chatW - 32 (mobile) — independent
+        // of the transcript column's minimap/scrollbar room.
+        let chat_w = lay.width as i32 - lay.sidebar_w;
+        let inner = chat_w - if lay.mobile { 32 } else { 68 };
+        inner.min(820).max(280)
     } else {
         lay.content_w
     };
@@ -1946,7 +1949,8 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                             return;
                         }
                         // globals.css:2934 <=640: brand mb16, logo 32, name 20.
-                        let logo_sz = 40; // globals.css .new-session-logo 40x40, no mobile scaling
+                        // globals.css:2934 <=640: logo 32, name 20, lh 23, brand mb16.
+                        let logo_sz = if lay.mobile { 32 } else { 40 };
                         let name_fs = if lay.mobile { 20 } else { 22 };
                         let name_lh = if lay.mobile { 23 } else { 25 };
                         let (_, brand_resp) = ui.row().w_fill().gap(12).items_center()

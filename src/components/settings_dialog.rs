@@ -149,7 +149,8 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                         ui.row().w_fill().h(50).pl(18).pr(52).items_center().children(|ui| {
                             ui.text("设置").text_size(15).font_bold();
                             ui.column().w(22).children(|_| {});
-                            let (_, tabs_resp) = ui.row().w(586).h(50).gap(2).overflow_hidden().children_with_response(|ui| {
+                            let tabs_w = 586.min(inner_w - 122).max(120);
+                            let (_, tabs_resp) = ui.row().w(tabs_w).h(50).gap(2).overflow_hidden().children_with_response(|ui| {
                             for (tab, icon) in [
                                 ("常规", crate::icons::WebIcon::Settings),
                                 ("模型", crate::icons::WebIcon::Models),

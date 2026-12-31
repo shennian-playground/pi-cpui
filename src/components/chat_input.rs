@@ -701,6 +701,39 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         Some("模型范围警告"), &warnings, false);
                 }
             }
+            if !shell.local_steer.is_empty() || !shell.local_followup.is_empty() {
+                // Queued steering / follow-up messages (ChatInput.tsx
+                // QueuedMessages): panel border 1 radius 6 bg-panel, header
+                // "N queued" mono 10 dim, rows: kind pill (steer accent
+                // border/text, follow-up border/dim) + text 12px muted.
+                let steer = shell.local_steer.clone();
+                let followup = shell.local_followup.clone();
+                let total = steer.len() + followup.len();
+                let max_h = ((ui.window_size().1 as i32 / 4).min(180)).max(72);
+                ui.column().w_fill().mb(8).rounded(6).border(1, c(theme::BORDER()))
+                    .bg(c(theme::PANEL())).py(5).children(|ui| {
+                        ui.row().w_fill().px(8).pt(2).pb(4).gap(8).items_center()
+                            .justify_between().children(|ui| {
+                                ui.text(format!("排队 {total} 条")).mono().text_size(10)
+                                    .text_color(c(theme::DIM()));
+                            });
+                        ui.column().w_fill().max_h(max_h).gap(0).children(|ui| {
+                            for (kind, text) in steer.iter().map(|t| ("steer", t)).chain(followup.iter().map(|t| ("follow-up", t))) {
+                                let is_steer = kind == "steer";
+                                let pill_color = if is_steer { c(theme::ACCENT()) } else { c(theme::DIM()) };
+                                let pill_border = if is_steer { c(theme::ACCENT()).alpha(0.45) } else { c(theme::BORDER()) };
+                                ui.row().w_fill().px(10).py(3).gap(8).items_center().children(|ui| {
+                                    ui.row().px(7).py(1).rounded(999.0)
+                                        .border(1, pill_border)
+                                        .children(|ui| {
+                                            ui.text(kind).mono().text_size(10).text_color(pill_color);
+                                        });
+                                    ui.text(text).text_size(12).truncate().text_color(c(theme::MUTED()));
+                                });
+                            }
+                        });
+                    });
+            }
             if !shell.attached_refs.is_empty() {
                 // Session reference chips (ChatInput attachedReferences):
                 // title + remove ×; converted to `[title](#session:id)` tokens

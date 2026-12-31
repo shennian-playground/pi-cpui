@@ -249,6 +249,11 @@ pub struct Shell {
     pub attached_refs: Vec<crate::lib::session_reference_target::SessionReferenceTarget>,
     /// pendingMessageCount from the last get_state (queued prompts in pi).
     pub pending_queued: usize,
+    /// Locally sent queued prompts (steer / follow-up texts), kept in step
+    /// with pi's pendingMessageCount so the composer can list them
+    /// (pi-web queuedMessages.steering / followUp; the RPC exposes no texts).
+    pub local_steer: Vec<String>,
+    pub local_followup: Vec<String>,
     pub commands: Vec<String>,
     /// get_commands entries (extension/prompt/skill) for the slash palette.
     pub agent_commands: Vec<crate::lib::composer_slash_commands::SlashCommandPaletteItem>,
@@ -455,6 +460,8 @@ impl Default for Shell {
             attached_images: Vec::new(),
             attached_refs: Vec::new(),
             pending_queued: 0,
+            local_steer: Vec::new(),
+            local_followup: Vec::new(),
             commands: Vec::new(),
             agent_commands: Vec::new(),
             slash_requested: false,
@@ -975,6 +982,7 @@ impl Shell {
         if let Some(agent) = &self.agent {
             let fields = message_fields_attached(&text, &attached);
             let _ = agent.send_command("steer", &fields);
+            self.local_steer.push(text);
             return;
         }
         self.stream = None;
@@ -1001,6 +1009,9 @@ impl Shell {
             };
             let fields = message_fields_attached(&text, &attached);
             let _ = agent.send_command(command, &fields);
+            if command == "follow_up" {
+                self.local_followup.push(text);
+            }
             return;
         }
         self.attached_images = attached;
@@ -1017,6 +1028,8 @@ impl Shell {
         }
         self.stream = None;
         self.queue.clear();
+        self.local_steer.clear();
+        self.local_followup.clear();
     }
 
     /// Switch the agent to an existing session file and backfill history.
@@ -1337,6 +1350,20 @@ impl Shell {
                         }
                         if let Some(n) = crate::lib::pi_rpc_events::pending_message_count_from_state(line) {
                             self.pending_queued = n;
+                            // Keep local queue texts in step with pi's count:
+                            // drop the oldest entries pi already ran (or the
+                            // tail when it reports fewer than we hold).
+                            let mut excess = self.local_steer.len() + self.local_followup.len();
+                            while excess > n {
+                                if self.local_steer.len() >= self.local_followup.len() && !self.local_steer.is_empty() {
+                                    self.local_steer.remove(0);
+                                } else if !self.local_followup.is_empty() {
+                                    self.local_followup.remove(0);
+                                } else if !self.local_steer.is_empty() {
+                                    self.local_steer.remove(0);
+                                }
+                                excess -= 1;
+                            }
                         }
                         continue;
                     }

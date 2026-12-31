@@ -2069,19 +2069,35 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             let mut turn_row_starts: Vec<usize> = Vec::new();
             let mut written_map: std::collections::HashMap<usize, Vec<String>> = std::collections::HashMap::new(); let mut final_set: std::collections::HashSet<usize> = std::collections::HashSet::new();
             {
+                // Turn anchors (lib/message_display.rs getTurnAnchors):
+                // isMessageGroupAnchor = user, or a shown custom message of
+                // compaction / subagent-notification type; plus extension
+                // messages that started a run (order rule). A message is a
+                // turn anchor here when it is a user message or a custom
+                // anchor type (custom_type rides in `model`).
+                let is_anchor = |i: usize| -> bool {
+                    match messages[i].role {
+                        crate::model::Role::User => true,
+                        crate::model::Role::Custom => matches!(
+                            messages[i].model.as_str(),
+                            "compaction" | "pi-web:subagent-notification" | "subagent-notification"
+                        ),
+                        _ => false,
+                    }
+                };
                 // Start at the turn boundary before the window, else a
                 // mid-turn window shows raw process rows plus the next
                 // turn's fold (double-fold look). Web groups whole turns.
                 let mut i = win_start;
-                while i > 0 && messages[i].role != crate::model::Role::User { i -= 1; }
+                while i > 0 && !is_anchor(i) { i -= 1; }
                 while i < messages.len() {
-                    if messages[i].role != crate::model::Role::User {
+                    if !is_anchor(i) {
                         drows.push(DRow::Msg(i)); i += 1; continue;
                     }
                     let user_idx = i;
                     turn_row_starts.push(drows.len());
                     let mut end = i + 1;
-                    while end < messages.len() && messages[end].role != crate::model::Role::User { end += 1; }
+                    while end < messages.len() && !is_anchor(end) { end += 1; }
                     // findFinalAssistantIndex + splitFinalAssistantBlocks:
                     // the answer is text after the last tool call, so a
                     // partial text before tool rows is process, not the

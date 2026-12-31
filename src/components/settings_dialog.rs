@@ -167,8 +167,10 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                         .children(|ui| {
                                             crate::icons::draw_sw(ui, icon, super::settings_section_icon::SETTINGS_SECTION_ICON_SIZE as f32,
                                                 c(if lit { theme::TEXT() } else { theme::MUTED() }), 1.8);
-                                            ui.text(tab).text_size(12)
+                                            // Active tab is 600 in web (.is-active); others 400.
+                                            let t = ui.text(tab).text_size(12)
                                                 .text_color(c(if lit { theme::TEXT() } else { theme::MUTED() }));
+                                            if active { t.font_semibold(); }
                                         });
                                     if active {
                                         ui.row().absolute().left(36).top(48).w(24).h(2)

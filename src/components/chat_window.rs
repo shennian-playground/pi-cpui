@@ -2064,10 +2064,10 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             // ProcessDetailsGroup (ChatWindow.tsx): a finished turn folds
             // its process rows behind one header; final answer stays out.
             #[derive(Clone)]
-            enum DRow { Msg(usize), Fold(usize, String, bool) }
+            enum DRow { Msg(usize), Fold(usize, String, bool), Thinking(usize) }
             let mut drows: Vec<DRow> = Vec::new();
             let mut turn_row_starts: Vec<usize> = Vec::new();
-            let mut written_map: std::collections::HashMap<usize, Vec<String>> = std::collections::HashMap::new();
+            let mut written_map: std::collections::HashMap<usize, Vec<String>> = std::collections::HashMap::new(); let mut final_set: std::collections::HashSet<usize> = std::collections::HashSet::new();
             {
                 // Start at the turn boundary before the window, else a
                 // mid-turn window shows raw process rows plus the next
@@ -2163,9 +2163,10 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                             } else {
                                 !shell.collapsed_turns.contains(&user_idx)
                             };
-                            drows.push(DRow::Fold(user_idx, parts.join(" · "), open));
+                            if let Some(f)=final_idx { final_set.insert(f); } drows.push(DRow::Fold(user_idx, parts.join(" · "), open));
                             if open {
                                 for j in user_idx + 1..process_end { drows.push(DRow::Msg(j)); }
+                                if let Some(f) = final_idx { final_set.insert(f); if !messages[f].thinking.trim().is_empty() { drows.push(DRow::Thinking(f)); } }
                             }
                             for j in process_end..end { drows.push(DRow::Msg(j)); }
                         }
@@ -2188,13 +2189,25 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // load above, pinning the reader to the new top.
                 .row_key(|row| match &drows[row] {
                     DRow::Msg(j) => (0u8, total_msgs - *j),
-                    DRow::Fold(u, _, _) => (1u8, total_msgs - *u),
+                    DRow::Fold(u, _, _) => (1u8, total_msgs - *u), DRow::Thinking(u) => (2u8, total_msgs - *u),
                 })
                 .show(|ui, row| {
                     let (index, fold_label) = match &drows[row] {
                         DRow::Msg(j) => (*j, None),
                         DRow::Fold(u, label, open) => (*u, Some((label.clone(), *open))),
+                        DRow::Thinking(j) => (*j, None),
                     };
+                    if matches!(drows[row], DRow::Thinking(_)) {
+                        let th = messages[index].thinking.clone();
+                        ui.row().w_fill().pl(16).pr(pad_r).mb(14).children(|ui| {
+                            ui.spacer();
+                            ui.column().w(lay.content_w).children(|ui| {
+                                ui.text(th).text_size(12).text_color(c(theme::MUTED()));
+                            });
+                            ui.spacer();
+                        });
+                        return;
+                    }
                     if let Some((label, open)) = fold_label {
                         ui.row().w_fill().pl(16).pr(pad_r).mb(14).children(|ui| {
                             ui.spacer();
@@ -2217,7 +2230,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let header_label = if msg.role == crate::model::Role::Tool { &msg.model } else { own_model };
                             let process_label = String::new(); // fold header is DRow::Fold now
                             let written: &[String] = written_map.get(&index).map(|v| &v[..]).unwrap_or(&[]);
-                            let (msg_toggled, open_path) = message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, &msg.thinking, &process_label, lay.content_w, &msg.image, written, &msg.args_text, &msg.diff_text, msg.tokens_before, &msg.body_text, msg.duration_ms, &msg.details_text, &msg.cost_text);
+                            let (msg_toggled, open_path) = message(ui, msg.role, &msg.text, expanded.contains(&index), header_label, msg.input_tokens, msg.output_tokens, msg.cache_read, msg.timestamp_ms, &msg.tool_output, if final_set.contains(&index) { "" } else { &msg.thinking }, &process_label, lay.content_w, &msg.image, written, &msg.args_text, &msg.diff_text, msg.tokens_before, &msg.body_text, msg.duration_ms, &msg.details_text, &msg.cost_text);
                             if msg_toggled {
                                 toggled_cell.borrow_mut().push(index);
                             }

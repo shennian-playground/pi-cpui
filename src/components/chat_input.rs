@@ -770,6 +770,10 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
                 if let Some(i) = remove_ref { shell.attached_refs.remove(i); }
             }
+            if let Some(err) = shell.model_error.clone() {
+                // ModelErrorBanner: the model catalog's error, error-tinted.
+                crate::ui::banner(ui, box_w, crate::ui::Tone::Error, Some("模型列表加载失败"), &[err], false);
+            }
             if let Some(cwd) = shell.missing_cwd.clone() {
                 // MissingCwdBanner: error banner with the missing folder; the
                 // fork button opens the directory picker to fork into.

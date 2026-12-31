@@ -1903,6 +1903,72 @@ mod family_tests {
 }
 
 
+/// readSessionToolSelection (lib/session-tool-selection.ts): newest valid
+/// `pi-web:tool-selection` custom entry in the session file; None means the
+/// session follows settings.json defaultTools again (or carries no pin).
+pub fn read_session_tool_selection_file(path: &str) -> Option<Vec<String>> {
+    use crate::lib::session_tool_selection::{TOOL_SELECTION_TYPE, read_session_tool_selection};
+    use crate::lib::session_file_references_core::{EntryValue, SessionEntryRecord};
+    let content = std::fs::read_to_string(path).ok()?;
+    let mut entries: Vec<SessionEntryRecord> = Vec::new();
+    for line in content.lines() {
+        let Ok(value) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
+        let Some(obj) = value.as_object() else { continue };
+        let text = |k: &str| match obj.get(k) {
+            Some(crate::lib::codemode_settings::SettingsValue::String(s)) => s.clone(),
+            _ => String::new(),
+        };
+        if text("type") != "custom" { continue; }
+        let custom = text("customType");
+        if custom != TOOL_SELECTION_TYPE { continue; }
+        fn conv(v: &crate::lib::codemode_settings::SettingsValue) -> Option<EntryValue> {
+            use crate::lib::codemode_settings::SettingsValue as S;
+            Some(match v {
+                S::Undefined | S::Null => EntryValue::Null,
+                S::Bool(b) => EntryValue::Bool(*b),
+                S::Number(n) => EntryValue::Number(*n),
+                S::String(s) => EntryValue::Text(s.clone()),
+                S::Array(a) => EntryValue::Array(a.iter().filter_map(conv).collect()),
+                S::Object(o) => EntryValue::Object(o.iter().map(|(k, v)| (k.clone(), conv(v).unwrap_or(EntryValue::Null))).collect()),
+            })
+        }
+        entries.push(SessionEntryRecord {
+            entry_type: "custom".to_string(),
+            custom_type: Some(custom),
+            data: obj.get("data").and_then(conv),
+            message: None,
+            strings: Vec::new(),
+        });
+    }
+    read_session_tool_selection(&entries)
+}
+
+/// appendSessionToolSelection / appendClearedSessionToolSelection: write the
+/// pin (or its clear marker) as a custom entry on the session branch tail.
+pub fn append_session_tool_selection(path: &str, tools: Option<&[String]>) {
+    let Ok(content) = std::fs::read_to_string(path) else { return };
+    let last_id = content.lines().rev().find_map(|l| {
+        crate::lib::global_settings_file::parse_json_value(l).ok()
+            .map(|r| text_of(field(&r, "id"))).filter(|id| !id.is_empty())
+    }).unwrap_or_default();
+    let esc = crate::lib::builtin_extensions::json_string;
+    let data = match tools {
+        Some(tools) => format!(
+            "{{\"version\":1,\"tools\":[{}]}}",
+            tools.iter().map(|t| esc(t)).collect::<Vec<_>>().join(",")
+        ),
+        None => "{\"version\":1,\"cleared\":true}".to_string(),
+    };
+    let entry = format!(
+        "{{\"type\":\"custom\",\"customType\":\"pi-web:tool-selection\",\"data\":{},\"id\":{},\"parentId\":{},\"timestamp\":{}}}\n",
+        data, esc(&random_hex(4)), esc(&last_id), esc(&iso_now())
+    );
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(path) {
+        let _ = f.write_all(entry.as_bytes());
+    }
+}
+
 /// Append a session_info name entry (auto-name result).
 pub fn append_session_name(path: &str, name: &str) {
     let Ok(content) = std::fs::read_to_string(path) else { return };
@@ -1918,5 +1984,26 @@ pub fn append_session_name(path: &str, name: &str) {
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(path) {
         let _ = f.write_all(entry.as_bytes());
+    }
+}
+
+#[cfg(test)]
+mod tool_selection_pin_tests {
+    use super::*;
+
+    #[test]
+    fn pin_roundtrip_and_clear() {
+        let path = std::env::temp_dir().join(format!("pi-cpui-pin-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        std::fs::write(&path, "{\"type\":\"session\",\"id\":\"root\",\"timestamp\":\"t\"}\n").unwrap();
+        let p = path.to_string_lossy().to_string();
+        assert_eq!(read_session_tool_selection_file(&p), None);
+        append_session_tool_selection(&p, Some(&["read".to_string(), "bash".to_string()]));
+        assert_eq!(read_session_tool_selection_file(&p), Some(vec!["read".to_string(), "bash".to_string()]));
+        append_session_tool_selection(&p, Some(&[]));
+        assert_eq!(read_session_tool_selection_file(&p), Some(Vec::new()));
+        append_session_tool_selection(&p, None);
+        assert_eq!(read_session_tool_selection_file(&p), None);
+        let _ = std::fs::remove_file(&path);
     }
 }

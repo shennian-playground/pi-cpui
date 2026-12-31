@@ -1026,6 +1026,17 @@ impl Shell {
             crate::lib::builtin_extensions::json_string(path)
         );
         let _ = agent.send_command("switch_session", &fields);
+        // Apply the session's own tool pin (agent-session-wrapper startup /
+        // navigateTreeKeepingToolSelection readSessionToolSelection).
+        if !path.is_empty() {
+            if let Some(pin) = crate::lib::pi_rpc_events::read_session_tool_selection_file(path) {
+                let fields = format!(
+                    "\"toolNames\":[{}]",
+                    pin.iter().map(|n| crate::lib::builtin_extensions::json_string(n)).collect::<Vec<_>>().join(",")
+                );
+                let _ = agent.send_command("set_tools", &fields);
+            }
+        }
         self.pending_switch = true;
         self.scroll_tail = true;
         self.visible_count = 50;
@@ -1064,14 +1075,9 @@ impl Shell {
     /// configured omits toolNames so the session follows settings defaults.
     pub fn set_tool_preset(&mut self, preset: &str) {
         self.tool_preset = preset.to_string();
+        let pinned = self.tool_preset_value_names(preset);
         if let Some(agent) = &self.agent {
-            let names: Option<&[&str]> = match preset {
-                "configured" => None,
-                "chat-only" => Some(&[]),
-                "read-only" => Some(&["read", "grep", "find", "ls"]),
-                "full" => Some(&["bash", "read", "edit", "write", "grep", "find", "ls"]),
-                _ => Some(&["read", "bash", "edit", "write"]),
-            };
+            let names: Option<Vec<String>> = pinned.clone();
             let fields = match names {
                 None => String::new(),
                 Some(names) => format!(
@@ -1080,6 +1086,23 @@ impl Shell {
                 ),
             };
             let _ = agent.send_command("set_tools", &fields);
+        }
+        // Persist the selection as the session's own pin (rpc-manager
+        // setRpcSessionTools: appendSessionToolSelection / cleared marker;
+        // "configured" retracts any earlier pin so defaultTools applies).
+        if !self.selected_path.is_empty() {
+            crate::lib::pi_rpc_events::append_session_tool_selection(&self.selected_path, pinned.as_deref());
+        }
+    }
+
+    /// The tool names a preset pins (lib/tool-presets.ts), None for configured.
+    fn tool_preset_value_names(&self, preset: &str) -> Option<Vec<String>> {
+        match preset {
+            "configured" => None,
+            "chat-only" => Some(Vec::new()),
+            "read-only" => Some(["read", "grep", "find", "ls"].iter().map(|s| s.to_string()).collect()),
+            "full" => Some(["bash", "read", "edit", "write", "grep", "find", "ls"].iter().map(|s| s.to_string()).collect()),
+            _ => Some(["read", "bash", "edit", "write"].iter().map(|s| s.to_string()).collect()),
         }
     }
 

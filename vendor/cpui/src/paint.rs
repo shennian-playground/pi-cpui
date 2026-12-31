@@ -586,8 +586,9 @@ fn paint_node<A: App>(
 /// Strokes the ring of `style` inside the box at `rect`.
 fn paint_inset_ring(frame: &mut Frame<'_>, style: &Style, rect: Rect, clip: Rect) {
     if let Some((w, color)) = style.ring {
-        let outer = boxed(style, rect, frame.scale());
-        frame.rounded_ring(outer, style.radius, w, color, clip);
+        let middle = boxed(style, rect, frame.scale()).inset(w / 2.0, w / 2.0);
+        let path = Stroke::rounded_rect(middle, style.radius.map(|r| (r - w / 2.0).max(0.0)));
+        frame.stroke(&path, w, color, clip);
     }
 }
 
@@ -641,7 +642,9 @@ fn decorate_outer(frame: &mut Frame<'_>, style: &Style, rect: Rect, clip: Rect, 
             frame.within(clip, |f| f.rect_except(outer, around, color, covered));
         } else {
             // One path, so a translucent ring has no darker seams where its parts meet.
-            frame.rounded_ring(outer, radius.map(|r| r + w), w, color, clip);
+            let middle = rect.inset(-w / 2.0, -w / 2.0);
+            let path = Stroke::rounded_rect(middle, radius.map(|r| r + w / 2.0));
+            frame.stroke(&path, w, color, clip);
         }
     }
 }
@@ -782,8 +785,80 @@ fn outline(
     if width >= limit {
         return frame.rect_clipped(rect, radius, color, clip);
     }
-    // Local fork: analytic SDF ring instead of edge rects + zeno arc strokes.
-    frame.rounded_ring(rect, radius, width, color, clip);
+    let radius = radius.map(|r| r.clamp(0.0, limit));
+    let scale = frame.scale();
+    // Toward the corner, so that a side takes over before its arc ends.
+    let (before, after) = (
+        |v: f32| (v * scale).floor() / scale,
+        |v: f32| (v * scale).ceil() / scale,
+    );
+    // A quarter of a physical pixel, so a clip on a pixel edge rounds to it.
+    let nudge = 0.25 / scale;
+    let (x0, y0, x1, y1) = (rect.x, rect.y, rect.right(), rect.bottom());
+    let [tl, tr, br, bl] = radius.to_array();
+    let reach = |r: f32| r.max(width);
+    let (left, right) = (before(x0 + reach(tl)), after(x1 - reach(tr)));
+    let (left_b, right_b) = (before(x0 + reach(bl)), after(x1 - reach(br)));
+    let (top, bottom) = (before(y0 + reach(tl)), after(y1 - reach(bl)));
+    let (top_r, bottom_r) = (before(y0 + reach(tr)), after(y1 - reach(br)));
+    for edge in [
+        Rect::new(left, y0, right - left, width),
+        Rect::new(left_b, y1 - width, right_b - left_b, width),
+        Rect::new(x0, top, width, bottom - top),
+        Rect::new(x1 - width, top_r, width, bottom_r - top_r),
+    ] {
+        frame.rect_clipped(edge, 0.0, color, clip);
+    }
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let out = width + 1.0;
+    // Each corner: its radius, the arc's center and start, and its square, reaching outward.
+    for (r, (cx, cy), from, (a, b, c, d), corner) in [
+        (
+            tl,
+            (x0 + tl, y0 + tl),
+            -2.0 * quarter,
+            (x0 - out, y0 - out, left, top),
+            0,
+        ),
+        (
+            tr,
+            (x1 - tr, y0 + tr),
+            -quarter,
+            (right, y0 - out, x1 + out, top_r),
+            1,
+        ),
+        (
+            br,
+            (x1 - br, y1 - br),
+            0.0,
+            (right_b, bottom_r, x1 + out, y1 + out),
+            2,
+        ),
+        (
+            bl,
+            (x0 + bl, y1 - bl),
+            quarter,
+            (x0 - out, bottom, left_b, y1 + out),
+            3,
+        ),
+    ] {
+        let square = Rect::new(
+            a + nudge,
+            b + nudge,
+            c - a - 2.0 * nudge,
+            d - b - 2.0 * nudge,
+        );
+        let square = clip.intersect(square);
+        if r >= width {
+            let arc = Stroke::Arc(cx, cy, r - width / 2.0, from, from + quarter);
+            frame.stroke(&[arc], width, color, square);
+        } else {
+            // All border: the square of the corner, rounded on its outer corner only.
+            let mut radii = [0.0; 4];
+            radii[corner] = r;
+            frame.rect_clipped(rect, radii, color, square);
+        }
+    }
 }
 
 /// The edge of a checkbox or radio: stronger under the pointer, then the accent as it fills.

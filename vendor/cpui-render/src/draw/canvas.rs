@@ -887,7 +887,7 @@ impl Canvas<'_> {
                     let d_out = rounded_distance(area, r_out, px, py);
                     let cov_out = (0.5 - d_out).clamp(0.0, 1.0);
                     if cov_out <= 0.0 { continue; }
-                    let inner_area = IRect::new(area.x0 + width as i32, area.y0 + width as i32, area.x1 - width as i32, area.y1 - width as i32);
+                    let inner_area = IRect::new(area.x0 + width as i32, area.y0 + width as i32, (area.x1 - area.x0) - 2 * width as i32, (area.y1 - area.y0) - 2 * width as i32);
                     let r_in = if py < (ay0 + ay1) / 2.0 { if px < (ax0 + ax1) / 2.0 { inner_radii[0] } else { inner_radii[1] } } else if px < (ax0 + ax1) / 2.0 { inner_radii[3] } else { inner_radii[2] };
                     let d_in = rounded_distance(inner_area, r_in, px, py);
                     let cov_in = (0.5 - d_in).clamp(0.0, 1.0);

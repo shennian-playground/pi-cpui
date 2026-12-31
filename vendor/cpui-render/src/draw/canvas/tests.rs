@@ -596,4 +596,7 @@ fn rounded_ring_border_only() {
     // diagonal is at least partly covered.
     assert_eq!(at(10, 10), 0xff00_0000, "corner cut");
     assert_ne!(at(12, 12), 0xff00_0000, "arc covered");
+    assert_eq!(at(60, 69), 0xffff_ffff, "bottom edge");
+    assert_eq!(at(60, 68), 0xffff_ffff, "bottom edge row 2");
+    assert_eq!(at(109, 40), 0xffff_ffff, "right edge");
 }

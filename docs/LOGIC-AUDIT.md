@@ -3,9 +3,9 @@
 真接的：发送/引导/后续/停止（prompt/steer/follow_up/abort）、模型/thinking/工具预设（set_* 真命令）、压缩（5365f60 起）、侧栏会话/项目菜单、文件上传复制、设置模型保存、右面板文件编辑保存、复制按钮、搜索/时钟/抽屉等纯 UI 开关。
 
 假/半假（待修，按优先级）：
-1. 附件按钮：选文件只把 @路径 塞进输入框，图片靠发送时 @token 解析 base64（能发图），但无附件预览/移除/非图片文件处理，web 是 attachedImages 状态机。
+1. ~~附件~~ 已接真：attached_images 状态机（预览/移除/10张/10MB/image mime）。
 2. ~~文件行 … 按钮~~ 已接真 1e62dea：菜单七项（插入路径/复制绝对路径/下载/文件管理器显示/重命名/新建文件夹/删除确认）。
-3. 终端按钮：开系统终端，web 是右面板 terminal tab（注释自认 stand-in；右面板已有 tab 框架但无 terminal 实现）。
+3. ~~终端~~ 已接真：右面板 terminal tab。
 4. ~~主题色板~~ 已接真 9732b18：13 套 palette 从 globals.css data-theme 机械提取。
 5. 语言选择：只记 cfg.selected，不切 i18n、不持久化生效。
 6. ~~生成标题~~ 已接真 bbc05e7：ephemeral pi -p --no-session、session_info 追加、状态标签。

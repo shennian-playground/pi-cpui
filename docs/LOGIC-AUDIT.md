@@ -14,4 +14,8 @@
 
 settings 复核（2026-12-31 二审）：默认展开思考（app.rs:1147 set_thinking_default_expanded）、发送按键（chat_input.rs:851 ctrl_enter）、引导/后续送达（steeringMode/followUpMode 写 settings.json）、提示四开关（write_pi_notice 写 notices.*）、文件浏览器位置（session_sidebar.rs:326）、内置工具（defaultTools 写 settings.json）、字体名与字号（fonts.rs ui-weight/mono-weight/chat-font-size）、网络代理（2a10a6e http.rs configured_proxy 读 httpProxy）全部已接真。仍缺：语言选择（i18n，用户定以后做）、后台推送（无原生等价）；已补：top panel Escape/外点关闭（0ff23dc，app.rs 调用 lib/top_panel_dismiss 规则，此前有库未接线）。已补：session_tool_selection 会话 pin（8f5a619）、turn anchors 全规则（376e84b/6dc72d9）、stopReason/errorMessage 渲染（0b60632/e348041/35634e2）、queue modes RPC 推送（56ed178）。
 
-**大缺口（未做）**：MCP 会话连接状态（pi-web 的 origin:"session" 来自 server 端 mcp-host；cpui 无结构化来源，发 /mcp 会污染会话，不做；下批候选）。①会话行菜单只有置顶/归档/读未读，pi-web 完整菜单（open-new-tab/insert-into-chat/copy-id/rename/fork/delete）缺失，fork 需移植 lib/session-fork.ts 207 行；②项目分组菜单简化版；③排队消息行 QueuedMessageRow 缺失（pi RPC 只回 pendingMessageCount）；④transcript notices 消息级 4 类未接（需移植 transcript-notices-server 514 行）。lib/ 下未调用模块多为 pi-web server HTTP API 翻译（subagents/provider_listing 等），cpui 不走 HTTP，属正常死代码。reset 按钮已接真。
+**已补齐（2026-12-31 三审）**：会话行菜单（置顶/重命名/分叉/已读未读/归档/插入对话/复制 ID/删除）与 fork_session_branch（5d23882）；项目分组菜单重置名/文件管理器（d4c3e83）；composer 会话引用 chip（d4c3e83）；QueuedMessageRow 面板（8fae1f7）；Recall queue（8948eca）；Retry banner（2402e49）；图片输入警告（da5aac5）；MissingCwdBanner（3baa82a）；ModelErrorBanner（6112837）；transcript notices 4 类（3c6ea72）；turn anchors 全规则；session_tool_selection pin；stopReason/errorMessage 渲染；queue modes RPC 推送；GetStarted 空页（7e78bd2）。
+
+**仍缺**：语言选择（i18n，用户定以后做）、后台推送（无原生等价）、MCP 会话连接状态（需 pi 侧结构化来源）、hero 版本号硬编码（web 显示 v0.26.1，cpui v0.25.0）。
+
+**性能（2026-12-31）**：大 session 文件（108MB）路径修了两处全文件读：select_session 的 attach_transcript_notices（notices 全关时跳过 + 缓存）与 read_session_tool_selection_file（反向 memchr + 增量缓存），session_active_ms_and_title（增量 + serde_json）。冷扫 55ms/265ms，命中 ~20µs。

@@ -878,7 +878,9 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 });
             }
-            let composer_h = if lay.mobile { 50 } else { 55 };
+            // Web: padding 10+10 + border 2 + row content 36 = 58 on a one-line
+            // draft (textarea minHeight 24, buttons 36); mobile 6+6+36+2=50.
+            let composer_h = if lay.mobile { 50 } else { 58 };
             // Input history (ChatInput.tsx historyMenu): Up on empty
             // input opens, Up/Down move, Enter applies, Esc closes.
             // pi-web ChatWindow: history = user texts from session
@@ -974,7 +976,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         let send_row = if lay.mobile {
                             ui.row().w(36).h(36).gap(0)
                         } else {
-                            ui.row().h(35).px(14).gap(6)
+                            ui.row().h(36).px(14).gap(6)
                         };
                         let (_, send) = send_row
                             .rounded(8).bg(c(bg)).items_center().justify_center()
@@ -992,7 +994,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // Run buttons: source SVG icons, no built-ins.
                         let run_btn = |ui: &mut Ui<'_>, label: &str, icon: crate::icons::WebIcon, danger: bool| -> bool {
                             let col = if danger { theme::DANGER() } else { theme::TEXT() };
-                            let (_, resp) = ui.row().h(35).px(12).gap(6).items_center().justify_center()
+                            let (_, resp) = ui.row().h(36).px(12).gap(6).items_center().justify_center()
                                 .rounded(8).border(1, c(theme::BORDER()))
                                 .hover(|s| s.bg(c(theme::HOVER())))
                                 .children_with_response(|ui| {

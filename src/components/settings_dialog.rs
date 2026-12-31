@@ -261,9 +261,9 @@ pub fn settings_dialog(shell: &mut Shell, ui: &mut Ui<'_>, vw: i32, vh: i32) {
                                             .border(1, c(theme::BORDER()))
                                             .items_center().justify_center().gap(9).children_with_response(|ui| {
                                                 ui.row().gap(3).children(|ui| {
-                                                    ui.row().w(12).h(12).rounded(3).bg(c(0xffffff))
+                                                    ui.row().w(12).h(12).rounded(3).bg(c(theme::ON_DANGER()))
                                                         .border(1, c(theme::BORDER())).children(|_| {});
-                                                    ui.row().w(12).h(12).rounded(3).bg(c(0x1a1a1a))
+                                                    ui.row().w(12).h(12).rounded(3).bg(c(theme::BG()))
                                                         .border(1, c(theme::BORDER())).children(|_| {});
                                                 });
                                                 ui.text("跟随系统").text_size(12);
@@ -522,10 +522,10 @@ ui.column().w(13).h(13).rounded(3)
                                                         // rgba(99,102,241,0.12) bg / 0.8 fg over panel.
                                                         ui.spacer();
                                                         ui.row().px(4).py(1).rounded(3)
-                                                            .bg(c(0x2b2c3d))
+                                                            .bg(c(theme::SELECTED()))
                                                             .children(|ui| {
                                                                 ui.text("T").text_size(9)
-                                                                    .text_color(c(0x5659c8));
+                                                                    .text_color(c(theme::ACCENT()));
                                                             });
                                                     }
                                                 });
@@ -593,7 +593,7 @@ ui.column().w(13).h(13).rounded(3)
                                                 .hover(|s| s.bg(c(theme::HOVER())))
                                                 .children_with_response(|ui| {
                                                     ui.text(&format!("删除所选 {} 个模型", checked.len()))
-                                                        .text_size(11).text_color(c(0xe06c6c));
+                                                        .text_size(11).text_color(c(theme::DANGER()));
                                                 });
                                             crate::ui::ptr(ui, &delresp);
                                             if delresp.clicked() {
@@ -812,7 +812,7 @@ ui.column().w(13).h(13).rounded(3)
                                                 .bg(c(theme::ACCENT())).border(1, c(theme::ACCENT()))
                                                 .items_center().justify_center()
                                                 .children_with_response(|ui| {
-                                                    ui.text("添加所选模型").text_size(11).font_semibold().text_color(c(0x182234));
+                                                    ui.text("添加所选模型").text_size(11).font_semibold().text_color(c(theme::ON_ACCENT()));
                                                 });
                                             crate::ui::ptr(ui, &aresp);
                                             if aresp.clicked() {
@@ -853,7 +853,7 @@ ui.column().w(13).h(13).rounded(3)
                             .items_center().justify_center()
                             .children_with_response(|ui| {
                                 ui.text("保存").text_size(12).font_semibold()
-                                    .text_color(c(0x182234));
+                                    .text_color(c(theme::ON_ACCENT()));
                             });
                         crate::geom::record("save", save.rect());
                         if save.clicked() { shell.cfg.notice = crate::components::settings_save::save_model(&shell.cfg); }

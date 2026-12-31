@@ -3720,7 +3720,7 @@ fn terminal_view(shell: &mut Shell, ui: &mut Ui<'_>, id: &str, panel_w: i32) {
     let total = lines.len();
     let show = total.min(60);
     let start = total - show;
-    ui.column().w(panel_w - 1).h_fill().bg(c(0x1a1a1a)).px(8).py(6).children(|ui| {
+    ui.column().w(panel_w - 1).h_fill().bg(c(theme::BG())).px(8).py(6).children(|ui| {
         ui.scroll().w_fill().h_fill().children(|ui| {
             ui.column().w_fill().children(|ui| {
                 for (ri, row) in lines[start..].iter().enumerate() {

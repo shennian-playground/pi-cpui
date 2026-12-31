@@ -4192,7 +4192,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
             .min_h(42)
             // MessageView.tsx:524: 1px solid var(--user-border, rgba(59,130,246,0.2))
             // over #1a1a1a = rgb(44,58,81).
-            .border(1, c(0x2c3a51))
+            .border(1, c(theme::BORDER()))
             .rounded(MESSAGE_BUBBLE_RADIUS as i32)
             .bg(c(if is_editing {
                 theme::HOVER()
@@ -4229,7 +4229,7 @@ fn user_bubble(ui: &mut Ui<'_>, text: &str, is_editing: bool, timestamp_ms: u64,
                             if row.is_empty() { continue; }
                             ui.row().gap(6).items_start().children(|ui| {
                                 for (bmp, w, h) in row {
-                                    ui.column().border(1, c(0x2c3a51)).rounded(6).children(|ui| {
+                                    ui.column().border(1, c(theme::BORDER())).rounded(6).children(|ui| {
                                         ui.image(bmp).size(w, h).response();
                                     });
                                 }

@@ -829,8 +829,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     .text_size(12).text_color(c(theme::TEXT()));
                                 ui.row().gap(6).children(|ui| {
                                     let (_, del) = ui.row().w(64).h(26).items_center().justify_center().rounded(6)
-                                        .bg(c(0x7f1d1d)).children_with_response(|ui| {
-                                            ui.text("删除").text_size(12).text_color(c(0xffffff));
+                                        .bg(c(theme::DANGER_BG())).children_with_response(|ui| {
+                                            ui.text("删除").text_size(12).text_color(c(theme::ON_DANGER()));
                                         });
                                     if del.clicked() {
                                         for row in &group.rows { let _ = std::fs::remove_file(&row.path); }
@@ -1616,8 +1616,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         ui.text(&format!("删除 {base}？")).text_size(11).truncate().text_color(c(theme::TEXT()));
                                         ui.spacer();
                                         let (_, yes) = ui.row().px(8).h(22).rounded(5).items_center().justify_center()
-                                            .bg(c(0x8a3a3a)).children_with_response(|ui| {
-                                                ui.text("删除").text_size(11).text_color(c(0xffffff));
+                                            .bg(c(theme::DANGER_BG_HOVER())).children_with_response(|ui| {
+                                                ui.text("删除").text_size(11).text_color(c(theme::ON_DANGER()));
                                             });
                                         if yes.clicked() {
                                             let meta = std::fs::metadata(&path);

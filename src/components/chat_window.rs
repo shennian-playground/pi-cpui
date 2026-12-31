@@ -4242,7 +4242,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
             .border_b(1, c(theme::BORDER())).children(|ui| {
                 ui.text("调试").text_size(super::debug_panel_boundary::DEBUG_PANEL_BOUNDARY_FONT_SIZE as i32).font_bold().text_color(c(theme::TEXT()));
                 ui.row().gap(6).items_center().children(|ui| {
-                    ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
+                    ui.row().w(8).h(8).rounded(4).bg(c(theme::STATUS_OK())).children(|_| {});
                     ui.text("正常").text_size(12).text_color(c(theme::TEXT()));
                 });
                 ui.spacer();
@@ -4279,7 +4279,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                         if i == 0 {
                             ui.row().w(32).h(18).rounded(3).bg(c(theme::ACCENT()))
                                 .items_center().justify_center().children(|ui| {
-                                ui.text("SSE").text_size(10).font_bold().mono().text_color(c(0x1a1a1a));
+                                ui.text("SSE").text_size(10).font_bold().mono().text_color(c(theme::BG()));
                             });
                         } else {
                             ui.row().w(32).h(18).rounded(3).border(1, c(theme::BORDER())).children(|_| {});
@@ -4512,7 +4512,7 @@ fn debug_panel(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                             for (name, state) in d.mcp.iter().take(4) {
                                                                 ui.row().gap(4).items_center().children(|ui| {
                                                                     if state == "connected" {
-                                                                        ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
+                                                                        ui.row().w(8).h(8).rounded(4).bg(c(theme::STATUS_OK())).children(|_| {});
                                                                     } else {
                                                                         ui.row().w(8).h(8).rounded(4).border(1, c(theme::DIM())).children(|_| {});
                                                                     }
@@ -4613,7 +4613,7 @@ fn debug_measure(ui: &mut Ui<'_>, label: &str, bar: Option<(f32, u32)>, spark: &
         if let Some((sub_text, dot)) = sub {
             ui.row().w_fill().pl(66).items_center().gap(6).children(|ui| {
                 if dot {
-                    ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
+                    ui.row().w(8).h(8).rounded(4).bg(c(theme::STATUS_OK())).children(|_| {});
                 }
                 ui.row().w_fill().children(|ui| {
                     ui.text(sub_text).text_size(11).mono().truncate().text_color(c(theme::DIM()));
@@ -4637,7 +4637,7 @@ fn debug_measure_notched(ui: &mut Ui<'_>, label: &str, frac: f32, notches: &[f32
         if let Some((sub_text, dot)) = sub {
             ui.row().w_fill().pl(66).items_center().gap(6).children(|ui| {
                 if dot {
-                    ui.row().w(8).h(8).rounded(4).bg(c(0x22c55e)).children(|_| {});
+                    ui.row().w(8).h(8).rounded(4).bg(c(theme::STATUS_OK())).children(|_| {});
                 }
                 ui.row().w_fill().children(|ui| {
                     ui.text(sub_text).text_size(11).mono().truncate().text_color(c(theme::DIM()));

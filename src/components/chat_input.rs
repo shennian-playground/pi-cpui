@@ -1291,8 +1291,8 @@ crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else 
                         else { btn = btn.hover(|s| s.bg(c(theme::HOVER()))); }
                         let (_, compact_btn) = btn.children_with_response(|ui| {
                             if compacting {
-                                ui.row().w(6).h(6).rounded(1).bg(c(0xef4444)).children(|_| {});
-                                ui.text("正在压缩…").text_size(12).letter_spacing(-0.2).truncate().text_color(c(0xef4444));
+                                ui.row().w(6).h(6).rounded(1).bg(c(theme::STATUS_ERR())).children(|_| {});
+                                ui.text("正在压缩…").text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::STATUS_ERR()));
                             } else {
                                 crate::icons::draw(ui, crate::icons::WebIcon::Shrink, 11.0, c(theme::MUTED()));
                                 ui.text("压缩").text_size(12).letter_spacing(-0.2).truncate().text_color(c(theme::MUTED()));
@@ -1309,7 +1309,7 @@ crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else 
                             .items_center().border(1, c(theme::DANGER()))
                             .bg(c(if theme::is_dark() { 0x2a1717 } else { 0xfdf0f0 }))
                             .children_with_response(|ui| {
-                                ui.row().w(6).h(6).rounded(1).bg(c(0xef4444)).children(|_| {});
+                                ui.row().w(6).h(6).rounded(1).bg(c(theme::STATUS_ERR())).children(|_| {});
                                 ui.text("停止").text_size(12).font_bold().text_color(c(theme::DANGER()));
                             });
                         crate::ui::ptr(ui, &stop_btn);

@@ -98,7 +98,7 @@ pub fn chip(ui: &mut Ui<'_>, label: &str, tone: Tone, filled: bool) {
         ui.row().h(16).px(4).rounded(3).border(1, c(theme::ACCENT()))
             .bg(c(theme::ACCENT())).items_center().children(|ui| {
                 ui.text(label).text_size(10).font_bold().mono()
-                    .text_color(c(0x1a1a1a));
+                    .text_color(c(theme::BG()));
             });
     } else {
         ui.row().h(16).px(4).rounded(3).border(1, c(tone.color()))
@@ -235,7 +235,7 @@ pub fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool, min_w:
         .justify_center()
         .hover(|s| if kind == 1 {
             // Web danger hover: bg alpha .06->.12, border .35->.5 over PANEL.
-            s.bg(c(0x3c2828)).border(1, c(0x893434))
+            s.bg(c(theme::DANGER_BG())).border(1, c(theme::DANGER_BG_HOVER()))
         } else {
             s.bg(c(if kind == 2 { 0x1d4ed8 } else { theme::HOVER() }))
         });
@@ -459,7 +459,7 @@ pub fn icon_button_sw(ui: &mut Ui<'_>, icon: WebIcon, size: i32, radius: i32,
 pub fn slider(ui: &mut Ui<'_>, width: i32, pct: f32) -> Option<f32> {
     let (_, resp) = ui.stack().w(width).h(16).children_with_response(|ui| {
         ui.row().absolute().left(0).top(4).w(width).h(8).rounded(4)
-            .border(1, c(0x858585)).bg(c(0x3b3b3b)).children(|_| {});
+            .border(1, c(theme::DIM())).bg(c(theme::SELECTED())).children(|_| {});
         let left = ((width as f32 - 16.0) * pct).round().max(0.0) as i32;
         let fill_w = (left + 8).clamp(2, width);
         ui.row().absolute().left(0).top(5).w(fill_w).h(6)

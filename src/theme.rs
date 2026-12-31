@@ -108,6 +108,12 @@ token!(TOOL_BORDER, 0xbbf7d0, 0x2e4a38);
 token!(SUCCESS, 0x166534, 0x4ade80);
 token!(DANGER, 0xb71c1c, 0xff8a8a);
 token!(AMBER, 0x9a4a00, 0xfbbf24);
+token!(DANGER_BG, 0xfee2e2, 0x7f1d1d);
+token!(DANGER_BG_HOVER, 0xfecaca, 0x8a3a3a);
+token!(ON_DANGER, 0xffffff, 0xffffff);
+token!(STATUS_OK, 0x16a34a, 0x22c55e);
+token!(STATUS_ERR, 0xdc2626, 0xef4444);
+token!(ON_ACCENT, 0xffffff, 0x182234);
 
 /// pi-web: --top-bar-height 36px (desktop).
 pub const TOP_BAR_H: i32 = 36;

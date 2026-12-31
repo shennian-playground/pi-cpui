@@ -24,6 +24,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE = Path("/tmp/ui-lab")
+# pi-web 源码断点全集（380/480/640/960，±1 边界），沿用 legacy/visual_diff.py。
+BREAKPOINT_WIDTHS = [360, 380, 381, 480, 481, 640, 641, 800, 959, 960, 961, 1280, 1600]
 WEB_URL = "http://127.0.0.1:30141"
 HEIGHT = 800
 

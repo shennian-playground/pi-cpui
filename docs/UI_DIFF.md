@@ -1,7 +1,7 @@
 # UI Diff 方法论与统一流水线
 
 > 把「像不像」拆成可测、可定位、可回归的三层：**几何（主）→ 源码响应式公式 → 像素聚类（辅）**。
-> 所有工具入口收敛到 `tools/ui_lab.py`；CPUI 侧几何不再手填，由 `src/geom.rs` 在 shot 时实测导出。
+> 所有工具入口收敛到 `tools/ui_lab.py`（2026-12-31 合并：旧 `tools/legacy/*` 已删，13 断点宽度表并入 `BREAKPOINT_WIDTHS`，`probe --widths` 默认全套）；CPUI 侧几何不再手填，由 `src/geom.rs` 在 shot 时实测导出。
 
 ## 1. 原则（先定规矩再动手）
 

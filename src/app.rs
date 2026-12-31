@@ -1393,6 +1393,26 @@ impl Shell {
 
 impl App for Shell {
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        // Top-panel dismiss (lib/top-panel-dismiss.ts): Escape closes the
+        // active top panel unless a dialog nearer took it; a press outside
+        // the top bar closes all but Debug. The Escape rule lives in
+        // lib/top_panel_dismiss; here we apply it before the top bar draws.
+        if crate::components::app_shell::active_top_panel().is_some() {
+            let dialog_open = matches!(self.sidebar_panel,
+                Some("模型" | "技能" | "设置" | "子代理" | "插件" | "MCP"));
+            if ui.key_pressed(cpui::Key::Escape)
+                && crate::lib::top_panel_dismiss::should_close_top_panel_on_escape(
+                    &crate::lib::top_panel_dismiss::EscapeEvent::escape(), dialog_open)
+            {
+                crate::components::app_shell::set_active_top_panel(None);
+            } else if let Some(panel) = crate::components::app_shell::active_top_panel() {
+                let outside_press = ui.pointer_pressed()
+                    && ui.pointer().map(|(_, py)| py > crate::theme::TOP_BAR_H as f32).unwrap_or(false);
+                if crate::lib::top_panel_dismiss::closes_on_outside_press(panel) && outside_press {
+                    crate::components::app_shell::set_active_top_panel(None);
+                }
+            }
+        }
         // useBackToClose: the touch Back gesture closes the sheet/panel that
         // opened last (hero menus, settings/picker, mobile minimap, right
         // panel on a phone, then the sidebar drawer).

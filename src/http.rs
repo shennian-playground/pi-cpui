@@ -1,9 +1,21 @@
 //! HTTP through ureq, replacing the per-call-site curl spawns.
 
+/// General httpProxy setting (settings.json) applied to our ureq agent;
+/// matches what the settings toggle persists for pi itself.
+fn configured_proxy() -> Option<ureq::Proxy> {
+    let path = format!("{}/settings.json", crate::agent_dir());
+    let text = std::fs::read_to_string(path).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let addr = v.get("httpProxy")?.as_str()?.trim();
+    if addr.is_empty() { return None; }
+    ureq::Proxy::new(addr).ok()
+}
+
 fn agent(secs: u64) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(secs)))
         .http_status_as_error(false)
+        .proxy(configured_proxy())
         .build()
         .into()
 }

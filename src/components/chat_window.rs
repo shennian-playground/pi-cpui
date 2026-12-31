@@ -1901,6 +1901,50 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .pl(16).pr(if lay.mobile { 16 } else { 52 }).pb(6)
                     .justify_center().children_with_response(|ui| {
                     let (_, inner_resp) = ui.column().w(hero_w).children_with_response(|ui| {
+                        // "Get started" goes here when a folder is picked but no
+                        // model is available: the folder step is done, the model
+                        // step is the one left (GetStarted.tsx).
+                        let offer = offer_providers(
+                            messages.is_empty(),
+                            true,
+                            true,
+                            shell.models.len(),
+                            shell.model_error.is_some(),
+                            shell.missing_cwd.is_some(),
+                            false,
+                        );
+                        if offer {
+                            let project_step = crate::components::get_started::GetStartedProjectStep::Done {
+                                folder: shell.files_cwd(),
+                            };
+                            let model_step = crate::components::get_started::GetStartedModelStep::Models { targets: Vec::new() };
+                            let spec = crate::components::get_started::get_started_spec(&project_step, &model_step);
+                            ui.column().w_fill().gap(12).mb(16).children(|ui| {
+                                ui.text(&spec.title).text_size(16).font_bold()
+                                    .text_color(c(theme::TEXT()));
+                                for step in &spec.steps {
+                                    let done = step.state == "done";
+                                    let marker = match &step.marker {
+                                        crate::components::get_started::StepMarker::Number(n) => n.to_string(),
+                                        crate::components::get_started::StepMarker::Check => "✓".to_string(),
+                                        crate::components::get_started::StepMarker::None => String::new(),
+                                    };
+                                    ui.row().w_fill().gap(8).items_center().children(|ui| {
+                                        if !marker.is_empty() {
+                                            ui.text(marker).text_size(13).text_color(c(theme::ACCENT()));
+                                        }
+                                        ui.text(&step.title).text_size(13)
+                                            .text_color(c(if done { theme::MUTED() } else { theme::TEXT() }));
+                                    });
+                                }
+                                ui.text("尚未配置可用的模型。打开模型设置添加提供商或 API key。")
+                                    .text_size(12).line_height(18.0).text_color(c(theme::DIM()));
+                                if crate::ui::config_button(ui, "打开模型设置", 0, true, 120) {
+                                    shell.sidebar_panel = Some("模型");
+                                }
+                            });
+                            return;
+                        }
                         // globals.css:2934 <=640: brand mb16, logo 32, name 20.
                         let logo_sz = 40; // globals.css .new-session-logo 40x40, no mobile scaling
                         let name_fs = if lay.mobile { 20 } else { 22 };

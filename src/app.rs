@@ -247,6 +247,8 @@ pub struct Shell {
     /// Composer session references (ChatInput attachedReferences): chips
     /// that become `[title](#session:id)` tokens at the end of the message.
     pub attached_refs: Vec<crate::lib::session_reference_target::SessionReferenceTarget>,
+    /// pendingMessageCount from the last get_state (queued prompts in pi).
+    pub pending_queued: usize,
     pub commands: Vec<String>,
     /// get_commands entries (extension/prompt/skill) for the slash palette.
     pub agent_commands: Vec<crate::lib::composer_slash_commands::SlashCommandPaletteItem>,
@@ -452,6 +454,7 @@ impl Default for Shell {
             notice_error: None,
             attached_images: Vec::new(),
             attached_refs: Vec::new(),
+            pending_queued: 0,
             commands: Vec::new(),
             agent_commands: Vec::new(),
             slash_requested: false,
@@ -1301,6 +1304,9 @@ impl Shell {
                         }
                         if let Some(level) = crate::lib::pi_rpc_events::thinking_from_state(line) {
                             self.thinking_level = level;
+                        }
+                        if let Some(n) = crate::lib::pi_rpc_events::pending_message_count_from_state(line) {
+                            self.pending_queued = n;
                         }
                         continue;
                     }

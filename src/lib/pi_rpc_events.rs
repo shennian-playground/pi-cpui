@@ -1011,6 +1011,16 @@ pub fn thinking_from_state(line: &str) -> Option<String> {
     if level.is_empty() { None } else { Some(level) }
 }
 
+/// `get_state` response's pendingMessageCount (queued prompts the agent
+/// holds: steer + follow-up).
+pub fn pending_message_count_from_state(line: &str) -> Option<usize> {
+    let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
+    match field(&root, "data").and_then(|data| field(data, "pendingMessageCount")) {
+        Some(SettingsValue::Number(n)) => Some(*n as usize),
+        _ => None,
+    }
+}
+
 fn usage_output(message: &SettingsValue) -> u64 {
     usage_field(message, "output")
 }

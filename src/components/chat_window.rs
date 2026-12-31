@@ -1860,7 +1860,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     crate::frame_log::section("chat_clone", __t0.elapsed());
     let waiting = shell.waiting();
     let streaming = shell.streaming();
-    let queued = shell.queue.len();
+    let queued = shell.queue.len() + shell.pending_queued;
     let expanded = shell.expanded_tools.clone();
     let empty_new = is_empty_new(false, messages.len(), streaming, streaming);
     let rail = false;

@@ -4510,7 +4510,7 @@ fn format_message_time(timestamp_ms: u64) -> String {
     let offset_min: i64 = std::env::var("PI_CPUI_TZ_OFFSET_MIN")
         .ok()
         .and_then(|value| value.parse().ok())
-        .unwrap_or(480);
+        .unwrap_or_else(|| time::UtcOffset::local_offset_at(time::OffsetDateTime::from_unix_timestamp((timestamp_ms/1000) as i64).unwrap_or(time::OffsetDateTime::UNIX_EPOCH)).map(|o| (o.whole_minutes()) as i64).unwrap_or(480));
     let local = |ms: i64| {
         let days = (ms + offset_min * 60_000).div_euclid(86_400_000);
         // civil-from-days (Howard Hinnant's algorithm)
@@ -7084,7 +7084,7 @@ fn format_hhmm(timestamp_ms: u64) -> String {
     let offset_min: i64 = std::env::var("PI_CPUI_TZ_OFFSET_MIN")
         .ok()
         .and_then(|value| value.parse().ok())
-        .unwrap_or(480);
+        .unwrap_or_else(|| time::UtcOffset::local_offset_at(time::OffsetDateTime::from_unix_timestamp((timestamp_ms/1000) as i64).unwrap_or(time::OffsetDateTime::UNIX_EPOCH)).map(|o| (o.whole_minutes()) as i64).unwrap_or(480));
     let local_ms = timestamp_ms as i64 + offset_min * 60_000;
     let minutes = local_ms.div_euclid(60_000);
     format!("{:02}:{:02}", (minutes.div_euclid(60)).rem_euclid(24), minutes.rem_euclid(60))

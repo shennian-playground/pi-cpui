@@ -281,7 +281,7 @@ def shot_cpui(scene, w, h, base, session=""):
     # Mirror the real agent config (models.json/provider list) so the shot
     # renders the same model sidebar as the live pi-web probe.
     real_agent = Path(os.path.expanduser("~/.pi/agent"))
-    for name in ("models.json", "settings.json"):
+    for name in ("models.json", "settings.json", "mcp.json"):
         src_file, dst = real_agent / name, agent_dir / name
         if src_file.exists() and not dst.exists():
             shutil.copyfile(src_file, dst)

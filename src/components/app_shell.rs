@@ -1697,7 +1697,7 @@ fn agent_tab_view(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) 
                     ui, msg.role, &msg.text, expanded, header,
                     msg.input_tokens, msg.output_tokens, msg.cache_read,
                     msg.timestamp_ms, &msg.tool_output, &msg.thinking, "",
-                    content_w, &msg.image, &[], &msg.args_text, &msg.diff_text, msg.tokens_before, &msg.body_text, msg.duration_ms, &msg.details_text, &msg.cost_text,
+                    content_w, &msg.image, &[], &msg.args_text, &msg.diff_text, msg.tokens_before, &msg.body_text, msg.duration_ms, &msg.details_text, &msg.cost_text, &msg.stop_reason, &msg.error_message,
                 ).0 {
                     toggled.push(index);
                 }

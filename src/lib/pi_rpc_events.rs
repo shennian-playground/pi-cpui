@@ -14,7 +14,7 @@ use crate::lib::pi_rpc_client::PiRpcRecord;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationRow {
     User { text: String, timestamp_ms: u64, image: String },
-    Assistant { duration_ms: u64, text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String },
+    Assistant { duration_ms: u64, text: String, model: String, streaming: bool, output_tokens: u64, input_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: String, stop_reason: String, error_message: String },
     Tool {
         image: String,
         model: String,
@@ -267,7 +267,9 @@ impl ConversationState {
                             input_tokens,
                             cache_read,
                             timestamp_ms,
-                            thinking, ..
+                            thinking,
+                            stop_reason,
+                            error_message, ..
                         }) = self.rows.last_mut()
                         {
                             if *streaming {
@@ -278,14 +280,19 @@ impl ConversationState {
                                 *cache_read = usage_field(message, "cacheRead");
                                 *timestamp_ms = timestamp_ms_of(message);
                                 *thinking = thinking_text(message);
+                                *stop_reason = text_of(field(message, "stopReason"));
+                                *error_message = text_of(field(message, "errorMessage"));
                                 return;
                             }
                         }
-                        if !text.is_empty() {
+                        let stop_reason = text_of(field(message, "stopReason"));
+                        let error_message = text_of(field(message, "errorMessage"));
+                        if !text.is_empty() || !error_message.trim().is_empty() {
                             self.rows.push(ConversationRow::Assistant { duration_ms: 0, model: String::new(),
                                 text,
                                 streaming: false,
                                 output_tokens: usage_output(message), input_tokens: usage_field(message, "input"), cache_read: usage_field(message, "cacheRead"), timestamp_ms: timestamp_ms(message), thinking: thinking_text(message),
+                                stop_reason, error_message,
                             });
                         }
                     }
@@ -319,6 +326,8 @@ impl ConversationState {
                         cache_read: 0,
                         timestamp_ms: 0,
                         thinking: thinking_text(message),
+                        stop_reason: String::new(),
+                        error_message: String::new(),
                     }),
                 }
             }
@@ -436,7 +445,7 @@ mod pi_rpc_events_tests {
         assert!(matches!(&state.rows[1], ConversationRow::Tool { name, detail, output, running: false, .. } if name == "bash" && detail == "echo mock-tool-ran" && output.contains("mock-tool-ran")));
         assert_eq!(
             state.rows[2],
-            ConversationRow::Assistant { duration_ms: 0, text: "mock reply done".into(), model: String::new(), streaming: false, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new() }
+            ConversationRow::Assistant { duration_ms: 0, text: "mock reply done".into(), model: String::new(), streaming: false, output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, thinking: String::new(), stop_reason: String::new(), error_message: String::new() }
         );
     }
 }
@@ -761,9 +770,11 @@ fn rows_from_messages(messages: &[SettingsValue]) -> Vec<ConversationRow> {
                 // Header on the text row when present else first tool;
                 // stats under the last block (last tool, else the text).
                 let has_text = !text.is_empty();
-                if has_text {
+                let file_stop_reason = text_of(field(message, "stopReason"));
+                let file_error_message = text_of(field(message, "errorMessage"));
+                if has_text || !file_error_message.trim().is_empty() {
                     let (it, ot, cr) = if tool_count > 0 { (0, 0, 0) } else { (usage_field(message, "input"), usage_output(message), usage_field(message, "cacheRead")) };
-                    rows.push(ConversationRow::Assistant { duration_ms: match field(message, "durationMs") { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 }, text, model: text_of(field(message, "model")), streaming: false, output_tokens: ot, input_tokens: it, cache_read: cr, timestamp_ms: timestamp_ms(message), thinking: thinking_text(message) });
+                    rows.push(ConversationRow::Assistant { duration_ms: match field(message, "durationMs") { Some(SettingsValue::Number(n)) => *n as u64, _ => 0 }, text, model: text_of(field(message, "model")), streaming: false, output_tokens: ot, input_tokens: it, cache_read: cr, timestamp_ms: timestamp_ms(message), thinking: thinking_text(message), stop_reason: file_stop_reason, error_message: file_error_message });
                 }
                 let mut tool_seen = 0usize;
                 if let Some(SettingsValue::Array(blocks)) = field(message, "content") {

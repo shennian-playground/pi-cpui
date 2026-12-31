@@ -3937,14 +3937,14 @@ pub fn thinking_default_expanded() -> bool {
     THINKING_DEFAULT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64, details_text: &str, cost_text: &str) -> (bool, Option<String>) {
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64, details_text: &str, cost_text: &str, stop_reason: &str, error_message: &str) -> (bool, Option<String>) {
     match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms, content_w, image_b64);
             (false, None)
         }
         Role::Assistant => {
-            let open = assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking, process_label, written_files, content_w, duration_ms);
+            let open = assistant_bubble(ui, text, model_label, input_tokens, output_tokens, cache_read, timestamp_ms, thinking, process_label, written_files, content_w, duration_ms, stop_reason, error_message);
             (false, open)
         }
         Role::Custom => {
@@ -4278,7 +4278,7 @@ thread_local! {
 }
 
 /// The assistant's bubble: its header line, its markdown, its stats line.
-fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str, process_label: &str, written_files: &[String], content_w: i32, duration_ms: u64) -> Option<String> {
+fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, thinking: &str, process_label: &str, written_files: &[String], content_w: i32, duration_ms: u64, stop_reason: &str, error_message: &str) -> Option<String> {
     thread_local! {
         static COPIED: std::cell::RefCell<(String, std::time::Instant)> =
             std::cell::RefCell::new((String::new(), std::time::Instant::now()));
@@ -4433,9 +4433,35 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                 }
             });
         }
+        // Provider error block (MessageView.tsx: error alert box):
+        // danger-tinted box under the reply when stopReason=error.
+        if !error_message.trim().is_empty() {
+            let danger = c(theme::DANGER());
+            let (_, _) = ui.column().w_fill().mt(8).px(10).py(7).rounded(6)
+                .border(1, danger.alpha(0.3)).bg(danger.alpha(0.07))
+                .children_with_response(|ui| {
+                    ui.text(format!("Error: {}", error_message.trim())).mono().text_size(12)
+                        .line_height(18.0).text_color(danger);
+                });
+        }
+        // Truncated notice (MessageView.tsx): warning box when the reply hit
+        // the output limit.
+        let truncated = stop_reason == "length";
+        if truncated {
+            let warning = c(theme::AMBER());
+            let (_, _) = ui.column().w_fill().mt(8).px(10).py(7).rounded(6)
+                .border(1, warning.alpha(0.3)).bg(warning.alpha(0.07))
+                .children_with_response(|ui| {
+                    ui.text("回复因达到模型输出长度上限而被截断。发送一条后续消息以继续。").mono().text_size(12)
+                        .line_height(18.0).text_color(warning);
+                });
+        }
         // Stats line (MessageView formatUsage): up/down/R counts at
         // 11px dim, the timestamp right at 10px.
         let mut parts: Vec<(Option<crate::icons::WebIcon>, String)> = Vec::new();
+        if stop_reason == "aborted" {
+            parts.push((None, "已中止".to_string()));
+        }
         if input_tokens > 0 {
             parts.push((Some(crate::icons::WebIcon::StatUp), format_notice_tokens(input_tokens as f64)));
         }

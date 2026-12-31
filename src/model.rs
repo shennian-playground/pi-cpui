@@ -32,18 +32,22 @@ pub struct Message {
     pub details_text: String,
     /// Compaction cost line (transcriptNotice.compactionCost).
     pub cost_text: String,
+    /// Assistant stop reason (stop/error/aborted/length), empty when absent.
+    pub stop_reason: String,
+    /// Provider error message on an errored assistant reply.
+    pub error_message: String,
 }
 
 impl Message {
     pub fn user(text: &str) -> Self {
-        Self { role: Role::User, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0, details_text: String::new(), cost_text: String::new() }
+        Self { role: Role::User, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0, details_text: String::new(), cost_text: String::new(), stop_reason: String::new(), error_message: String::new() }
     }
     pub fn assistant(text: &str) -> Self {
-        Self { role: Role::Assistant, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0, details_text: String::new(), cost_text: String::new() }
+        Self { role: Role::Assistant, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0, details_text: String::new(), cost_text: String::new(), stop_reason: String::new(), error_message: String::new() }
     }
     /// Tool card: "name|detail|duration".
     pub fn tool(text: &str) -> Self {
-        Self { role: Role::Tool, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0, details_text: String::new(), cost_text: String::new() }
+        Self { role: Role::Tool, text: text.into(), output_tokens: 0, input_tokens: 0, cache_read: 0, timestamp_ms: 0, tool_output: String::new(), thinking: String::new(), model: String::new(), image: String::new(), written_files: Vec::new(), args_text: String::new(), diff_text: String::new(), tokens_before: 0, body_text: String::new(), duration_ms: 0, details_text: String::new(), cost_text: String::new(), stop_reason: String::new(), error_message: String::new() }
     }
 }
 

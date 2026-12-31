@@ -2145,7 +2145,7 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                             drows.push(DRow::Msg(user_idx));
                             let turn = &messages[user_idx + 1..process_end];
                             let msg_count = {
-                                let n = turn.iter().filter(|m| matches!(m.role, crate::model::Role::Assistant | crate::model::Role::Custom)).count();
+                                let n = turn.iter().filter(|m| matches!(m.role, crate::model::Role::Assistant | crate::model::Role::Custom) && (!m.text.trim().is_empty() || !m.thinking.trim().is_empty())).count();
                                 if n > 0 { n } else { turn.len() }
                             };
                             let tool_count = turn.iter().filter(|m| m.role == crate::model::Role::Tool).count();

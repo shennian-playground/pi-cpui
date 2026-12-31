@@ -598,14 +598,16 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
     // ChatInput shell paddingRight = 52 + --chat-scrollbar; the transcript's
     // scrollbar gutter (10) exists only when a transcript is shown.
     let transcript_shown = !shell.messages.is_empty();
-    let scrollbar = if transcript_shown && !lay.mobile { 10 } else { 0 };
+    let scrollbar = if transcript_shown { 10 } else { 0 };
+    // ChatInput: paddingRight = (isMobile ? 16 : 52) + chat-scrollbar.
+    // Mobile with a transcript: 16 + 10 = 26.
     let inner = (lay.width as i32 - lay.sidebar_w
-        - if lay.mobile { 32 } else { 16 + 52 + scrollbar }).max(280);
+        - if lay.mobile { 16 + scrollbar } else { 16 + 52 + scrollbar }).max(280);
     // Empty new session (no transcript): the composer spans the same inner
     // box as the hero, min(820, chatW - 16 - 52); once a transcript exists it
     // follows the column (chat-width setting, minimap/scrollbar room).
     let box_w = if transcript_shown { lay.content_w.min(inner) } else { inner.min(820) };
-    let pr = if lay.mobile { 16 } else { 52 + scrollbar - if minimap_col { 36 } else { 0 } };
+    let pr = if lay.mobile { 16 + scrollbar } else { 52 + scrollbar - if minimap_col { 36 } else { 0 } };
     // Slash palette state: query from the draft, commands = builtins +
     // get_commands entries, filtered/grouped by the translated pure helpers.
     let slash_q = slash_query(&shell.input, false, false);

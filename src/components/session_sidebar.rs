@@ -192,6 +192,70 @@ fn start_of_local_day_ms(ms: i64) -> i64 {
 
 /// (title, path, project, when, snippet, archived) hits for the
 /// current search query; cached thread-locally per query string.
+/// First match of `query` (lowercased) in a session file, with a short
+/// snippet around it. Streams 1MiB chunks instead of loading the whole file:
+/// session files reach 100MB+, and search runs on every keystroke.
+fn file_snippet_for_query(path: &str, query: &str) -> Option<String> {
+    use std::io::Read;
+    if query.is_empty() { return None; }
+    let mut file = std::fs::File::open(path).ok()?;
+    let chunk_size = 1 << 20;
+    let overlap = query.len() + 256;
+    let mut carry: Vec<u8> = Vec::new();
+    let mut buf: Vec<u8> = Vec::new();
+    let mut lower: Vec<u8> = Vec::new();
+    let ascii_query = query.is_ascii();
+    let qbytes = query.as_bytes();
+    loop {
+        buf.clear();
+        buf.extend_from_slice(&carry);
+        let before = buf.len();
+        buf.resize(before + chunk_size, 0);
+        let n = file.read(&mut buf[before..]).ok()?;
+        buf.truncate(before + n);
+        if buf.is_empty() {
+            return None;
+        }
+        // ASCII fast path: lowercase bytes in place, no String allocation
+        // unless the chunk actually holds the match.
+        let pos_found: Option<usize> = if ascii_query {
+            lower.clear();
+            lower.extend(buf.iter().map(|b| b.to_ascii_lowercase()));
+            memchr::memmem::find(&lower, qbytes)
+        } else {
+            let text = String::from_utf8_lossy(&buf);
+            text.to_lowercase().find(query)
+        };
+        if let Some(pos) = pos_found {
+            let text = String::from_utf8_lossy(&buf).into_owned();
+            let mut p = pos.min(text.len());
+            while p > 0 && !text.is_char_boundary(p) { p -= 1; }
+            let start = p.saturating_sub(40);
+            let end = (p + query.len() + 60).min(text.len());
+            let mut a = start;
+            while a > 0 && !text.is_char_boundary(a) { a -= 1; }
+            let mut b = end;
+            while b < text.len() && !text.is_char_boundary(b) { b += 1; }
+            return Some(text[a..b].replace(['\n', '\r'], " "));
+        }
+        if n == 0 {
+            return None;
+        }
+        // Keep the tail (plus overlap) for a match spanning the boundary.
+        // Start on a UTF-8 character boundary (skip continuation bytes);
+        // avoids validating/copying the chunk through from_utf8_lossy.
+        let mut keep_start = buf.len().saturating_sub(overlap);
+        while keep_start < buf.len() && (buf[keep_start] & 0xC0) == 0x80 {
+            keep_start += 1;
+        }
+        carry.clear();
+        carry.extend_from_slice(&buf[keep_start..]);
+        if n < chunk_size {
+            return None;
+        }
+    }
+}
+
 fn search_hits(shell: &Shell) -> Vec<(String, String, String, String, String, bool)> {
     thread_local! {
         static CACHE: std::cell::RefCell<(String, Vec<(String, String, String, String, String, bool)>)> =
@@ -212,24 +276,10 @@ fn search_hits(shell: &Shell) -> Vec<(String, String, String, String, String, bo
                 let title_hit = row.title.to_lowercase().contains(&query);
                 let mut snippet = String::new();
                 if !title_hit {
-                    let Ok(text) = std::fs::read_to_string(&row.path) else {
+                    let Some(found) = file_snippet_for_query(&row.path, &query) else {
                         continue;
                     };
-                    let lower = text.to_lowercase();
-                    let Some(pos) = lower.find(&query) else {
-                        continue;
-                    };
-                    let start = pos.saturating_sub(40);
-                    let end = (pos + query.len() + 60).min(text.len());
-                    let mut a = start;
-                    while a > 0 && !text.is_char_boundary(a) {
-                        a -= 1;
-                    }
-                    let mut b = end;
-                    while b < text.len() && !text.is_char_boundary(b) {
-                        b += 1;
-                    }
-                    snippet = text[a..b].replace(['\n', '\r'], " ");
+                    snippet = found;
                 }
                 hits.push((
                     row.title.clone(),
@@ -2121,6 +2171,20 @@ pub fn serialize_unread_marks(marks: &std::collections::BTreeMap<String, i64>) -
 mod session_sidebar_translated_tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn file_snippet_streams_chunks_and_finds_matches() {
+        let p = std::env::temp_dir().join(format!("pi-cpui-snippet-{}.jsonl", std::process::id()));
+        // Match straddling the 1MiB chunk boundary.
+        let mut body = vec![b'a'; (1 << 20) - 3];
+        body.extend_from_slice(b"NeEdLe rest of the line\n");
+        std::fs::write(&p, &body).unwrap();
+        let s = p.to_string_lossy().to_string();
+        let found = file_snippet_for_query(&s, "needle").expect("match across chunks");
+        assert!(found.to_lowercase().contains("needle"), "{found}");
+        assert!(file_snippet_for_query(&s, "zzzz-not-there").is_none());
+        let _ = std::fs::remove_file(&p);
+    }
 
     #[test]
     fn session_sidebar_numbers() {

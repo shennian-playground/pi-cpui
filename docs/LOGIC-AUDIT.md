@@ -12,4 +12,4 @@
 7. 声音开关：本轮起持久化（cfg sound-enabled，对 web localStorage pi-sound-enabled）。
 8. 无 agent 发送：原 mock 假回复，本轮改恢复草稿+错误横幅。
 
-settings 核完（2026-12-30）：cfg 变更即持久化；模型/MCP/插件保存真写文件；chat-width 真驱动栏宽。存了但没消费的：默认展开思考块/选中文字浮窗/发送按键（CPUI 无 modifier API）/引导后续送达方式/提示四开关/文件浏览器位置/内置工具/网络代理/字体名与字号；注册推送无原生等价。reset 按钮已接真。
+settings 复核（2026-12-31 二审）：默认展开思考（app.rs:1147 set_thinking_default_expanded）、发送按键（chat_input.rs:851 ctrl_enter）、引导/后续送达（steeringMode/followUpMode 写 settings.json）、提示四开关（write_pi_notice 写 notices.*）、文件浏览器位置（session_sidebar.rs:326）、内置工具（defaultTools 写 settings.json）、字体名与字号（fonts.rs ui-weight/mono-weight/chat-font-size）、网络代理（2a10a6e http.rs configured_proxy 读 httpProxy）全部已接真。仍缺：语言选择（i18n，用户定以后做）、后台推送（无原生等价）、选中文字浮窗（quote popover 已有，默认开关是否生效待核）。reset 按钮已接真。

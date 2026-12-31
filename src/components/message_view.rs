@@ -4445,14 +4445,21 @@ fn assistant_bubble(ui: &mut Ui<'_>, text: &str, model_label: &str, input_tokens
                 });
         }
         // Truncated notice (MessageView.tsx): warning box when the reply hit
-        // the output limit.
+        // the output limit. Unanswered truncation (no answer text) names the
+        // other message; an answered one points at the output limit.
         let truncated = stop_reason == "length";
         if truncated {
+            let unanswered = text.trim().is_empty();
+            let msg = if unanswered {
+                "输出在生成正文前就达到了上限：额度被思考或接近占满的上下文耗尽。再发消息很可能再次截断。请先压缩上下文，或降低思考档位。"
+            } else {
+                "回复因达到模型输出长度上限而被截断。发送一条后续消息以继续。"
+            };
             let warning = c(theme::AMBER());
             let (_, _) = ui.column().w_fill().mt(8).px(10).py(7).rounded(6)
                 .border(1, warning.alpha(0.3)).bg(warning.alpha(0.07))
                 .children_with_response(|ui| {
-                    ui.text("回复因达到模型输出长度上限而被截断。发送一条后续消息以继续。").mono().text_size(12)
+                    ui.text(msg).mono().text_size(12)
                         .line_height(18.0).text_color(warning);
                 });
         }

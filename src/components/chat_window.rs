@@ -2072,19 +2072,35 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // Turn anchors (lib/message_display.rs getTurnAnchors):
                 // isMessageGroupAnchor = user, or a shown custom message of
                 // compaction / subagent-notification type; plus extension
-                // messages that started a run (order rule). A message is a
-                // turn anchor here when it is a user message or a custom
-                // anchor type (custom_type rides in `model`).
-                let is_anchor = |i: usize| -> bool {
-                    match messages[i].role {
-                        crate::model::Role::User => true,
-                        crate::model::Role::Custom => matches!(
-                            messages[i].model.as_str(),
-                            "compaction" | "pi-web:subagent-notification" | "subagent-notification"
-                        ),
-                        _ => false,
+                // messages that started a run (order rule). Built from the
+                // simplified Message list: custom_type rides in `model`,
+                // hidden custom messages never reach it (custom_row filters
+                // display:false), stop_reason is not carried (started-run
+                // inference treats a non-assistant before the stretch as not
+                // ended; the common case — answers end with stop — holds).
+                let anchor_msgs: Vec<crate::lib::message_display::TurnAnchorMessage> = messages.iter().map(|m| {
+                    let role = match m.role {
+                        crate::model::Role::User => "user",
+                        crate::model::Role::Assistant => "assistant",
+                        crate::model::Role::Tool => "toolResult",
+                        crate::model::Role::Compaction => "custom",
+                        crate::model::Role::Custom => "custom",
+                    };
+                    let custom_type = match m.role {
+                        crate::model::Role::Compaction => Some("compaction".to_string()),
+                        crate::model::Role::Custom => Some(m.model.clone()),
+                        _ => None,
+                    };
+                    crate::lib::message_display::TurnAnchorMessage {
+                        role: Some(role.to_string()),
+                        content: crate::lib::message_display::MessageContent::Text(m.text.clone()),
+                        custom_type,
+                        display: Some(true),
+                        stop_reason: None,
                     }
-                };
+                }).collect();
+                let anchor_flags = crate::lib::message_display::turn_anchors(&anchor_msgs, false);
+                let is_anchor = |i: usize| -> bool { anchor_flags.get(i).copied().unwrap_or(false) };
                 // Start at the turn boundary before the window, else a
                 // mid-turn window shows raw process rows plus the next
                 // turn's fold (double-fold look). Web groups whole turns.

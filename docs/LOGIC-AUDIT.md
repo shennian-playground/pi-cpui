@@ -18,4 +18,4 @@ settings 复核（2026-12-31 二审）：默认展开思考（app.rs:1147 set_th
 
 **仍缺**：语言选择（i18n，用户定以后做）、后台推送（无原生等价）、MCP 会话连接状态（需 pi 侧结构化来源）、hero 版本号硬编码（web 显示 v0.26.1，cpui v0.25.0）。
 
-**性能（2026-12-31）**：大 session 文件（108MB）路径修了两处全文件读：select_session 的 attach_transcript_notices（notices 全关时跳过 + 缓存）与 read_session_tool_selection_file（反向 memchr + 增量缓存），session_active_ms_and_title（增量 + serde_json）。冷扫 55ms/265ms，命中 ~20µs。
+**性能（2026-12-31，大 session 108MB 审计）**：修了 5 处全文件读：①select_session 的 attach_transcript_notices（notices 全关跳过 + 缓存）②read_session_tool_selection_file（反向 memchr 扫描 + 增量缓存，425→48ms 冷/19µs 命中）③session_active_ms_and_title（增量 + serde_json，826→265ms 冷/19µs 命中）④count_file_user_turns（增量，原先每帧重读整文件）⑤sidebar search_hits（1MiB 流式分块 + ASCII 小写缓冲，不再整文件 read_to_string+lowercase）。仍为面板级全文件读（打开时一次、mtime 变化重扫）：session_stats_from_file、system_sections_from_session_file、branch_tree_rows — 下批候选。

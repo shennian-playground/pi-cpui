@@ -605,6 +605,14 @@ pub fn shown_notices(list: &[TranscriptNotice], settings: NoticeSettings) -> Vec
         .collect()
 }
 
+/// Whether any notice kind is on for this folder (`notices.*` settings); the
+/// caller can skip reading the session entries entirely while all are off.
+pub fn notices_enabled(cwd: &str, agent_dir: &str) -> bool {
+    if cwd.is_empty() { return false; }
+    let s = read_notice_settings(cwd, agent_dir);
+    s.cache_misses || s.cache_warming || s.compaction_costs || s.reasoning_drops
+}
+
 /// A session's notices for the history routes, only the kinds pi's `notices`
 /// settings show; None while all are off (`readSessionTranscriptNotices`).
 pub fn read_session_transcript_notices(

@@ -2384,6 +2384,7 @@ dependencies = [
  "cpui-test",
  "glob",
  "jsonc-to-json",
+ "memchr",
  "notify",
  "portable-pty",
  "pulldown-cmark",

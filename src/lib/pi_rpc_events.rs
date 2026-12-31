@@ -2088,40 +2088,104 @@ mod family_tests {
 /// `pi-web:tool-selection` custom entry in the session file; None means the
 /// session follows settings.json defaultTools again (or carries no pin).
 pub fn read_session_tool_selection_file(path: &str) -> Option<Vec<String>> {
-    use crate::lib::session_tool_selection::{TOOL_SELECTION_TYPE, read_session_tool_selection};
-    use crate::lib::session_file_references_core::{EntryValue, SessionEntryRecord};
-    let content = std::fs::read_to_string(path).ok()?;
-    let mut entries: Vec<SessionEntryRecord> = Vec::new();
-    for line in content.lines() {
-        let Ok(value) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
-        let Some(obj) = value.as_object() else { continue };
-        let text = |k: &str| match obj.get(k) {
-            Some(crate::lib::codemode_settings::SettingsValue::String(s)) => s.clone(),
-            _ => String::new(),
-        };
-        if text("type") != "custom" { continue; }
-        let custom = text("customType");
-        if custom != TOOL_SELECTION_TYPE { continue; }
-        fn conv(v: &crate::lib::codemode_settings::SettingsValue) -> Option<EntryValue> {
-            use crate::lib::codemode_settings::SettingsValue as S;
-            Some(match v {
-                S::Undefined | S::Null => EntryValue::Null,
-                S::Bool(b) => EntryValue::Bool(*b),
-                S::Number(n) => EntryValue::Number(*n),
-                S::String(s) => EntryValue::Text(s.clone()),
-                S::Array(a) => EntryValue::Array(a.iter().filter_map(conv).collect()),
-                S::Object(o) => EntryValue::Object(o.iter().map(|(k, v)| (k.clone(), conv(v).unwrap_or(EntryValue::Null))).collect()),
-            })
+    // Session files are append-only and can be very large (100MB+). Keep a
+    // per-path cache of (len, newest pin): an unchanged file answers at once,
+    // an appended file only scans the new bytes, and a full scan (new path or
+    // truncated file) walks backwards with a raw byte search, JSON-parsing
+    // only the line that mentions the custom type.
+    struct Entry { len: u64, result: Option<Vec<String>> }
+    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, Entry>>> = std::sync::Mutex::new(None);
+    let Ok(meta) = std::fs::metadata(path) else { return None };
+    let len = meta.len();
+    let prev = CACHE.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(path).map(|e| (e.len, e.result.clone()))));
+    if let Some((old_len, old_result)) = prev {
+        if old_len == len {
+            return old_result;
         }
-        entries.push(SessionEntryRecord {
-            entry_type: "custom".to_string(),
-            custom_type: Some(custom),
-            data: obj.get("data").and_then(conv),
-            message: None,
-            strings: Vec::new(),
-        });
+        if old_len < len {
+            // Appended since: scan only the new tail; if no valid entry there,
+            // the previous answer still stands.
+            let result = scan_tool_selection_bytes(path, old_len, len)
+                .unwrap_or(old_result);
+            if let Ok(mut guard) = CACHE.lock() {
+                guard.get_or_insert_with(Default::default).insert(path.to_string(), Entry { len, result: result.clone() });
+            }
+            return result;
+        }
     }
-    read_session_tool_selection(&entries)
+    let result = scan_tool_selection_bytes(path, 0, len).unwrap_or(None);
+    if let Ok(mut guard) = CACHE.lock() {
+        guard.get_or_insert_with(Default::default).insert(path.to_string(), Entry { len, result: result.clone() });
+    }
+    result
+}
+
+/// Scan `path` bytes in [from, to) backwards for the newest valid
+/// `pi-web:tool-selection` custom entry: `Some(Some(tools))` for a pin,
+/// `Some(None)` for a cleared marker, `None` when none was found.
+fn scan_tool_selection_bytes(path: &str, from: u64, to: u64) -> Option<Option<Vec<String>>> {
+    use crate::lib::session_tool_selection::{TOOL_SELECTION_TYPE, parse_tool_selection_data, ParsedToolSelection};
+    use crate::lib::session_file_references_core::EntryValue;
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(path) else { return None };
+    fn conv(v: &crate::lib::codemode_settings::SettingsValue) -> Option<EntryValue> {
+        use crate::lib::codemode_settings::SettingsValue as S;
+        Some(match v {
+            S::Undefined | S::Null => EntryValue::Null,
+            S::Bool(b) => EntryValue::Bool(*b),
+            S::Number(n) => EntryValue::Number(*n),
+            S::String(s) => EntryValue::Text(s.clone()),
+            S::Array(a) => EntryValue::Array(a.iter().filter_map(conv).collect()),
+            S::Object(o) => EntryValue::Object(
+                o.iter().map(|(k, v)| (k.clone(), conv(v).unwrap_or(EntryValue::Null))).collect(),
+            ),
+        })
+    }
+    let needle = TOOL_SELECTION_TYPE.as_bytes();
+    let mut end = to;
+    while end > from {
+        let start = end.saturating_sub(1024 * 1024).max(from);
+        if file.seek(SeekFrom::Start(start)).is_err() { return None; }
+        let mut buf = Vec::with_capacity((end - start) as usize);
+        if file.by_ref().take(end - start).read_to_end(&mut buf).is_err() { return None; }
+        // The window's first line may start before `start`.
+        let first_nl = if start > from { buf.iter().position(|b| *b == b'\n') } else { Some(0) };
+        let slice: &[u8] = match first_nl {
+            Some(p) if start > from => &buf[p + 1..],
+            _ => &buf[..],
+        };
+        let mut search_end = slice.len();
+        while let Some(pos) = memchr::memmem::rfind(&slice[..search_end], needle) {
+            let line_start = slice[..pos].iter().rposition(|b| *b == b'\n').map(|p| p + 1).unwrap_or(0);
+            let line_end = slice[pos..].iter().position(|b| *b == b'\n').map(|p| pos + p).unwrap_or(slice.len());
+            search_end = line_start;
+            let Ok(line) = std::str::from_utf8(&slice[line_start..line_end]) else { continue };
+            let Ok(value) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
+            let Some(obj) = value.as_object() else { continue };
+            let text_of = |k: &str| match obj.get(k) {
+                Some(crate::lib::codemode_settings::SettingsValue::String(s)) => s.clone(),
+                _ => String::new(),
+            };
+            if text_of("type") != "custom" || text_of("customType") != TOOL_SELECTION_TYPE {
+                continue;
+            }
+            let data = obj.get("data").and_then(conv);
+            match parse_tool_selection_data(data.as_ref()) {
+                Some(ParsedToolSelection::Tools(tools)) => return Some(Some(tools)),
+                Some(ParsedToolSelection::Cleared) => return Some(None),
+                None => continue,
+            }
+        }
+        match first_nl {
+            Some(p) if start > from => {
+                // Re-read the partial line (up to and including its newline)
+                // in the next, earlier window.
+                end = start + p as u64 + 1;
+            }
+            _ => break,
+        }
+    }
+    None
 }
 
 /// appendSessionToolSelection / appendClearedSessionToolSelection: write the

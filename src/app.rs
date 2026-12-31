@@ -1142,11 +1142,37 @@ impl Shell {
         if path.is_empty() || self.messages.is_empty() {
             return;
         }
-        let entries = crate::lib::transcript_notices_server::entries_from_session_file(path);
-        let Some(map) = crate::lib::transcript_notices_server::read_session_transcript_notices(
-            &entries, &self.cwd, None, &crate::agent_dir(),
-        ) else {
+        // Session files can be huge (100MB+): while every notice kind is off
+        // (the default) do not read the entries at all. When on, parse only
+        // when the file changed since the last session switch.
+        let agent = crate::agent_dir();
+        if !crate::lib::transcript_notices_server::notices_enabled(&self.cwd, &agent) {
             return;
+        }
+        let meta = std::fs::metadata(path).ok().map(|m| {
+            (m.modified().ok(), m.len())
+        });
+        thread_local! {
+            static CACHE: std::cell::RefCell<Option<((String, Option<std::time::SystemTime>, u64), std::collections::HashMap<String, Vec<crate::lib::transcript_notices::TranscriptNotice>>)>> =
+                const { std::cell::RefCell::new(None) };
+        }
+        let hit = CACHE.with(|c| match &*c.borrow() {
+            Some((key, map)) if key.0 == path && Some(key.1) == Some(meta.as_ref().and_then(|m| m.0)) && meta.as_ref().map(|m| m.1).unwrap_or(0) == key.2 => Some(map.clone()),
+            _ => None,
+        });
+        let map = match hit {
+            Some(map) => map,
+            None => {
+                let entries = crate::lib::transcript_notices_server::entries_from_session_file(path);
+                let Some(map) = crate::lib::transcript_notices_server::read_session_transcript_notices(
+                    &entries, &self.cwd, None, &agent,
+                ) else {
+                    return;
+                };
+                let key = (path.to_string(), meta.as_ref().and_then(|m| m.0), meta.as_ref().map(|m| m.1).unwrap_or(0));
+                CACHE.with(|c| *c.borrow_mut() = Some((key, map.clone())));
+                map
+            }
         };
         for message in &mut self.messages {
             if let Some(list) = map.get(&message.entry_id) {

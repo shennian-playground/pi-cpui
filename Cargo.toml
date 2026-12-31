@@ -27,6 +27,7 @@ portable-pty = "0.9.0"
 pulldown-cmark = "0.13.6"
 # 配置/设置序列化，替代手写 JSON 拼接。
 serde = { version = "1.0.230", features = ["derive"] }
+memchr = "2"
 serde_json = "1.0.157"
 # frontmatter YAML（原 js-yaml 注入 TODO）。
 serde_yml = "0.0.13"

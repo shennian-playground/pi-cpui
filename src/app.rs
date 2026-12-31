@@ -153,6 +153,9 @@ pub struct Shell {
     agent: Option<PiRpcClient>,
     pub groups: Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>,
     pub pending_switch: bool,
+    /// Last steering/followUp modes pushed to the running pi agent
+    /// (settings.json values, rpc-manager applyQueueModes semantics).
+    pub queue_modes_pushed: (String, String),
     pub model_label: String,
     pub model_provider: String,
     pub model_id: String,
@@ -363,6 +366,7 @@ impl Default for Shell {
             agent,
             groups,
             pending_switch: false,
+            queue_modes_pushed: (String::new(), String::new()),
             model_label: String::new(),
             model_provider: String::new(),
             model_id: String::new(),
@@ -1422,6 +1426,28 @@ impl Shell {
 
 impl App for Shell {
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        // Settings › General steeringMode/followUpMode changes apply to the
+        // running pi session (pi-web rpc-manager applyQueueModes sets
+        // agent.steeringMode on each open session): push via RPC when the
+        // persisted values move.
+        if let Some(agent) = &self.agent {
+            let path = format!("{}/settings.json", crate::agent_dir());
+            if let Some(text) = crate::file_cache::cached_read(&path) {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                    let mode_of = |k: &str, d: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or(d).to_string();
+                    let steering = mode_of("steeringMode", "one-at-a-time");
+                    let follow_up = mode_of("followUpMode", "one-at-a-time");
+                    if self.queue_modes_pushed.0 != steering {
+                        let _ = agent.send_command("set_steering_mode", &format!("\"mode\":{}", crate::lib::builtin_extensions::json_string(&steering)));
+                        self.queue_modes_pushed.0 = steering;
+                    }
+                    if self.queue_modes_pushed.1 != follow_up {
+                        let _ = agent.send_command("set_follow_up_mode", &format!("\"mode\":{}", crate::lib::builtin_extensions::json_string(&follow_up)));
+                        self.queue_modes_pushed.1 = follow_up;
+                    }
+                }
+            }
+        }
         // Top-panel dismiss (lib/top-panel-dismiss.ts): Escape closes the
         // active top panel unless a dialog nearer took it; a press outside
         // the top bar closes all but Debug. The Escape rule lives in

@@ -1,4 +1,4 @@
-# 逻辑接真审计（2026-12-29 晚，167 个 clicked 处理逐文件过）
+# 逻辑接真审计（2026-12-29 首审；2026-12-31 二审：settings 全部核完，legacy 工具删并入 ui_lab）
 
 真接的：发送/引导/后续/停止（prompt/steer/follow_up/abort）、模型/thinking/工具预设（set_* 真命令）、压缩（5365f60 起）、侧栏会话/项目菜单、文件上传复制、设置模型保存、右面板文件编辑保存、复制按钮、搜索/时钟/抽屉等纯 UI 开关。
 
@@ -12,4 +12,4 @@
 7. 声音开关：本轮起持久化（cfg sound-enabled，对 web localStorage pi-sound-enabled）。
 8. 无 agent 发送：原 mock 假回复，本轮改恢复草稿+错误横幅。
 
-settings 复核（2026-12-31 二审）：默认展开思考（app.rs:1147 set_thinking_default_expanded）、发送按键（chat_input.rs:851 ctrl_enter）、引导/后续送达（steeringMode/followUpMode 写 settings.json）、提示四开关（write_pi_notice 写 notices.*）、文件浏览器位置（session_sidebar.rs:326）、内置工具（defaultTools 写 settings.json）、字体名与字号（fonts.rs ui-weight/mono-weight/chat-font-size）、网络代理（2a10a6e http.rs configured_proxy 读 httpProxy）全部已接真。仍缺：语言选择（i18n，用户定以后做）、后台推送（无原生等价）、选中文字浮窗（quote popover 已有，默认开关是否生效待核）。reset 按钮已接真。
+settings 复核（2026-12-31 二审）：默认展开思考（app.rs:1147 set_thinking_default_expanded）、发送按键（chat_input.rs:851 ctrl_enter）、引导/后续送达（steeringMode/followUpMode 写 settings.json）、提示四开关（write_pi_notice 写 notices.*）、文件浏览器位置（session_sidebar.rs:326）、内置工具（defaultTools 写 settings.json）、字体名与字号（fonts.rs ui-weight/mono-weight/chat-font-size）、网络代理（2a10a6e http.rs configured_proxy 读 httpProxy）全部已接真。仍缺：语言选择（i18n，用户定以后做）、后台推送（无原生等价）、选中文字浮窗（app.rs:1782 读 toggle 已生效）。reset 按钮已接真。

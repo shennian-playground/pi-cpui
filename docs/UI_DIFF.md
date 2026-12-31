@@ -97,7 +97,7 @@ python3 tools/ui_lab.py pipeline \
 - `model@1280`：几何 8/8 OK；inside 1.48% / backdrop 0.85% / full 1.90%（区域 header 2.53 sidebar 2.95 detail 1.01 footer 0.19）。
 - `model@800`：几何 8/8 OK；inside 2.03%。
 - `model@360`（手机列表态）：几何 OK（detail 两侧都不存在）；inside 5.41%（主要字号/行高差异待查）。
-- `general@1280`：几何 OK（surface/header/close）；inside 6.51%，聚类集中在字体/对话控件区（骨架待按源码实现）。
+- `general@1280`：几何 OK（surface/header/close）；inside 6.51%，聚类集中在字体/对话控件区。
 - `chat@800`：几何 6/6 OK；full 2.97%（topbar 8.43 sidebar 4.36 composer 4.9 chat 1.25）。
 
 ## 8. 后续增强（待办）

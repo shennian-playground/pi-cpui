@@ -2107,7 +2107,11 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
             // the composer: their height comes out of the list, not
             // added under it.
             let status_h = if waiting || streaming { 36 } else { 0 } + if queued > 0 { 20 } else { 0 };
-            let list_h = (ui.window_size().1 as i32 - 37 - 13 - 103 - status_h - if strip_shown { 34 } else { 0 }).max(120);
+            // Composer area height: chat-input shell padding + composer row
+            // (58 with run labels, 50 without them, 50 mobile) + gap 8 +
+            // controls 32 → 103 or 95.
+            let composer_area = if lay.mobile { 95 } else if lay.content_w > 480 { 103 } else { 95 };
+            let list_h = (ui.window_size().1 as i32 - 37 - 13 - composer_area - status_h - if strip_shown { 34 } else { 0 }).max(120);
             let win_start = messages.len().saturating_sub(shell.visible_count.max(50));
             // ProcessDetailsGroup (ChatWindow.tsx): a finished turn folds
             // its process rows behind one header; final answer stays out.

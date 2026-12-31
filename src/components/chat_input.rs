@@ -878,9 +878,10 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                     });
                 });
             }
-            // Web: padding 10+10 + border 2 + row content 36 = 58 on a one-line
-            // draft (textarea minHeight 24, buttons 36); mobile 6+6+36+2=50.
-            let composer_h = if lay.mobile { 50 } else { 58 };
+            // Web: padding 10+10 + border 2 + row content (buttons 36 with run
+            // labels, 28 without them; textarea minHeight 24) → 58 or 50.
+            // Mobile 6+6+36+2 = 50.
+            let composer_h = if lay.mobile { 50 } else if labels { 58 } else { 50 };
             // Input history (ChatInput.tsx historyMenu): Up on empty
             // input opens, Up/Down move, Enter applies, Esc closes.
             // pi-web ChatWindow: history = user texts from session
@@ -975,6 +976,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         let bg = if has_text { theme::ACCENT() } else { theme::PANEL() };
                         let send_row = if lay.mobile {
                             ui.row().w(36).h(36).gap(0)
+                        } else if !labels {
+                            ui.row().h(28).px(12).gap(0)
                         } else {
                             ui.row().h(36).px(14).gap(6)
                         };
@@ -994,7 +997,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         // Run buttons: source SVG icons, no built-ins.
                         let run_btn = |ui: &mut Ui<'_>, label: &str, icon: crate::icons::WebIcon, danger: bool| -> bool {
                             let col = if danger { theme::DANGER() } else { theme::TEXT() };
-                            let (_, resp) = ui.row().h(36).px(12).gap(6).items_center().justify_center()
+                            let (_, resp) = ui.row().h(if labels { 36 } else { 28 }).px(12).gap(if labels { 6 } else { 0 }).items_center().justify_center()
                                 .rounded(8).border(1, c(theme::BORDER()))
                                 .hover(|s| s.bg(c(theme::HOVER())))
                                 .children_with_response(|ui| {

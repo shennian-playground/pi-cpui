@@ -257,7 +257,19 @@ def probe_web(scene, w, h, base, click_override=""):
         else:
             if cfg.get("first_session"):
                 try:
-                    page.locator(".session-tree-session").first.click(timeout=3000)
+                    row = page.locator(".session-tree-session").first
+                    # Mobile widths keep the sidebar drawer off-screen: open it
+                    # with the top bar's first menu button before clicking a row.
+                    box = row.bounding_box()
+                    if box is None or box["x"] < 0:
+                        page.evaluate("""() => {
+                            const b = [...document.querySelectorAll('button')].find(x =>
+                                (x.getAttribute('aria-label') || x.title || '').includes('显示侧边栏'));
+                            if (b) b.click();
+                        }""")
+                        page.wait_for_timeout(700)
+                        row = page.locator(".session-tree-session").first
+                    row.click(timeout=3000)
                     page.wait_for_timeout(1500)
                 except Exception as e:
                     print(f"first session click failed: {e}")

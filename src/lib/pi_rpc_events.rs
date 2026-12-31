@@ -1035,6 +1035,22 @@ pub fn pending_message_count_from_state(line: &str) -> Option<usize> {
     }
 }
 
+/// `clear_queue` response's queued texts: `{ steering: string[], followUp: string[] }`.
+pub fn queue_from_clear_response(line: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let root = crate::lib::global_settings_file::parse_json_value(line).ok()?;
+    let data = field(&root, "data")?;
+    let texts = |key: &str| -> Vec<String> {
+        match field(data, key) {
+            Some(SettingsValue::Array(items)) => items.iter().filter_map(|item| match item {
+                SettingsValue::String(t) => Some(t.clone()),
+                _ => None,
+            }).collect(),
+            _ => Vec::new(),
+        }
+    };
+    Some((texts("steering"), texts("followUp")))
+}
+
 fn usage_output(message: &SettingsValue) -> u64 {
     usage_field(message, "output")
 }

@@ -716,6 +716,10 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                             .justify_between().children(|ui| {
                                 ui.text(format!("排队 {total} 条")).mono().text_size(10)
                                     .text_color(c(theme::DIM()));
+                                // onRecallQueue: clear_queue, texts back to the composer.
+                                if crate::ui::config_button(ui, "召回", 0, true, 60) {
+                                    shell.recall_queue();
+                                }
                             });
                         ui.column().w_fill().max_h(max_h).gap(0).children(|ui| {
                             for (kind, text) in steer.iter().map(|t| ("steer", t)).chain(followup.iter().map(|t| ("follow-up", t))) {

@@ -1022,6 +1022,14 @@ impl Shell {
         }
     }
 
+    /// handleRecallQueue: clear pi's queue and put the texts back in the
+    /// composer (clear_queue answers `{ steering, followUp }`).
+    pub fn recall_queue(&mut self) {
+        if let Some(agent) = &self.agent {
+            let _ = agent.send_command("clear_queue", "");
+        }
+    }
+
     pub fn stop(&mut self) {
         if let Some(agent) = &self.agent {
             let _ = agent.send_command("abort", "");
@@ -1335,6 +1343,25 @@ impl Shell {
                                 self.compact_result = None;
                             }
                         }
+                        continue;
+                    }
+                    if line.contains("\"command\":\"clear_queue\"") {
+                        if let Some((steering, follow_up)) = crate::lib::pi_rpc_events::queue_from_clear_response(line) {
+                            let mut all: Vec<String> = steering;
+                            all.extend(follow_up);
+                            if !all.is_empty() {
+                                let joined = all.join("\n");
+                                if self.input.trim().is_empty() {
+                                    self.input = joined;
+                                } else {
+                                    self.input.push('\n');
+                                    self.input.push_str(&joined);
+                                }
+                            }
+                        }
+                        self.local_steer.clear();
+                        self.local_followup.clear();
+                        self.pending_queued = 0;
                         continue;
                     }
                     if line.contains("\"command\":\"get_state\"") {

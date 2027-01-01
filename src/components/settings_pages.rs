@@ -791,7 +791,7 @@ fn probe_url(url: &str) -> String {
 
 pub const MCP_LISTING_TIMEOUT_MS: u64 = super::project_trust_dialog::MCP_LISTING_TIMEOUT_MS;
 pub const OAUTH_PASTE_CAN_SUBMIT: fn(bool, &str) -> bool = super::oauth_paste_panel::oauth_paste_can_submit;
-pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
+pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState, selected_path: &str, session_cwd: &str) {
     if cfg.sel("MCP") == 0 {
         // Web codemode detail (browser probe): intro, 模式 select,
         // 内置工具 select, 工具清单预算 input+保存, 沙箱 status.
@@ -887,14 +887,47 @@ pub fn mcp_detail(ui: &mut Ui<'_>, cfg: &mut CfgState) {
                     ui.text("状态").text_size(12).line_height(17.4).text_color(c(theme::DIM()));
                 });
                 ui.column().w_fill().gap(4).children(|ui| {
-                    // McpStatusLines: a test's state word + summary, or
-                    // `mcp.test.never` ("尚未测试。") when there was none.
-                    match cfg.texts.get(&format!("mcp:{name}:status")) {
-                        Some(status) if !status.trim().is_empty() => {
-                            ui.text(status.as_str()).text_size(12).font_semibold().line_height(17.4)
-                                .text_color(c(theme::ACCENT()));
-                        }
-                        _ => {
+                    // McpStatusRow: a test's state word + summary; else the
+                    // session's own report (state word + where/when it saw it),
+                    // else `mcp.test.never` ("尚未测试。").
+                    let test_status = cfg.texts.get(&format!("mcp:{name}:status"))
+                        .map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+                    if let Some(status) = test_status {
+                        ui.text(status).text_size(12).font_semibold().line_height(17.4)
+                            .text_color(c(theme::ACCENT()));
+                    } else {
+                        let state = if selected_path.is_empty() {
+                            None
+                        } else {
+                            crate::lib::pi_rpc_events::mcp_session_states(selected_path).get(&name).cloned()
+                        };
+                        if let Some(st) = state {
+                            let (word, color) = if st.connected {
+                                ("已在会话中连接", theme::ACCENT())
+                            } else {
+                                ("正在会话中连接", theme::DIM())
+                            };
+                            ui.text(word).text_size(12).font_semibold().line_height(17.4)
+                                .text_color(c(color));
+                            // "{path} 中的一个会话于 {time} 连接了它。"
+                            let hhmm = {
+                                let secs = (st.timestamp_ms / 1000) as i64;
+                                time::OffsetDateTime::from_unix_timestamp(secs).ok().map(|t| {
+                                    let local = time::UtcOffset::local_offset_at(t)
+                                        .map(|o| t.to_offset(o))
+                                        .unwrap_or(t);
+                                    format!("{:02}:{:02}", local.hour(), local.minute())
+                                }).unwrap_or_default()
+                            };
+                            let cwd = if session_cwd.is_empty() { "/tmp".to_string() } else { session_cwd.to_string() };
+                            let line = if st.connected {
+                                format!("{cwd} 中的一个会话于 {hhmm} 连接了它。")
+                            } else {
+                                format!("{cwd} 中的一个会话于 {hhmm} 开始连接它。")
+                            };
+                            ui.text(line).text_size(12).line_height(18.0).truncate()
+                                .text_color(c(theme::MUTED()));
+                        } else {
                             ui.text("尚未测试。").text_size(12).line_height(18.0)
                                 .text_color(c(theme::DIM()));
                         }

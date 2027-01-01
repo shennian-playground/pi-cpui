@@ -827,7 +827,7 @@ ui.column().w(13).h(13).rounded(3)
                         } else if section == "插件" {
                             crate::components::settings_pages::plugins_detail(ui, &mut shell.cfg);
                         } else if section == "MCP" {
-                            crate::components::settings_pages::mcp_detail(ui, &mut shell.cfg);
+                            crate::components::settings_pages::mcp_detail(ui, &mut shell.cfg, &shell.selected_path, &shell.cwd);
                         }
                         });
                         });

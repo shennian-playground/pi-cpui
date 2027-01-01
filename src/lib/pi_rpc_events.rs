@@ -1287,6 +1287,83 @@ pub fn system_sections_from_session_file(path: &str) -> Vec<(String, String)> {
     out
 }
 
+/// One MCP server's state as the session's latest system prompt reports it
+/// (the codemode section lists `mcp__<name> (connecting: ...)` while tools
+/// are not listed yet and `mcp__<name>: <tools>` once connected).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct McpSessionState {
+    pub connected: bool,
+    pub timestamp_ms: u64,
+}
+
+/// Per-server MCP state from the session's latest system prompt (mirrors
+/// what pi-web's mcp-host records for an open session). Incremental and
+/// cached per path.
+pub fn mcp_session_states(path: &str) -> std::collections::HashMap<String, McpSessionState> {
+    #[derive(Clone, Default)]
+    struct State {
+        consumed: u64,
+        states: std::collections::HashMap<String, McpSessionState>,
+    }
+    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, State>>> = std::sync::Mutex::new(None);
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let (mut state, from) = CACHE
+        .lock()
+        .ok()
+        .and_then(|mut g| g.as_mut().and_then(|m| m.remove(path)))
+        .map(|st| if st.consumed <= len { let f = st.consumed; (st, f) } else { (State::default(), 0) })
+        .unwrap_or_else(|| (State::default(), 0));
+    if from < len {
+        if let Ok(mut file) = std::fs::File::open(path) {
+            use std::io::{Read, Seek, SeekFrom};
+            if file.seek(SeekFrom::Start(from)).is_ok() {
+                let mut buf = Vec::new();
+                if file.read_to_end(&mut buf).is_ok() {
+                    if let Some(last_nl) = buf.iter().rposition(|b| *b == b'\n') {
+                        let text = String::from_utf8_lossy(&buf[..last_nl]);
+                        for line in text.lines() {
+                            if !line.contains("mcp__") { continue; }
+                            let Ok(root) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+                            let msg = root.get("message");
+                            let is_system = msg.and_then(|m| m.get("role")).and_then(|v| v.as_str()) == Some("system");
+                            if !is_system { continue; }
+                            let Some(sections) = msg.and_then(|m| m.get("sections")).and_then(|v| v.as_object()) else { continue };
+                            let mut section_text = String::new();
+                            for key in ["codemode", "mcp_servers"] {
+                                if let Some(t) = sections.get(key).and_then(|v| v.as_str()) {
+                                    section_text.push_str(t);
+                                    section_text.push('\n');
+                                }
+                            }
+                            if !section_text.contains("mcp__") { continue; }
+                            let ts = crate::lib::session_timing::parse_timestamp(
+                                root.get("timestamp").and_then(|v| v.as_str()).unwrap_or(""))
+                                .unwrap_or(0.0);
+                            let mut snapshot: std::collections::HashMap<String, McpSessionState> = Default::default();
+                            for l in section_text.lines() {
+                                let Some(rest) = l.trim_start().strip_prefix("- mcp__") else { continue };
+                                let name: String = rest.chars()
+                                    .take_while(|ch| ch.is_alphanumeric() || *ch == '_' || *ch == '-' || *ch == '.')
+                                    .collect();
+                                if name.is_empty() { continue; }
+                                let connected = !l.contains("(connecting");
+                                snapshot.insert(name, McpSessionState { connected, timestamp_ms: ts as u64 });
+                            }
+                            state.states = snapshot;
+                        }
+                        state.consumed = from + last_nl as u64 + 1;
+                    }
+                }
+            }
+        }
+    }
+    let out = state.states.clone();
+    if let Ok(mut guard) = CACHE.lock() {
+        guard.get_or_insert_with(Default::default).insert(path.to_string(), state);
+    }
+    out
+}
+
 /// Branch navigator rows from a session transcript (lib/branch-navigator:
 /// build the entry tree, selectTopLevelBranches, compressChain per row).
 ///
@@ -2606,6 +2683,31 @@ mod system_sections_tests {
         f.write_all(b"{\"type\":\"message\",\"id\":\"s2\",\"parentId\":\"s1\",\"timestamp\":\"2026-01-01T00:00:02.000Z\",\"message\":{\"role\":\"system\",\"sections\":{\"model\":\"x\"}}}\n").unwrap();
         let sec = system_sections_from_session_file(&s);
         assert_eq!(sec.len(), 3, "{sec:?}");
+        let _ = std::fs::remove_file(&p);
+    }
+}
+
+#[cfg(test)]
+mod mcp_session_tests {
+    use super::*;
+
+    #[test]
+    fn mcp_session_states_reads_latest_system_prompt() {
+        let p = std::env::temp_dir().join(format!("pi-cpui-mcp-s-{}.jsonl", std::process::id()));
+        let line1 = "{\"type\":\"message\",\"id\":\"s1\",\"parentId\":null,\"timestamp\":\"2026-01-01T00:00:01.000Z\",\"message\":{\"role\":\"system\",\"sections\":{\"codemode\":\"<codemode>\\n- mcp__alpha (connecting: its tools are not listed yet)\\n- mcp__beta: tool desc\\n</codemode>\"}}}\n";
+        std::fs::write(&p, line1).unwrap();
+        let s = p.to_string_lossy().to_string();
+        let m = mcp_session_states(&s);
+        assert_eq!(m.get("alpha").map(|s| s.connected), Some(false));
+        assert_eq!(m.get("beta").map(|s| s.connected), Some(true));
+        assert!(m.get("beta").unwrap().timestamp_ms > 0);
+        // Appended later system prompt: alpha now connected, gamma new.
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap();
+        f.write_all(b"{\"type\":\"message\",\"id\":\"s2\",\"parentId\":\"s1\",\"timestamp\":\"2026-01-01T00:05:00.000Z\",\"message\":{\"role\":\"system\",\"sections\":{\"codemode\":\"<codemode>\\n- mcp__alpha: alpha tool desc\\n- mcp__beta: beta desc\\n</codemode>\"}}}\n").unwrap();
+        let m = mcp_session_states(&s);
+        assert_eq!(m.get("alpha").map(|s| s.connected), Some(true));
+        assert_eq!(m.len(), 2);
         let _ = std::fs::remove_file(&p);
     }
 }

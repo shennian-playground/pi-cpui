@@ -2307,6 +2307,14 @@ impl<'a> Ui<'a> {
         start..self.ctx.strings.len() as u32
     }
 
+    /// Width of `text` in logical pixels at `size`, in the interface font
+    /// (or the monospaced one) — for custom layouts that need real glyph
+    /// widths before painting (e.g. markdown diagrams).
+    pub fn measure_text(&self, text: &str, size: f32, mono: bool) -> f32 {
+        let face = if mono { Font::mono(size) } else { Font::ui(size) };
+        self.renderer.font_system().measure(face, text)
+    }
+
     fn measure(&self, range: Range<u32>, size: f32) -> f32 {
         let text = &self.ctx.strings[range.start as usize..range.end as usize];
         self.renderer.font_system().measure(Font::ui(size), text).ceil()

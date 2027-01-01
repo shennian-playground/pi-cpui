@@ -510,30 +510,47 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                             });
                         ui.separator();
                         if lang == "mermaid" {
-                            if let Some((draws, w, h)) = flowchart_draws(lines) {
-                                ui.column().w_fill().px(13).py(11).children(|ui| {
-                                    paint_draws(ui, draws, w, h, 0.0);
-                                });
-                            } else if let Some(edges) = mermaid_edges(lines) {
-                                ui.column().w_fill().px(13).py(11).gap(6).children(|ui| {
-                                    for (a, b) in &edges {
-                                        ui.row().gap(8).items_center().children(|ui| {
-                                            ui.column().rounded(6).border(1, c(theme::BORDER())).px(10).py(5).children(|ui| {
-                                                ui.text(a.clone()).text_size(crate::components::mermaid_block::MERMAID_FONT_SIZE as i32).text_color(c(theme::TEXT()));
+                            enum MermaidLayout {
+                                Drawn(Vec<Draw>, f32, f32),
+                                Edges(Vec<(String, String)>),
+                                Code,
+                            }
+                            let mermaid = {
+                                // Real glyph widths (the estimator was off for
+                                // mixed CJK/Latin labels).
+                                let measure = |t: &str, size: f32| ui.measure_text(t, size, false);
+                                if let Some((draws, w, h)) = flowchart_draws(lines, &measure) {
+                                    MermaidLayout::Drawn(draws, w, h)
+                                } else if let Some(edges) = mermaid_edges(lines) {
+                                    MermaidLayout::Edges(edges)
+                                } else if let Some((draws, w, h)) = diagram_draws(lines, &measure) {
+                                    MermaidLayout::Drawn(draws, w, h)
+                                } else {
+                                    MermaidLayout::Code
+                                }
+                            };
+                            match mermaid {
+                                MermaidLayout::Drawn(draws, w, h) => {
+                                    ui.column().w_fill().px(13).py(11).children(|ui| {
+                                        paint_draws(ui, draws, w, h, 0.0);
+                                    });
+                                }
+                                MermaidLayout::Edges(edges) => {
+                                    ui.column().w_fill().px(13).py(11).gap(6).children(|ui| {
+                                        for (a, b) in &edges {
+                                            ui.row().gap(8).items_center().children(|ui| {
+                                                ui.column().rounded(6).border(1, c(theme::BORDER())).px(10).py(5).children(|ui| {
+                                                    ui.text(a.clone()).text_size(crate::components::mermaid_block::MERMAID_FONT_SIZE as i32).text_color(c(theme::TEXT()));
+                                                });
+                                                ui.text("→").text_size(13).text_color(c(theme::DIM()));
+                                                ui.column().rounded(6).border(1, c(theme::BORDER())).px(10).py(5).children(|ui| {
+                                                    ui.text(b.clone()).text_size(crate::components::mermaid_block::MERMAID_FONT_SIZE as i32).text_color(c(theme::TEXT()));
+                                                });
                                             });
-                                            ui.text("→").text_size(13).text_color(c(theme::DIM()));
-                                            ui.column().rounded(6).border(1, c(theme::BORDER())).px(10).py(5).children(|ui| {
-                                                ui.text(b.clone()).text_size(crate::components::mermaid_block::MERMAID_FONT_SIZE as i32).text_color(c(theme::TEXT()));
-                                            });
-                                        });
-                                    }
-                                });
-                            } else if let Some((draws, w, h)) = diagram_draws(lines) {
-                                ui.column().w_fill().px(13).py(11).children(|ui| {
-                                    paint_draws(ui, draws, w, h, 0.0);
-                                });
-                            } else {
-                                code_body(ui, lang, lines);
+                                        }
+                                    });
+                                }
+                                MermaidLayout::Code => code_body(ui, lang, lines),
                             }
                         } else if lang == "svg" {
                             // SvgBlock: picture only, never DOM. Bitmap
@@ -1397,7 +1414,198 @@ fn paint_draws(ui: &mut Ui<'_>, items: Vec<Draw>, w: f32, h: f32, baseline: f32)
 // winc-typeset diagram/ covers the same set: sequence, pie, class,
 // er, mindmap, git, gantt) ──
 
-fn diagram_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
+/// classDiagram / erDiagram: class/entity boxes (title + members) and the
+/// relationship lines between them (connector token + optional `: label`),
+/// laid out in layers like the flowchart.
+fn class_diagram_draws(
+    lines: &[String],
+    er: bool,
+    measure: &dyn Fn(&str, f32) -> f32,
+) -> Option<(Vec<Draw>, f32, f32)> {
+    let mut nodes: Vec<(String, Vec<String>)> = Vec::new();
+    let mut edges: Vec<(usize, usize, String, String)> = Vec::new();
+    let ensure = |nodes: &mut Vec<(String, Vec<String>)>, name: &str| -> usize {
+        if let Some(i) = nodes.iter().position(|(n, _)| n == name) {
+            i
+        } else {
+            nodes.push((name.to_string(), Vec::new()));
+            nodes.len() - 1
+        }
+    };
+    let clean_name = |raw: &str| raw.trim_matches(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-')).to_string();
+    let mut in_block: Option<usize> = None;
+    for line in lines.iter().skip(1) {
+        let l = line.trim();
+        if l.is_empty() || l.starts_with("%%") {
+            continue;
+        }
+        if l == "}" {
+            in_block = None;
+            continue;
+        }
+        if let Some(idx) = in_block {
+            nodes[idx].1.push(l.to_string());
+            continue;
+        }
+        let keyword = if er { "entity " } else { "class " };
+        if let Some(rest) = l.strip_prefix(keyword) {
+            let name = clean_name(rest.trim_end_matches('{'));
+            if !name.is_empty() {
+                let i = ensure(&mut nodes, &name);
+                if l.ends_with('{') {
+                    in_block = Some(i);
+                }
+            }
+            continue;
+        }
+        // Relationship: `A <connector> B [: label]`
+        let tokens: Vec<&str> = l.split_whitespace().collect();
+        if tokens.len() >= 3 {
+            let connector = tokens[1];
+            let is_connector = connector.len() >= 2
+                && connector.chars().all(|c| "-.<>|o*{}".contains(c))
+                && (connector.contains('-') || connector.contains('.'));
+            if is_connector {
+                let a = clean_name(tokens[0]);
+                let b = clean_name(tokens[2]);
+                if !a.is_empty() && !b.is_empty() {
+                    let label = l.split_once(':').map(|(_, v)| v.trim().to_string()).unwrap_or_default();
+                    let (ai, bi) = (ensure(&mut nodes, &a), ensure(&mut nodes, &b));
+                    edges.push((ai, bi, connector.to_string(), label));
+                    continue;
+                }
+            }
+        }
+        if !er {
+            // `ClassName : member`
+            if let Some((name, member)) = l.split_once(':') {
+                let name = clean_name(name);
+                if !name.is_empty() {
+                    let i = ensure(&mut nodes, &name);
+                    nodes[i].1.push(member.trim().to_string());
+                }
+            }
+        }
+    }
+    if nodes.is_empty() {
+        return None;
+    }
+    let size = 12.0f32;
+    let mem_size = 11.0f32;
+    let pad = 10.0f32;
+    let header_h = 26.0f32;
+    let mem_line = 16.0f32;
+    let box_size = |i: usize| -> (f32, f32) {
+        let (name, members) = &nodes[i];
+        let w = members.iter().map(|m| measure(m, mem_size)).fold(measure(name, size), f32::max) + pad * 2.0;
+        let h = header_h + members.len() as f32 * mem_line + if members.is_empty() { 0.0 } else { pad * 0.5 };
+        (w.max(60.0), h)
+    };
+    // Layers: longest path over edges.
+    let mut layer = vec![0usize; nodes.len()];
+    for _ in 0..nodes.len() {
+        let mut changed = false;
+        for &(a, b, _, _) in &edges {
+            if layer[b] < layer[a] + 1 {
+                layer[b] = layer[a] + 1;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let layers = layer.iter().max().copied().unwrap_or(0) + 1;
+    let gap_x = 36.0f32;
+    let gap_y = 46.0f32;
+    let mut layer_w = vec![0.0f32; layers];
+    let mut layer_h = vec![0.0f32; layers];
+    for i in 0..nodes.len() {
+        let (w, h) = box_size(i);
+        layer_w[layer[i]] += w + gap_x;
+        layer_h[layer[i]] = layer_h[layer[i]].max(h);
+    }
+    let max_w = layer_w.iter().copied().fold(0.0f32, f32::max) - gap_x;
+    let max_w = max_w.max(0.0);
+    let mut pos: Vec<(f32, f32)> = vec![(0.0, 0.0); nodes.len()];
+    let mut y = 0.0f32;
+    for l in 0..layers {
+        let row_w = (layer_w[l] - gap_x).max(0.0);
+        let mut x = (max_w - row_w) / 2.0;
+        for i in 0..nodes.len() {
+            if layer[i] != l {
+                continue;
+            }
+            let (w, h) = box_size(i);
+            pos[i] = (x, y + (layer_h[l] - h) / 2.0);
+            x += w + gap_x;
+        }
+        y += layer_h[l] + gap_y;
+    }
+    let total_h = (y - gap_y).max(0.0);
+    let mut items: Vec<Draw> = Vec::new();
+    let center = |i: usize| -> (f32, f32) {
+        let (w, h) = box_size(i);
+        (pos[i].0 + w / 2.0, pos[i].1 + h / 2.0)
+    };
+    for &(a, b, ref connector, ref label) in &edges {
+        let (ax, ay) = center(a);
+        let (bx, by) = center(b);
+        let (aw, ah) = box_size(a);
+        let (bw, bh) = box_size(b);
+        // Clip the segment to the box borders so the line meets the boxes.
+        let clip = |cx: f32, cy: f32, w: f32, h: f32, tx: f32, ty: f32| -> (f32, f32) {
+            let (dx, dy) = (tx - cx, ty - cy);
+            if dx.abs() < 1e-3 && dy.abs() < 1e-3 {
+                return (cx, cy);
+            }
+            let sx = if dx.abs() > 1e-3 { (w / 2.0) / dx.abs() } else { f32::MAX };
+            let sy = if dy.abs() > 1e-3 { (h / 2.0) / dy.abs() } else { f32::MAX };
+            let s = sx.min(sy).min(1.0);
+            (cx + dx * s, cy + dy * s)
+        };
+        let (x1, y1) = clip(ax, ay, aw, ah, bx, by);
+        let (x2, y2) = clip(bx, by, bw, bh, ax, ay);
+        items.push(Draw::Line { x1, y1, x2, y2 });
+        // Arrow on the target side for directed connectors.
+        let target_arrow = connector.ends_with('>') || connector.ends_with('}') && er;
+        if target_arrow || connector.ends_with("|>") || connector.ends_with('>') {
+            let (dx, dy) = (x2 - x1, y2 - y1);
+            let len = (dx * dx + dy * dy).sqrt().max(1.0);
+            let (ux, uy) = (dx / len, dy / len);
+            items.push(Draw::Line { x1: x2, y1: y2, x2: x2 - 8.0 * ux + 4.0 * uy, y2: y2 - 8.0 * uy - 4.0 * ux });
+            items.push(Draw::Line { x1: x2, y1: y2, x2: x2 - 8.0 * ux - 4.0 * uy, y2: y2 - 8.0 * uy + 4.0 * ux });
+        } else if connector.starts_with('<') || connector.starts_with("||") && er {
+            let (dx, dy) = (x1 - x2, y1 - y2);
+            let len = (dx * dx + dy * dy).sqrt().max(1.0);
+            let (ux, uy) = (dx / len, dy / len);
+            items.push(Draw::Line { x1, y1, x2: x1 - 8.0 * ux + 4.0 * uy, y2: y1 - 8.0 * uy - 4.0 * ux });
+            items.push(Draw::Line { x1, y1, x2: x1 - 8.0 * ux - 4.0 * uy, y2: y1 - 8.0 * uy + 4.0 * ux });
+        }
+        if !label.is_empty() {
+            let lw = measure(label, mem_size);
+            let (mx, my) = ((x1 + x2) / 2.0, (y1 + y2) / 2.0);
+            items.push(Draw::Text { x: mx - lw / 2.0, y: my - mem_size * 0.75 - 3.0, size: mem_size, text: label.clone() });
+        }
+    }
+    for (i, (name, members)) in nodes.iter().enumerate() {
+        let (x, y) = pos[i];
+        let (w, h) = box_size(i);
+        items.push(Draw::Rect { x, y, w, h, fill: false });
+        items.push(Draw::Text { x: x + pad, y: y + 18.0, size, text: name.clone() });
+        if !members.is_empty() {
+            items.push(Draw::Line { x1: x, y1: y + header_h, x2: x + w, y2: y + header_h });
+            let mut my = y + header_h + mem_line;
+            for m in members {
+                items.push(Draw::Text { x: x + pad, y: my - mem_size * 0.75 + 1.0, size: mem_size, text: m.clone() });
+                my += mem_line;
+            }
+        }
+    }
+    Some((items, max_w + 4.0, total_h + 4.0))
+}
+
+fn diagram_draws(lines: &[String], measure: &dyn Fn(&str, f32) -> f32) -> Option<(Vec<Draw>, f32, f32)> {
     let first = lines.iter().find(|l| !l.trim().is_empty())?.trim().to_string();
     let size = 12.0f32;
     let mut items: Vec<Draw> = Vec::new();
@@ -1505,7 +1713,11 @@ fn diagram_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
         }
         return Some((items, 510.0, rows.len() as f32 * 26.0 + 6.0));
     }
-    if first.starts_with("mindmap") || first.starts_with("gitGraph") || first.starts_with("classDiagram") || first.starts_with("erDiagram") || first.starts_with("stateDiagram") {
+    if first.starts_with("classDiagram") || first.starts_with("erDiagram") {
+        let layout = class_diagram_draws(lines, first.starts_with("erDiagram"), measure)?;
+        return Some(layout);
+    }
+    if first.starts_with("mindmap") || first.starts_with("gitGraph") || first.starts_with("stateDiagram") {
         // Indented tree / statement rows with connector lines.
         let mut y = 0.0;
         let mut max_w = 0.0f32;
@@ -1516,9 +1728,10 @@ fn diagram_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
             let indent = (line.len() - line.trim_start().len()) as f32;
             let x = indent * 6.0;
             let label = line.trim().trim_matches(|c| c == '(' || c == ')');
-            items.push(Draw::Rect { x, y, w: text_w(label, size) + 16.0, h: 24.0, fill: false });
+            let lw = measure(label, size);
+            items.push(Draw::Rect { x, y, w: lw + 16.0, h: 24.0, fill: false });
             text(&mut items, x + 8.0, y + 16.0, label);
-            max_w = max_w.max(x + text_w(label, size) + 16.0);
+            max_w = max_w.max(x + lw + 16.0);
             y += 30.0;
         }
         if y == 0.0 {
@@ -1626,7 +1839,7 @@ fn layout_env(tex: &str, size: f32) -> Option<MBox> {
 
 /// Layered flowchart layout: BFS layers from roots, boxes centered
 /// per layer, straight arrows between layers.
-fn flowchart_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
+fn flowchart_draws(lines: &[String], measure: &dyn Fn(&str, f32) -> f32) -> Option<(Vec<Draw>, f32, f32)> {
     let first = lines.iter().find(|l| !l.trim().is_empty())?.trim();
     if !(first.starts_with("flowchart") || first.starts_with("graph")) {
         return None;
@@ -1649,7 +1862,7 @@ fn flowchart_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
         (tok.to_string(), tok.to_string())
     };
     let mut nodes: Vec<(String, String)> = Vec::new();
-    let mut edges: Vec<(usize, usize)> = Vec::new();
+    let mut edges: Vec<(usize, usize, String)> = Vec::new();
     let idx = |nodes: &mut Vec<(String, String)>, tok: &str| -> usize {
         let (id, label) = label_of(tok);
         if let Some(i) = nodes.iter().position(|(n, _)| *n == id) {
@@ -1672,9 +1885,17 @@ fn flowchart_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
             if let Some(i) = line.find(arrow) {
                 let a = idx(&mut nodes, &line[..i]);
                 let rest = &line[i + arrow.len()..];
-                let rest = rest.split('|').last().unwrap_or(rest);
+                // `-->|label| B` carries an edge label between the pipes.
+                let (label, rest) = if let Some(rest) = rest.strip_prefix('|') {
+                    match rest.split_once('|') {
+                        Some((label, after)) => (label.trim().to_string(), after),
+                        None => (String::new(), rest),
+                    }
+                } else {
+                    (String::new(), rest.split('|').last().unwrap_or(rest))
+                };
                 let b = idx(&mut nodes, rest);
-                edges.push((a, b));
+                edges.push((a, b, label));
                 found = true;
                 break;
             }
@@ -1690,7 +1911,7 @@ fn flowchart_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
     let mut layer = vec![0usize; nodes.len()];
     for _ in 0..nodes.len() {
         let mut changed = false;
-        for &(a, b) in &edges {
+        for &(a, b, _) in &edges {
             if layer[b] < layer[a] + 1 {
                 layer[b] = layer[a] + 1;
                 changed = true;
@@ -1702,7 +1923,7 @@ fn flowchart_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
     }
     let layers = layer.iter().max().copied().unwrap_or(0) + 1;
     let size = 12.0f32;
-    let box_w = |label: &str| text_w(label, size) + 24.0;
+    let box_w = |label: &str| measure(label, size) + 24.0;
     let box_h = 30.0f32;
     let gap_main = 44.0f32;
     let gap_cross = 24.0f32;
@@ -1730,7 +1951,8 @@ fn flowchart_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
         let (x, y) = pos[i];
         (x + box_w(&nodes[i].1) / 2.0, y + box_h / 2.0)
     };
-    for &(a, b) in &edges {
+    for (a, b, label) in &edges {
+        let (a, b) = (*a, *b);
         let (ax, ay) = center(a);
         let (bx, by) = center(b);
         let (x1, y1, x2, y2) = if lr {
@@ -1744,6 +1966,11 @@ fn flowchart_draws(lines: &[String]) -> Option<(Vec<Draw>, f32, f32)> {
         let (ux, uy) = (dx / len, dy / len);
         items.push(Draw::Line { x1: x2, y1: y2, x2: x2 - 8.0 * ux + 4.0 * uy, y2: y2 - 8.0 * uy - 4.0 * ux });
         items.push(Draw::Line { x1: x2, y1: y2, x2: x2 - 8.0 * ux - 4.0 * uy, y2: y2 - 8.0 * uy + 4.0 * ux });
+        if !label.is_empty() {
+            let lw = measure(label, 11.0);
+            let (mx, my) = ((x1 + x2) / 2.0, (y1 + y2) / 2.0);
+            items.push(Draw::Text { x: mx - lw / 2.0, y: my - 11.0 * 0.75 - 4.0, size: 11.0, text: label.clone() });
+        }
     }
     for (i, (_, label)) in nodes.iter().enumerate() {
         let (x, y) = pos[i];
@@ -1784,6 +2011,35 @@ mod tests {
                 Block::Rule => "---".to_string(),
             })
             .collect()
+    }
+
+    #[test]
+    fn flowchart_edge_labels_and_box_widths_use_measure() {
+        let lines: Vec<String> = ["flowchart LR", "A[Start] -->|go| B[结束]"].iter().map(|s| s.to_string()).collect();
+        let measure = |t: &str, size: f32| t.chars().count() as f32 * size; // fake: 1em per char
+        let (items, w, h) = flowchart_draws(&lines, &measure).expect("flowchart");
+        assert!(items.iter().any(|d| matches!(d, Draw::Text { text, .. } if text == "go")), "edge label drawn");
+        assert!(items.iter().any(|d| matches!(d, Draw::Text { text, .. } if text == "结束")));
+        assert!(w > 0.0 && h > 0.0);
+    }
+
+    #[test]
+    fn class_diagram_draws_boxes_and_relations() {
+        let lines: Vec<String> = [
+            "classDiagram", "class Animal {", "+String name", "}", "class Dog", "Animal <|-- Dog", "Dog : bark()",
+        ].iter().map(|s| s.to_string()).collect();
+        let measure = |t: &str, size: f32| t.chars().count() as f32 * size * 0.6;
+        let (items, w, h) = class_diagram_draws(&lines, false, &measure).expect("class");
+        assert!(w > 0.0 && h > 0.0);
+        let texts: Vec<&str> = items.iter().filter_map(|d| match d {
+            Draw::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        }).collect();
+        assert!(texts.contains(&"Animal"));
+        assert!(texts.contains(&"Dog"));
+        assert!(texts.contains(&"+String name"));
+        assert!(texts.contains(&"bark()"));
+        assert!(items.iter().any(|d| matches!(d, Draw::Line { .. })));
     }
 
     #[test]

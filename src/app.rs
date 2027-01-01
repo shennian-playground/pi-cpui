@@ -1526,6 +1526,19 @@ impl Shell {
                 if settled {
                     if self.cfg.toggle("general:push-registered", false) {
                         self.gui_notice = Some(("会话已完成".to_string(), std::time::Instant::now()));
+                        // Native equivalent of a web-push notification: a desktop
+                        // notification reaches the user when the window is
+                        // hidden/unfocused (notify-send on Linux, fallback silent).
+                        let title = if self.cfg.texts.get("session:name").map(|s| !s.is_empty()).unwrap_or(false) {
+                            self.cfg.texts.get("session:name").cloned().unwrap_or_default()
+                        } else {
+                            self.selected_path.rsplit('/').next().unwrap_or("")
+                                .trim_end_matches(".jsonl").to_string()
+                        };
+                        let title = if title.is_empty() { "pi-cpui".to_string() } else { title };
+                        let _ = std::process::Command::new("notify-send")
+                            .args(["-a", "pi-cpui", "-t", "6000", &title, "会话已完成"])
+                            .spawn();
                     }
                     let _ = agent.send_command("get_session_stats", "");
                     if self.sound_on {

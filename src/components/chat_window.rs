@@ -1963,20 +1963,27 @@ pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         .line_height(name_lh).text_color(c(theme::TEXT()));
                                     let (_, meta_resp) = ui.row().gap(6).items_center()
                                         .children_with_response(|ui| {
-                                            ui.text("web v0.22.2").text_size(11).mono()
+                                            let (app_ver, pi_ver) = crate::lib::app_update::versions();
+                                            ui.text(format!("web v{app_ver}")).text_size(11).mono()
                                                 .text_color(c(theme::DIM()));
-                                            ui.text("→").text_size(11).mono()
-                                                .text_color(c(theme::DIM()));
-                                            let (_, upd) = ui.row().gap(3).items_center()
-                                                .children_with_response(|ui| {
-                                                    ui.text("v0.25.0").text_size(11).mono()
-                                                        .font_semibold().text_color(c(theme::ACCENT()));
-                                                    crate::icons::draw(ui, crate::icons::WebIcon::External, 10.0, c(theme::ACCENT()));
-                                                });
-                                            crate::geom::record("hero_update", upd.rect());
+                                            let (latest, pending) = crate::lib::app_update::latest_version();
+                                            if pending { ui.request_repaint(); }
+                                            if let Some(latest) = latest.filter(|l| {
+                                                crate::lib::app_update::is_newer_stable(l, app_ver)
+                                            }) {
+                                                ui.text("→").text_size(11).mono()
+                                                    .text_color(c(theme::DIM()));
+                                                let (_, upd) = ui.row().gap(3).items_center()
+                                                    .children_with_response(|ui| {
+                                                        ui.text(format!("v{latest}")).text_size(11).mono()
+                                                            .font_semibold().text_color(c(theme::ACCENT()));
+                                                        crate::icons::draw(ui, crate::icons::WebIcon::External, 10.0, c(theme::ACCENT()));
+                                                    });
+                                                crate::geom::record("hero_update", upd.rect());
+                                            }
                                             ui.text("·").text_size(11).mono()
                                                 .text_color(c(theme::DIM()));
-                                            ui.text("pi v1.10.0").text_size(11).mono().truncate()
+                                            ui.text(format!("pi v{pi_ver}")).text_size(11).mono().truncate()
                                                 .text_color(c(theme::DIM()));
                                         });
                                     crate::geom::record("hero_meta", meta_resp.rect());

@@ -295,14 +295,24 @@ impl Slot {
     }
 }
 
+/// How a weight step resolves for a selected font; see [`Fonts::weighted`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WeightLookup {
+    /// A derived face slot with the requested weight.
+    Slot(u8),
+    /// CSS matching selects the current face; draw it unwidened.
+    Same,
+    /// No family face fits; widen strokes synthetically by the step.
+    Synthetic,
+}
+
 struct Loaded {
     face: Face,
     /// The file and weight shift it was opened with, to derive its other weights; `None` for
     /// a derived weight.
     origin: Option<(FontFile, i16)>,
-    /// The slot derived for each weight step asked for, `None` when the font has no such
-    /// weight; see [`Fonts::weighted`].
-    derived: Vec<(i8, Option<u8>)>,
+    /// The result derived for each weight step asked for; see [`Fonts::weighted`].
+    derived: Vec<(i8, WeightLookup)>,
     /// Derived from an italic slot: the glyphs are italic and never slanted again.
     slanted: bool,
 }

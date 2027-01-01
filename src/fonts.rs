@@ -38,12 +38,10 @@ pub fn font_set() -> FontSet {
     if let Some(pct) = cfg_value("ui-weight") {
         let w = (100.0 + pct.clamp(0.0, 1.0) * 800.0).round() as u16;
         fonts.weights = FontWeights::uniform(FontWeight(w));
-    } else {
-        // Chrome renders the same stack heavier than CPUI at 400
-        // (bright-pixel coverage 8.12% vs 7.63% on the same reply);
-        // 450 lands the stroke weight on the web's.
-        fonts.weights = FontWeights::uniform(FontWeight(450));
     }
+    // Otherwise keep CPUI's regular (400) base: CSS/Chrome weight
+    // matching now picks real faces (500 -> Regular, 600 -> Bold)
+    // instead of synthesizing widened strokes.
     fonts.cjk_language = Some("zh-CN".into());
     fonts
 }

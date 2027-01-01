@@ -20,7 +20,7 @@ use crate::FontKind;
 use crate::cache::{FastMap, FxHasher, Generations};
 use crate::text::FontStyle;
 use crate::text::feature::FontFeature;
-use crate::text::font::Face;
+use crate::text::font::{Face, WeightLookup};
 use crate::text::glyphs::GlyphCache;
 use crate::text::glyphs::widening;
 use crate::text::punctuation::{Glyph, PunctuationContext, contextual, is_cjk};
@@ -1099,10 +1099,15 @@ impl GlyphCache {
             } else {
                 style.step
             };
-            let own = (step != 0).then(|| self.fonts.weighted(*slot, step)).flatten();
-            match own.filter(|&own| self.fonts.covers(*slot, own, source)) {
-                Some(own) => (own, 0),
-                None => (*slot, step.max(0) as u8),
+            let own = if step != 0 {
+                self.fonts.weighted(*slot, step)
+            } else {
+                WeightLookup::Same
+            };
+            match own {
+                WeightLookup::Slot(own) if self.fonts.covers(*slot, own, source) => (own, 0),
+                WeightLookup::Same => (*slot, 0),
+                _ => (*slot, step.max(0) as u8),
             }
         };
         let optical = self.optical(slot, placement.size);

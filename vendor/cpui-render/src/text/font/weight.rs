@@ -10,32 +10,73 @@ use super::face::{
     BOLD_STEP, FontData, Instance, WGHT, built_ins, family, font_count, fonts, load, name,
     postscript_name, weight_range,
 };
-use super::{Face, FastMap, FontKind, Fonts, Loaded, RESOLVED_ENTRIES, Slot};
+use super::{Face, FastMap, FontKind, Fonts, Loaded, RESOLVED_ENTRIES, Slot, WeightLookup};
 use crate::text::font_path::FontFile;
 
-/// Finds a font of the same family and style as `font`, whose weight lies between its own and
-/// that plus `shift`, nearest the latter. Returns it and the weight difference reached.
+/// How a weight shift resolves among a static font family's faces, following
+/// CSS font matching (as Chrome/FreeType do): prefer a real face of the family
+/// instead of synthesizing a widened stroke.
+pub(super) enum Sibling {
+    /// The family's nearest face is the font itself: no weight change.
+    Same,
+    /// A heavier or lighter face file, and the weight difference reached.
+    Face(FontFile, f32),
+    /// No suitable face: widen (or leave) the strokes synthetically.
+    Synthetic,
+}
+
+/// Picks the closest face weight of `options` for `target` with CSS font-weight matching:
+/// - below 400: weights <= target descending, then above target ascending;
+/// - 400..=500: weights in [target, 500] ascending, then below target descending, then >500 ascending;
+/// - above 500: weights >= target ascending, then below target descending.
+fn css_weight(target: f32, options: &[(f32, Option<(FontFile, f32)>)]) -> Option<f32> {
+    let asc = |a: &&(f32, Option<(FontFile, f32)>), b: &&(f32, Option<(FontFile, f32)>)| {
+        a.0.total_cmp(&b.0)
+    };
+    let pick = if target < 400.0 {
+        options
+            .iter()
+            .filter(|(w, _)| *w <= target)
+            .max_by(asc)
+            .or_else(|| options.iter().filter(|(w, _)| *w > target).min_by(asc))
+    } else if target <= 500.0 {
+        options
+            .iter()
+            .filter(|(w, _)| *w >= target && *w <= 500.0)
+            .min_by(asc)
+            .or_else(|| options.iter().filter(|(w, _)| *w < target).max_by(asc))
+            .or_else(|| options.iter().filter(|(w, _)| *w > 500.0).min_by(asc))
+    } else {
+        options
+            .iter()
+            .filter(|(w, _)| *w >= target)
+            .min_by(asc)
+            .or_else(|| options.iter().filter(|(w, _)| *w < target).max_by(asc))
+    };
+    pick.map(|(w, _)| *w)
+}
+
+/// Finds a font of the same family and style as `font` for `shift` weight units, using CSS
+/// weight matching among the family's static faces.
 ///
 /// It looks in the directory of `file`, opening only files whose names start with
 /// [`name_prefix`], `file` included; the first call lists the directory. For a font given as
 /// bytes it looks in the others given so.
-pub(super) fn sibling(file: &FontFile, font: &Font, shift: f32) -> Option<(FontFile, f32)> {
-    let family_name = family(font)?;
+pub(super) fn sibling(file: &FontFile, font: &Font, shift: f32) -> Sibling {
+    let Some(family_name) = family(font) else {
+        return Sibling::Synthetic;
+    };
     let attributes = font.default_attributes();
     let own = attributes.weight.value();
     let wanted = own + shift;
-    let mut best: Option<(FontFile, f32)> = None;
+    // Own weight is always a candidate; siblings are real faces of the family.
+    let mut options: Vec<(f32, Option<(FontFile, f32)>)> = vec![(own, None)];
     let mut consider = |path: &Path, data: &Arc<FontData>| {
         let count = font_count(data);
         for (index, other) in fonts(data) {
             let other_attributes = other.default_attributes();
             let weight = other_attributes.weight.value();
-            let between = weight != own && weight >= own.min(wanted) && weight <= own.max(wanted);
-            let closer = best
-                .as_ref()
-                .is_none_or(|(_, reached)| (wanted - weight).abs() < (shift - reached).abs());
-            if between
-                && closer
+            if weight != own
                 && (other_attributes.width, other_attributes.style)
                     == (attributes.width, attributes.style)
                 && weight_range(&other).is_none()
@@ -46,7 +87,9 @@ pub(super) fn sibling(file: &FontFile, font: &Font, shift: f32) -> Option<(FontF
                     postscript: postscript_name(&other),
                     index: (count > 1).then_some(index),
                 };
-                best = Some((found, weight - own));
+                if !options.iter().any(|(w, _)| *w == weight) {
+                    options.push((weight, Some((found, weight - own))));
+                }
             }
         }
     };
@@ -55,25 +98,44 @@ pub(super) fn sibling(file: &FontFile, font: &Font, shift: f32) -> Option<(FontF
         for (path, data) in &built_in {
             consider(path, data);
         }
-        return best;
-    }
-    let prefix = name_prefix(&file.path)?;
-    for entry in std::fs::read_dir(file.path.parent()?).ok()?.flatten() {
-        let path = entry.path();
-        let is_font = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-            ["ttf", "otf", "ttc", "otc"].iter().any(|known| e.eq_ignore_ascii_case(known))
-        });
-        let named = path
-            .file_name()
-            .is_some_and(|name| name.to_string_lossy().to_lowercase().starts_with(&prefix));
-        if is_font
-            && named
-            && let Some(data) = load(&path)
-        {
-            consider(&path, &data);
+    } else if let (Some(prefix), Some(dir)) = (name_prefix(&file.path), file.path.parent()) {
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let is_font = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                    ["ttf", "otf", "ttc", "otc"].iter().any(|known| e.eq_ignore_ascii_case(known))
+                });
+                let named = path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().to_lowercase().starts_with(&prefix));
+                if is_font
+                    && named
+                    && let Some(data) = load(&path)
+                {
+                    consider(&path, &data);
+                }
+            }
         }
+    } else {
+        return Sibling::Synthetic;
     }
-    best
+    let has_bold = options.iter().any(|(w, _)| *w >= 600.0);
+    let Some(chosen) = css_weight(wanted, &options) else {
+        return Sibling::Synthetic;
+    };
+    if chosen == own {
+        // CSS picks the regular face for <600 (and for 600+ when the family has
+        // no bold face, where browsers synthesize bold instead).
+        if wanted >= 600.0 && !has_bold {
+            Sibling::Synthetic
+        } else {
+            Sibling::Same
+        }
+    } else if let Some((_, Some((found, reached)))) = options.iter().find(|(w, _)| *w == chosen) {
+        Sibling::Face(found.clone(), *reached)
+    } else {
+        Sibling::Synthetic
+    }
 }
 
 /// Shortest file name prefix, in characters, that siblings are matched on. Weights of a family
@@ -203,26 +265,30 @@ impl Fonts {
     ) -> (u8, u16, u8) {
         if glyph == 0 || self.is_emoji_slot(slot) {
             (slot, glyph, 0)
-        } else if let Some(other) = self.weighted(slot, step)
-            && let Some(face) = self.face(other)
-            && let other_glyph = face.glyph(c)
-            && other_glyph != 0
-        {
-            (other, other_glyph, 0)
         } else {
-            (slot, glyph, step.max(0) as u8)
+            match self.weighted(slot, step) {
+                WeightLookup::Slot(other)
+                    if self.face(other).is_some_and(|face| face.glyph(c) != 0) =>
+                {
+                    let other_glyph = self.face(other).map_or(0, |face| face.glyph(c));
+                    (other, other_glyph, 0)
+                }
+                WeightLookup::Same => (slot, glyph, 0),
+                _ => (slot, glyph, step.max(0) as u8),
+            }
         }
     }
 
-    /// Returns the slot of `slot`'s font at `step` hundreds of weight units from it, opening it
-    /// on first use; `None` when the font has no weight that way.
+    /// Resolves `step` hundreds of weight units from `slot`'s font, opening a derived face on
+    /// first use. Returns the derived slot, `Same` when CSS matching picks the current face
+    /// (no synthetic widening), or `Synthetic` when no family face fits and strokes widen.
     ///
     /// It opens that far from the slot's weight (see [`Face::open_at`]) and is used only if the
     /// font itself changes weight; what a heavier one falls short by is widened. The first call
     /// may list the font's directory (see [`sibling`]).
-    pub(crate) fn weighted(&mut self, slot: u8, step: i8) -> Option<u8> {
-        let Slot::Ready(loaded) = self.slots.get(slot as usize)? else {
-            return None;
+    pub(crate) fn weighted(&mut self, slot: u8, step: i8) -> WeightLookup {
+        let Some(Slot::Ready(loaded)) = self.slots.get(slot as usize) else {
+            return WeightLookup::Synthetic;
         };
         if let Some(&(_, known)) = loaded.derived.iter().find(|(at, _)| *at == step) {
             return known;
@@ -232,23 +298,28 @@ impl Fonts {
         let room = self.slots.len() <= usize::from(u8::MAX);
         let units = i16::from(step) * 100;
         let toward = f32::from(units.signum());
-        let face = (loaded.origin.as_ref())
+        let opened = (loaded.origin.as_ref())
             .filter(|_| room && !self.is_emoji_slot(slot) && step != 0)
-            .and_then(|(file, shift)| Face::open_at(file, shift.saturating_add(units)))
-            .filter(|face| (face.gained - loaded.face.gained) * toward > 0.0);
-        let derived = face.map(|face| {
-            self.slots.push(Slot::Ready(Loaded {
-                face,
-                origin: None,
-                derived: Vec::new(),
-                slanted,
-            }));
-            self.slots.len() as u8 - 1
-        });
+            .and_then(|(file, shift)| Face::open_at(file, shift.saturating_add(units)));
+        let outcome = match opened {
+            Some(face) if (face.gained - loaded.face.gained) * toward > 0.0 => {
+                self.slots.push(Slot::Ready(Loaded {
+                    face,
+                    origin: None,
+                    derived: Vec::new(),
+                    slanted,
+                }));
+                WeightLookup::Slot(self.slots.len() as u8 - 1)
+            }
+            Some(face) if face.gained == loaded.face.gained && face.embolden == 0.0 => {
+                WeightLookup::Same
+            }
+            _ => WeightLookup::Synthetic,
+        };
         if let Some(Slot::Ready(loaded)) = self.slots.get_mut(slot as usize) {
-            loaded.derived.push((step, derived));
+            loaded.derived.push((step, outcome));
         }
-        derived
+        outcome
     }
 
     /// Returns whether the derived weight `other` has every character of `text` that `slot` has.

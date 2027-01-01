@@ -703,7 +703,10 @@ fn gammas_for(contrast: Option<u16>) -> [[u8; 256]; 2] {
             ((1.0 - (1.0 - coverage).powf(exponent)) * 255.0 + 0.5) as u8
         })
     };
-    [table(1.1), table(1.25)]
+    // Light ink on dark surfaces: linear coverage matches Chrome/FreeType on
+    // Linux (measured mid/hi edge coverage on muted labels: web 78/102 vs
+    // gamma 1.0 76/101; 1.25 overshot to 72/115). Dark ink keeps 1.1.
+    [table(1.1), table(1.0)]
 }
 
 impl Renderer {

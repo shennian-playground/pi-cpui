@@ -154,12 +154,12 @@ fn weight_follows_the_axis_and_the_rest_is_emboldened() {
         (postscript(&bold).as_str(), bold.embolden),
         ("Menlo-Bold", 0.0)
     );
-    let medium = Face::open_at(&menlo, 200).unwrap();
-    assert_eq!(postscript(&medium), "Menlo-Regular");
-    assert!((medium.embolden - BOLD_RATIO * 2.0 / 3.0).abs() < 1e-6);
+    let semibold = Face::open_at(&menlo, 200).unwrap();
+    assert_eq!(postscript(&semibold), "Menlo-Bold");
+    assert_eq!(semibold.embolden, 0.0);
     let black = Face::open_at(&menlo, 450).unwrap();
     assert_eq!(postscript(&black), "Menlo-Bold");
-    assert!((black.embolden - BOLD_RATIO / 2.0).abs() < 1e-6);
+    assert_eq!(black.embolden, 0.0);
     // Italics look among italics only.
     let italic = FontFile {
         postscript: Some("Menlo-Italic".to_owned()),
@@ -207,7 +207,9 @@ fn bold_files_next_to_the_regular_one_are_used() {
             Face::open(&FontFile::first(regular)).unwrap().font(),
             BOLD_STEP,
         );
-        let (file, gained) = found.unwrap_or_else(|| panic!("{regular} has a bold face"));
+        let weight::Sibling::Face(file, gained) = found else {
+            panic!("{regular} has a bold face");
+        };
         assert_eq!(file.path, Path::new(bold));
         assert_eq!(gained, BOLD_STEP);
         let heavy = Face::open_at(&FontFile::first(regular), BOLD_STEP as i16).unwrap();

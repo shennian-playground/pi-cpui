@@ -116,17 +116,22 @@ impl Face {
         let data = load(&file.path)?;
         let selected = select(&data, file.postscript.as_deref(), file.index)?;
         let font = selected.font;
-        let wanted = f32::from(shift);
-        // Without a weight axis: a sibling of the family nearer the weight.
-        if wanted != 0.0
-            && !selected.system
-            && weight_range(&font).is_none()
-            && let Some((sibling, reached)) = weight::sibling(file, &font, wanted)
-            && let Some(mut face) = Self::open_at(&sibling, 0)
-        {
-            face.embolden = embolden(wanted, reached);
-            face.gained = reached;
-            return Some(face);
+        let mut wanted = f32::from(shift);
+        // Without a weight axis: CSS weight matching among the family's faces.
+        if wanted != 0.0 && !selected.system && weight_range(&font).is_none() {
+            match weight::sibling(file, &font, wanted) {
+                weight::Sibling::Same => wanted = 0.0,
+                weight::Sibling::Face(sibling, reached) => {
+                    if let Some(mut face) = Self::open_at(&sibling, 0) {
+                        // Real faces are used as-is, without synthetic widening
+                        // (Chrome renders 600/700/800/900 in Arial as Arial Bold).
+                        face.embolden = 0.0;
+                        face.gained = reached;
+                        return Some(face);
+                    }
+                }
+                weight::Sibling::Synthetic => {}
+            }
         }
         let name = file.postscript.clone().or_else(|| postscript_name(&font));
         // System outlines cannot follow the axis: a named instance of the family nearer the weight.

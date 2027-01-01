@@ -321,8 +321,13 @@ impl Default for Shell {
                 .flat_map(|(_, rows)| rows.iter().map(|r| r.path.clone()))
                 .collect();
             std::thread::spawn(move || {
+                // Parse each listed session once into the shared index (stats,
+                // turns, active time, sections, MCP state, tool pin, branch
+                // rows) and the incremental file stats, so switching sessions
+                // reads from warm caches instead of paying a cold scan.
                 for path in &paths {
                     let _ = crate::lib::pi_rpc_events::file_stats(path);
+                    crate::lib::session_index::prewarm(path);
                 }
             });
         }
@@ -2111,43 +2116,9 @@ impl App for Shell {
 }
 
 
-/// Total user turns in a session file. Append-only: scan each byte range once
-/// and only count bytes appended since the last call (a full rescan of a
-/// 100MB file on every new event would stall the frame).
+/// Total user turns in a session file (from the shared incremental index).
 fn count_file_user_turns(path: &str) -> usize {
-    struct State {
-        consumed: u64,
-        count: usize,
-    }
-    thread_local! {
-        static CACHE: std::cell::RefCell<Option<(String, State)>> =
-            const { std::cell::RefCell::new(None) };
-    }
-    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    let (mut state, from) = CACHE.with(|c| match &*c.borrow() {
-        Some((p, st)) if p == path && st.consumed <= len => (State { consumed: st.consumed, count: st.count }, st.consumed),
-        _ => (State { consumed: 0, count: 0 }, 0),
-    });
-    if from < len {
-        if let Ok(mut file) = std::fs::File::open(path) {
-            use std::io::{Read, Seek, SeekFrom};
-            if file.seek(SeekFrom::Start(from)).is_ok() {
-                let mut buf = Vec::new();
-                if file.read_to_end(&mut buf).is_ok() {
-                    // Only complete lines; a half-written tail waits.
-                    if let Some(last_nl) = buf.iter().rposition(|b| *b == b'\n') {
-                        let text = String::from_utf8_lossy(&buf[..last_nl]);
-                        state.count += text.matches("\"role\":\"user\"").count()
-                            + text.matches("\"role\": \"user\"").count();
-                        state.consumed = from + last_nl as u64 + 1;
-                    }
-                }
-            }
-        }
-    }
-    let n = state.count;
-    CACHE.with(|c| *c.borrow_mut() = Some((path.to_string(), state)));
-    n
+    crate::lib::session_index::user_turn_count(path)
 }
 
 /// `projectOrder` from pi-web's state file: the sidebar's group order.

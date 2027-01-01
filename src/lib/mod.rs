@@ -223,3 +223,4 @@ pub mod lib_i18n_messages_zh_tw;
 pub mod transcript_notices_server;
 pub mod app_update;
 pub mod i18n;
+pub mod session_index;

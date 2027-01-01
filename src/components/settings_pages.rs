@@ -1324,7 +1324,7 @@ pub fn general_push(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
     let registered = cfg.toggle("general:push-registered", false);
     ui.row().w(opt_w).px(10).gap(6).items_center().children(|ui| {
         ui.column().w_fill().children(|ui| {
-            ui.text("会话在后台完成时发送通知。iPhone 需先将本站添加到主屏幕（iOS 16.4+）。")
+            ui.text("会话在后台完成时发送系统桌面通知（notify-send）。")
                 .text_size(12).line_height(18).text_color(c(theme::MUTED()));
         });
         if config_button(ui, "注册推送", 0, true, 66) {
@@ -1333,7 +1333,7 @@ pub fn general_push(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
     });
     if registered {
         ui.row().w(opt_w).px(10).children(|ui| {
-            ui.text("✅ 推送已注册，后台通知就绪。")
+            ui.text("✅ 已开启：会话完成时发送桌面通知。")
                 .text_size(12).text_color(c(theme::ACCENT()));
         });
     }

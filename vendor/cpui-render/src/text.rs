@@ -146,7 +146,7 @@ impl Metrics {
 }
 
 /// Shear angle of synthesized italics, in degrees.
-pub(crate) const OBLIQUE_DEGREES: f32 = 10.0;
+pub(crate) const OBLIQUE_DEGREES: f32 = 14.036; // atan(0.25): Chromium synthetic oblique shear
 
 /// Extra stroke width of synthesized bold, relative to font size. The advance grows equally.
 pub(crate) const BOLD_RATIO: f32 = 1.0 / 24.0;

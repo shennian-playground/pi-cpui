@@ -1876,7 +1876,9 @@ pub fn get_started_project_page(shell: &mut Shell, ui: &mut Ui<'_>, width: i32, 
     let empty_tilde = format!("~/pi-cwd/{}", empty_path_full.rsplit('/').next().unwrap_or(""));
     let starter_tilde = "~/pi-cwd/starter".to_string();
     let mut picked: Option<GetStartedChoice> = None;
-    let _ = shell;
+    // GetStarted.tsx: numbered = model !== "hidden"; model pending while no
+    // model has answered available (models listed and none).
+    let numbered = shell.models_listed && shell.models.is_empty() && shell.model_error.is_none();
     // .project-onboarding-page: center in the chat area, padding 24 52 24 16
     // (16 on phones); .get-started max-width 820 centered.
     ui.column().w_fill().h_fill().justify_center().items_center()
@@ -1886,8 +1888,24 @@ pub fn get_started_project_page(shell: &mut Shell, ui: &mut Ui<'_>, width: i32, 
             ui.text("开始使用").text_size(18).font_semibold().line_height(27.0)
                 .text_color(c(theme::TEXT()));
             ui.column().h(16).children(|_| {});
-            ui.text("选择项目").text_size(14).font_semibold().line_height(21.0)
-                .text_color(c(theme::TEXT()));
+            if numbered {
+                // Step title + marker: 20x20 circle, accent fill + number
+                // for the active project step; border + dim number for the
+                // pending model step.
+                ui.row().gap(8).items_center().children(|ui| {
+                    let circle = ui.column().w(20).h(20).items_center().justify_center()
+                        .rounded(10).bg(c(theme::ACCENT()));
+                    circle.children(|ui| {
+                        ui.text("1").text_size(11).font_semibold().line_height(14.0)
+                            .text_color(c(theme::ON_ACCENT()));
+                    });
+                    ui.text("选择项目").text_size(14).font_semibold().line_height(21.0)
+                        .text_color(c(theme::TEXT()));
+                });
+            } else {
+                ui.text("选择项目").text_size(14).font_semibold().line_height(21.0)
+                    .text_color(c(theme::TEXT()));
+            }
             ui.column().h(10).children(|_| {});
             if width <= 420 {
                 // @container (max-width: 420px): one column, row cards
@@ -1919,6 +1937,19 @@ pub fn get_started_project_page(shell: &mut Shell, ui: &mut Ui<'_>, width: i32, 
                     }
                 });
                 crate::geom::record("get_started_grid", row_resp.rect());
+            }
+            if numbered {
+                ui.column().h(20).children(|_| {});
+                ui.row().gap(8).items_center().children(|ui| {
+                    let circle = ui.column().w(20).h(20).items_center().justify_center()
+                        .rounded(10).border(1, c(theme::BORDER()));
+                    circle.children(|ui| {
+                        ui.text("2").text_size(11).font_semibold().line_height(14.0)
+                            .text_color(c(theme::DIM()));
+                    });
+                    ui.text("选择模型服务").text_size(14).font_semibold().line_height(21.0)
+                        .text_color(c(theme::DIM()));
+                });
             }
         });
     });

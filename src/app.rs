@@ -225,6 +225,12 @@ pub struct Shell {
     pub group_hover: String,
     pub group_menu: Option<String>,
     pub archived_menu: Option<String>,
+    /// Archive view (pi-web SessionSidebar archive view): the bar's ⋯ menu,
+    /// a project header's ⋯ menu, and the pending delete question
+    /// (scope key "all"/"old"/<project cwd>, count).
+    pub archive_bar_menu: bool,
+    pub archive_group_menu: Option<String>,
+    pub archive_delete_confirm: Option<(String, usize)>,
     pub model_row_hover: String,
     pub group_rename: Option<(String, String)>,
     pub group_delete_confirm: Option<String>,
@@ -459,6 +465,9 @@ impl Default for Shell {
             group_hover: String::new(),
             group_menu: None,
             archived_menu: None,
+            archive_bar_menu: false,
+            archive_group_menu: None,
+            archive_delete_confirm: None,
             model_row_hover: String::new(),
             group_rename: None,
             group_delete_confirm: None,

@@ -33,6 +33,7 @@ pub enum WebIcon {
     FolderOpen,
     Branch,
     Archive,
+    Restore,
     Terminal,
     Upload,
     Eye,
@@ -583,6 +584,11 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
             svg(p, k, S, color, "M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1v-1a3 3 0 0 1 6 0v1");
             svg(p, k, S, color, "M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6zM12 20v-9");
             svg(p, k, S, color, "M6.5 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M21 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4");
+        }
+        WebIcon::Restore => {
+            // SidebarIcons RestoreIcon (archive row quick action).
+            svg(p, k, S, color, "M3 12a9 9 0 1 0 3-6.7L3 8");
+            svg(p, k, S, color, "M3 3v5h5");
         }
         WebIcon::Refresh => {
             // SidebarIcons RefreshIcon / SettingsPanel restore.

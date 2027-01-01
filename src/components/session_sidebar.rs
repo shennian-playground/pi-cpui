@@ -315,6 +315,151 @@ pub const ROW_RADIUS: i32 = 7;
 pub const ROW_H: i32 = 28;
 /// Touch rows (globals.css @media max-width 640 / pointer coarse):
 /// --row-height 44, --row-button 32.
+/// One session row in the archive view (buildArchiveRows): the session's
+/// title/time and when it was archived.
+#[derive(Clone)]
+pub struct ArchiveRow {
+    pub id: String,
+    pub title: String,
+    pub path: String,
+    pub modified_ms: f64,
+    pub archived_at: f64,
+}
+
+/// An archive view's project group: families of one project, newest archived
+/// first; groups are ordered by their newest archivedAt (desc).
+#[derive(Clone)]
+pub struct ArchiveProject {
+    pub key: String,
+    pub name: String,
+    pub current: bool,
+    pub newest: f64,
+    pub rows: Vec<ArchiveRow>,
+}
+
+/// pi-web buildArchiveRows: archived families of every project, grouped by
+/// project, groups by newest archivedAt (desc), families by archivedAt (desc).
+pub fn archive_projects(shell: &Shell) -> Vec<ArchiveProject> {
+    let mut out: Vec<ArchiveProject> = Vec::new();
+    for (name, rows) in &shell.groups {
+        let cwd = rows.first().map(|r| r.cwd.clone()).unwrap_or_default();
+        let mut arows: Vec<ArchiveRow> = rows
+            .iter()
+            .filter(|r| !r.hidden && shell.is_archived(r))
+            .map(|r| ArchiveRow {
+                id: r.id.clone(),
+                title: r.title.clone(),
+                path: r.path.clone(),
+                modified_ms: r.modified_ms,
+                archived_at: shell.archived_ids.get(&r.id).copied().unwrap_or(0.0),
+            })
+            .collect();
+        if arows.is_empty() {
+            continue;
+        }
+        arows.sort_by(|a, b| b.archived_at.partial_cmp(&a.archived_at).unwrap_or(std::cmp::Ordering::Equal));
+        let newest = arows.first().map(|r| r.archived_at).unwrap_or(0.0);
+        let display = shell.project_names.get(&cwd).cloned().unwrap_or_else(|| name.clone());
+        let current = rows.iter().any(|r| r.path == shell.selected_path);
+        out.push(ArchiveProject { key: cwd, name: display, current, newest, rows: arows });
+    }
+    out.sort_by(|a, b| b.newest.partial_cmp(&a.newest).unwrap_or(std::cmp::Ordering::Equal));
+    out
+}
+
+/// The archive view's folded projects (pi-web sidebar-prefs
+/// pi-web:sidebar-archive-collapsed; kept in the app settings texts).
+pub fn load_archive_collapsed(shell: &Shell) -> Vec<String> {
+    shell
+        .cfg
+        .texts
+        .get("sidebar-archive-collapsed")
+        .map(|raw| raw.split('\n').filter(|l| !l.is_empty()).map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+pub fn save_archive_collapsed(shell: &mut Shell, keys: &[String]) {
+    let mut seen: Vec<String> = Vec::new();
+    for k in keys {
+        if !k.is_empty() && !seen.contains(k) {
+            seen.push(k.clone());
+        }
+    }
+    shell.cfg.texts.insert("sidebar-archive-collapsed".to_string(), seen.join("\n"));
+    shell.cfg.save();
+}
+
+fn archive_menu_t(key: &str, count: Option<usize>) -> String {
+    let msg = crate::lib::lib_i18n_messages_zh_cn::message(key).unwrap_or(key);
+    match count {
+        Some(n) => {
+            let s = n.to_string();
+            crate::lib::lib_i18n_format::interpolate_message(msg, &[("count", s.as_str())])
+        }
+        None => msg.to_string(),
+    }
+}
+
+fn archive_now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Restore archived sessions: every archived family, one project's, or one
+/// row's ("row:<path>").
+pub fn archive_restore(shell: &mut Shell, scope: &str) {
+    let projects = archive_projects(shell);
+    let paths: Vec<String> = projects
+        .iter()
+        .flat_map(|p| p.rows.iter())
+        .filter(|r| match scope {
+            "all" => true,
+            "old" => false,
+            s if s.starts_with("row:") => s[4..] == r.path,
+            project_key => projects
+                .iter()
+                .find(|p| p.key == project_key)
+                .map(|p| p.rows.iter().any(|x| x.path == r.path))
+                .unwrap_or(false),
+        })
+        .map(|r| r.path.clone())
+        .collect();
+    for path in paths {
+        shell.unarchive_session(&path);
+    }
+}
+
+/// Delete archived sessions (irreversible): removes their files and state.
+pub fn archive_delete(shell: &mut Shell, scope: &str) {
+    let now = archive_now_ms();
+    let cutoff = now - ARCHIVED_DELETE_AFTER_MS;
+    let projects = archive_projects(shell);
+    let mut paths: Vec<String> = Vec::new();
+    for p in &projects {
+        let group_selected = scope == p.key;
+        for r in &p.rows {
+            let take = match scope {
+                "all" => true,
+                "old" => (r.archived_at as i64) < cutoff,
+                s if s.starts_with("row:") => s[4..] == r.path,
+                _ => group_selected,
+            };
+            if take {
+                paths.push(r.path.clone());
+            }
+        }
+    }
+    for path in &paths {
+        let _ = std::fs::remove_file(path);
+        shell.unarchive_session(path);
+    }
+    for (_, rows) in &mut shell.groups {
+        rows.retain(|r| !paths.contains(&r.path));
+    }
+}
+
 pub fn row_h(mobile: bool) -> i32 { if mobile { 44 } else { ROW_H } }
 pub fn row_btn(mobile: bool) -> i32 { if mobile { 32 } else { 24 } }
 
@@ -648,7 +793,128 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
             }
             let __st = std::time::Instant::now();
-            let (_, sessions_resp) = ui.scroll().w_fill().h(sessions_h).children_with_response(|ui| {
+            let archive_open = shell.sidebar_panel == Some("归档") && !searching;
+            if archive_open {
+                // Archive view (SessionSidebar.tsx .sidebar-archive-bar):
+                // h34 px6, bottom border; back button h26 px6 gap4 radius6
+                // (chevron 13 + "已归档" + "· N"); ⋯ 26x26 at the right end.
+                let (_, bar_resp) = ui.row().w_fill().h(34).px(6).gap(4).items_center()
+                    .border_b(1, c(theme::BORDER())).children_with_response(|ui| {
+                        let (_, back) = ui.row().h(26).px(6).gap(4).items_center().rounded(6)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                crate::icons::draw(ui, crate::icons::WebIcon::ChevronLeft, 13.0, c(theme::MUTED()));
+                                ui.text("已归档").text_size(12).text_color(c(theme::MUTED()));
+                                ui.text(format!("· {archived_count}")).text_size(12).text_color(c(theme::DIM()));
+                            });
+                        crate::ui::ptr(ui, &back);
+                        crate::ui::tooltip(ui, &back, "返回");
+                        if back.clicked() {
+                            shell.sidebar_panel = None;
+                            shell.archive_bar_menu = false;
+                            shell.archive_group_menu = None;
+                            shell.archive_delete_confirm = None;
+                        }
+                        ui.spacer();
+                        let (_, bmore) = ui.row().w(26).h(26).items_center().justify_center().rounded(6)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 13.0, c(theme::DIM()));
+                            });
+                        crate::ui::ptr(ui, &bmore);
+                        crate::ui::tooltip(ui, &bmore, "归档操作");
+                        if bmore.clicked() {
+                            let open = if shell.archive_bar_menu { Some("archive") } else { None };
+                            shell.archive_bar_menu = archive_menu_toggle(open);
+                            shell.archive_group_menu = None;
+                            shell.archive_delete_confirm = None;
+                            shell.archived_menu = None;
+                        }
+                    });
+                crate::geom::record("archive_bar", bar_resp.rect());
+                if shell.archive_bar_menu {
+                    let projects = archive_projects(shell);
+                    let collapsed = load_archive_collapsed(shell);
+                    let group_count = projects.len();
+                    let folded_count = projects.iter().filter(|p| collapsed.iter().any(|k| k == &p.key)).count();
+                    let all_count: usize = projects.iter().map(|p| p.rows.len()).sum();
+                    let cutoff = archive_now_ms() - ARCHIVED_DELETE_AFTER_MS;
+                    let old_count: usize = projects.iter().flat_map(|p| p.rows.iter())
+                        .filter(|r| (r.archived_at as i64) < cutoff).count();
+                    let input = crate::lib::sidebar_menus::ArchiveMenuInput { group_count, folded_count, all_count, old_count };
+                    let items = crate::lib::sidebar_menus::archive_menu_items(&input, &archive_menu_t);
+                    let mut pending_action: Option<String> = None;
+                    ui.column().w_fill().p(4).border_b(1, c(theme::BORDER())).bg(c(theme::BG())).children(|ui| {
+                        for entry in items {
+                            if entry.entry_type == "separator" {
+                                ui.column().w_fill().h(1).my(4).bg(c(theme::BORDER())).children(|_| {});
+                                continue;
+                            }
+                            if crate::ui::menu_row(ui, &entry.label, entry.danger, entry.disabled) {
+                                pending_action = Some(entry.id);
+                            }
+                        }
+                    });
+                    if let Some(id) = pending_action {
+                        shell.archive_bar_menu = false;
+                        let keys: Vec<String> = projects.iter().map(|p| p.key.clone()).collect();
+                        match id.as_str() {
+                            "collapse-all" => {
+                                let next = set_all_archive_groups_expanded(&collapsed, &keys, false);
+                                save_archive_collapsed(shell, &next);
+                            }
+                            "expand-all" => {
+                                let next = set_all_archive_groups_expanded(&collapsed, &keys, true);
+                                save_archive_collapsed(shell, &next);
+                            }
+                            "restore-all" => archive_restore(shell, "all"),
+                            "delete-old" => shell.archive_delete_confirm = Some(("old".to_string(), old_count)),
+                            "delete-all" => shell.archive_delete_confirm = Some(("all".to_string(), all_count)),
+                            _ => {}
+                        }
+                    }
+                }
+                if let Some((scope, count)) = shell.archive_delete_confirm.clone() {
+                    // askArchiveDelete: the question replaces the menu.
+                    let (heading, note) = if scope == "old" {
+                        ("删除 30 天前归档的会话".to_string(), "它们的子代理会话也会删除，且无法撤销。")
+                    } else if scope == "all" {
+                        ("删除全部已归档会话".to_string(), "它们的子代理会话也会删除，且无法撤销。")
+                    } else {
+                        (format!("删除 {count} 个已归档会话"), "它们的子代理会话也会删除，且无法撤销。")
+                    };
+                    let mut confirmed = false;
+                    let mut cancelled = false;
+                    ui.column().w_fill().p(8).gap(6).border_b(1, c(theme::BORDER()))
+                        .bg(c(theme::BG())).children(|ui| {
+                            ui.text(format!("{heading}（{count}）")).text_size(12).text_color(c(theme::TEXT()));
+                            ui.text(note).text_size(11).text_color(c(theme::DIM()));
+                            ui.row().gap(6).children(|ui| {
+                                let (_, del) = ui.row().w(64).h(26).items_center().justify_center().rounded(6)
+                                    .bg(c(theme::DANGER_BG())).children_with_response(|ui| {
+                                        ui.text("删除").text_size(12).text_color(c(theme::ON_DANGER()));
+                                    });
+                                crate::ui::ptr(ui, &del);
+                                if del.clicked() { confirmed = true; }
+                                let (_, cancel) = ui.row().w(64).h(26).items_center().justify_center().rounded(6)
+                                    .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
+                                        ui.text("取消").text_size(12).text_color(c(theme::MUTED()));
+                                    });
+                                crate::ui::ptr(ui, &cancel);
+                                if cancel.clicked() { cancelled = true; }
+                            });
+                        });
+                    if confirmed {
+                        let scope = scope.clone();
+                        shell.archive_delete_confirm = None;
+                        archive_delete(shell, &scope);
+                    } else if cancelled {
+                        shell.archive_delete_confirm = None;
+                    }
+                }
+            }
+            let sessions_scroll_h = if archive_open { (sessions_h - 34.0).max(0.0) } else { sessions_h };
+            let (_, sessions_resp) = ui.scroll().w_fill().h(sessions_scroll_h).children_with_response(|ui| {
                 ui.column().h(8).children(|_| {});
                 if searching {
                     // SessionSearch.tsx: count line px-3 py-2 12px muted,
@@ -707,6 +973,233 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             shell.select_session(path);
                         }
                         ui.column().w_fill().h(1).bg(c(theme::BORDER())).children(|_| {});
+                    }
+                } else if archive_open {
+                    // Archive view list: project groups (chevron + name + ·N
+                    // + ⋯) folded per saved choice; rows: title muted, meta
+                    // time, hover restore + ⋯.
+                    let projects = archive_projects(shell);
+                    if projects.is_empty() {
+                        ui.row().w_fill().py(22).justify_center().children(|ui| {
+                            ui.text("没有已归档的会话").text_size(12).text_color(c(theme::DIM()));
+                        });
+                    }
+                    let collapsed = load_archive_collapsed(shell);
+                    let group_keys: Vec<String> = projects.iter().map(|p| p.key.clone()).collect();
+                    for (pi, project) in projects.iter().enumerate() {
+                        if pi > 0 {
+                            ui.column().h(8).children(|_| {});
+                        }
+                        let expanded = !collapsed.iter().any(|k| k == &project.key);
+                        let mut header_clicked = false;
+                        let header = ui.stack().h(row_h(lay.mobile)).children_with_response(|ui| {
+                            let gmenu_open = shell.archive_group_menu.as_deref() == Some(project.key.as_str());
+                            let ghover_key = format!("archive-group:{}", project.key);
+                            let ghovered = crate::ui::hover_is(&ghover_key) || gmenu_open;
+                            let (_, header) = ui.row()
+                                .h(row_h(lay.mobile))
+                                .w((lay.sidebar_w - 16).max(0))
+                                .ml(ROW_ML).mr(ROW_MR).pl(5).pr(if ghovered { 28 } else { 4 }).gap(3).items_center()
+                                .rounded(ROW_RADIUS)
+                                .hover(|s| s.bg(c(theme::HOVER())))
+                                .children_with_response(|ui| {
+                                    crate::icons::draw(ui, if expanded { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 12.0, c(theme::DIM()));
+                                    ui.text(&project.name).text_size(12).font_semibold().truncate()
+                                        .text_color(c(if project.current { theme::TEXT() } else { theme::MUTED() }));
+                                    ui.text(format!("· {}", project.rows.len())).text_size(12).text_color(c(theme::DIM()));
+                                });
+                            crate::geom::record_first("archive_group_header", header.rect());
+                            if header.hovered() != ghovered { ui.request_repaint(); }
+                            crate::ui::set_hover(&ghover_key, header.hovered());
+                            if header.clicked() { header_clicked = true; }
+                            if ghovered {
+                                let gm_hover_key = format!("archive-group-more:{}", project.key);
+                                let gm_hovered = crate::ui::hover_is(&gm_hover_key);
+                                let (_, gm) = ui.row().absolute().right(4).top(2).w(24).h(24)
+                                    .items_center().justify_center().rounded(6)
+                                    .bg(c(if gm_hovered { theme::SELECTED() } else { theme::PANEL() }))
+                                    .hover(|s| s.bg(c(theme::SELECTED())))
+                                    .children_with_response(|ui| {
+                                        crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 13.0, c(theme::DIM()));
+                                    });
+                                crate::ui::ptr(ui, &gm);
+                                let now = gm.hovered();
+                                if now != gm_hovered { ui.request_repaint(); }
+                                crate::ui::set_hover(&gm_hover_key, now);
+                                crate::ui::tooltip(ui, &gm, format!("{} 的已归档会话", project.name));
+                                if gm.clicked() {
+                                    header_clicked = false;
+                                    shell.archive_group_menu = if gmenu_open { None } else { Some(project.key.clone()) };
+                                    shell.archive_bar_menu = false;
+                                    shell.archive_delete_confirm = None;
+                                    shell.archived_menu = None;
+                                }
+                            }
+                            header
+                        }).1;
+                        crate::ui::ptr(ui, &header);
+                        if header_clicked {
+                            let next = toggle_archive_group(&collapsed, &project.key, false, &group_keys);
+                            save_archive_collapsed(shell, &next);
+                            shell.archive_group_menu = None;
+                        }
+                        if shell.archive_group_menu.as_deref() == Some(project.key.as_str()) {
+                            let items = crate::lib::sidebar_menus::archive_group_menu_items(project.rows.len(), &archive_menu_t);
+                            let mut pending_action: Option<String> = None;
+                            ui.column().ml(ROW_ML).mr(ROW_MR).p(4).rounded(8)
+                                .border(1, c(theme::BORDER())).bg(c(theme::BG())).children(|ui| {
+                                    for entry in items {
+                                        if entry.entry_type == "separator" {
+                                            ui.column().w_fill().h(1).my(4).bg(c(theme::BORDER())).children(|_| {});
+                                            continue;
+                                        }
+                                        if crate::ui::menu_row(ui, &entry.label, entry.danger, entry.disabled) {
+                                            pending_action = Some(entry.id);
+                                        }
+                                    }
+                                });
+                            if let Some(action) = pending_action {
+                                shell.archive_group_menu = None;
+                                match action.as_str() {
+                                    "restore-all" => {
+                                        for r in &project.rows { shell.unarchive_session(&r.path); }
+                                    }
+                                    "delete-all" => shell.archive_delete_confirm = Some((project.key.clone(), project.rows.len())),
+                                    _ => {}
+                                }
+                            }
+                        }
+                        if expanded {
+                            for row in &project.rows {
+                                let selected = shell.selected_path == row.path;
+                                let menu_open = shell.archived_menu.as_deref() == Some(row.path.as_str());
+                                let hkey = format!("archive-row:{}", row.path);
+                                let hovered = crate::ui::hover_is(&hkey);
+                                let mut restore_clicked = false;
+                                let mut more_clicked = false;
+                                let row_bg = if selected { theme::SELECTED() } else { theme::PANEL() };
+                                let response = ui.stack().h(row_h(lay.mobile)).w_fill().ml(ROW_ML).mr(ROW_MR)
+                                    .children_with_response(|ui| {
+                                        let (_, inner) = ui.row()
+                                            .h(row_h(lay.mobile))
+                                            .w((lay.sidebar_w - 16).max(0))
+                                            .pl(20).pr(4).gap(6).items_center().rounded(ROW_RADIUS)
+                                            .bg(c(row_bg))
+                                            .hover(|s| s.bg(c(theme::HOVER())))
+                                            .children_with_response(|ui| {
+                                                {
+                                                    let title = ui.text(&row.title).text_size(12).truncate()
+                                                        .text_color(c(theme::MUTED()));
+                                                    if selected { title.font_medium(); }
+                                                }
+                                                ui.spacer();
+                                                if hovered && !lay.mobile {
+                                                    // Desktop hover: meta hidden; restore + ⋯ shown
+                                                    // (.session-tree-session:hover .session-tree-meta).
+                                                    let (_, restore) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                                        .hover(|s| s.bg(c(theme::SELECTED())))
+                                                        .children_with_response(|ui| {
+                                                            crate::icons::draw(ui, crate::icons::WebIcon::Restore, 13.0, c(theme::DIM()));
+                                                        });
+                                                    crate::ui::ptr(ui, &restore);
+                                                    crate::ui::tooltip(ui, &restore, "恢复");
+                                                    if restore.clicked() { restore_clicked = true; }
+                                                    let (_, more) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                                        .hover(|s| s.bg(c(theme::SELECTED())))
+                                                        .children_with_response(|ui| {
+                                                            crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 13.0, c(theme::DIM()));
+                                                        });
+                                                    crate::ui::ptr(ui, &more);
+                                                    crate::ui::tooltip(ui, &more, "已归档会话操作");
+                                                    if more.clicked() { more_clicked = true; }
+                                                } else {
+                                                    // Meta: relative time (min-width 26, natural width).
+                                                    let when = relative_when(row.modified_ms);
+                                                    let mw = ui.measure_text(&when, 11.0, false).ceil() as i32;
+                                                    ui.column().w(mw.max(26)).items_end().children(|ui| {
+                                                        ui.text(when).text_size(11).truncate()
+                                                            .text_color(c(theme::DIM()));
+                                                    });
+                                                    if selected || lay.mobile || menu_open {
+                                                        // Selected / menu-open row keeps ⋯ beside the time.
+                                                        let (_, more) = ui.row().w(24).h(24).items_center().justify_center().rounded(6)
+                                                            .hover(|s| s.bg(c(theme::SELECTED())))
+                                                            .children_with_response(|ui| {
+                                                                crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 13.0, c(theme::DIM()));
+                                                            });
+                                                        crate::ui::ptr(ui, &more);
+                                                        crate::ui::tooltip(ui, &more, "已归档会话操作");
+                                                        if more.clicked() { more_clicked = true; }
+                                                    }
+                                                }
+                                            });
+                                        if selected {
+                                            ui.column().absolute().left(0).top(7).w(3).h(14).rounded_r(2)
+                                                .bg(c(theme::ACCENT())).children(|_| {});
+                                        }
+                                        inner
+                                    }).1;
+                                let now_hover = response.hovered();
+                                if now_hover != hovered { ui.request_repaint(); }
+                                crate::ui::set_hover(&hkey, now_hover);
+                                crate::geom::record_first("archive_row", response.rect());
+                                crate::ui::ptr(ui, &response);
+                                if restore_clicked {
+                                    shell.unarchive_session(&row.path);
+                                } else if more_clicked {
+                                    shell.archived_menu = if menu_open { None } else { Some(row.path.clone()) };
+                                } else if response.clicked() {
+                                    shell.select_session(&row.path);
+                                }
+                                if shell.archived_menu.as_deref() == Some(row.path.as_str()) {
+                                    let mut pending_action: Option<i32> = None;
+                                    ui.column().ml(ROW_ML).mr(ROW_MR).p(4).rounded(8)
+                                        .border(1, c(theme::BORDER())).bg(c(theme::BG())).children(|ui| {
+                                            for (label, action, danger) in [
+                                                ("恢复", 0, false),
+                                                ("置顶", 1, false),
+                                                ("插入到对话", 2, false),
+                                                ("复制 ID", 3, false),
+                                                ("删除…", 4, true),
+                                            ] {
+                                                if crate::ui::menu_row(ui, label, danger, false) {
+                                                    pending_action = Some(action);
+                                                }
+                                            }
+                                        });
+                                    if let Some(action) = pending_action {
+                                        shell.archived_menu = None;
+                                        match action {
+                                            0 => shell.unarchive_session(&row.path),
+                                            1 => {
+                                                // Pin and archive exclude each other: pinning restores it.
+                                                shell.pin_session(&row.path);
+                                            }
+                                            2 => {
+                                                let id = row.path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl").rsplit('_').next().unwrap_or("").to_string();
+                                                if crate::components::chat_input::can_add_session_reference(
+                                                    &shell.attached_refs.iter().map(|r| r.id.clone()).collect::<Vec<_>>(), &id) {
+                                                    shell.attached_refs.push(crate::lib::session_reference_target::SessionReferenceTarget {
+                                                        id,
+                                                        title: row.title.clone(),
+                                                        cwd: Some(project.key.clone()),
+                                                        modified: None,
+                                                    });
+                                                }
+                                            }
+                                            3 => {
+                                                let id = row.path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl").rsplit('_').next().unwrap_or("").to_string();
+                                                crate::clipboard::copy_text(id);
+                                            }
+                                            4 => {
+                                                shell.archive_delete_confirm = Some((format!("row:{}", row.path), 1));
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 } else {
 
@@ -1297,101 +1790,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         });
                     crate::geom::record_first("archived_row", archived.rect()); crate::ui::ptr(ui, &archived); if archived.clicked() {
                         shell.toggle_sidebar_panel("归档");
-                    }
-                    if shell.sidebar_panel == Some("归档") {
-                        let mut rows: Vec<(String, String, f64)> = shell
-                            .groups
-                            .iter()
-                            .flat_map(|(_, rows)| rows.iter())
-                            .filter(|r| !r.hidden && shell.is_archived(r))
-                            .map(|r| (r.title.clone(), r.path.clone(), shell.archived_ids.get(&r.id).copied().unwrap_or(0.0)))
-                            .collect();
-                        // Archive view: families by archivedAt desc (session-tree.ts
-                        // buildArchiveRows).
-                        rows.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
-                        let rows: Vec<(String, String)> = rows.into_iter().map(|(t, p, _)| (t, p)).collect();
-                        for (title, path) in rows {
-                            let (_, item) = ui
-                                .row()
-                                .h(24)
-                                .w_fill()
-                                .ml(6)
-                                .mr(6)
-                                .pl(20)
-                                .items_center()
-                                .rounded(ROW_RADIUS)
-                                .hover(|s| s.bg(c(theme::HOVER())))
-                                .children_with_response(|ui| {
-                                    ui.text(&title)
-                                        .text_size(12)
-                                        .truncate()
-                                        .text_color(c(theme::MUTED()));
-                                });
-                            if item.hovered() {
-                                // sidebar.restore: hover chip overlays the
-                                // row end (no squeeze), click restores.
-                                let r = item.rect();
-                                let (_, restore) = ui.row().absolute()
-                                    .left((r.w - 46.0) as i32).top(2)
-                                    .w(44).h(20).rounded(5).items_center().justify_center()
-                                    .bg(c(theme::PANEL())).border(1, c(theme::BORDER()))
-                                    .hover(|s| s.bg(c(theme::HOVER())))
-                                    .children_with_response(|ui| {
-                                        ui.text("恢复").text_size(11).text_color(c(theme::TEXT()));
-                                    });
-                                crate::ui::tooltip(ui, &restore, "恢复");
-                                if restore.clicked() {
-                                    shell.unarchive_session(&path);
-                                }
-                                let (_, more) = ui.row().absolute()
-                                    .left((r.w - 74.0) as i32).top(2)
-                                    .w(24).h(20).rounded(5).items_center().justify_center()
-                                    .bg(c(theme::PANEL())).border(1, c(theme::BORDER()))
-                                    .hover(|s| s.bg(c(theme::HOVER())))
-                                    .children_with_response(|ui| {
-                                        crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 12.0, c(theme::DIM()));
-                                    });
-                                crate::ui::tooltip(ui, &more, "已归档会话操作");
-                                if more.clicked() {
-                                    shell.archived_menu = if shell.archived_menu.as_deref() == Some(&path) { None } else { Some(path.clone()) };
-                                }
-                            }
-                            if shell.archived_menu.as_deref() == Some(&path) {
-                                ui.column().ml(26).mr(6).p(4).rounded(8)
-                                    .border(1, c(theme::BORDER())).bg(c(theme::BG()))
-                                    .children(|ui| {
-                                        for (label, action) in [("恢复", 0), ("打开会话", 1), ("复制会话路径", 2)] {
-                                            let (_, mi) = ui.row().h(26).px(8).items_center().rounded(6)
-                                                .hover(|s| s.bg(c(theme::HOVER())))
-                                                .children_with_response(|ui| {
-                                                    ui.text(label).text_size(12).text_color(c(theme::TEXT()));
-                                                });
-                                            crate::ui::ptr(ui, &mi);
-                                            if mi.clicked() {
-                                                shell.archived_menu = None;
-                                                match action {
-                                                    0 => shell.unarchive_session(&path),
-                                                    // pi-web selects an archived row without restoring it.
-                                                    1 => { shell.select_session(&path); }
-                                                    _ => {
-                                                        let p2 = path.clone();
-                                                        std::thread::spawn(move || {
-                                                            use std::io::Write;
-                                                            crate::clipboard::copy_text(p2.to_string());
-                                                        });
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    });
-                            }
-                            crate::ui::ptr(ui, &item); if item.clicked() {
-                                // Clicking an archived row opens the session; it stays
-                                // archived (SessionTree onSelectFamily; restore is its
-                                // own action).
-                                shell.select_session(&path);
-                            }
-                        }
                     }
                 }
                 ui.column().h(6).children(|_| {});

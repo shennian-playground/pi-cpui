@@ -1027,7 +1027,7 @@ impl<K> Widget for RichText<K> {
 }
 
 /// Room on each side of inline code, in logical pixels.
-const CODE_PAD: f32 = 4.0;
+const CODE_PAD: f32 = 5.0;
 /// Room on each side of a tag's text.
 const TAG_PAD: f32 = 6.0;
 
@@ -1039,12 +1039,14 @@ fn look(run: &Run, t: &Theme, size: f32, color: Color, inherited: InheritedFont)
         false => inherited.kind.unwrap_or(FontKind::Ui),
     };
     let weight = run.weight.or(inherited.weight).unwrap_or_default();
-    let mut font = Font::new(kind, size).weight(weight);
+    // `.markdown-inline-code` is 0.92em of the paragraph size.
+    let run_size = if run.kind == RunKind::Code { size * 0.92 } else { size };
+    let mut font = Font::new(kind, run_size).weight(weight);
     font.italic = run.italic.or(inherited.italic).unwrap_or(false);
     let hover = run.hover;
     let (ink, background, pad, radius) = match run.kind {
         RunKind::Text => (color, None, 0.0, t.radius_sm),
-        RunKind::Code => (color, Some(t.muted), CODE_PAD, t.radius_sm),
+        RunKind::Code => (color, Some(t.muted), CODE_PAD, 5.0),
         // As a link button.
         RunKind::Link => (t.accent.mix(t.accent_hover, hover), None, 0.0, t.radius_sm),
         RunKind::Tag => {
@@ -1063,7 +1065,8 @@ fn look(run: &Run, t: &Theme, size: f32, color: Color, inherited: InheritedFont)
         color: run.color.unwrap_or(ink),
         background: run.background.or(background),
         border: match run.kind {
-            RunKind::Code => Some(t.border),
+            // inset 0 0 0 1px color-mix(border 70%, transparent)
+            RunKind::Code => Some(t.border.alpha(0.7)),
             _ => None,
         },
         pad,

@@ -3937,7 +3937,26 @@ pub fn thinking_default_expanded() -> bool {
     THINKING_DEFAULT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64, details_text: &str, cost_text: &str, stop_reason: &str, error_message: &str, notices: &[crate::lib::transcript_notices::TranscriptNotice]) -> (bool, Option<String>) {
+/// The compaction card's cost line comes from the server transcript notice
+/// (`getTranscriptNotices(message).find(summary_cost && source === "compaction")`),
+/// like CompactionMessageView; no notice means the setting is off (or usage
+/// did not record a cost), so no line is drawn.
+fn compaction_cost_notice_text(
+    notices: &[crate::lib::transcript_notices::TranscriptNotice],
+    t: &dyn Fn(&str, &[(&str, &str)]) -> String,
+) -> Option<String> {
+    use crate::lib::transcript_notices::TranscriptNotice as L;
+    use crate::components::transcript_notices_comp::TranscriptNotice as C;
+    let notice = notices.iter().find_map(|notice| match notice {
+        L::SummaryCost { source, tokens, cost } if source == "compaction" => {
+            Some(C::SummaryCost { source: "compaction", tokens: *tokens as u64, cost: *cost })
+        }
+        _ => None,
+    })?;
+    Some(crate::components::transcript_notices_comp::transcript_notice_text(t, &notice))
+}
+
+pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_label: &str, input_tokens: u64, output_tokens: u64, cache_read: u64, timestamp_ms: u64, tool_output: &str, thinking: &str, process_label: &str, content_w: i32, image_b64: &str, written_files: &[String], args_text: &str, diff_text: &str, tokens_before: u64, body_text: &str, duration_ms: u64, details_text: &str, _cost_text: &str, stop_reason: &str, error_message: &str, notices: &[crate::lib::transcript_notices::TranscriptNotice]) -> (bool, Option<String>) {
     let result = match role {
         Role::User => {
             user_bubble(ui, text, false, timestamp_ms, content_w, image_b64);
@@ -4042,13 +4061,27 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
         }
         Role::Compaction => {
             // CompactionMessageView: card, header compaction + time,
-            // chevron + title + tokensBefore; summary when expanded.
+            // chevron + title + tokensBefore + cost notice; parsed summary
+            // and file metadata when expanded.
+            let t: crate::components::transcript_notices_comp::Translate<'_> = &|key, params| {
+                let msg = crate::lib::lib_i18n_messages_zh_cn::message(key).unwrap_or(key);
+                crate::lib::lib_i18n_format::interpolate_message(msg, params)
+            };
+            let parsed = compaction_summary_view(text);
+            let cost_notice = compaction_cost_notice_text(notices, &t);
+            thread_local! {
+                static FILES_OPEN: std::cell::RefCell<std::collections::HashSet<(u64, usize)>> =
+                    std::cell::RefCell::new(std::collections::HashSet::new());
+            }
+            let files_key = (timestamp_ms, text.len());
+            let files_open = FILES_OPEN.with(|set| set.borrow().contains(&files_key));
             let mut toggled = false;
-            let (_, resp) = ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
+            let mut files_toggled = false;
+            let (_, _) = ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
                 .bg(c(theme::BG())).children_with_response(|ui| {
-                    ui.row().w_fill().px(10).py(7).gap(8).items_center()
+                    let (_, header_resp) = ui.row().w_fill().px(10).py(7).gap(8).items_center()
                         .border_b(1, c(theme::BORDER())).bg(c(theme::PANEL()))
-                        .children(|ui| {
+                        .children_with_response(|ui| {
                             ui.text("compaction").mono().text_size(11).font_bold()
                                 .text_color(c(theme::MUTED()));
                             ui.spacer();
@@ -4057,7 +4090,10 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                                     .text_color(c(theme::DIM()));
                             }
                         });
-                    ui.column().w_fill().px(13).py(11).children(|ui| {
+                    if header_resp.clicked() {
+                        toggled = true;
+                    }
+                    ui.column().w_fill().px(13).pt(11).pb(12).children(|ui| {
                         ui.row().w_fill().gap(8).items_start().children(|ui| {
                             ui.column().pt(4).children(|ui| {
                                 crate::icons::draw(ui, if expanded { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 12.0, c(theme::MUTED()));
@@ -4067,41 +4103,86 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                                     .text_color(c(theme::TEXT()));
                                 if tokens_before > 0 {
                                     ui.column().pt(3).children(|ui| {
-                                        ui.text(format!("压缩前 {} Token", group_thousands(tokens_before as i64)))
+                                        ui.text(t("i18n.compactedFromTokens", &[("tokens", &group_thousands(tokens_before as i64))]))
                                             .text_size(13).text_color(c(theme::MUTED()));
                                     });
                                 }
-                                if !cost_text.is_empty() {
+                                if let Some(cost_text) = &cost_notice {
                                     ui.column().pt(2).children(|ui| {
-                                        ui.text(cost_text.to_string())
+                                        ui.text(cost_text.clone())
                                             .text_size(12).text_color(c(theme::AMBER()));
                                     });
                                 }
                             });
                         });
-                        if expanded && !text.trim().is_empty() {
-                            ui.column().pt(6).gap(4).children(|ui| {
-                                markdown::render(ui, text);
-                                for (title, marker) in [("修改文件", "modified"), ("读取文件", "read")] {
-                                    let files: Vec<&str> = text.lines()
-                                        .skip_while(|l| !l.contains(title) && !l.to_lowercase().contains(marker))
-                                        .skip(1)
-                                        .take_while(|l| l.trim_start().starts_with('-') || l.trim_start().starts_with('*'))
-                                        .map(|l| l.trim().trim_start_matches(['-', '*', ' ']).trim_matches('`'))
-                                        .filter(|l| !l.is_empty())
-                                        .collect();
-                                    if !files.is_empty() {
-                                        ui.text(format!("{title} ({})", files.len())).text_size(12).font_semibold().text_color(c(theme::MUTED()));
-                                        for f in files {
-                                            ui.text(f).text_size(11).mono().text_color(c(theme::DIM()));
-                                        }
-                                    }
+                        if expanded {
+                            ui.column().pt(6).children(|ui| {
+                                if parsed.body.trim().is_empty() {
+                                    ui.text(t("i18n.noSummary", &[]))
+                                        .text_size(12).text_color(c(theme::DIM()));
+                                } else {
+                                    markdown::render_compaction(ui, &parsed.body);
+                                }
+                                if !parsed.read_files.is_empty() || !parsed.modified_files.is_empty() {
+                                    let parts = compaction_file_parts(
+                                        parsed.read_files.len(),
+                                        parsed.modified_files.len(),
+                                    );
+                                    let context_text = compaction_file_context_text(
+                                        parsed.read_files.len(),
+                                        parsed.modified_files.len(),
+                                        &t,
+                                    )
+                                    .unwrap_or_else(|| parts.join(", "));
+                                    ui.column().w_fill().mt(10).pt(8)
+                                        .border_t(1, c(theme::BORDER())).children(|ui| {
+                                            let (_, summary_resp) = ui.row().w_fill().gap(3).items_center()
+                                                .children_with_response(|ui| {
+                                                    crate::icons::draw(ui, if files_open { crate::icons::WebIcon::ChevronDown } else { crate::icons::WebIcon::ChevronRight }, 10.0, c(theme::MUTED()));
+                                                    ui.text(context_text.clone()).text_size(12)
+                                                        .font_semibold().text_color(c(theme::MUTED()));
+                                                });
+                                            if summary_resp.clicked() {
+                                                files_toggled = true;
+                                            }
+                                            if files_open {
+                                                for (title, files) in [
+                                                    (t("i18n.modifiedFiles", &[]), &parsed.modified_files),
+                                                    (t("i18n.readFiles", &[]), &parsed.read_files),
+                                                ] {
+                                                    if files.is_empty() { continue; }
+                                                    ui.column().w_fill().mt(8).children(|ui| {
+                                                        ui.column().mb(4).children(|ui| {
+                                                            ui.text(title).text_size(11)
+                                                                .font_semibold().text_color(c(theme::TEXT()));
+                                                        });
+                                                        ui.column().w_fill().rounded(6)
+                                                            .border(1, c(theme::BORDER()))
+                                                            .bg(c(theme::PANEL())).children(|ui| {
+                                                                ui.scroll().w_fill().max_h(180).children(|ui| {
+                                                                    ui.column().w_fill().px(8).py(7).gap(3).children(|ui| {
+                                                                        for file in files {
+                                                                            ui.text(file.clone()).text_size(11).mono()
+                                                                                .text_color(c(theme::MUTED()));
+                                                                        }
+                                                                    });
+                                                                });
+                                                            });
+                                                    });
+                                                }
+                                            }
+                                        });
                                 }
                             });
                         }
                     });
                 });
-            toggled = resp.clicked();
+            if files_toggled {
+                FILES_OPEN.with(|set| {
+                    let mut set = set.borrow_mut();
+                    if !set.remove(&files_key) { set.insert(files_key); }
+                });
+            }
             (toggled, None)
         }
         Role::Tool => {
@@ -6683,6 +6764,31 @@ mod tests {
         );
         assert_eq!(bash_footer_action_key(false, true, true), None);
         assert_eq!(bash_footer_action_key(false, false, false), None);
+    }
+
+    #[test]
+    fn compaction_card_cost_comes_from_its_transcript_notice() {
+        use crate::lib::transcript_notices::TranscriptNotice as L;
+        let t = |key: &str, params: &[(&str, &str)]| {
+            let msg = crate::lib::lib_i18n_messages_zh_cn::message(key).unwrap_or(key);
+            crate::lib::lib_i18n_format::interpolate_message(msg, params)
+        };
+        let notice = L::SummaryCost {
+            source: "compaction".to_string(),
+            tokens: 178_782.0,
+            cost: 0.0,
+        };
+        assert_eq!(
+            compaction_cost_notice_text(&[notice.clone()], &t).as_deref(),
+            Some("本次压缩计费 179k Token")
+        );
+        assert_eq!(compaction_cost_notice_text(&[], &t), None);
+        let branch = L::SummaryCost {
+            source: "branch_summary".to_string(),
+            tokens: 12_000.0,
+            cost: 0.0,
+        };
+        assert_eq!(compaction_cost_notice_text(&[branch], &t), None);
     }
 
     #[test]

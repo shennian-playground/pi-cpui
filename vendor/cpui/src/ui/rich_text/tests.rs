@@ -47,8 +47,9 @@ fn code_is_monospaced_on_the_muted_background() {
             Default::default(),
         );
         assert_eq!(look.font.kind, FontKind::Mono);
+        assert_eq!(look.font.size, 14.0 * 0.92);
         assert_eq!(look.background, Some(t.muted));
-        assert_eq!((look.pad, look.radius), (CODE_PAD, t.radius_sm));
+        assert_eq!((look.pad, look.radius), (CODE_PAD, 5.0));
         assert_eq!(look.color, t.foreground);
     }
 }

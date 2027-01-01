@@ -1384,10 +1384,15 @@ impl Shell {
     pub fn load_older_page(&mut self) {
         if !self.has_earlier || self.selected_path.is_empty() { return; }
         self.loaded_tail += 200;
-        let (rows, has_more) = crate::lib::pi_rpc_events::rows_from_session_file_tail(&self.selected_path.clone(), self.loaded_tail);
+        let path = self.selected_path.clone();
+        let (rows, has_more) = crate::lib::pi_rpc_events::rows_from_session_file_tail(&path, self.loaded_tail);
         self.has_earlier = has_more;
         self.conversation.rows = rows;
         self.messages = rows_to_messages(&self.conversation.rows);
+        // Notices hang off entry ids; reapply the session's cached map to
+        // the newly loaded page (compaction cards derive their cost line
+        // from it). Without this older compaction cards lose their notice.
+        self.attach_transcript_notices(&path);
     }
 
     pub fn set_model(&mut self, provider: &str, model_id: &str) {

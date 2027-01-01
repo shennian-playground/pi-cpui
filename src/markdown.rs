@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
-use cpui::{Color, Ui};
+use cpui::{Color, LineCap, LineJoin, Path, Rect, StrokeStyle, Ui};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::theme::{self, c};
@@ -36,7 +36,7 @@ enum Block {
     Heading(i32, Vec<Run>),
     Para(Vec<Run>, bool),
     Code { lang: String, lines: Vec<String> },
-    Item { nest: i32, marker: String, body: Vec<Run> },
+    Item { nest: i32, marker: String, body: Vec<Run>, task: Option<bool> },
     Table { head: Vec<Vec<Run>>, rows: Vec<Vec<Vec<Run>>> },
     Image { src: String, alt: String },
     Math(String),
@@ -205,6 +205,7 @@ fn parse_blocks(text: &str) -> Vec<Block> {
                             nest: frame.nest,
                             marker,
                             body: frame.body,
+                            task: frame.task,
                         },
                     ));
                 }
@@ -435,23 +436,158 @@ fn copy_to_clipboard(text: String) {
     });
 }
 
+/// Markdown layout metrics. Normal follows `.markdown-body`; compaction
+/// follows `.markdown-compaction-message` (line-height 1.5, tighter
+/// headings/margins) from app/globals.css.
+#[derive(Clone, Copy)]
+struct RenderStyle {
+    line_height: i32,
+    paragraph_gap: i32,
+    heading_top: i32,
+    heading_bottom: i32,
+    heading_line_height: f32,
+    list_top: i32,
+    list_bottom: i32,
+    list_item_y: i32,
+    code_margin: i32,
+    table_margin: i32,
+    image_margin: i32,
+    math_margin: i32,
+}
+
+const NORMAL_STYLE: RenderStyle = RenderStyle {
+    line_height: 24,
+    paragraph_gap: 8,
+    heading_top: 10,
+    heading_bottom: 5,
+    heading_line_height: 1.35,
+    list_top: 5,
+    list_bottom: 8,
+    list_item_y: 3,
+    code_margin: 6,
+    table_margin: 8,
+    image_margin: 8,
+    math_margin: 8,
+};
+
+const COMPACTION_STYLE: RenderStyle = RenderStyle {
+    line_height: 21,
+    paragraph_gap: 7,
+    heading_top: 8,
+    heading_bottom: 3,
+    heading_line_height: 1.25,
+    list_top: 4,
+    list_bottom: 8,
+    list_item_y: 2,
+    code_margin: 6,
+    table_margin: 6,
+    image_margin: 8,
+    math_margin: 8,
+};
+
+/// Vertical margins of one block; adjacent margins collapse to their max.
+fn block_margins(block: &Block, style: RenderStyle) -> (i32, i32) {
+    match block {
+        Block::Heading(..) => (style.heading_top, style.heading_bottom),
+        Block::Para(_, muted) => {
+            if *muted {
+                (6, 6)
+            } else {
+                (0, style.paragraph_gap)
+            }
+        }
+        Block::Code { .. } => (style.code_margin, style.code_margin),
+        // List item margins are folded into the list's own spacing below.
+        Block::Item { .. } => (0, 0),
+        Block::Table { .. } => (style.table_margin, style.table_margin),
+        Block::Image { .. } => (style.image_margin, style.image_margin),
+        Block::Math(_) => (style.math_margin, style.math_margin),
+        Block::Rule => (12, 12),
+    }
+}
+
+fn block_gap(prev: &Block, next: &Block, style: RenderStyle) -> i32 {
+    let prev_item = matches!(prev, Block::Item { .. });
+    let next_item = matches!(next, Block::Item { .. });
+    match (prev_item, next_item) {
+        (true, true) => style.list_item_y,
+        (true, false) => style.list_bottom.max(block_margins(next, style).0),
+        (false, true) => block_margins(prev, style).1.max(style.list_top),
+        (false, false) => block_margins(prev, style).1.max(block_margins(next, style).0),
+    }
+}
+
+/// The task-list checkbox from globals.css `.task-list-item > input`:
+/// 14x14, radius 4, 1px border; checked is accent-tinted with a 1.5px check.
+fn task_checkbox(ui: &mut Ui<'_>, checked: bool) {
+    let bg = if checked {
+        mix(theme::ACCENT(), theme::BG(), 0.10)
+    } else {
+        theme::BG()
+    };
+    let border = if checked {
+        mix(theme::ACCENT(), theme::BORDER(), 0.55)
+    } else {
+        theme::BORDER()
+    };
+    let accent = c(theme::ACCENT());
+    let bg = c(bg);
+    let border = c(border);
+    ui.canvas(14.0, 14.0).pointer_events_none().paint(move |p| {
+        p.rounded(Rect::new(0.0, 0.0, 14.0, 14.0), 4.0, bg);
+        let mut box_path = Path::new();
+        box_path.rounded_rect(Rect::new(0.5, 0.5, 13.0, 13.0), 3.5);
+        p.stroke_path(
+            &box_path,
+            StrokeStyle::new(1.0).cap(LineCap::Butt).join(LineJoin::Miter),
+            border,
+        );
+        if checked {
+            let mut check = Path::new();
+            check.move_to(3.6, 7.2).line_to(6.1, 9.7).line_to(10.4, 4.8);
+            p.stroke_path(
+                &check,
+                StrokeStyle::new(1.5).cap(LineCap::Butt).join(LineJoin::Miter),
+                accent,
+            );
+        }
+    });
+}
+
 pub fn render(ui: &mut Ui<'_>, text: &str) {
+    render_styled(ui, text, NORMAL_STYLE);
+}
+
+/// Compaction summaries use `.markdown-compaction-message` spacing.
+pub fn render_compaction(ui: &mut Ui<'_>, text: &str) {
+    render_styled(ui, text, COMPACTION_STYLE);
+}
+
+fn render_styled(ui: &mut Ui<'_>, text: &str, style: RenderStyle) {
     let blocks = cached_blocks(text);
-    let total = blocks.len();
     for (bi, block) in blocks.iter().enumerate() {
+        if bi > 0 {
+            let gap = block_gap(&blocks[bi - 1], block, style);
+            if gap > 0 {
+                ui.column().h(gap).children(|_| {});
+            }
+        }
         match block {
             Block::Heading(size, head) => {
-                if bi > 0 {
-                    ui.column().h(10).children(|_| {});
-                }
-                // headings: weight 600, margin 10/5, line-height 1.35.
-                inline_runs_bold(ui, head, false, *size, (*size as f32 * 1.35).round() as i32, true);
-                ui.column().h(5).children(|_| {});
+                // headings: weight 600, line-height 1.35 (compaction 1.25).
+                inline_runs_bold(
+                    ui,
+                    head,
+                    false,
+                    *size,
+                    (*size as f32 * style.heading_line_height).round() as i32,
+                    true,
+                );
             }
             Block::Para(runs, muted) => {
                 if *muted {
                     // Web blockquote: border-left 3, padding 6x11, muted.
-                    ui.row().w_fill().my(6).children(|ui| {
+                    ui.row().w_fill().children(|ui| {
                         // border-inline-start 3px mix(border 75%, muted)
                         ui.column().w(3).h_fill()
                             .bg(c(mix(theme::BORDER(), theme::MUTED(), 0.75)))
@@ -463,14 +599,11 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                             .pt(6)
                             .pb(6)
                             .children(|ui| {
-                                inline_runs(ui, runs, true, 14, 24);
+                                inline_runs(ui, runs, true, 14, style.line_height);
                             });
                     });
                 } else {
-                    inline_runs(ui, runs, false, 14, 24);
-                }
-                if bi + 1 < total {
-                    ui.column().h(8).children(|_| {});
+                    inline_runs(ui, runs, false, 14, style.line_height);
                 }
             }
             Block::Code { lang, lines } => {
@@ -609,41 +742,55 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                             code_body(ui, lang, lines);
                         }
                     });
-                if bi + 1 < total {
-                    ui.column().h(8).children(|_| {});
-                }
             }
-            Block::Item { nest, marker, body } => {
-                // li margin 3; marker mix(accent 72%, muted) weight 600.
-                // ol padding calc(0.8em + digits*0.62em) + li pl2 puts
-                // the body at ~31 with the marker right-aligned in the
-                // gutter; ul padding 22 + 2, disc centred in 22.
-                let ordered = marker.ends_with('.') && marker.chars().next().is_some_and(|ch| ch.is_ascii_digit());
-                ui.row().w_fill().my(3).pl(*nest).children(|ui| {
-                    if ordered {
-                        ui.column().w(18).items_end().children(|ui| {
-                            ui.text(marker.clone())
-                                .text_size((14 + crate::theme::chat_font_offset()).max(8) as u32)
-                                .line_height(24)
-                                .font_semibold()
-                                .text_color(c(mix(theme::ACCENT(), theme::MUTED(), 0.72)));
+            Block::Item { nest, marker, body, task } => {
+                // li margin 3 (compaction 2); marker mix(accent 72%, muted)
+                // weight 600, anchored on the first line (items_start) like
+                // CSS list-position: outside, never centered on a wrapped item.
+                // ul padding 22 + li pl2 puts body text at 24; ordered lists
+                // keep ~31 for a one-digit marker. task-list-item has
+                // padding-inline-start 25 and a CSS-styled 14x14 checkbox.
+                let lh = style.line_height;
+                let font_size = (14 + crate::theme::chat_font_offset()).max(8) as u32;
+                let marker_color = mix(theme::ACCENT(), theme::MUTED(), 0.72);
+                if let Some(checked) = task {
+                    ui.row().w_fill().pl(*nest).items_start().children(|ui| {
+                        ui.column().w(25).pt(5).children(|ui| {
+                            task_checkbox(ui, *checked);
                         });
-                        ui.column().w_fill().pl(13).children(|ui| {
-                            inline_runs(ui, body, false, 14, 24)
+                        ui.column().w_fill().children(|ui| {
+                            inline_runs(ui, body, false, 14, lh);
                         });
-                        return;
-                    }
-                    ui.column().w(22).items_center().children(|ui| {
-                        ui.text(marker.clone())
-                            .text_size((14 + crate::theme::chat_font_offset()).max(8) as u32)
-                            .line_height(24)
-                            .font_semibold()
-                            .text_color(c(mix(theme::ACCENT(), theme::MUTED(), 0.72)));
                     });
-                    ui.column().w_fill().children(|ui| {
-                        inline_runs(ui, body, false, 14, 24)
+                } else {
+                    let ordered = marker.ends_with('.')
+                        && marker.chars().next().is_some_and(|ch| ch.is_ascii_digit());
+                    ui.row().w_fill().pl(*nest).items_start().children(|ui| {
+                        if ordered {
+                            ui.column().w(18).items_end().children(|ui| {
+                                ui.text(marker.clone())
+                                    .text_size(font_size)
+                                    .line_height(lh)
+                                    .font_semibold()
+                                    .text_color(c(marker_color));
+                            });
+                            ui.column().w_fill().pl(13).children(|ui| {
+                                inline_runs(ui, body, false, 14, lh);
+                            });
+                        } else {
+                            ui.column().w(24).items_center().children(|ui| {
+                                ui.text(marker.clone())
+                                    .text_size(font_size)
+                                    .line_height(lh)
+                                    .font_semibold()
+                                    .text_color(c(marker_color));
+                            });
+                            ui.column().w_fill().children(|ui| {
+                                inline_runs(ui, body, false, 14, lh);
+                            });
+                        }
                     });
-                });
+                }
             }
             Block::Table { head, rows } => {
                 // .markdown-table-frame: one framed box, header row
@@ -652,7 +799,6 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                 // mix(text 88%, muted) 650; cells padding 6x10, 13px.
                 ui.column()
                     .w_fill()
-                    .my(8)
                     .rounded(7)
                     .border(1, c(theme::BORDER()))
                     .children(|ui| {
@@ -682,9 +828,6 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                             });
                         }
                     });
-                if bi + 1 < total {
-                    ui.column().h(8).children(|_| {});
-                }
             }
             Block::Image { src, alt } => {
                 if let Some(bmp) = image_bitmap(src) {
@@ -705,27 +848,19 @@ pub fn render(ui: &mut Ui<'_>, text: &str) {
                                 .text_color(c(theme::DIM()));
                         });
                 }
-                if bi + 1 < total {
-                    ui.column().h(8).children(|_| {});
-                }
             }
             Block::Math(tex) => {
                 // Display math: 2D layout (fractions, roots, scripts)
                 // painted on canvas, centered like KaTeX display.
                 let laid = layout_math(tex, 16.0);
                 let (w, h, asc) = (laid.w + 8.0, laid.asc + laid.desc + 12.0, laid.asc + 6.0);
-                ui.row().w_fill().justify_center().py(8).children(|ui| {
+                ui.row().w_fill().justify_center().children(|ui| {
                     paint_draws(ui, laid.items, w, h, asc);
                 });
-                if bi + 1 < total {
-                    ui.column().h(8).children(|_| {});
-                }
             }
             Block::Rule => {
-                // hr: 1px, margin 12, gradient transparent-border.
-                ui.column().h(12).children(|_| {});
+                // hr: 1px, margin 12 (collapsed with neighbouring blocks).
                 ui.separator();
-                ui.column().h(12).children(|_| {});
             }
         }
     }
@@ -2011,6 +2146,32 @@ mod tests {
                 Block::Rule => "---".to_string(),
             })
             .collect()
+    }
+
+    #[test]
+    fn compaction_uses_tighter_line_height_and_collapsed_margins() {
+        let parse = "para\n\n## head\n\n- a\n- b\n";
+        let blocks = parse_blocks(parse);
+        assert_eq!(COMPACTION_STYLE.line_height, 21);
+        assert_eq!(NORMAL_STYLE.line_height, 24);
+        let para = blocks.iter().find(|b| matches!(b, Block::Para(..))).unwrap();
+        let heading = blocks.iter().find(|b| matches!(b, Block::Heading(..))).unwrap();
+        assert_eq!(block_gap(para, heading, NORMAL_STYLE), 10);
+        assert_eq!(block_gap(para, heading, COMPACTION_STYLE), 8);
+        let items: Vec<&Block> = blocks.iter().filter(|b| matches!(b, Block::Item { .. })).collect();
+        assert_eq!(items.len(), 2);
+        assert_eq!(block_gap(items[0], items[1], NORMAL_STYLE), 3);
+        assert_eq!(block_gap(items[0], items[1], COMPACTION_STYLE), 2);
+    }
+
+    #[test]
+    fn task_list_items_keep_the_checked_state_for_css_checkboxes() {
+        let blocks = parse_blocks("- [x] done\n- [ ] todo\n- plain\n");
+        let tasks: Vec<Option<bool>> = blocks.iter().filter_map(|b| match b {
+            Block::Item { task, .. } => Some(*task),
+            _ => None,
+        }).collect();
+        assert_eq!(tasks, vec![Some(true), Some(false), None]);
     }
 
     #[test]

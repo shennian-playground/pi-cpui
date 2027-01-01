@@ -686,6 +686,35 @@ mod tests {
     }
 
     #[test]
+    fn compaction_usage_becomes_a_summary_cost_notice() {
+        let entry = JsonValue::Object(vec![
+            ("type".into(), JsonValue::Text("compaction".into())),
+            ("id".into(), JsonValue::Text("c1".into())),
+            ("parentId".into(), JsonValue::Null),
+            ("summary".into(), JsonValue::Text("so far".into())),
+            ("tokensBefore".into(), JsonValue::Number(241_129.0)),
+            ("usage".into(), JsonValue::Object(vec![
+                ("input".into(), JsonValue::Number(171_640.0)),
+                ("output".into(), JsonValue::Number(7_142.0)),
+                ("cacheRead".into(), JsonValue::Number(0.0)),
+                ("cacheWrite".into(), JsonValue::Number(0.0)),
+                ("cost".into(), JsonValue::Object(vec![
+                    ("total".into(), JsonValue::Number(0.0)),
+                ])),
+            ])),
+        ]);
+        let notices = collect_transcript_notices(&[entry], &NoModels, None);
+        assert_eq!(
+            notices.get("c1").cloned().unwrap_or_default(),
+            vec![TranscriptNotice::SummaryCost {
+                source: "compaction".to_string(),
+                tokens: 178_782.0,
+                cost: 0.0,
+            }]
+        );
+    }
+
+    #[test]
     fn cache_miss_detected_after_drop() {
         // First reply warms 50k prompt tokens; second re-bills the same 50k
         // with no cache read: a >20k miss.

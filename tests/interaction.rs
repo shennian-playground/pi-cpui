@@ -200,3 +200,31 @@ fn no_project_page_cards_and_disabled_controls() {
     h.click(120.0, 473.0);
     assert_eq!(h.shell.sidebar_panel, Some("项目"));
 }
+
+#[test]
+fn archived_session_row_click_opens_it() {
+    use pi_cpui::lib::session_list_scanner::SessionListRow;
+    let mut h = Harness::new(1280.0, 800.0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    let path = "/tmp/archive-click-session.jsonl".to_string();
+    h.shell.groups = vec![("tmp".to_string(), vec![SessionListRow {
+        path: path.clone(),
+        id: "01archive".to_string(),
+        cwd: "/tmp".to_string(),
+        title: "archived click target".to_string(),
+        modified_ms: now - 100_000.0,
+        hidden: false,
+    }])];
+    h.shell.archived_ids.insert("01archive".to_string(), now);
+    h.shell.archived_count = 1;
+    h.shell.sidebar_panel = Some("归档");
+    h.frame();
+    h.frame();
+    // Archive bar (36..70), group header (h28), then the row: its center is
+    // around y=120 at 1280x800.
+    h.click(120.0, 120.0);
+    assert_eq!(h.shell.selected_path, path, "clicking an archived row opens that session");
+    // Selecting must not restore (unarchive) the row.
+    assert!(h.shell.archived_ids.contains_key("01archive"));
+}

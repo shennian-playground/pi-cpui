@@ -1123,6 +1123,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 let hovered = crate::ui::hover_is(&hkey);
                                 let mut restore_clicked = false;
                                 let mut more_clicked = false;
+                                let mut row_inner_response: Option<cpui::Response> = None;
                                 let row_bg = if selected { theme::SELECTED() } else { theme::PANEL() };
                                 let response = ui.stack().h(row_h(lay.mobile)).w_fill().ml(ROW_ML).mr(ROW_MR)
                                     .children_with_response(|ui| {
@@ -1179,6 +1180,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                     }
                                                 }
                                             });
+                                        row_inner_response = Some(inner);
                                         if selected {
                                             ui.column().absolute().left(0).top(7).w(3).h(14).rounded_r(2)
                                                 .bg(c(theme::ACCENT())).children(|_| {});
@@ -1194,7 +1196,14 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     shell.unarchive_session(&row.path);
                                 } else if more_clicked {
                                     shell.archived_menu = if menu_open { None } else { Some(row.path.clone()) };
-                                } else if response.clicked() {
+                                } else if response.clicked()
+                                    || row_inner_response.is_some_and(|r| r.clicked())
+                                {
+                                    // The inner row is the interactive child, so
+                                    // its click is what arrives on the row body;
+                                    // selecting an archived session opens it as
+                                    // in pi-web (no auto-restore).
+                                    shell.archived_menu = None;
                                     shell.select_session(&row.path);
                                 }
                                 if shell.archived_menu.as_deref() == Some(row.path.as_str()) {

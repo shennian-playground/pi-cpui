@@ -1134,14 +1134,20 @@ fn top_cell_web_h(
     icon_size: f32,
     cell_h: i32,
 ) -> bool {
-    let color = if disabled { 0x5c5c5c } else { theme::MUTED() };
+    let color = if disabled { theme::DIM() } else { theme::MUTED() };
     // sidebar.css cell borders: new left+right, debug left, others right.
     let row = ui.row().h(cell_h).gap(6).items_center().justify_center();
     let row = match icon {
         crate::icons::WebIcon::Plus => row.border_l(1, c(theme::BORDER())).border_r(1, c(theme::BORDER())),
         crate::icons::WebIcon::Debug => row.border_l(1, c(theme::BORDER())),
+        // AppShell sidebar toggle: borderRight only (the sidebar container
+        // draws the line beside it on desktop; at x=0 on a phone none).
         crate::icons::WebIcon::PanelLeft | crate::icons::WebIcon::Menu => {
-            row.border_l(1, c(theme::BORDER())).border_r(1, c(theme::BORDER()))
+            row.border_r(1, c(theme::BORDER()))
+        }
+        // renderMinimapToggle / renderMainFileToggle: borderLeft.
+        crate::icons::WebIcon::PanelRight | crate::icons::WebIcon::MinimapList => {
+            row.border_l(1, c(theme::BORDER()))
         }
         _ => row.border_r(1, c(theme::BORDER())),
     };
@@ -1161,7 +1167,9 @@ fn top_cell_web_h(
     });
     if resp.hovered() { ui.set_cursor(if disabled { cpui::CursorIcon::NotAllowed } else { cpui::CursorIcon::Pointer }); }
     {
-        let tip = if !label.is_empty() { label } else { match icon {
+        let tip = if disabled && icon == crate::icons::WebIcon::Plus {
+            "选择项目…"
+        } else if !label.is_empty() { label } else { match icon {
             crate::icons::WebIcon::Search => "搜索所有对话",
             crate::icons::WebIcon::Clock => "按时间排序",
             crate::icons::WebIcon::Debug => "调试",
@@ -1171,6 +1179,7 @@ fn top_cell_web_h(
             crate::icons::WebIcon::MoreDots => "更多控件",
             crate::icons::WebIcon::CloseX => "关闭",
             crate::icons::WebIcon::MinimapList => "打开目录",
+            crate::icons::WebIcon::Plus if disabled => "选择项目…",
             _ => "",
         } };
         if !tip.is_empty() { crate::ui::tooltip(ui, &resp, tip); }
@@ -1216,7 +1225,7 @@ fn top_cell_web_state_h(
     cell_h: i32,
 ) -> bool {
     let color = if disabled {
-        0x5c5c5c
+        theme::DIM()
     } else if active {
         theme::TEXT()
     } else {
@@ -1226,8 +1235,12 @@ fn top_cell_web_state_h(
     let cell = match icon {
         crate::icons::WebIcon::Search => cell,
         crate::icons::WebIcon::Clock => cell.border_l(1, c(theme::BORDER())),
+        crate::icons::WebIcon::MinimapList | crate::icons::WebIcon::PanelRight => {
+            cell.border_l(1, c(theme::BORDER()))
+        }
         _ => cell.border_r(1, c(theme::BORDER())),
     };
+    let cell = if disabled && !active { cell.opacity(0.45) } else { cell };
     let (_, resp) = cell
         .bg(c(if active { theme::SELECTED() } else { theme::PANEL() }))
         .hover(|s| {
@@ -2284,14 +2297,21 @@ fn file_viewer(shell: &mut Shell, ui: &mut Ui<'_>, path: &str, panel_w: i32) {
 /// desktop top bar and the mobile drawer (AppShell sidebarContent).
 pub fn sidebar_header(shell: &mut Shell, ui: &mut Ui<'_>, w: i32, bar_h: i32) {
     ui.row().w(w.max(0)).h(bar_h).items_center().bg(c(theme::PANEL()))
+        .border_r(1, c(theme::BORDER()))
         .border_b(1, c(theme::BORDER())).children(|ui| {
         ui.row().ml(7).px(4).layout_priority(5.0).items_center().children(|ui| {
-            ui.text("Pi Web").truncate().text_size(15).font_bold().mono();
+            // .sidebar-brand: mono 15/700, letter-spacing -0.01em (-0.15px).
+            ui.text("Pi Web").truncate().text_size(15).font_bold().mono().letter_spacing(-0.15);
         });
         ui.spacer();
         let cell = if bar_h > 36 { 44 } else { 36 };
-        let (new_label, new_w) = if w < 208 { ("", cell) } else { ("新建", 66) };
-        if top_cell_web_h(ui, new_label, crate::icons::WebIcon::Plus, false, new_w, 12.0, bar_h) {
+        // Web: x120 w68 (border-box) at 1280.
+        let (new_label, new_w) = if w < 208 { ("", cell) } else { ("新建", 68) };
+        // No project: the New button is disabled, tooltip "选择项目…"
+        // (sidebar.title={newSessionCwd ? … : t("sidebar.selectProject")}).
+        if shell.no_project {
+            let _ = top_cell_web_h(ui, new_label, crate::icons::WebIcon::Plus, true, new_w, 12.0, bar_h);
+        } else if top_cell_web_h(ui, new_label, crate::icons::WebIcon::Plus, false, new_w, 12.0, bar_h) {
             shell.new_session();
             shell.sidebar_open_mobile = false;
         }
@@ -2373,7 +2393,14 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             let bar_sidebar_w = if is_mobile { 0 } else { lay.sidebar_w.max(0) };
             let actions_container_w = left_w - bar_sidebar_w - 72;
             let compact_cells = is_mobile || actions_container_w <= 879;
-            {
+            // AppShell: renderChatToolbarActions(false) returns null while
+            // !showChat (no session, no cwd), and debug needs show_chat too:
+            // the no-project bar carries no chat actions at all.
+            let show_chat = !shell.no_project;
+            // AppShell: on a phone the toolbar stays (renderChatToolbarActions
+            // only returns null for desktop when !showChat); narrow keeps
+            // Agents (disabled without a session) and More.
+            if show_chat || is_mobile {
                 // Mobile toolbar (AppShell mobileToolbar): narrow keeps
                 // Agents + More, the rest move into the More strip;
                 // 481..640 shows the whole icon row. Desktop as before.
@@ -2466,14 +2493,14 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
             ui.spacer();
             // The session title takes the bar's free space while the sidebar is
             // hidden: its row is off screen then, so this names the chat.
-            if shows_top_bar_session_title(is_mobile, shell.sidebar_open, true) {
+            if shows_top_bar_session_title(is_mobile, shell.sidebar_open, !shell.no_project) {
                 ui.text(title)
                     .text_size(12)
                     .truncate()
                     .text_color(c(theme::TEXT()));
                 ui.spacer();
             }
-            if shows_debug_button(true) && !narrow {
+            if shows_debug_button(show_chat) && !narrow {
                 if top_cell_web_h(ui, "", crate::icons::WebIcon::Debug, false, cell_outer, if is_mobile { 16.0 } else { 13.0 }, bar_h) {
                     let toggle =
                         toggle_top_panel(active_top_panel(), TopPanel::Debug, is_mobile, false, false);
@@ -2513,8 +2540,8 @@ pub fn top_bar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 && (shell.stats.is_some() || has_context);
             // Six action cells: 36 each icon-only, else their fixed
             // label widths 86+87+77+64+64+64.
-            let actions_w = if is_mobile { 0 } else if compact_cells { 216 } else { 442 };
-            let debug_w = if shows_debug_button(true) { 36 } else { 0 };
+            let actions_w = if is_mobile || !show_chat { 0 } else if compact_cells { 216 } else { 442 };
+            let debug_w = if shows_debug_button(show_chat) { 36 } else { 0 };
             // Web: stats is content-width; spacer absorbs slack. Cap only
             // guards true overflow (was .max(24) alone: at scaled widths
             // the row squeezed and context text truncated to 13%/1…).

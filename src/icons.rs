@@ -74,6 +74,8 @@ pub enum WebIcon {
     Unlock,
     // SelectorRow StarIcon (24 grid, stroke 2)
     Star,
+    /// GetStarted starter card sparkle (24 grid, stroke 1.7, two paths).
+    Sparkle,
     StarFilled,
     // ChatInput run buttons
     ArrowRight,
@@ -461,6 +463,13 @@ fn paint_scaled(p: &mut Painter<'_>, icon: WebIcon, k: f32, color: Color, sw_sca
                 p.fill_path(&path, FillRule::NonZero, color);
             }
             poly(p, k, S, color, &pts, true);
+        }
+        WebIcon::Sparkle => {
+            // GetStarted.tsx starter choice:
+            // M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z
+            // M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z
+            svg(p, k, S, color, "M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z");
+            svg(p, k, S, color, "M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z");
         }
         WebIcon::ArrowRight => {
             line(p, k, S, color, (4.0, 12.0), (20.0, 12.0));

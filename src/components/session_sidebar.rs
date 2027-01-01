@@ -486,7 +486,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
     // - bottom row(48); files = round(45% of that): at 800 -> 716*0.45
     // = 322, sessions 394 (geom divider y430).
     let bar_h = if lay.mobile { 44.0 } else { theme::TOP_BAR_H as f32 };
-    let body_h = (ui.window_size().1 - bar_h - 1.0).max(0.0);
+    // windows - topbar = 764; panel = 764 - 48 footer = 716; files 322,
+    // sessions 394 (web geom: sessions y36..430, files y430..752).
+    let body_h = (ui.window_size().1 - bar_h).max(0.0);
     let panel_h = (body_h - 48.0).max(0.0);
     // A saved share can be stale or corrupt (window shrank since the
     // drag, hand-edited cfg): sanitize before it reaches layout.
@@ -914,7 +916,51 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 }
             }
             let sessions_scroll_h = if archive_open { (sessions_h - 34.0).max(0.0) } else { sessions_h };
+            // No-project page (pi-web SessionTree emptyLabel + footer-open):
+            // the scroll shows "未找到会话" (50px, pad 16/14, 12px muted) and
+            // the footer "打开其他项目…" row right under it, no groups.
+            // No rows at all (no project or a project with no sessions):
+            // the same emptyLabel + footer as SessionTree.
+            let no_project_list = (shell.no_project || groups.is_empty()) && !searching && !archive_open;
             let (_, sessions_resp) = ui.scroll().w_fill().h(sessions_scroll_h).children_with_response(|ui| {
+                if no_project_list {
+                    let (_, msg) = ui.row().w_fill().h(50).px(14).items_center().children_with_response(|ui| {
+                        ui.text("未找到会话").text_size(12).text_color(c(theme::MUTED()));
+                    });
+                    crate::geom::record_first("sessions_empty", msg.rect());
+                    // SidebarRow spacer: 8px between the empty message and the
+                    // footer-open row (pi-web row offsets: 50 + 8 → y94).
+                    ui.column().h(8).children(|_| {});
+                    let (_, open) = ui.row().h(28).w_fill().ml(ROW_ML).mr(ROW_MR)
+                        .pl(5).pr(4).gap(3).items_center().rounded(ROW_RADIUS)
+                        .hover(|s| s.bg(c(theme::HOVER())))
+                        .children_with_response(|ui| {
+                            crate::icons::draw(ui, crate::icons::WebIcon::FolderPlus, 12.0, c(theme::DIM()));
+                            ui.text("打开其他项目…").text_size(12).text_color(c(theme::DIM()));
+                        });
+                    crate::geom::record_first("open_project", open.rect());
+                    crate::ui::ptr(ui, &open);
+                    if open.clicked() {
+                        shell.toggle_sidebar_panel("项目");
+                    }
+                    if shell.sidebar_panel == Some("项目") {
+                        let r = open.rect();
+                        shell.project_menu_anchor = (r.x, r.y, r.w, r.h);
+                    }
+                    if archived_count > 0 {
+                        let (_, archived) = ui.row().h(28).w_fill().ml(ROW_ML).mr(ROW_MR)
+                            .pl(5).pr(4).gap(3).items_center().rounded(ROW_RADIUS)
+                            .hover(|s| s.bg(c(theme::HOVER())))
+                            .children_with_response(|ui| {
+                                crate::icons::draw(ui, crate::icons::WebIcon::Archive, 12.0, c(theme::DIM()));
+                                ui.text(&format!("已归档 · {archived_count}")).text_size(12).text_color(c(theme::DIM()));
+                                ui.spacer();
+                                crate::icons::draw(ui, crate::icons::WebIcon::ChevronRight, 10.0, c(theme::DIM()));
+                            });
+                        crate::ui::ptr(ui, &archived);
+                        if archived.clicked() { shell.toggle_sidebar_panel("归档"); }
+                    }
+                } else {
                 ui.column().h(8).children(|_| {});
                 if searching {
                     // SessionSearch.tsx: count line px-3 py-2 12px muted,
@@ -1756,7 +1802,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     .rounded(ROW_RADIUS)
                     .hover(|s| s.bg(c(theme::HOVER())))
                     .children_with_response(|ui| {
-                        crate::icons::draw(ui, crate::icons::WebIcon::FolderOpen, 12.0, c(theme::DIM()));
+                        crate::icons::draw(ui, crate::icons::WebIcon::FolderPlus, 12.0, c(theme::DIM()));
                         ui.text("打开其他项目…").text_size(12).text_color(c(theme::DIM()));
                     });
                 crate::geom::record_first("open_project", open.rect()); crate::ui::ptr(ui, &open);
@@ -1793,6 +1839,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     }
                 }
                 ui.column().h(6).children(|_| {});
+                }
                 }
             });
             crate::geom::record("sessions_panel", sessions_resp.rect());
@@ -1837,11 +1884,18 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     bust_git_changes();
                 }
             }
-            let (change_rows, change_add, change_del) = git_changes(&shell.files_cwd());
-            if git_changes_pending() { ui.request_repaint(); }
+            let no_project_files = shell.no_project;
+            let (change_rows, change_add, change_del) = if no_project_files {
+                (Vec::<(String, String)>::new(), 0i64, 0i64)
+            } else {
+                let r = git_changes(&shell.files_cwd());
+                if git_changes_pending() { ui.request_repaint(); }
+                r
+            };
             let changes_count = change_rows.len();
             if changes_count == 0 { shell.changes_open = false; }
             let mut upload_key: Option<cpui::Response> = None;
+            let mut files_head_picker: Option<cpui::Response> = None;
             crate::frame_log::section("sb_sessions", __st.elapsed());
             let __ft = std::time::Instant::now();
             let (_, files_panel_resp) = ui.column().w_fill().h(files_h).children_with_response(|ui| {
@@ -1898,7 +1952,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 crate::icons::WebIcon::Search => shell.file_search_open,
                                 _ => false,
                             };
-                            let disabled = icon == crate::icons::WebIcon::Changes && changes_count == 0;
+                            let disabled = icon == crate::icons::WebIcon::Changes && changes_count == 0
+                                || no_project_files;
                             let shown = if icon == crate::icons::WebIcon::Refresh
                                 && shell.refresh_done_until.map(|t| std::time::Instant::now() < t).unwrap_or(false)
                             { crate::icons::WebIcon::Check } else { icon };
@@ -1911,18 +1966,31 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 .rounded(6)
                                 .hover(|s| s.bg(c(theme::SELECTED())));
                             if pressed { key_row = key_row.bg(c(theme::SELECTED())); }
+                            // Disabled keys: CSS opacity .6 over the panel;
+                            // blend to an opaque colour so overlapping icon
+                            // strokes do not double-darken.
+                            let icon_col = if disabled {
+                                let bg = (theme::PANEL() >> 16 & 255) as i32;
+                                let fg = (theme::DIM() >> 16 & 255) as i32;
+                                let v = ((fg * 6 + bg * 4) / 10).clamp(0, 255) as u32;
+                                cpui::Color::hex((v << 16) | (v << 8) | v)
+                            } else {
+                                cpui::Color::hex(theme::MUTED())
+                            };
                             let (_, key) = key_row.children_with_response(|ui| {
-                                crate::icons::draw(ui, shown, super::sidebar_icons::SIDEBAR_ICON_SIZE, c(if disabled { theme::BORDER() } else { theme::DIM() }));
+                                crate::icons::draw(ui, shown, super::sidebar_icons::SIDEBAR_ICON_SIZE, icon_col);
                             });
                             {
-                                let tip = match icon {
-                                    crate::icons::WebIcon::Terminal => "打开工作区终端",
-                                    crate::icons::WebIcon::Upload => "上传到项目根目录",
-                                    crate::icons::WebIcon::FolderPlus => "新建文件夹",
-                                    crate::icons::WebIcon::Refresh => "刷新文件列表",
-                                    crate::icons::WebIcon::Eye => "显示被忽略的文件",
-                                    crate::icons::WebIcon::Changes => "变更文件",
-                                    _ => "搜索文件",
+                                let tip: String = match icon {
+                                    crate::icons::WebIcon::Terminal => "打开工作区终端".to_string(),
+                                    crate::icons::WebIcon::Upload => "上传到项目根目录".to_string(),
+                                    crate::icons::WebIcon::FolderPlus => "新建文件夹".to_string(),
+                                    crate::icons::WebIcon::Refresh => "刷新文件列表".to_string(),
+                                    crate::icons::WebIcon::Eye => "显示被忽略的文件".to_string(),
+                                    crate::icons::WebIcon::Changes => {
+                                        if no_project_files { "0 个变更文件".to_string() } else { format!("{changes_count} 个变更文件") }
+                                    }
+                                    _ => "搜索文件".to_string(),
                                 };
                                 crate::ui::tooltip(ui, &key, tip);
                             }
@@ -1999,27 +2067,73 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                 // 模型/技能/设置 open the settings dialog; the sidebar
                 // keeps the file tree (pi-web), no duplicate panel lines.
                 // Folded: only the header row shows (filesCollapsed).
+                if no_project_files {
+                    // No folder: no notice, no search/changes tree below the
+                    // empty picker, no file rows (FileExplorer mounted only
+                    // when explorerCwd).
+                    shell.file_search_open = false;
+                    shell.file_search.clear();
+                    shell.changes_open = false;
+                }
                 if !shell.files_collapsed || shell.files_fold_start.is_some() {
                     // Path box (project-picker is-row): h26, px10, border,
                     // radius 7, bg hover, 11px mono muted; head pad 2/14/2/15.
+                    // No project: the empty picker says "选择项目…", accent
+                    // 40% border, accent 6% background, text-dim mono
+                    // (.project-picker-button.is-empty); its menu is the
+                    // project picker's (default dir / custom path).
                     let (_, fh_resp) = ui.row().w_fill().pl(15).pr(14).pt(2).pb(2).children_with_response(|ui| {
-                        ui.row()
-                            .h(26)
-                            .w_fill()
-                            .px(10)
-                            .items_center()
-                            .rounded(ROW_RADIUS)
-                            .bg(c(theme::HOVER()))
-                            .border(1, c(theme::BORDER()))
-                            .children(|ui| {
-                                ui.text(&shell.files_cwd())
+                        if no_project_files {
+                            let box_row = ui.row()
+                                .h(26)
+                                .w_fill()
+                                .px(10)
+                                .items_center()
+                                .rounded(ROW_RADIUS)
+                                .border(1, cpui::Color::hex(theme::ACCENT()).alpha(0.4))
+                                .bg(cpui::Color::hex(theme::ACCENT()).alpha(0.06))
+                                .hover(|s| s.bg(c(theme::HOVER())));
+                            let (_, p_resp) = box_row.children_with_response(|ui| {
+                                ui.text("选择项目…")
                                     .text_size(11)
                                     .mono()
                                     .truncate()
-                                    .text_color(c(theme::MUTED()));
+                                    .text_color(c(theme::DIM()));
                             });
+                            crate::ui::ptr(ui, &p_resp);
+                            if p_resp.clicked() {
+                                shell.toggle_sidebar_panel("项目");
+                            }
+                            files_head_picker = Some(p_resp);
+                        } else {
+                            let (_, p_resp) = ui.row()
+                                .h(26)
+                                .w_fill()
+                                .px(10)
+                                .items_center()
+                                .rounded(ROW_RADIUS)
+                                .bg(c(theme::HOVER()))
+                                .border(1, c(theme::BORDER()))
+                                .children_with_response(|ui| {
+                                    ui.text(&shell.files_cwd())
+                                        .text_size(11)
+                                        .mono()
+                                        .truncate()
+                                        .text_color(c(theme::MUTED()));
+                                });
+                            crate::ui::ptr(ui, &p_resp);
+                            if p_resp.clicked() {
+                                shell.toggle_sidebar_panel("项目");
+                            }
+                            files_head_picker = Some(p_resp);
+                        }
                     });
                     crate::geom::record("files_head", fh_resp.rect());
+                    if shell.sidebar_panel == Some("项目") {
+                        if let Some(r) = files_head_picker.as_ref().map(|r| r.rect()) {
+                            shell.project_menu_anchor = (r.x, r.y, r.w, r.h);
+                        }
+                    }
                     // Search field (FileExplorer fileSearchOpen): padding
                     // 2px 8px 6px, input 6px 24px radius 8 mono 11,
                     // placeholder 搜索文件…, clear ×, Escape closes.
@@ -2050,6 +2164,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // the web scroll viewport reaches the panel bottom
                     // and clips the next row mid-height.
                     let scroll_h = (files_h - 59.0 - if shell.file_search_open { 34.0 } else { 0.0 } - if shell.file_notice.is_empty() { 0.0 } else { 24.0 }).max(0.0);
+                    if no_project_files {
+                        // No explorer mounted without a folder: only the head
+                        // (picker) shows; the rest of the panel is empty.
+                        return;
+                    }
                     ui.scroll().w_fill().h(scroll_h).children(|ui| {
                         // sidebar.css: .sidebar-files-scroll padding-top 2;
                         // FileExplorer outer div padding 2px 4px, inner
@@ -2152,7 +2271,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             }
                             flat
                         }
-                        let flat = flat_cached(shell);
+                        let flat = if no_project_files { Vec::new() } else { flat_cached(shell) };
                         fn walk(shell: &crate::app::Shell, dir: &str, depth: i32, out: &mut Vec<(String,bool,String,i32)>) {
                             let mut es: Vec<(String,bool)> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.file_type().map(|t| t.is_dir()).unwrap_or(false))).collect()).unwrap_or_default();
                             es.retain(|(n, _)| n != ".git" && n != ".DS_Store" && (shell.show_ignored || !is_hidden_entry(n)));
@@ -2160,7 +2279,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             if es.is_empty() && depth > 0 { out.push(("empty".into(), false, format!("{dir}/__empty"), depth)); }
                             for (n,d) in es { let full=format!("{dir}/{n}"); out.push((n.clone(),d,full.clone(),depth)); if d && shell.expanded_dirs.contains(&full) { walk(shell,&full,depth+1,out); } }
                         }
-                        if !shell.changes_open && !searching {
+                        if !shell.changes_open && !searching && !no_project_files {
                             // New-folder inline row at the tree top
                             // (NewFolderRow + InlineNameInput): Enter or
                             // blur submits a trimmed non-empty name,
@@ -2351,31 +2470,39 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
             crate::frame_log::section("sb_files", __ft.elapsed());
             crate::geom::record("files_panel", files_panel_resp.rect());
 
-            // Bottom row (AppShell): padding 8, three flex-1 keys h32
-            // radius 9, icon 14 + label 12 muted.
-            ui.separator();
-            ui.row().h(47).w_fill().p(8).gap(4).col_weights(&[1.0, 1.0, 1.0]).children(|ui| {
+            // Bottom row (AppShell): padding 8, height 48, three flex-1
+            // keys h32 radius 9, icon 14 + label 12 muted (no top border;
+            // web footer buttons start at y760 = 752 + 8).
+            ui.row().h(48).w_fill().p(8).gap(4).col_weights(&[1.0, 1.0, 1.0]).children(|ui| {
                 for (label, icon, panel) in [
                     ("模型", crate::icons::WebIcon::Models, "模型"),
                     ("技能", crate::icons::WebIcon::Skills, "技能"),
                     ("设置", crate::icons::WebIcon::Settings, "设置"),
                 ] {
-                    let (_, key) = ui
+                    // Sections that need a project (settings-navigation
+                    // PROJECT_SECTIONS skills) are disabled on the
+                    // no-project page: opacity 0.35, tooltip
+                    // "打开项目后才能配置此项" (settings.projectRequired).
+                    let disabled = shell.no_project && panel == "技能";
+                    let row = ui
                         .row()
                         .h(32)
                         .w_fill()
                         .gap(6)
                         .items_center()
                         .justify_center()
-                        .rounded(9)
-                        .hover(|s| s.bg(c(theme::HOVER())))
-                        .children_with_response(|ui| {
-                            crate::icons::draw(ui, icon, 14.0, c(theme::MUTED()));
-                            ui.text(label).text_size(12).text_color(c(theme::MUTED()));
-                        });
-                    crate::ui::tooltip(ui, &key, label);
-                    crate::ui::ptr(ui, &key); if key.clicked() {
-                        shell.toggle_sidebar_panel(panel);
+                        .rounded(9);
+                    let row = if disabled { row.opacity(0.35) } else { row.hover(|s| s.bg(c(theme::HOVER()))) };
+                    let (_, key) = row.children_with_response(|ui| {
+                        crate::icons::draw(ui, icon, 14.0, c(theme::MUTED()));
+                        ui.text(label).text_size(12).text_color(c(theme::MUTED()));
+                    });
+                    crate::ui::tooltip(ui, &key, if disabled { "打开项目后才能配置此项" } else { label });
+                    if !disabled {
+                        crate::ui::ptr(ui, &key);
+                        if key.clicked() {
+                            shell.toggle_sidebar_panel(panel);
+                        }
                     }
                 }
             });

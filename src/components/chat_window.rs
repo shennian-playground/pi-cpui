@@ -1853,9 +1853,150 @@ fn hero_project_panel(shell: &mut Shell, ui: &mut Ui<'_>, origin: (i32, i32)) {
     }
 }
 
+/// pi-web GetStarted project step on the no-project page: the three
+/// choices (GetStarted.tsx `ProjectChoices`): starter project, today's
+/// empty folder, open folder. Cards 3 columns gap 10, padding 14, radius
+/// 12, border; icon box 38x38 radius 10, accent glyph; name 14/600,
+/// hint 12 muted, path 11 dim mono. Returns the clicked choice.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum GetStartedChoice {
+    Starter,
+    Empty,
+    OpenFolder,
+}
+
+pub fn get_started_project_page(shell: &mut Shell, ui: &mut Ui<'_>, width: i32, mobile: bool) -> Option<GetStartedChoice> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let offset_min: i64 = std::env::var("PI_CPUI_TZ_OFFSET_MIN")
+        .ok().and_then(|v| v.parse().ok()).unwrap_or(480);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64).unwrap_or(0);
+    let empty_path_full = crate::lib::default_cwd::default_cwd_path(&home, now, offset_min * 60);
+    let empty_tilde = format!("~/pi-cwd/{}", empty_path_full.rsplit('/').next().unwrap_or(""));
+    let starter_tilde = "~/pi-cwd/starter".to_string();
+    let mut picked: Option<GetStartedChoice> = None;
+    let _ = shell;
+    // .project-onboarding-page: center in the chat area, padding 24 52 24 16
+    // (16 on phones); .get-started max-width 820 centered.
+    ui.column().w_fill().h_fill().justify_center().items_center()
+        .pl(16).pr(if mobile { 16 } else { 52 })
+        .children(|ui| {
+        ui.column().w(width).gap(0).children(|ui| {
+            ui.text("开始使用").text_size(18).font_semibold().line_height(27.0)
+                .text_color(c(theme::TEXT()));
+            ui.column().h(16).children(|_| {});
+            ui.text("选择项目").text_size(14).font_semibold().line_height(21.0)
+                .text_color(c(theme::TEXT()));
+            ui.column().h(10).children(|_| {});
+            if width <= 420 {
+                // @container (max-width: 420px): one column, row cards
+                // (icon left, text right), gap 10, option padding 14,
+                // option flex-direction row gap 12.
+                let (_, col_resp) = ui.column().w(width).gap(10).children_with_response(|ui| {
+                    for (label, hint, path, icon, choice) in [
+                        ("新手项目", "带你上手 Pi Web", Some(starter_tilde.as_str()), crate::icons::WebIcon::Sparkle, GetStartedChoice::Starter),
+                        ("空项目", "新的空文件夹", Some(empty_tilde.as_str()), crate::icons::WebIcon::FolderPlus, GetStartedChoice::Empty),
+                        ("打开文件夹…", "在已有的文件夹里工作", None, crate::icons::WebIcon::Folder, GetStartedChoice::OpenFolder),
+                    ] {
+                        if get_started_card(ui, width, label, hint, path, icon, true) {
+                            picked = Some(choice);
+                        }
+                    }
+                });
+                crate::geom::record("get_started_grid", col_resp.rect());
+            } else {
+                let card_w = ((width - 20) / 3).max(0);
+                let (_, row_resp) = ui.row().w(width).gap(10).items_start().col_weights(&[1.0, 1.0, 1.0]).children_with_response(|ui| {
+                    for (label, hint, path, icon, choice) in [
+                        ("新手项目", "带你上手 Pi Web", Some(starter_tilde.as_str()), crate::icons::WebIcon::Sparkle, GetStartedChoice::Starter),
+                        ("空项目", "新的空文件夹", Some(empty_tilde.as_str()), crate::icons::WebIcon::FolderPlus, GetStartedChoice::Empty),
+                        ("打开文件夹…", "在已有的文件夹里工作", None, crate::icons::WebIcon::Folder, GetStartedChoice::OpenFolder),
+                    ] {
+                        if get_started_card(ui, 0, label, hint, path, icon, false) {
+                            picked = Some(choice);
+                        }
+                    }
+                });
+                crate::geom::record("get_started_grid", row_resp.rect());
+            }
+        });
+    });
+    picked
+}
+
+/// One `project-onboarding-option` card. `column` = desktop column layout
+/// (icon above text), else phone row layout. Returns true when clicked.
+fn get_started_card(
+    ui: &mut Ui<'_>,
+    card_w: i32,
+    label: &str,
+    hint: &str,
+    path: Option<&str>,
+    icon: crate::icons::WebIcon,
+    phone_row: bool,
+) -> bool {
+    let card = ui.column().p(15).rounded(12)
+        .border(1, c(theme::BORDER()))
+        .bg(c(theme::PANEL()))
+        .hover(|s| s.border(1, cpui::Color::hex(theme::ACCENT()).alpha(0.45)));
+    let card = if card_w > 0 { card.w(card_w) } else { card.w_fill() };
+    // Option border-box height: web 140.97 = pad 14*2 + border 2 + icon 38
+    // + gap 14 + text rows 59. CPUI's border sits inside without adding
+    // layout height, so pad 15 keeps content at the same offset and adds
+    // the 2px back.
+    let card = if phone_row { card } else { card.h(140) };
+    let draw_parts = |ui: &mut Ui<'_>| {
+        // Plain children: a nested responding container would swallow the
+        // card's click (children_with_response gives it to the inner control).
+        let icon_box = ui.column().w(38).h(38).items_center().justify_center()
+            .rounded(10).border(1, c(theme::BORDER())).bg(c(theme::BG()));
+        icon_box.children(|ui| {
+            if icon == crate::icons::WebIcon::Sparkle {
+                crate::icons::draw_sw(ui, icon, 20.0, c(theme::ACCENT()), 1.7);
+            } else {
+                crate::icons::draw(ui, icon, 20.0, c(theme::ACCENT()));
+            }
+        });
+        ui.column().w_fill().gap(4).children(|ui| {
+            ui.text(label).text_size(14).font_semibold().line_height(18.2)
+                .text_color(c(theme::TEXT()));
+            ui.text(hint).text_size(12).line_height(17.4)
+                .text_color(c(theme::MUTED()));
+            if let Some(path) = path {
+                ui.text(path).text_size(11).mono().line_height(15.4)
+                    .text_color(c(theme::DIM()));
+            }
+        });
+    };
+    let (_, resp) = card.children_with_response(|ui| {
+        if phone_row {
+            ui.row().w_fill().gap(12).items_start().children(draw_parts);
+        } else {
+            ui.column().w_fill().gap(14).items_start().children(draw_parts);
+        }
+    });
+    crate::ui::ptr(ui, &resp);
+    resp.clicked()
+}
+
 pub fn chat(shell: &mut Shell, ui: &mut Ui<'_>) {
     let __t0 = std::time::Instant::now();
     let lay = layout(ui, shell);
+    // No-project page (AppShell showPlaceholder && !activeCwd): GetStarted
+    // project step fills the chat area; no hero/composer.
+    if shell.no_project {
+        let chat_w = lay.width as i32 - lay.sidebar_w;
+        let inner = (chat_w - if lay.mobile { 32 } else { 68 }).min(820).max(280);
+        let choice = get_started_project_page(shell, ui, inner, lay.mobile);
+        match choice {
+            Some(GetStartedChoice::Starter) => shell.open_starter_project(),
+            Some(GetStartedChoice::Empty) => shell.open_default_project_dir(),
+            Some(GetStartedChoice::OpenFolder) => shell.open_dir_picker(),
+            None => {}
+        }
+        return;
+    }
     let messages = shell.messages.clone();
     crate::frame_log::section("chat_clone", __t0.elapsed());
     let waiting = shell.waiting();

@@ -177,3 +177,26 @@ fn enter_sends_message() {
     h.frame();
     assert!(h.shell.notice_error.is_some() || h.shell.input.contains("回车"));
 }
+
+#[test]
+fn no_project_page_cards_and_disabled_controls() {
+    let mut h = Harness::new(1280.0, 800.0);
+    h.shell.no_project = true;
+    h.frame();
+    h.frame();
+    // Open-folder card: x895..1162, y385..525 at 1280x800.
+    h.click(1029.0, 455.0);
+    assert!(h.shell.dir_picker_open, "open folder card should open the picker");
+    h.shell.dir_picker_open = false;
+    // New is disabled on the no-project page (no new session request).
+    let before = h.shell.messages.len();
+    h.click(154.0, 18.0);
+    assert_eq!(h.shell.messages.len(), before);
+    // Skills footer requires a project: disabled (sidebar_panel stays off).
+    let panel_before = h.shell.sidebar_panel;
+    h.click(130.0, 776.0);
+    assert_eq!(h.shell.sidebar_panel, panel_before, "skills must be disabled without a project");
+    // Files-head empty picker opens the project menu.
+    h.click(120.0, 473.0);
+    assert_eq!(h.shell.sidebar_panel, Some("项目"));
+}

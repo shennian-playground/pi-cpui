@@ -1147,7 +1147,7 @@ pub fn directory_picker(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>, vw
             // saveLastCustomCwd (web localStorage key).
             shell.cfg.texts.insert("pi-web:last-custom-cwd".to_string(), target.clone());
             shell.cfg.save();
-            if target != shell.files_cwd() {
+            if shell.no_project || target != shell.files_cwd() {
                 shell.open_project(&target);
             }
         }

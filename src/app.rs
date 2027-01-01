@@ -152,6 +152,16 @@ pub struct Shell {
     /// The real agent, when `PI_CPUI_AGENT` names one.
     agent: Option<PiRpcClient>,
     pub groups: Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>,
+    /// pi-web AppShell `activeCwd == null && selectedSession == null`:
+    /// no project has been picked and no session exists yet, so the chat
+    /// area shows the "Get Started" project page (and the sidebar/files
+    /// section show their no-project states). False once a project or
+    /// session is opened. Existing sessions at startup keep the project
+    /// view, so user data is never affected.
+    pub no_project: bool,
+    /// Whether the model list has answered (get_available_models), so the
+    /// empty page can show the pending model step when none is available.
+    pub models_listed: bool,
     pub pending_switch: bool,
     /// Last steering/followUp modes pushed to the running pi agent
     /// (settings.json values, rpc-manager applyQueueModes semantics).
@@ -350,6 +360,11 @@ impl Default for Shell {
         let sidebar_width = cfg.values.get("sidebar-width").map(|v| *v as f64);
         let files_share = cfg.values.get("files-share").copied();
         let sound_on = cfg.values.get("sound-enabled").map(|v| *v > 0.5).unwrap_or(true);
+        // Pure-empty page: a real agent with no sessions and no requested
+        // cwd (PI_CPUI_CWD, like web's ?cwd=). Existing sessions or an
+        // explicit cwd keep the normal project view.
+        let requested_cwd = std::env::var("PI_CPUI_CWD").ok().filter(|s| !s.is_empty());
+        let no_project = agent.is_some() && groups.is_empty() && requested_cwd.is_none();
         Self {
             selected: 2, // muse1, as in the target screenshot
             input: String::new(), drafts: std::collections::HashMap::new(),
@@ -404,6 +419,8 @@ impl Default for Shell {
             last: Instant::now(),
             agent,
             groups,
+            no_project,
+            models_listed: false,
             pending_switch: false,
             queue_modes_pushed: (String::new(), String::new()),
             model_label: String::new(),
@@ -547,6 +564,29 @@ fn spawn_agent_cwd_with(
         ..Default::default()
     };
     PiRpcClient::spawn(&binary, &options).ok()
+}
+
+/// `ensureStarterProject`: creates ~/pi-cwd/starter and writes the three
+/// sample files only when the folder is new; an existing folder is the
+/// user's and is returned untouched (lib/starter_project.rs rules).
+pub(crate) fn ensure_starter_dir(home: &str) -> String {
+    use crate::lib::starter_project::{ensure_starter_project, StarterFolder};
+    ensure_starter_project(
+        home,
+        |parent| std::fs::create_dir_all(parent).map_err(|e| e.to_string()),
+        |dir| match std::fs::create_dir(dir) {
+            Ok(()) => Ok(StarterFolder::Created),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(StarterFolder::AlreadyThere),
+            Err(e) => Err(e.to_string()),
+        },
+        |path, content| {
+            std::fs::OpenOptions::new()
+                .write(true).create_new(true).open(path)
+                .and_then(|mut f| std::io::Write::write_all(&mut f, content.as_bytes()))
+                .map_err(|e| e.to_string())
+        },
+    )
+    .unwrap_or_else(|_| crate::lib::starter_project::starter_project_path(home))
 }
 
 /// Conversation rows as the view's messages (tool cards keep the
@@ -814,10 +854,22 @@ impl Shell {
             .map(|d| d.as_secs() as i64).unwrap_or(0);
         let dir = crate::lib::default_cwd::default_cwd_path(&home, now, offset_min * 60);
         let _ = std::fs::create_dir_all(&dir);
-        if dir != self.files_cwd() { self.open_project(&dir); }
+        if self.no_project || dir != self.files_cwd() {
+            self.open_project(&dir);
+        }
+    }
+
+    /// `sidebar.openStarterProject`: ensure ~/pi-cwd/starter (write the three
+    /// sample files only when the folder is new; an existing folder is the
+    /// user's and opens untouched) and start there.
+    pub fn open_starter_project(&mut self) {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let dir = ensure_starter_dir(&home);
+        self.open_project(&dir);
     }
 
     pub fn open_project(&mut self, cwd: &str) {
+        self.no_project = false;
         self.change_file_workspace(cwd);
         self.cwd = cwd.to_string();
         self.missing_cwd = if !cwd.is_empty() && !std::path::Path::new(cwd).exists() {
@@ -1112,6 +1164,7 @@ impl Shell {
 
     pub fn select_session(&mut self, path: &str) {
         crate::lib::running_poll::clear_unread(path);
+        self.no_project = false;
         // draftKey swap (ChatInput): save the outgoing draft under its
         // session, restore the incoming session's draft.
         if self.selected_path != path {
@@ -1334,6 +1387,9 @@ impl Shell {
     }
 
     pub fn new_session(&mut self) {
+        if self.no_project {
+            return;
+        }
         self.stop();
         if let Some(agent) = &self.agent {
             let _ = agent.send_command("new_session", "");
@@ -1496,6 +1552,7 @@ impl Shell {
                         self.slash_loading = false;
                     }
                     if line.contains("\"command\":\"get_available_models\"") {
+                        self.models_listed = true;
                         self.models = crate::lib::pi_rpc_events::models_from_response(line);
                         self.model_inputs = crate::lib::pi_rpc_events::model_inputs_from_response(line);
                         if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
@@ -3021,6 +3078,29 @@ pub fn split_file_link_target(path: &str) -> (String, Option<(usize, usize)>) {
         }
     }
     (path.to_string(), None)
+}
+
+#[cfg(test)]
+mod starter_dir_tests {
+    use super::ensure_starter_dir;
+
+    #[test]
+    fn starter_dir_writes_files_only_when_new() {
+        let root = std::env::temp_dir().join(format!("pi-cpui-starter-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let home = root.to_string_lossy().to_string();
+        let dir = ensure_starter_dir(&home);
+        assert_eq!(dir, format!("{home}/pi-cwd/starter"));
+        for name in ["AGENTS.md", "sales.csv", "notes.md"] {
+            assert!(std::path::Path::new(&format!("{dir}/{name}")).exists(), "{name}");
+        }
+        // Existing folder: edits are the user's and must stay untouched.
+        std::fs::write(format!("{dir}/notes.md"), "mine").unwrap();
+        let again = ensure_starter_dir(&home);
+        assert_eq!(again, dir);
+        assert_eq!(std::fs::read_to_string(format!("{dir}/notes.md")).unwrap(), "mine");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 #[cfg(test)]

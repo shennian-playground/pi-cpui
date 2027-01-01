@@ -317,16 +317,20 @@ impl Default for Shell {
         // the incremental file_stats cache in the background so opening
         // any session never pays a first-build scan.
         {
-            let paths: Vec<String> = groups.iter()
-                .flat_map(|(_, rows)| rows.iter().map(|r| r.path.clone()))
+            let mut rows: Vec<(i64, String)> = groups.iter()
+                .flat_map(|(_, rows)| rows.iter().map(|r| (r.modified_ms as i64, r.path.clone())))
                 .collect();
+            rows.sort_by_key(|(modified, _)| *modified);
+            let paths: Vec<String> = rows.into_iter().map(|(_, p)| p).collect();
             std::thread::spawn(move || {
-                // Parse each listed session once into the shared index (stats,
-                // turns, active time, sections, MCP state, tool pin, branch
-                // rows) and the incremental file stats, so switching sessions
-                // reads from warm caches instead of paying a cold scan.
+                // Warm the incremental file stats for every session (tiny), and
+                // the unified session index for the newest 12 only (the LRU
+                // holds 16; older ones would evict the recent ones). Oldest
+                // first so the newest stay in cache.
                 for path in &paths {
                     let _ = crate::lib::pi_rpc_events::file_stats(path);
+                }
+                for path in paths.iter().rev().take(12).rev() {
                     crate::lib::session_index::prewarm(path);
                 }
             });

@@ -16,6 +16,8 @@ fn sidebar_scroll_frame_time() {
     }
     times.sort();
     eprintln!("scroll frame median={:?} p90={:?} max={:?}", times[15], times[27], times[29]);
+    // Budget gate (winc-style p95 budget; sidebar measured ~1ms): p95 <= 3ms.
+    assert_budget("sidebar p95", times[times.len() * 95 / 100], 3.0);
 }
 
 #[test]
@@ -37,6 +39,18 @@ fn chat_scroll_frame_time() {
     }
     times.sort();
     eprintln!("chat scroll frame median={:?} p90={:?} max={:?}", times[times.len()/2], times[times.len()*9/10], times[times.len()-1]);
+    // Budget gate (winc-style: scroll p95 2ms for plain text, markdown is
+    // heavier): measured ~4ms p95 here → budget 8ms, overridable for CI noise.
+    assert_budget("chat p95", times[times.len() * 95 / 100], 8.0);
+}
+
+/// Frame time budget check; `PI_CPUI_PERF_NO_GATE=1` skips it (very slow CI).
+fn assert_budget(name: &str, took: std::time::Duration, budget_ms: f64) {
+    if std::env::var("PI_CPUI_PERF_NO_GATE").is_ok() {
+        return;
+    }
+    let ms = took.as_secs_f64() * 1000.0;
+    assert!(ms <= budget_ms, "{} {:.2}ms exceeds budget {:.1}ms", name, ms, budget_ms);
 }
 #[test]
 fn open_session_cost() {

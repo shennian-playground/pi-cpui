@@ -9,8 +9,14 @@ use crate::lib::panel_layout::layout;
 use crate::lib::lib_i18n_messages_en::message;
 use crate::lib::session_tree::{row_height, SidebarLayout, SidebarRowKind, GROUP_VISIBLE_LIMIT};
 
+
 thread_local! {
     static HOVERED_ROW: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    // Hover prefetch (pi-web HOVER_PREFETCH_MS = 100): a row hovered this long
+    // is read ahead in the background, so switching to it finds the session
+    // index warm; moving across rows reads none.
+    static HOVER_PREFETCH: std::cell::RefCell<(String, Option<std::time::Instant>, String)> =
+        const { std::cell::RefCell::new((String::new(), None, String::new())) };
     static HOVERED_FILE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
@@ -1157,6 +1163,39 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         crate::ui::tooltip(ui, &response, &row.title);
                         if response.hovered() && !row.path.is_empty() {
                             HOVERED_ROW.with(|h| *h.borrow_mut() = row.path.clone());
+                            // handlePrefetchFamily: a press reads now, a hover
+                            // waits HOVER_PREFETCH_MS; the open session is
+                            // already warm and skipped.
+                            let is_open = shell.selected_path == row.path;
+                            let plan_hover = prefetch_plan(is_open, false);
+                            let plan_press = prefetch_plan(is_open, response.pressed());
+                            let spawn = HOVER_PREFETCH.with(|p| {
+                                let mut p = p.borrow_mut();
+                                if plan_press == PrefetchPlan::Immediate {
+                                    if p.2 == row.path { return None; }
+                                    p.2 = row.path.clone();
+                                    return Some(row.path.clone());
+                                }
+                                if plan_hover == PrefetchPlan::Skip {
+                                    return None;
+                                }
+                                if p.0 != row.path {
+                                    *p = (row.path.clone(), Some(std::time::Instant::now()), std::mem::take(&mut p.2));
+                                    return None;
+                                }
+                                let waited = p.1.map(|t| t.elapsed().as_millis() as u64 >= HOVER_PREFETCH_MS).unwrap_or(false);
+                                if waited && p.2 != row.path {
+                                    p.2 = row.path.clone();
+                                    return Some(row.path.clone());
+                                }
+                                None
+                            });
+                            if let Some(path) = spawn {
+                                std::thread::spawn(move || {
+                                    let _ = crate::lib::pi_rpc_events::file_stats(&path);
+                                    crate::lib::session_index::prewarm(&path);
+                                });
+                            }
                         } else if HOVERED_ROW.with(|h| *h.borrow() == row.path) {
                             // Pointer left this row (or the sidebar):
                             // clear so actions do not linger.

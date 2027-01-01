@@ -16,6 +16,6 @@ settings 复核（2026-12-31 二审）：默认展开思考（app.rs:1147 set_th
 
 **已补齐（2026-12-31 三审）**：会话行菜单（置顶/重命名/分叉/已读未读/归档/插入对话/复制 ID/删除）与 fork_session_branch（5d23882）；项目分组菜单重置名/文件管理器（d4c3e83）；composer 会话引用 chip（d4c3e83）；QueuedMessageRow 面板（8fae1f7）；Recall queue（8948eca）；Retry banner（2402e49）；图片输入警告（da5aac5）；MissingCwdBanner（3baa82a）；ModelErrorBanner（6112837）；transcript notices 4 类（3c6ea72）；turn anchors 全规则；session_tool_selection pin；stopReason/errorMessage 渲染；queue modes RPC 推送；GetStarted 空页（7e78bd2）。
 
-**仍缺**：语言选择（i18n，用户定以后做）、后台推送（无原生等价）、MCP 会话连接状态（需 pi 侧结构化来源）、hero 版本号硬编码（web 显示 v0.26.1，cpui v0.25.0）。
+**已补（2026-12-31 四审）**：后台推送→桌面通知（notify-send，8f9f426）；hero 版本号读真实 pi-web/pi 包版本 + npm latest 更新链接（8f9f426）；MCP 会话连接状态从会话系统提示词 codemode 段推导（bd6deb0）；markdown：真实字形宽度（Ui::measure_text）、flowchart 边标签、class/er 关系框线（dc0cb3d）；中文假斜体角度改 Chromium 0.25 剪切（14.036°）；i18n 语言切换（cpui 全局文本过滤器 + zh-CN 反向字典含模板匹配，6 语言，持久化，5aad401）。
 
 **性能（2026-12-31，大 session 108MB 审计）**：修了 5 处全文件读：①select_session 的 attach_transcript_notices（notices 全关跳过 + 缓存）②read_session_tool_selection_file（反向 memchr 扫描 + 增量缓存，425→48ms 冷/19µs 命中）③session_active_ms_and_title（增量 + serde_json，826→265ms 冷/19µs 命中）④count_file_user_turns（增量，原先每帧重读整文件）⑤sidebar search_hits（1MiB 流式分块 + ASCII 小写缓冲，不再整文件 read_to_string+lowercase）。⑥session_stats_from_file（增量 + serde_json：108MB 冷 263ms / 命中 16µs）⑦system_sections_from_session_file（增量 + serde_json：冷 86ms / 23µs）⑧branch_tree_rows（原先 19MB 文件跑 60s+ 不结束——通用树 walk 每步克隆整棵子树 O(n²)；改扁平 parent/children/label 状态 + 增量解析 + 迭代 DFS：108MB 冷 573ms / 命中 29µs，并加单测对比旧 tree walk 输出）。

@@ -92,10 +92,36 @@ fn cache() -> &'static Mutex<Cache> {
     })
 }
 
+/// One lock per path: a background prefetch and a foreground read of the same
+/// large session must not parse it twice concurrently (the index is taken out
+/// of the cache while parsing). The second caller waits, then finds the cache
+/// warm and only scans appended bytes.
+fn path_lock(path: &str) -> std::sync::Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>> = OnceLock::new();
+    let mut map = LOCKS.get_or_init(|| Mutex::new(HashMap::new()))
+        .lock().unwrap_or_else(|e| e.into_inner());
+    if map.len() > 128 {
+        map.retain(|_, v| std::sync::Arc::strong_count(v) > 1);
+    }
+    map.entry(path.to_string())
+        .or_insert_with(|| std::sync::Arc::new(Mutex::new(())))
+        .clone()
+}
+
+/// Whether `path` already has an index entry in the cache (cheap check, no
+/// parsing): callers use it to decide between a fast synchronous read and a
+/// background prewarm (session click must not block on a cold 100MB parse).
+pub fn is_cached(path: &str) -> bool {
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    cache().lock().ok().is_some_and(|c| c.map.get(path).is_some_and(|e| e.index.consumed <= len))
+}
+
 /// Take the index for `path` out of the cache (so parsing happens outside the
 /// lock), update it with any appended bytes, then hand it to `f` and put it
 /// back with LRU bookkeeping.
 fn with_index<R>(path: &str, f: impl FnOnce(&Index) -> R) -> R {
+    let _serial = path_lock(path);
+    let _guard = _serial.lock().unwrap_or_else(|e| e.into_inner());
     let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let taken = cache()
         .lock()
@@ -478,11 +504,32 @@ pub fn session_stats(path: &str) -> Option<crate::components::app_shell::Session
     }))
 }
 
+/// Raw usage totals (input, output, cacheRead, cost) — `file_stats`'s shape,
+/// computed by the same single index pass (no separate whole-file scan).
+pub fn file_totals(path: &str) -> Option<(u64, u64, u64, f64)> {
+    if std::fs::metadata(path).is_err() {
+        return None;
+    }
+    Some(with_index(path, |idx| {
+        (idx.input as u64, idx.output as u64, idx.cache_read as u64, idx.cost)
+    }))
+}
+
 pub fn user_turn_count(path: &str) -> usize {
     if std::fs::metadata(path).is_err() {
         return 0;
     }
     with_index(path, |idx| idx.user_messages as usize)
+}
+
+/// `user_turn_count` from an already-cached index without parsing (None when
+/// cold): the chat frame uses it for the minimap's earlier-turn count and must
+/// never block on a cold 100MB parse while a session is opening.
+pub fn user_turn_count_cached(path: &str) -> Option<usize> {
+    let len = std::fs::metadata(path).ok()?.len();
+    cache().lock().ok()?.map.get(path)
+        .filter(|e| e.index.consumed <= len)
+        .map(|e| e.index.user_messages as usize)
 }
 
 pub fn active_ms_and_title(path: &str) -> (f64, String) {
@@ -546,6 +593,8 @@ pub fn branch_rows(path: &str) -> Vec<bn::BranchRow> {
 
 /// Like `with_index` but lends the index mutably and puts it back.
 fn with_index_mut<R>(path: &str, f: impl FnOnce(&mut Index) -> R) -> R {
+    let _serial = path_lock(path);
+    let _guard = _serial.lock().unwrap_or_else(|e| e.into_inner());
     let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let taken = cache()
         .lock()
@@ -711,6 +760,27 @@ mod tests {
         }
         assert!(cached_entries() <= MAX_ENTRIES, "{}", cached_entries());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cached_queries_never_parse_cold() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!(
+            "pi-cpui-idx-cold-{}-{}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(),
+        ));
+        let line = "{\"type\":\"message\",\"id\":\"u1\",\"parentId\":null,\"timestamp\":\"2026-01-01T00:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n";
+        std::fs::write(&path, format!("{line}{line}")).unwrap();
+        let p = path.to_string_lossy().to_string();
+        assert!(!is_cached(&p));
+        assert_eq!(user_turn_count_cached(&p), None);
+        prewarm(&p);
+        assert!(is_cached(&p));
+        assert_eq!(user_turn_count_cached(&p), Some(2));
+        assert_eq!(file_totals(&p), Some((0, 0, 0, 0.0)));
+        assert_eq!(user_turn_count_cached(&p), Some(2));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

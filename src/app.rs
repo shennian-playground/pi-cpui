@@ -300,11 +300,37 @@ pub struct Shell {
     pub group_expansion: std::collections::HashMap<String, bool>,
     last_scan: Instant,
     scan_rx: Option<std::sync::mpsc::Receiver<Vec<(String, Vec<crate::lib::session_list_scanner::SessionListRow>)>>>,
+    /// Background metadata for a freshly selected session: (path, receiver of
+    /// (tool pin, usage totals)). A cold 100MB index build used to run on the
+    /// UI thread inside select_session (~0.8s+ hitch); the transcript tail is
+    /// shown immediately and the pin/stats land when this thread finishes.
+    session_meta_rx: Option<(String, std::sync::mpsc::Receiver<(Option<Vec<String>>, Option<(u64, u64, u64, f64)>)>)>,
+    /// Background transcript-notices build for the selected session (when
+    /// notices are enabled and the cache misses): (path, mtime, len, receiver).
+    session_notices_rx: Option<(String, Option<std::time::SystemTime>, u64, std::sync::mpsc::Receiver<Option<std::collections::HashMap<String, Vec<crate::lib::transcript_notices::TranscriptNotice>>>>)>,
     /// autoNameStatus: idle/naming/success/error + when it settles.
     pub auto_name_status: String,
     auto_name_rx: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     auto_name_until: Option<std::time::Instant>,
     conversation: ConversationState,
+}
+
+thread_local! {
+    /// Selected session's transcript notices by (path, mtime, len), computed
+    /// off the UI thread when notices are enabled.
+    static NOTICES_CACHE: std::cell::RefCell<Option<((String, Option<std::time::SystemTime>, u64), std::collections::HashMap<String, Vec<crate::lib::transcript_notices::TranscriptNotice>>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn apply_notices(
+    messages: &mut Vec<Message>,
+    map: &std::collections::HashMap<String, Vec<crate::lib::transcript_notices::TranscriptNotice>>,
+) {
+    for message in messages.iter_mut() {
+        if let Some(list) = map.get(&message.entry_id) {
+            message.notices = list.clone();
+        }
+    }
 }
 
 impl Default for Shell {
@@ -329,9 +355,11 @@ impl Default for Shell {
             Vec::new()
         };
         crate::frame_log::startup("scan_sessions", __st.elapsed());
-        // pi-web computes stats server-side off the open path; prewarm
-        // the incremental file_stats cache in the background so opening
-        // any session never pays a first-build scan.
+        // pi-web keeps a bounded server-side session cache; prewarm the
+        // newest few sessions in the background only (the unified index is a
+        // full parse now; scanning every session at startup would burn CPU for
+        // hundreds of MB). Older rows are warmed on hover/press, and a click
+        // on a cold one loads its metadata asynchronously (never blocks UI).
         {
             let mut rows: Vec<(i64, String)> = groups.iter()
                 .flat_map(|(_, rows)| rows.iter().map(|r| (r.modified_ms as i64, r.path.clone())))
@@ -339,14 +367,7 @@ impl Default for Shell {
             rows.sort_by_key(|(modified, _)| *modified);
             let paths: Vec<String> = rows.into_iter().map(|(_, p)| p).collect();
             std::thread::spawn(move || {
-                // Warm the incremental file stats for every session (tiny), and
-                // the unified session index for the newest 12 only (the LRU
-                // holds 16; older ones would evict the recent ones). Oldest
-                // first so the newest stay in cache.
-                for path in &paths {
-                    let _ = crate::lib::pi_rpc_events::file_stats(path);
-                }
-                for path in paths.iter().rev().take(12).rev() {
+                for path in paths.iter().rev().take(8).rev() {
                     crate::lib::session_index::prewarm(path);
                 }
             });
@@ -535,6 +556,8 @@ impl Default for Shell {
             },
             last_scan: Instant::now(),
             scan_rx: None,
+            session_meta_rx: None,
+            session_notices_rx: None,
             auto_name_status: String::new(),
             auto_name_rx: None,
             auto_name_until: None,
@@ -799,9 +822,45 @@ impl Shell {
         self.agent.is_some()
     }
 
+    /// Apply metadata produced by the background session-index build.
+    fn apply_session_meta(&mut self, path: &str, pin: Option<Vec<String>>, stats: Option<(u64, u64, u64, f64)>) {
+        if self.selected_path != path {
+            return;
+        }
+        if let Some(pin) = pin {
+            if let Some(agent) = &self.agent {
+                let fields = format!(
+                    "\"toolNames\":[{}]",
+                    pin.iter().map(|n| crate::lib::builtin_extensions::json_string(n)).collect::<Vec<_>>().join(",")
+                );
+                let _ = agent.send_command("set_tools", &fields);
+            }
+        }
+        if let Some((input, output, cache, cost)) = stats {
+            if input + output + cache > 0 {
+                let (percent, window) = self.stats.map(|s| (s.0, s.1)).unwrap_or((0.0, 0));
+                self.stats = Some((percent, window, input, output, cache, cost));
+            }
+        }
+    }
+
+    /// Before sending a prompt to a freshly opened session, make sure its
+    /// background metadata (the session's own tool pin) has been applied so
+    /// the prompt cannot overtake the pin on the RPC pipe.
+    fn flush_session_meta_before_prompt(&mut self) {
+        if let Some((path, rx)) = self.session_meta_rx.take() {
+            if let Ok((pin, stats)) = rx.recv() {
+                self.apply_session_meta(&path, pin, stats);
+            }
+        }
+    }
+
     fn start_reply(&mut self, text: String) {
         let refs = std::mem::take(&mut self.attached_refs);
         let text = crate::lib::session_reference_target::with_session_references(&text, &refs);
+        if self.agent.is_some() {
+            self.flush_session_meta_before_prompt();
+        }
         if let Some(agent) = &self.agent {
             let fields = message_fields(&text);
             let _ = agent.send_command("prompt", &fields);
@@ -1114,6 +1173,9 @@ impl Shell {
         self.input.clear();
         let attached = std::mem::take(&mut self.attached_images);
         crate::lib::pi_rpc_events::rename_side_on_first_message(&self.selected_path.clone(), &text);
+        if self.agent.is_some() {
+            self.flush_session_meta_before_prompt();
+        }
         if let Some(agent) = &self.agent {
             let command = if self.conversation.agent_running {
                 "follow_up"
@@ -1206,9 +1268,16 @@ impl Shell {
             crate::lib::builtin_extensions::json_string(path)
         );
         let _ = agent.send_command("switch_session", &fields);
-        // Apply the session's own tool pin (agent-session-wrapper startup /
-        // navigateTreeKeepingToolSelection readSessionToolSelection).
-        if !path.is_empty() {
+        self.pending_switch = true;
+        self.scroll_tail = true;
+        self.visible_count = 50;
+        // Tool pin and usage stats live in the unified session index, a full
+        // parse of the file on a cold path (115MB ≈ 0.8s). Never do that on
+        // the UI thread while opening a session: when the index is already
+        // warm (hover/prewarm) answer at once; otherwise read it in the
+        // background and apply when it lands, keeping the selected path check
+        // so a fast switch back/forth cannot apply stale metadata.
+        if crate::lib::session_index::is_cached(path) {
             if let Some(pin) = crate::lib::pi_rpc_events::read_session_tool_selection_file(path) {
                 let fields = format!(
                     "\"toolNames\":[{}]",
@@ -1216,14 +1285,25 @@ impl Shell {
                 );
                 let _ = agent.send_command("set_tools", &fields);
             }
+            if let Some((input, output, cache, cost)) = crate::lib::pi_rpc_events::file_stats(path) {
+                if input + output + cache > 0 {
+                    let (percent, window) = self.stats.map(|s| (s.0, s.1)).unwrap_or((0.0, 0));
+                    self.stats = Some((percent, window, input, output, cache, cost));
+                }
+            }
+        } else {
+            self.stats = None;
+            let p = path.to_string();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                crate::lib::session_index::prewarm(&p);
+                let pin = crate::lib::pi_rpc_events::read_session_tool_selection_file(&p);
+                let stats = crate::lib::pi_rpc_events::file_stats(&p);
+                let _ = tx.send((pin, stats));
+            });
+            self.session_meta_rx = Some((path.to_string(), rx));
         }
-        self.pending_switch = true;
-        self.scroll_tail = true;
-        self.visible_count = 50;
-        if let Some((input, output, cache, cost)) = crate::lib::pi_rpc_events::file_stats(path) {
-            let (percent, window) = self.stats.map(|s| (s.0, s.1)).unwrap_or((0.0, 0));
-            self.stats = Some((percent, window, input, output, cache, cost));
-        }
+        // (tool pin / stats are applied below via session_meta_rx when cold)
         self.loaded_tail = 50;
         let (rows, has_more) = crate::lib::pi_rpc_events::rows_from_session_file_tail(path, self.loaded_tail);
         self.has_earlier = has_more;
@@ -1242,8 +1322,9 @@ impl Shell {
             return;
         }
         // Session files can be huge (100MB+): while every notice kind is off
-        // (the default) do not read the entries at all. When on, parse only
-        // when the file changed since the last session switch.
+        // (the default) do not read the entries at all. When on, use the
+        // current selection's cached map, else build it off the UI thread so
+        // opening a session never blocks on the full parse.
         let agent = crate::agent_dir();
         if !crate::lib::transcript_notices_server::notices_enabled(&self.cwd, &agent) {
             return;
@@ -1251,32 +1332,52 @@ impl Shell {
         let meta = std::fs::metadata(path).ok().map(|m| {
             (m.modified().ok(), m.len())
         });
-        thread_local! {
-            static CACHE: std::cell::RefCell<Option<((String, Option<std::time::SystemTime>, u64), std::collections::HashMap<String, Vec<crate::lib::transcript_notices::TranscriptNotice>>)>> =
-                const { std::cell::RefCell::new(None) };
-        }
-        let hit = CACHE.with(|c| match &*c.borrow() {
-            Some((key, map)) if key.0 == path && Some(key.1) == Some(meta.as_ref().and_then(|m| m.0)) && meta.as_ref().map(|m| m.1).unwrap_or(0) == key.2 => Some(map.clone()),
+        let mtime = meta.as_ref().and_then(|m| m.0);
+        let len = meta.as_ref().map(|m| m.1).unwrap_or(0);
+        let hit = NOTICES_CACHE.with(|c| match &*c.borrow() {
+            Some((key, map))
+                if key.0 == path && key.1 == mtime && key.2 == len => Some(map.clone()),
             _ => None,
         });
-        let map = match hit {
-            Some(map) => map,
-            None => {
-                let entries = crate::lib::transcript_notices_server::entries_from_session_file(path);
-                let Some(map) = crate::lib::transcript_notices_server::read_session_transcript_notices(
-                    &entries, &self.cwd, None, &agent,
-                ) else {
-                    return;
-                };
-                let key = (path.to_string(), meta.as_ref().and_then(|m| m.0), meta.as_ref().map(|m| m.1).unwrap_or(0));
-                CACHE.with(|c| *c.borrow_mut() = Some((key, map.clone())));
-                map
+        if let Some(map) = hit {
+            apply_notices(&mut self.messages, &map);
+            return;
+        }
+        // Already building this exact key: wait for that result.
+        if self.session_notices_rx.as_ref().is_some_and(|(p, t, l, _)| p == path && *t == mtime && *l == len) {
+            return;
+        }
+        let cwd = self.cwd.clone();
+        let path2 = path.to_string();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let entries = crate::lib::transcript_notices_server::entries_from_session_file(&path2);
+            let map = crate::lib::transcript_notices_server::read_session_transcript_notices(
+                &entries, &cwd, None, &agent,
+            );
+            let _ = tx.send(map);
+        });
+        self.session_notices_rx = Some((path.to_string(), mtime, len, rx));
+    }
+
+    /// Apply a background-computed notices map when it lands (advance_stream).
+    fn poll_session_notices(&mut self) {
+        let Some((path, mtime, len, rx)) = self.session_notices_rx.take() else { return };
+        match rx.try_recv() {
+            Ok(map) => {
+                if let Some(map) = map {
+                    NOTICES_CACHE.with(|c| {
+                        *c.borrow_mut() = Some(((path.clone(), mtime, len), map.clone()));
+                    });
+                    if self.selected_path == path {
+                        apply_notices(&mut self.messages, &map);
+                    }
+                }
             }
-        };
-        for message in &mut self.messages {
-            if let Some(list) = map.get(&message.entry_id) {
-                message.notices = list.clone();
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                self.session_notices_rx = Some((path, mtime, len, rx));
             }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
         }
     }
 
@@ -1445,6 +1546,18 @@ impl Shell {
                 let _ = tx.send(groups);
             });
         }
+        self.poll_session_notices();
+        // Apply background session metadata (tool pin / usage) for the
+        // selected session once the index build finishes.
+        if let Some((expect, rx)) = self.session_meta_rx.take() {
+            match rx.try_recv() {
+                Ok((pin, stats)) => self.apply_session_meta(&expect, pin, stats),
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    self.session_meta_rx = Some((expect, rx));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+            }
+        }
         if let Some(agent) = &self.agent {
             if self.model_label.is_empty() {
                 let _ = agent.send_command("get_state", "");
@@ -1452,11 +1565,17 @@ impl Shell {
                 let _ = agent.send_command("get_available_models", "");
                 self.model_label = "…".to_string();
             }
-            if !self.selected_path.is_empty() { let path = self.selected_path.clone();
-                if let Some((input, output, cache, cost)) = crate::lib::pi_rpc_events::file_stats(&path) {
-                    if input + output + cache > 0 {
-                        let (percent, window) = self.stats.map(|s| (s.0, s.1)).unwrap_or((0.0, 0));
-                        self.stats = Some((percent, window, input, output, cache, cost));
+            if !self.selected_path.is_empty() {
+                let path = self.selected_path.clone();
+                // Only refresh from an index already in cache: a cold path is
+                // being built by session_meta_rx in the background; parsing it
+                // on the UI thread every frame would stall the frame.
+                if crate::lib::session_index::is_cached(&path) {
+                    if let Some((input, output, cache, cost)) = crate::lib::pi_rpc_events::file_stats(&path) {
+                        if input + output + cache > 0 {
+                            let (percent, window) = self.stats.map(|s| (s.0, s.1)).unwrap_or((0.0, 0));
+                            self.stats = Some((percent, window, input, output, cache, cost));
+                        }
                     }
                 }
             }
@@ -1919,9 +2038,16 @@ impl App for Shell {
                     .filter(|m| m.role == Role::User)
                     .count();
                 let turns_before = if self.has_earlier {
-                    let total = count_file_user_turns(&self.selected_path);
-                    let loaded = loaded_before + previews.len();
-                    total.saturating_sub(loaded) + loaded_before
+                    // Never block the frame on a cold index build (the
+                    // background session_meta_rx thread warms it; the minimap
+                    // count catches up the next frame once cached).
+                    match crate::lib::session_index::user_turn_count_cached(&self.selected_path) {
+                        Some(total) => {
+                            let loaded = loaded_before + previews.len();
+                            total.saturating_sub(loaded) + loaded_before
+                        }
+                        None => loaded_before,
+                    }
                 } else {
                     loaded_before
                 };

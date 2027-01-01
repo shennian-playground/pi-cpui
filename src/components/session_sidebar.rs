@@ -1731,7 +1731,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             });
                             if let Some(path) = spawn {
                                 std::thread::spawn(move || {
-                                    let _ = crate::lib::pi_rpc_events::file_stats(&path);
+                                    // One unified index pass feeds stats, pin and
+                                    // every other view; is_cached path is cheap.
                                     crate::lib::session_index::prewarm(&path);
                                 });
                             }

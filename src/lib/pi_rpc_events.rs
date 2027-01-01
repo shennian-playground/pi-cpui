@@ -1683,89 +1683,9 @@ pub fn delete_family_member(path: &str) -> Result<(), String> {
 /// (input, output, cacheRead, cost).
 
 pub fn file_stats(path: &str) -> Option<(u64, u64, u64, f64)> {
-    use std::collections::HashMap;
-    use std::io::{Read, Seek, SeekFrom};
-    use std::sync::Mutex;
-    // Incremental: session files are append-only, so cache (scanned
-    // bytes, totals) per path in memory and persisted in agent_dir.
-    // A whole-file rescan of a 99MB session took 591ms on open.
-    type Totals = (u64, u64, u64, f64);
-    static CACHE: Mutex<Option<HashMap<String, (u64, Totals)>>> = Mutex::new(None);
-    fn cache_file() -> String {
-        format!("{}/pi-cpui-file-stats.txt", crate::agent_dir())
-    }
-    fn load_cache() -> HashMap<String, (u64, Totals)> {
-        let mut map = HashMap::new();
-        if let Ok(text) = std::fs::read_to_string(cache_file()) {
-            for line in text.lines() {
-                let f: Vec<&str> = line.split('\t').collect();
-                if f.len() == 6 {
-                    if let (Ok(bytes), Ok(i), Ok(o), Ok(c), Ok(cost)) = (
-                        f[1].parse(), f[2].parse(), f[3].parse(), f[4].parse(), f[5].parse(),
-                    ) {
-                        map.insert(f[0].to_string(), (bytes, (i, o, c, cost)));
-                    }
-                }
-            }
-        }
-        map
-    }
-    fn save_cache(map: &HashMap<String, (u64, Totals)>) {
-        let mut text = String::new();
-        for (path, (bytes, (i, o, c, cost))) in map {
-            text.push_str(&format!("{path}\t{bytes}\t{i}\t{o}\t{c}\t{cost}\n"));
-        }
-        let _ = std::fs::write(cache_file(), text);
-    }
-    let len = std::fs::metadata(path).ok()?.len();
-    let mut guard = CACHE.lock().ok()?;
-    let map = guard.get_or_insert_with(load_cache);
-    let (mut scanned, mut totals) = match map.get(path) {
-        Some(&(bytes, totals)) if bytes <= len => (bytes, totals),
-        _ => (0, (0, 0, 0, 0.0)),
-    };
-    if scanned == len {
-        return Some(totals);
-    }
-    // Scan only the appended tail; back up to the last newline so a
-    // partially-written final line is rescanned next time.
-    let mut file = std::fs::File::open(path).ok()?;
-    file.seek(SeekFrom::Start(scanned)).ok()?;
-    let mut buf = Vec::new();
-    file.read_to_end(&mut buf).ok()?;
-    let complete = match buf.iter().rposition(|&b| b == b'\n') {
-        Some(pos) => pos + 1,
-        None => 0,
-    };
-    let text = String::from_utf8_lossy(&buf[..complete]);
-    let (mut input, mut output, mut cache, mut cost) = totals;
-    for line in text.lines() {
-        if !line.contains("\"usage\"") { continue; }
-        let Ok(root) = crate::lib::global_settings_file::parse_json_value(line) else { continue };
-        let ty = match field(&root, "type") { Some(SettingsValue::String(s)) => s.as_str(), _ => "" };
-        let usage = if matches!(ty, "compaction" | "branch_summary" | "usage") {
-            field(&root, "usage")
-        } else if ty == "message" {
-            field(&root, "message").and_then(|m| {
-                let role = match field(m, "role") { Some(SettingsValue::String(s)) => s.as_str(), _ => "" };
-                if role == "assistant" || role == "toolResult" { field(m, "usage") } else { None }
-            })
-        } else { None };
-        if let Some(u) = usage {
-            let num = |k: &str| match field(u, k) { Some(SettingsValue::Number(n)) => *n, _ => 0.0 };
-            input += num("input") as u64;
-            output += num("output") as u64;
-            cache += num("cacheRead") as u64;
-            if let Some(c) = field(u, "cost") {
-                if let Some(SettingsValue::Number(n)) = field(c, "total") { cost += *n; }
-            }
-        }
-    }
-    totals = (input, output, cache, cost);
-    scanned += complete as u64;
-    map.insert(path.to_string(), (scanned, totals));
-    save_cache(map);
-    Some(totals)
+    // One incrementally parsed index feeds every derived view; the old
+    // per-path file-stats cache scanned the whole file a second time.
+    crate::lib::session_index::file_totals(path)
 }
 
 /// `get_session_stats` RPC data → the info panel's SessionStatsView.

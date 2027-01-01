@@ -329,6 +329,8 @@ impl Default for Shell {
         let __st = std::time::Instant::now();
         crate::config_watch::start();
         let cfg = crate::components::settings_pages::CfgState::load();
+        // Apply the persisted interface language (settings › 语言).
+        crate::lib::i18n::apply_language(cfg.selected.get("语言").copied().unwrap_or(1));
         crate::frame_log::startup("cfg_load", __st.elapsed());
         let sidebar_width = cfg.values.get("sidebar-width").map(|v| *v as f64);
         let files_share = cfg.values.get("files-share").copied();
@@ -1736,6 +1738,7 @@ impl App for Shell {
         if crate::config_watch::take_changed() {
             let section = self.cfg.section;
             self.cfg = crate::components::settings_pages::CfgState::load();
+            crate::lib::i18n::apply_language(self.cfg.selected.get("语言").copied().unwrap_or(1));
             self.cfg.section = section;
         }
         if dt > 0.0 && dt < 1.0 {

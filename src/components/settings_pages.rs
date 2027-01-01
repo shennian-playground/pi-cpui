@@ -1342,25 +1342,22 @@ pub fn general_push(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
 pub fn general_lang(ui: &mut Ui<'_>, cfg: &mut CfgState, opt_w: i32) {
     section_title(ui, "语言");
     ui.column().w(opt_w).gap(3).children(|ui| {
-        for (i, (name, code, def_selected)) in [
-            ("English", "en", false),
-            ("简体中文", "zh-CN", true),
-            ("繁體中文", "zh-TW", false),
-            ("한국어", "ko", false),
-            ("Русский", "ru", false),
-        ].iter().enumerate() {
-            let (name, code) = (*name, *code);
-            let selected = cfg.selected.get("语言").copied()
-                .unwrap_or(if *def_selected { i } else { usize::MAX }) == i;
+        // pi-web localeOptions: en, zh-CN, zh-TW, ko, ru, ar (default zh-CN).
+        for (i, (code, name)) in crate::lib::i18n::LOCALES.iter().enumerate() {
+            let selected = cfg.selected.get("语言").copied().unwrap_or(1) == i;
             let row = ui.row().w(opt_w).h(44).pl(36).pr(10).gap(10)
                 .items_center().justify_between().rounded(5);
             let row = if selected { row.bg(c(theme::SELECTED())) }
                 else { row.hover(|s| s.bg(c(theme::HOVER()))) };
             let (_, resp) = row.children_with_response(|ui| {
                 ui.text(name).text_size(12).text_color(c(theme::TEXT()));
-                ui.text(code).text_size(10).mono().text_color(c(theme::MUTED()));
+                ui.text(*code).text_size(10).mono().text_color(c(theme::MUTED()));
             });
-            ptr(ui, &resp); if resp.clicked() { cfg.selected.insert("语言", i); cfg.save(); }
+            ptr(ui, &resp); if resp.clicked() {
+                cfg.selected.insert("语言", i);
+                cfg.save();
+                crate::lib::i18n::apply_language(i);
+            }
         }
     });
 }

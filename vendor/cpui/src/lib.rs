@@ -216,5 +216,6 @@ pub use ui::{
     TimeInput, Toast, ToastPosition, Toggle, ToggleGroup, ToggleGroupUi, ToggleItem, Tone, Tooltip,
     Tree, TreeItem, TreeUi, Ui, Widget,
 };
+pub use ui::set_text_filter;
 pub use window::{Attention, Monitor, TitleBarInsets, Window};
 pub use winit::raw_window_handle;

@@ -266,6 +266,19 @@ pub(crate) struct TextSpec {
 /// }
 /// # cpui::doctest::run(Greeting { name: String::new() });
 /// ```
+/// App-level text filter applied to every string pushed into a frame's text
+/// pool (`ui.text`, buttons, placeholders, tooltips, rich text) — lets an
+/// application localize all displayed strings in one place. `None` (default)
+/// adds no work: text is written as given.
+static TEXT_FILTER: std::sync::RwLock<Option<fn(&str) -> String>> = std::sync::RwLock::new(None);
+
+/// Installs the text filter described at [`TEXT_FILTER`]; `None` removes it.
+pub fn set_text_filter(filter: Option<fn(&str) -> String>) {
+    if let Ok(mut guard) = TEXT_FILTER.write() {
+        *guard = filter;
+    }
+}
+
 pub struct Ui<'a> {
     pub(crate) ctx: &'a mut Context,
     pub(crate) renderer: &'a Renderer,
@@ -2303,7 +2316,15 @@ impl<'a> Ui<'a> {
 
     pub(super) fn push_text(&mut self, text: impl Display) -> Range<u32> {
         let start = self.ctx.strings.len() as u32;
-        let _ = write!(self.ctx.strings, "{text}");
+        match *TEXT_FILTER.read().unwrap_or_else(|e| e.into_inner()) {
+            Some(filter) => {
+                let s = text.to_string();
+                self.ctx.strings.push_str(&filter(&s));
+            }
+            None => {
+                let _ = write!(self.ctx.strings, "{text}");
+            }
+        }
         start..self.ctx.strings.len() as u32
     }
 

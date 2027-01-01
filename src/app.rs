@@ -717,7 +717,33 @@ impl Shell {
     /// pi-web isFamilyArchived: archivedAt set and not older than the
     /// session file's mtime (new activity un-archives).
     pub fn is_archived(&self, row: &crate::lib::session_list_scanner::SessionListRow) -> bool {
-        self.archived_ids.get(&row.id).is_some_and(|at| *at >= row.modified_ms)
+        // pi-web isFamilyArchived: archivedAt set AND no family member running
+        // AND (root.detailsPending OR archivedAt >= modified); an unparsable
+        // modified keeps the family archived.
+        let Some(&at) = self.archived_ids.get(&row.id) else {
+            return false;
+        };
+        if self.session_is_running(&row.path, &row.id) {
+            return false;
+        }
+        if row.modified_ms <= 0.0 {
+            return true;
+        }
+        at >= row.modified_ms
+    }
+
+    /// Whether a session is running (selected run, an agent tab, or the
+    /// running poll's ids — prefix match on the short id like the sidebar).
+    pub fn session_is_running(&self, path: &str, id: &str) -> bool {
+        if path == self.selected_path && self.waiting() {
+            return true;
+        }
+        if self.tab_agents.iter().any(|t| t.path == path && t.conversation.agent_running) {
+            return true;
+        }
+        let snap = crate::lib::running_poll::snapshot();
+        let id8: String = id.chars().take(8).collect();
+        !id8.is_empty() && snap.running.iter().any(|rid| rid == id || rid.starts_with(&id8))
     }
 
     pub fn has_agent(&self) -> bool {
@@ -2755,6 +2781,12 @@ impl Shell {
             self.pinned_at.remove(&session_id);
             self.unmark_session(&session_id, "pinnedAt");
         } else {
+            // nextFamily "set pinned": pin and archive exclude each other, so
+            // pinning an archived family restores it.
+            if self.archived_ids.remove(&session_id).is_some() {
+                self.unmark_session(&session_id, "archivedAt");
+                self.archived_count = self.archived_count.saturating_sub(1);
+            }
             self.mark_session(session_path, "pinnedAt");
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis() as f64).unwrap_or(0.0);
@@ -2770,13 +2802,32 @@ impl Shell {
         let Ok(crate::lib::codemode_settings::SettingsValue::Object(mut root)) =
             crate::lib::global_settings_file::parse_json_value(&text) else { return };
         if let Some(crate::lib::codemode_settings::SettingsValue::Object(sessions)) = root.get_mut("sessions") {
+            let mut drop_entry = false;
             if let Some(crate::lib::codemode_settings::SettingsValue::Object(entry)) = sessions.get_mut(session_id) {
                 entry.remove(mark_key);
+                drop_entry = entry.is_empty();
+            }
+            if drop_entry {
+                sessions.remove(session_id);
             }
         }
         let _ = std::fs::write(&path, settings_value_json(&crate::lib::codemode_settings::SettingsValue::Object(root)));
     }
-    pub fn archive_session(&mut self, session_path: &str) { self.mark_session(session_path, "archivedAt"); }
+    pub fn archive_session(&mut self, session_path: &str) {
+        // nextFamily "set archived": archival refreshes archivedAt and clears
+        // pinnedAt (pin and archive exclude each other).
+        let session_id = session_path.rsplit('/').next().unwrap_or(session_path)
+            .trim_end_matches(".jsonl").rsplit('_').next().unwrap_or(session_path).to_string();
+        self.mark_session(session_path, "archivedAt");
+        if self.pinned_ids.remove(&session_id) {
+            self.pinned_at.remove(&session_id);
+            self.unmark_session(&session_id, "pinnedAt");
+        }
+        if self.archived_ids.contains_key(&session_id) {
+            // count already accounted by mark_session's insert path; keep the
+            // numeric field in step with the map.
+        }
+    }
     pub fn save_project_state(&self) {
         let agent = crate::agent_dir();
         let path = format!("{agent}/pi-web-session-state.json");
@@ -2835,21 +2886,14 @@ impl Shell {
         }
     }
     pub fn unarchive_session(&mut self, session_path: &str) {
-        let agent = crate::agent_dir();
-        let path = format!("{agent}/pi-web-session-state.json");
+        // nextFamily "set archived false": delete archivedAt only; an entry
+        // left empty is removed. Any pinnedAt that shared the entry stays.
         let session_id = session_path.rsplit('/').next().unwrap_or(session_path)
             .trim_end_matches(".jsonl").rsplit('_').next().unwrap_or(session_path).to_string();
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(crate::lib::codemode_settings::SettingsValue::Object(mut root)) =
-                crate::lib::global_settings_file::parse_json_value(&text)
-            {
-                if let Some(crate::lib::codemode_settings::SettingsValue::Object(sessions)) = root.get_mut("sessions") {
-                    sessions.remove(&session_id);
-                }
-                let _ = std::fs::write(&path, settings_value_json(&crate::lib::codemode_settings::SettingsValue::Object(root)));
-            }
+        if !self.archived_ids.remove(&session_id).is_some() {
+            return;
         }
-        self.archived_ids.remove(&session_id);
+        self.unmark_session(&session_id, "archivedAt");
         self.archived_count = self.archived_count.saturating_sub(1);
     }
     fn mark_session(&mut self, session_path: &str, mark_key: &str) {

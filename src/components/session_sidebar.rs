@@ -1299,13 +1299,17 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         shell.toggle_sidebar_panel("归档");
                     }
                     if shell.sidebar_panel == Some("归档") {
-                        let rows: Vec<_> = shell
+                        let mut rows: Vec<(String, String, f64)> = shell
                             .groups
                             .iter()
                             .flat_map(|(_, rows)| rows.iter())
                             .filter(|r| !r.hidden && shell.is_archived(r))
-                            .map(|r| (r.title.clone(), r.path.clone()))
+                            .map(|r| (r.title.clone(), r.path.clone(), shell.archived_ids.get(&r.id).copied().unwrap_or(0.0)))
                             .collect();
+                        // Archive view: families by archivedAt desc (session-tree.ts
+                        // buildArchiveRows).
+                        rows.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
+                        let rows: Vec<(String, String)> = rows.into_iter().map(|(t, p, _)| (t, p)).collect();
                         for (title, path) in rows {
                             let (_, item) = ui
                                 .row()
@@ -1367,7 +1371,8 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 shell.archived_menu = None;
                                                 match action {
                                                     0 => shell.unarchive_session(&path),
-                                                    1 => { shell.unarchive_session(&path); shell.select_session(&path); }
+                                                    // pi-web selects an archived row without restoring it.
+                                                    1 => { shell.select_session(&path); }
                                                     _ => {
                                                         let p2 = path.clone();
                                                         std::thread::spawn(move || {
@@ -1381,7 +1386,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     });
                             }
                             crate::ui::ptr(ui, &item); if item.clicked() {
-                                shell.unarchive_session(&path);
+                                // Clicking an archived row opens the session; it stays
+                                // archived (SessionTree onSelectFamily; restore is its
+                                // own action).
+                                shell.select_session(&path);
                             }
                         }
                     }

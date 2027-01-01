@@ -4077,8 +4077,15 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
             let files_open = FILES_OPEN.with(|set| set.borrow().contains(&files_key));
             let mut toggled = false;
             let mut files_toggled = false;
-            let (_, _) = ui.column().w_fill().border(1, c(theme::BORDER())).rounded(8)
-                .bg(c(theme::BG())).children_with_response(|ui| {
+            // Web CompactionMessageView card: overflow: clip so the rounded
+            // border clips the panel header fill and any wide body content.
+            // CPUI's overflow_hidden stops growth along its main axis, so use
+            // a horizontal row with a fixed fill width; height still fits the
+            // child column, and the clip follows the 8px radius.
+            ui.row().w_fill().overflow_hidden()
+                .border(1, c(theme::BORDER())).rounded(8)
+                .bg(c(theme::BG())).children(|ui| {
+                    ui.column().w_fill().children(|ui| {
                     let (_, header_resp) = ui.row().w_fill().px(10).py(7).gap(8).items_center()
                         .border_b(1, c(theme::BORDER())).bg(c(theme::PANEL()))
                         .children_with_response(|ui| {
@@ -4175,6 +4182,7 @@ pub fn message(ui: &mut Ui<'_>, role: Role, text: &str, expanded: bool, model_la
                                 }
                             });
                         }
+                    });
                     });
                 });
             if files_toggled {

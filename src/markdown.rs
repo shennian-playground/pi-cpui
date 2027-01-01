@@ -389,6 +389,7 @@ fn inline_runs_bold(ui: &mut Ui<'_>, runs: &[Run], muted: bool, size: i32, line_
     .text_size(size)
     .line_height(line_height)
     .w_fill()
+    .break_words()
     .selectable();
 }
 
@@ -426,6 +427,7 @@ fn code_line(ui: &mut Ui<'_>, runs: &[(u32, String)]) {
     .text_size(13)
     .line_height(20)
     .w_fill()
+    .break_words()
     .selectable();
 }
 

@@ -64,6 +64,9 @@ pub struct RichText<K> {
     align: Align,
     wrap: bool,
     line_clamp: Option<u32>,
+    /// Lets long unbreakable runs shrink below their widest unit and split by
+    /// grapheme (CSS `word-break: break-word` / `overflow-wrap: anywhere`).
+    break_words: bool,
     width: Sizing,
     selectable: bool,
 }
@@ -207,6 +210,7 @@ impl<'a> Ui<'a> {
             align: Align::Start,
             wrap,
             line_clamp: None,
+            break_words: false,
             width: Sizing::Fit,
             selectable: false,
         };
@@ -726,6 +730,13 @@ impl<K> Element<'_, '_, RichText<K>> {
         self.with(|r| r.selectable = true)
     }
 
+    /// Allows words longer than the container to break between graphemes
+    /// (CSS `word-break: break-word`), so a long path or inline code run
+    /// wraps instead of forcing the paragraph wider than its container.
+    pub fn break_words(self) -> Self {
+        self.with(|r| r.break_words = true)
+    }
+
     /// One line, shortened with an ellipsis when it does not fit.
     ///
     /// # Examples
@@ -958,7 +969,8 @@ impl<K> Widget for RichText<K> {
                     w
                 }
             };
-            (measured.0.ceil(), measured.1.ceil())
+            let min = if self.break_words { 0.0 } else { measured.1.ceil() };
+            (measured.0.ceil(), min)
         } else {
             let mut widths = RunWidths {
                 fonts,

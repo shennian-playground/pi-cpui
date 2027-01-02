@@ -251,6 +251,10 @@ pub struct Shell {
     pub group_menu_anchor: (f32, f32, f32, f32),
     pub row_menu_anchor: (f32, f32, f32, f32),
     pub upload_menu_anchor: (f32, f32, f32, f32),
+    /// The files tab's row menu: the path, whether it is a directory, and
+    /// its file name (buildFileMenuItems inputs), plus the ⋯ button's rect.
+    pub file_menu: Option<(String, bool, String)>,
+    pub file_menu_anchor: (f32, f32, f32, f32),
     pub upload_menu_open: bool,
     pub model_row_hover: String,
     pub group_rename: Option<(String, String)>,
@@ -523,6 +527,8 @@ impl Default for Shell {
             group_menu_anchor: (0.0, 0.0, 0.0, 0.0),
             row_menu_anchor: (0.0, 0.0, 0.0, 0.0),
             upload_menu_anchor: (0.0, 0.0, 0.0, 0.0),
+            file_menu: None,
+            file_menu_anchor: (0.0, 0.0, 0.0, 0.0),
             upload_menu_open: false,
             model_row_hover: String::new(),
             group_rename: None,
@@ -2252,10 +2258,8 @@ impl App for Shell {
             let current = self.files_cwd();
             let home = std::env::var("HOME").ok();
             let mut act = None;
-            ui.column().absolute().left(left).top(top).w(menu_w)
-                .rounded(8).border(1, theme::c(theme::BORDER()))
-                .bg(theme::c(theme::BG()))
-                .shadow(20, 6, cpui::Color::hex(0x000000).alpha(0.10))
+            ui.column().style(crate::ui::surface_style(crate::ui::MenuShadow::Down))
+                .absolute().left(left).top(top).w(menu_w)
                 .children(|ui| {
                     let activity = |cwd: &str| self.project_activity(cwd);
                     act = crate::components::project_worktree_picker::render_classic_project_menu(
@@ -2826,6 +2830,11 @@ impl Shell {
         if matches!(menu, ShellMenu::Upload) {
             items = upload_menu_items(&t);
         }
+        if let ShellMenu::File(_, is_dir, _) = &menu {
+            let label = crate::components::session_sidebar::file_manager_label();
+            items = crate::lib::sidebar_menus::file_menu_items(
+                *is_dir, &t, true, Some(label.as_str()));
+        }
 
         // The delete question replaces a menu's body (askArchiveDelete /
         // askProjectDelete): heading, notes, Delete N / Cancel.
@@ -3204,6 +3213,39 @@ impl Shell {
                 }
             }
             ShellMenu::Upload => {
+                close_shell_menus(self);
+            }
+            ShellMenu::File(path, is_dir, name) => {
+                match id {
+                    "mention" => {
+                        let cwd = self.files_cwd();
+                        let rel = path.strip_prefix(&format!("{cwd}/")).unwrap_or(path).to_string();
+                        self.input.push_str(&format!("@{rel} "));
+                    }
+                    "copy-path" => crate::clipboard::copy_text(path.clone()),
+                    "download" => {
+                        let home = std::env::var("HOME").unwrap_or_default();
+                        let dest = format!("{home}/Downloads/{name}");
+                        match std::fs::copy(path, &dest) {
+                            Ok(_) => self.file_notice = format!("已下载到 {dest}"),
+                            Err(e) => self.file_notice = format!("下载失败：{e}"),
+                        }
+                    }
+                    "reveal" => {
+                        let parent = std::path::Path::new(path).parent()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| path.clone());
+                        let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
+                    }
+                    "rename" => self.file_rename = Some((path.clone(), name.clone())),
+                    "new-folder" => {
+                        self.creating_folder = true;
+                        self.new_folder_name.clear();
+                    }
+                    "delete" => self.file_delete_confirm = Some(path.clone()),
+                    _ => {}
+                }
+                let _ = is_dir;
                 close_shell_menus(self);
             }
         }

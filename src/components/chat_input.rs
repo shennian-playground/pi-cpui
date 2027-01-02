@@ -152,8 +152,8 @@ fn model_panel(shell: &mut Shell, ui: &mut Ui<'_>, anchor_w: i32, mobile: bool) 
         shell.model_filter.clear();
         return;
     }
-    ui.column().absolute().left(0).top(-panel_h - 6).w(panel_w).h(panel_h)
-        .rounded(8).border(1, c(theme::BORDER())).bg(c(theme::BG()))
+    ui.column().style(crate::ui::surface_style(crate::ui::MenuShadow::UpSoft))
+        .absolute().left(0).top(-panel_h - 6).w(panel_w).h(panel_h)
         .children(|ui| {
             if scope_active {
                 let (_, scope_resp) = ui.row().w_fill().px(8).pt(6).gap(4).items_center()
@@ -415,12 +415,10 @@ fn draw_slash_palette(
     }
     let shell_h = (header_h + body_total).min(max_h);
     let body_h = (shell_h - header_h - 2).max(0);
-    let border = c(theme::BORDER());
     let (_, shell_resp) = ui.column()
+        .style(crate::ui::surface_style(crate::ui::MenuShadow::Up))
         .absolute().left(0).bottom(composer_h + 8)
         .w(box_w).h(shell_h)
-        .rounded(8).border(1, border).bg(c(theme::BG()))
-        .shadow(20, -6, cpui::Color::hex(0x000000).alpha(0.12))
         .children_with_response(|ui| {
             let n = commands.len();
             let count_label = if n == 1 {
@@ -442,7 +440,7 @@ fn draw_slash_palette(
                     ui.text("Tab / Enter").text_size(11).mono().line_height(16.5)
                         .text_color(c(theme::DIM()));
                 });
-            ui.row().w(box_w - 2).h(1).bg(border).children(|_| {});
+            ui.row().w(box_w - 2).h(1).bg(c(theme::BORDER())).children(|_| {});
             ui.scroll().w(box_w - 2).h(body_h).children(|ui| {
                 ui.column().w(box_w - 2).p(10).children(|ui| {
                     if groups.is_empty() {
@@ -1032,8 +1030,9 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 let items = history_items.clone();
                 let active = shell.history_index;
                 let mut picked: Option<usize> = None;
-                ui.column().absolute().left(0).bottom(composer_h + 8).w(box_w).max_h(320).rounded(12).border(1, c(theme::BORDER()))
-                    .bg(c(theme::PANEL())).py(6).children(|ui| {
+                ui.column().style(crate::ui::surface_style(crate::ui::MenuShadow::Up))
+                    .absolute().left(0).bottom(composer_h + 8).w(box_w).max_h(320)
+                    .children(|ui| {
                         ui.row().px(12).py(4).children(|ui| {
                             ui.text("◷").text_size(13).text_color(c(theme::MUTED()));
                         });
@@ -1235,9 +1234,8 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                         } else if menu_outside_clicked(ui, think_btn.rect().w as i32 - 210, -(rows * 30 + 6), 210, rows * 30) {
                             shell.thinking_menu_open = false;
                         }
-                        ui.column().absolute().right(0).bottom(38).w(210).rounded(8)
-                            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
-                            .shadow(16, -4, cpui::Color::hex(0x000000).alpha(0.10))
+                        ui.column().style(crate::ui::surface_style(crate::ui::MenuShadow::UpSoft))
+                            .absolute().right(0).bottom(38).w(210)
                             .children(|ui| {
                                 for (level, desc) in [("auto","使用 pi 默认设置"),("off","关闭推理"),("minimal","最低限度推理"),("low","低强度推理"),("medium","中等强度推理"),("high","高强度推理"),("xhigh","极高强度推理"),("max","最大强度推理")] {
                                     if level != "auto" { if let Some(a) = &available { if !a.contains(&level) { continue; } } }
@@ -1371,9 +1369,8 @@ crate::icons::draw(ui, if is_default { crate::icons::WebIcon::StarFilled } else 
                         } else if menu_outside_clicked(ui, preset_btn.rect().w as i32 - 198, -156, 198, 150) {
                             shell.tool_menu_open = false;
                         }
-                        ui.column().absolute().right(0).bottom(38).w(198).rounded(8)
-                            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
-                            .shadow(16, -4, cpui::Color::hex(0x000000).alpha(0.10))
+                        ui.column().style(crate::ui::surface_style(crate::ui::MenuShadow::UpSoft))
+                            .absolute().right(0).bottom(38).w(198)
                             .children(|ui| {
                                 for (preset, desc) in [("configured","取自设置"),("chat-only","仅聊天"),("read-only","4 个只读内置工具"),("default","4 个内置工具"),("full","全部内置工具")] {
                                     let active = shell.tool_preset == preset;

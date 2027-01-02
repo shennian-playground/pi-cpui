@@ -1378,6 +1378,8 @@ pub enum ShellMenu {
     Group(String),
     Archive(ArchiveMenu),
     Upload,
+    /// The files tab's file/folder row menu: (path, is_dir, name).
+    File(String, bool, String),
 }
 
 impl ShellMenu {
@@ -1389,9 +1391,10 @@ impl ShellMenu {
             ShellMenu::Group(_) => 264.0,
             ShellMenu::Archive(ArchiveMenu::Bar) => 280.0,
             ShellMenu::Archive(ArchiveMenu::Group(_)) => 248.0,
-            ShellMenu::Row(_) | ShellMenu::Archive(ArchiveMenu::Row(_)) | ShellMenu::Upload => {
-                DEFAULT_MENU_WIDTH
-            }
+            ShellMenu::Row(_)
+            | ShellMenu::Archive(ArchiveMenu::Row(_))
+            | ShellMenu::Upload
+            | ShellMenu::File(..) => DEFAULT_MENU_WIDTH,
         }
     }
 
@@ -1401,6 +1404,7 @@ impl ShellMenu {
             ShellMenu::Row(_) => shell.row_menu_anchor,
             ShellMenu::Group(_) => shell.group_menu_anchor,
             ShellMenu::Upload => shell.upload_menu_anchor,
+            ShellMenu::File(..) => shell.file_menu_anchor,
             ShellMenu::Archive(ArchiveMenu::Bar) => shell.archive_menu_anchor,
             ShellMenu::Archive(ArchiveMenu::Group(_)) => shell.archive_group_menu_anchor,
             ShellMenu::Archive(ArchiveMenu::Row(_)) => shell.archived_menu_anchor,
@@ -1424,6 +1428,9 @@ pub fn open_shell_menu(shell: &crate::app::Shell) -> Option<ShellMenu> {
     if shell.upload_menu_open {
         return Some(ShellMenu::Upload);
     }
+    if let Some((path, is_dir, name)) = &shell.file_menu {
+        return Some(ShellMenu::File(path.clone(), *is_dir, name.clone()));
+    }
     None
 }
 
@@ -1435,6 +1442,7 @@ pub fn close_shell_menus(shell: &mut crate::app::Shell) {
     shell.archive_group_menu = None;
     shell.archived_menu = None;
     shell.upload_menu_open = false;
+    shell.file_menu = None;
 }
 
 /// The single archive menu that is open, in web precedence: a row menu, an
@@ -1483,6 +1491,9 @@ pub fn menu_icon_web(name: &str) -> Option<crate::icons::WebIcon> {
         "chevron" => Some(WebIcon::ChevronRight),
         "chevron-up" => Some(WebIcon::ChevronUp),
         "chevron-down" => Some(WebIcon::ChevronDown),
+        "mention" => Some(WebIcon::Mention),
+        "download" => Some(WebIcon::Download),
+        "folder-plus" => Some(WebIcon::FolderPlus),
         _ => None,
     }
 }

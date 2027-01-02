@@ -1045,6 +1045,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     shell.archived_menu = None;
                                     shell.row_menu_path = None;
                                     shell.group_menu = None;
+                                    shell.file_menu = None;
                                     shell.upload_menu_open = false;
                                 }
                             }
@@ -1147,6 +1148,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     shell.archived_menu = if menu_open { None } else { Some(row.path.clone()) };
                                     shell.row_menu_path = None;
                                     shell.group_menu = None;
+                                    shell.file_menu = None;
                                     shell.upload_menu_open = false;
                                 } else if response.clicked()
                                     || row_inner_response.is_some_and(|r| r.clicked())
@@ -1319,6 +1321,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     shell.archive_bar_menu = false;
                                     shell.archive_group_menu = None;
                                     shell.archived_menu = None;
+                                    shell.file_menu = None;
                                     shell.upload_menu_open = false;
                                     shell.group_menu = Some(group.cwd.clone());
                                 }
@@ -1534,6 +1537,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                         shell.archive_bar_menu = false;
                                                         shell.archive_group_menu = None;
                                                         shell.archived_menu = None;
+                                                        shell.file_menu = None;
                                                         shell.upload_menu_open = false;
                                                         shell.row_menu_path = Some(row.path.clone());
                                                     }
@@ -1867,6 +1871,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                         shell.archive_bar_menu = false;
                                         shell.archive_group_menu = None;
                                         shell.archived_menu = None;
+                                        shell.file_menu = None;
                                         shell.upload_menu_open = next_upload;
                                         if shell.upload_menu_open { shell.set_files_collapsed(false); }
                                     }
@@ -2214,7 +2219,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 });
                             }
                         }
-                        let mut file_menu_trigger: Option<(cpui::Response, String, bool, String)> = None;
                         for (name, is_dir, full, depth) in &flat {
                             // File row: h24, pl 8, gap 4, chevron 10,
                             // icon 14, name 12px.
@@ -2268,7 +2272,22 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             });
                                         crate::ui::tooltip(ui, &mresp, "更多操作");
                                         crate::ui::ptr(ui, &mresp);
-                                        if inner_resp.hovered() { file_menu_trigger = Some((mresp, full.clone(), *is_dir, name.clone())); }
+                                        if mresp.clicked() {
+                                            let mr = mresp.rect();
+                                            shell.file_menu_anchor = (mr.x, mr.y, mr.w, mr.h);
+                                            shell.file_menu = if shell.file_menu.as_ref()
+                                                .map(|(p, _, _)| p == full).unwrap_or(false) {
+                                                None
+                                            } else {
+                                                shell.row_menu_path = None;
+                                                shell.group_menu = None;
+                                                shell.archive_bar_menu = false;
+                                                shell.archive_group_menu = None;
+                                                shell.archived_menu = None;
+                                                shell.upload_menu_open = false;
+                                                Some((full.clone(), *is_dir, name.clone()))
+                                            };
+                                        }
                                     });
                             }
                             });
@@ -2281,41 +2300,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 // handleOpenFile: right-panel file tab.
                                 shell.open_file(full);
                             }
-                        }
-                        if let Some((trigger, full, is_dir, name)) = file_menu_trigger.take() {
-                            // buildFileMenuItems (FileExplorer.tsx:176)
-                            ui.dropdown_menu(&trigger).children(|ui| {
-                                if crate::ui::menu_row(ui, "将路径插入聊天", false, false) {
-                                    let cwd = shell.files_cwd();
-                                    let rel = full.strip_prefix(&format!("{cwd}/")).unwrap_or(&full).to_string();
-                                    shell.input.push_str(&format!("@{rel} "));
-                                }
-                                if crate::ui::menu_row(ui, "复制绝对路径", false, false) {
-                                    crate::clipboard::copy_text(full.to_string());
-                                }
-                                if !is_dir && crate::ui::menu_row(ui, "下载", false, false) {
-                                    let home = std::env::var("HOME").unwrap_or_default();
-                                    let dest = format!("{home}/Downloads/{name}");
-                                    match std::fs::copy(&full, &dest) {
-                                        Ok(_) => shell.file_notice = format!("已下载到 {dest}"),
-                                        Err(e) => shell.file_notice = format!("下载失败：{e}"),
-                                    }
-                                }
-                                if crate::ui::menu_row(ui, "在文件管理器中显示", false, false) {
-                                    let parent = std::path::Path::new(&full).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| full.clone());
-                                    let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
-                                }
-                                if crate::ui::menu_row(ui, "重命名", false, false) {
-                                    shell.file_rename = Some((full.clone(), name.clone()));
-                                }
-                                if is_dir && crate::ui::menu_row(ui, "新建文件夹", false, false) {
-                                    shell.creating_folder = true;
-                                    shell.new_folder_name.clear();
-                                }
-                                if crate::ui::menu_row(ui, "删除…", true, false) {
-                                    shell.file_delete_confirm = Some(full.clone());
-                                }
-                            });
                         }
                         });
                         });

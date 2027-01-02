@@ -85,6 +85,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     app.upload_menu_open = true;
                     app.upload_menu_anchor = (150.0, 330.0, 24.0, 24.0);
                 }
+                "file" => {
+                    app.file_menu = Some(("/tmp/a.txt".to_string(), false, "a.txt".to_string()));
+                    app.file_menu_anchor = (150.0, 330.0, 24.0, 24.0);
+                }
                 _ => {}
             }
             menu_applied = true;

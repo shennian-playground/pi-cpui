@@ -430,3 +430,39 @@ fn group_menu_rename_project_turns_the_group_header_into_a_field() {
         "rename project opens the group header name field");
     h.frame();
 }
+
+#[test]
+fn file_row_menu_is_the_same_floating_sidebar_menu() {
+    use pi_cpui::lib::session_list_scanner::SessionListRow;
+    let mut h = Harness::new(1280.0, 800.0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    h.shell.groups = vec![("tmp".to_string(), vec![SessionListRow {
+        path: "/tmp/file-menu-session.jsonl".to_string(),
+        id: "01fm".to_string(),
+        cwd: "/tmp".to_string(),
+        title: "a session".to_string(),
+        modified_ms: now - 10_000.0,
+        hidden: false,
+    }])];
+    h.shell.selected_path = "/tmp/file-menu-session.jsonl".to_string();
+    // A tiny file tree so the files section has one row.
+    let dir = "/tmp/pi-cpui-filemenu-test";
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(format!("{dir}/note.txt"), "hi");
+    h.shell.show_ignored = true;
+    h.shell.sidebar_panel = None;
+    h.shell.cwd = dir.to_string();
+    h.frame();
+    h.frame();
+    // Open the files row menu directly through its state (the row's ⋯ is
+    // hover-gated in the same way as the session rows).
+    h.shell.file_menu = Some((format!("{dir}/note.txt"), false, "note.txt".to_string()));
+    h.shell.file_menu_anchor = (30.0, 600.0, 24.0, 24.0);
+    h.frame();
+    assert_eq!(h.shell.file_menu.is_some(), true);
+    // Outside click closes it (the floating backdrop takes the press).
+    h.click(900.0, 500.0);
+    assert_eq!(h.shell.file_menu, None, "outside click closes the file menu");
+    let _ = std::fs::remove_dir_all(dir);
+}

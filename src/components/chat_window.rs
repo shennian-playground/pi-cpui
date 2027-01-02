@@ -1755,10 +1755,8 @@ fn hero_project_panel(shell: &mut Shell, ui: &mut Ui<'_>, origin: (i32, i32)) {
         let error = shell.hero_worktree_error.clone();
         let mut branch = std::mem::take(&mut shell.hero_worktree_branch);
         let mut action = None;
-        ui.column().absolute().left(px).top(py).w(menu_w)
-            .rounded(8).border(1, c(theme::BORDER()))
-            .bg(c(theme::BG()))
-            .shadow(20, 6, cpui::Color::hex(0x000000).alpha(0.10))
+        ui.column().style(crate::ui::surface_style(crate::ui::MenuShadow::Down))
+            .absolute().left(px).top(py).w(menu_w)
             .children(|ui| {
                 action = crate::components::project_worktree_picker::render_classic_worktree_menu(
                     ui, &worktrees, current_path.as_deref(), home.as_deref(), menu_w,
@@ -1823,10 +1821,8 @@ fn hero_project_panel(shell: &mut Shell, ui: &mut Ui<'_>, origin: (i32, i32)) {
     let mut filter = std::mem::take(&mut shell.hero_project_filter);
     let home = std::env::var("HOME").ok();
     let mut act = None;
-    ui.column().absolute().left(px).top(py).w(menu_w)
-        .rounded(8).border(1, c(theme::BORDER()))
-        .bg(c(theme::BG()))
-        .shadow(20, 6, cpui::Color::hex(0x000000).alpha(0.10))
+    ui.column().style(crate::ui::surface_style(crate::ui::MenuShadow::Down))
+        .absolute().left(px).top(py).w(menu_w)
         .children(|ui| {
             let activity = |cwd: &str| shell.project_activity(cwd);
             act = crate::components::project_worktree_picker::render_classic_project_menu(

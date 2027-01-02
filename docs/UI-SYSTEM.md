@@ -65,3 +65,23 @@ pi-web 只有 `<SidebarMenu>` 一个菜单组件（components/SidebarMenu.tsx，
   is-confirming）；项目重命名是组头替换成输入框（GroupRowView is-renaming）。
 - 文件树右键菜单暂用 `ui.dropdown_menu`（原生 popup），后续可迁到同一
   `sidebar_menu_surface` 以统一样式。
+
+## 全应用浮层表面原语（2026-01-03 全统一）
+`ui::surface_style(MenuShadow)` 是**唯一**的弹层外观：radius 8、1px border、
+`--bg` 底，阴影由 `MenuShadow` 选（Dark 值来自 web 各浮层）：
+- `Down`    `0 6 20 .10` 侧栏菜单 / 项目/工作树 picker / sidebar_panel 项目菜单
+- `Up`      `0 -6 20 .12` composer 的 slash / history palette
+- `UpSoft`  `0 -4 16 .10` thinking / tool / model 菜单
+- `DownSoft` `0 4 16 .10`（预留，model 向下开）
+- `None`    无阴影
+用法：`ui.column().style(ui::surface_style(MenuShadow::X)).absolute()...` 或
+`ui.overlay(...).style(ui::surface_style(...))`；布局（位置/宽高/padding）由调用方定，
+**不许**再手写 `rounded(8).border(1).bg(BG).shadow(...)`。
+
+已迁移：sidebar 全部菜单（Row/Group/Archive×3/Upload/File）走
+`sidebar_menu_surface` + `sidebar_menu_entries`；chat_window 的 hero
+project/worktree；app.rs 的 sidebar 项目菜单；chat_input 的 model/slash/
+history/thinking/tool；ui::select_disabled 下拉；ui::menu_panel。
+
+文件树行菜单从 `ui.dropdown_menu` 迁到 `ShellMenu::File`（同一浮层、同一
+`file_menu_items` 条目与 shortcut/图标）。

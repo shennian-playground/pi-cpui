@@ -655,6 +655,86 @@ pub fn archive_menu_items(input: &ArchiveMenuInput, t: Translate) -> Vec<Sidebar
     ]
 }
 
+/// `buildFileMenuItems` (lib/file_explorer.rs) as SidebarMenuEntry rows: the
+/// files tab's row menu rendered by the same floating surface as the sidebar
+/// menus. Icons follow FileExplorer.tsx's Mention/Copy/Download/FolderOpen/
+/// Pencil/FolderPlus/Trash.
+pub fn file_menu_items(
+    is_dir: bool,
+    t: Translate,
+    has_mention: bool,
+    file_manager_label: Option<&str>,
+) -> Vec<SidebarMenuEntry> {
+    let mut entries: Vec<SidebarMenuEntry> = Vec::new();
+    if has_mention {
+        entries.push(menu_item(
+            "mention",
+            t("files.insertPath", None),
+            "mention",
+            None,
+            false,
+            false,
+        ));
+    }
+    entries.push(menu_item(
+        "copy-path",
+        t("files.copyPath", None),
+        "copy",
+        Some("C"),
+        false,
+        false,
+    ));
+    if !is_dir {
+        entries.push(menu_item(
+            "download",
+            t("files.downloadItem", None),
+            "download",
+            None,
+            false,
+            false,
+        ));
+    }
+    if let Some(label) = file_manager_label {
+        entries.push(menu_item(
+            "reveal",
+            label.to_string(),
+            "folder-open",
+            None,
+            false,
+            false,
+        ));
+    }
+    entries.push(SidebarMenuEntry::separator("separator-edit"));
+    entries.push(menu_item(
+        "rename",
+        t("files.rename", None),
+        "pencil",
+        Some("R"),
+        false,
+        false,
+    ));
+    if is_dir {
+        entries.push(menu_item(
+            "new-folder",
+            t("files.newFolder", None),
+            "folder-plus",
+            Some("N"),
+            false,
+            false,
+        ));
+    }
+    entries.push(SidebarMenuEntry::separator("separator-delete"));
+    entries.push(menu_item(
+        "delete",
+        format!("{}…", t("files.delete", None)),
+        "trash",
+        Some("D"),
+        true,
+        false,
+    ));
+    entries
+}
+
 /// `uploadMenuItems(pick, t)`: the files' Upload key.
 pub fn upload_menu_items(t: Translate) -> Vec<SidebarMenuEntry> {
     vec![
@@ -753,6 +833,25 @@ mod tests {
             Some(count) => format!("{key}#{count}"),
             None => key.to_string(),
         }
+    }
+
+    #[test]
+    fn file_menu_rows_follow_the_web_builder() {
+        let file = file_menu_items(false, &t, true, None);
+        assert_eq!(ids(&file), vec![
+            "mention", "copy-path", "download", "separator-edit", "rename",
+            "separator-delete", "delete",
+        ]);
+        assert!(file.last().unwrap().danger, "delete is danger");
+        assert_eq!(file.last().unwrap().shortcut, Some("D"));
+        assert_eq!(file.iter().find(|e| e.id == "copy-path").unwrap().shortcut, Some("C"));
+        let dir = file_menu_items(true, &t, false, Some("Finder"));
+        assert_eq!(ids(&dir), vec![
+            "copy-path", "reveal", "separator-edit", "rename", "new-folder",
+            "separator-delete", "delete",
+        ]);
+        assert_eq!(file.iter().find(|e| e.id == "mention").unwrap().icon, Some("mention"));
+        assert_eq!(dir.iter().find(|e| e.id == "delete").unwrap().icon, Some("trash"));
     }
 
     fn project(key: &str, pinned: bool, custom_name: Option<&str>) -> SidebarProject {

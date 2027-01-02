@@ -315,12 +315,56 @@ pub fn menu_row_icon_ext(
     if disabled { false } else { resp.clicked() }
 }
 
-/// Menu container: p4 radius 8 border bg (project/session menus).
+/// Menu container: p4 radius 8 border bg (the SidebarMenu surface in flow,
+/// for callers that do not float it). Same `surface_style` as every popup.
 pub fn menu_panel(ui: &mut Ui<'_>, body: impl FnOnce(&mut Ui<'_>)) {
-    // DEFAULT_MENU_WIDTH (sidebar_menu translation).
-    ui.column().w(crate::components::sidebar_menu::DEFAULT_MENU_WIDTH as i32)
-        .p(4).rounded(8).border(1, c(theme::BORDER()))
-        .bg(c(theme::BG())).children(body);
+    ui.column().style(surface_style(MenuShadow::Down))
+        .w(crate::components::sidebar_menu::DEFAULT_MENU_WIDTH as i32)
+        .p(4).children(body);
+}
+
+/// How a floating menu surface casts its shadow: the web's three popup
+/// shadows differ only in direction and blur:
+/// - `Down`   `0 6px 20px rgba(0,0,0,.10)`  (sidebar menus, project/worktree pickers)
+/// - `Up`     `0 -6px 20px rgba(0,0,0,.12)` (composer palettes: slash, history)
+/// - `UpSoft` `0 -4px 16px rgba(0,0,0,.10)` (thinking, tool, model menus)
+/// - `DownSoft` `0 4px 16px rgba(0,0,0,.10)` (model menu above/below)
+/// - `None`   no shadow (flat surfaces)
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MenuShadow {
+    Down,
+    Up,
+    UpSoft,
+    DownSoft,
+    None,
+}
+
+impl MenuShadow {
+    fn params(self) -> Option<(i32, i32, f32)> {
+        match self {
+            MenuShadow::Down => Some((20, 6, 0.10)),
+            MenuShadow::Up => Some((20, -6, 0.12)),
+            MenuShadow::UpSoft => Some((16, -4, 0.10)),
+            MenuShadow::DownSoft => Some((16, 4, 0.10)),
+            MenuShadow::None => None,
+        }
+    }
+}
+
+/// The one floating-surface shape for every popup menu in the app: radius 8,
+/// 1px border, `--bg` fill, and the shadow chosen by `shadow`. A `Style`
+/// builder: `ui.column().style(ui::surface_style(MenuShadow::Down)).w(208)`.
+/// Layout (position, size, padding) stays the caller's; nothing else
+/// restates border/radius/bg/shadow.
+pub fn surface_style(shadow: MenuShadow) -> cpui::Style {
+    let s = cpui::Style::column()
+        .rounded(8)
+        .border(1, c(theme::BORDER()))
+        .bg(c(theme::BG()));
+    match shadow.params() {
+        Some((blur, y, alpha)) => s.shadow(blur, y, cpui::Color::hex(0x000000).alpha(alpha)),
+        None => s,
+    }
 }
 
 /// Floating SidebarMenu surface (`.sidebar-menu`): width, p4, radius 8,
@@ -333,11 +377,10 @@ pub fn sidebar_menu_surface(
     width: f32,
     body: impl FnOnce(&mut Ui<'_>),
 ) {
-    ui.overlay(cpui::Place::At(left, top)).w(width as i32)
-        .p(4).rounded(8)
-        .border(1, c(theme::BORDER()))
-        .bg(c(theme::BG()))
-        .shadow(20, 6, cpui::Color::hex(0x000000).alpha(0.10))
+    ui.overlay(cpui::Place::At(left, top))
+        .style(surface_style(MenuShadow::Down))
+        .w(width as i32)
+        .p(4)
         .children(body);
 }
 
@@ -457,10 +500,10 @@ pub fn select_disabled(ui: &mut Ui<'_>, width: i32, options: &[&str], cur: usize
         }
         if open && !disabled {
             let menu_h = options.len() as i32 * 30 + 8;
-            ui.column().absolute().left(0)
+            ui.column().style(surface_style(MenuShadow::Down))
+                .absolute().left(0)
                 .top(if up { -menu_h - 4 } else { 38 })
-                .w(width).h(menu_h).p(4).rounded(7)
-                .border(1, c(theme::BORDER())).bg(c(theme::PANEL()))
+                .w(width).h(menu_h).p(4)
                 .children(|ui| {
                     for (i, opt) in options.iter().enumerate() {
                         let row = ui.row().w(width - 8).h(30).px(8)

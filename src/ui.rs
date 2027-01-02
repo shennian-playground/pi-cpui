@@ -257,17 +257,40 @@ pub fn config_button(ui: &mut Ui<'_>, label: &str, kind: u8, small: bool, min_w:
 /// hover bg, 12px label; danger labels in DANGER, checked shows a
 /// leading check in the icon gutter. Returns true when clicked.
 pub fn menu_row(ui: &mut Ui<'_>, label: &str, danger: bool, checked: bool) -> bool {
-    let (_, resp) = ui.row().h(28).px(8).gap(6).items_center().rounded(6)
-        .hover(|s| s.bg(c(theme::HOVER())))
+    menu_row_icon(ui, None, label, danger, checked, false)
+}
+
+/// SidebarMenu item: h28 px8, icon gutter 14px (checked accent / danger
+/// colors), gap 8, radius 5; disabled 0.45 opacity. `.sidebar-menu-item`.
+pub fn menu_row_icon(
+    ui: &mut Ui<'_>,
+    icon: Option<WebIcon>,
+    label: &str,
+    danger: bool,
+    checked: bool,
+    disabled: bool,
+) -> bool {
+    let text_color = c(if danger { theme::DANGER() } else { theme::TEXT() });
+    let icon_color = c(if danger { theme::DANGER() } else if checked { theme::ACCENT() } else { theme::MUTED() });
+    let (_, resp) = ui.row().h(28).px(8).gap(8).items_center().rounded(5)
+        .opacity(if disabled { 0.45 } else { 1.0 })
+        .hover(|s| if disabled { s } else if danger { s.bg(cpui::Color::hex(theme::DANGER()).alpha(0.08)) } else { s.bg(c(theme::HOVER())) })
         .children_with_response(|ui| {
             if checked {
-                icons::draw(ui, WebIcon::Check, 12.0, c(theme::ACCENT()));
+                ui.row().w(14).h(14).items_center().justify_center().children(|ui| {
+                    icons::draw(ui, WebIcon::Check, 13.0, c(theme::ACCENT()));
+                });
+            } else if let Some(icon) = icon {
+                ui.row().w(14).h(14).items_center().justify_center().children(|ui| {
+                    icons::draw(ui, icon, 14.0, icon_color);
+                });
+            } else if disabled || icon.is_some() {
+                ui.column().w(14).h(14).children(|_| {});
             }
-            ui.text(label).text_size(12)
-                .text_color(c(if danger { theme::DANGER() } else { theme::TEXT() }));
+            ui.text(label).text_size(12).truncate().text_color(text_color);
         });
     ptr(ui, &resp);
-    resp.clicked()
+    if disabled { false } else { resp.clicked() }
 }
 
 /// Menu container: p4 radius 8 border bg (project/session menus).

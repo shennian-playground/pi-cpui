@@ -389,7 +389,7 @@ pub fn save_archive_collapsed(shell: &mut Shell, keys: &[String]) {
     shell.cfg.save();
 }
 
-fn archive_menu_t(key: &str, count: Option<usize>) -> String {
+pub fn archive_menu_t(key: &str, count: Option<usize>) -> String {
     let msg = crate::lib::lib_i18n_messages_zh_cn::message(key).unwrap_or(key);
     match count {
         Some(n) => {
@@ -816,6 +816,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             shell.archive_bar_menu = false;
                             shell.archive_group_menu = None;
                             shell.archive_delete_confirm = None;
+                            shell.archived_menu = None;
                         }
                         ui.spacer();
                         let (_, bmore) = ui.row().w(26).h(26).items_center().justify_center().rounded(6)
@@ -826,6 +827,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         crate::ui::ptr(ui, &bmore);
                         crate::ui::tooltip(ui, &bmore, "归档操作");
                         if bmore.clicked() {
+                            let r = bmore.rect();
+                            shell.archive_menu_anchor = (r.x, r.y, r.w, r.h);
+                        }
+                        if bmore.clicked() {
                             let open = if shell.archive_bar_menu { Some("archive") } else { None };
                             shell.archive_bar_menu = archive_menu_toggle(open);
                             shell.archive_group_menu = None;
@@ -834,86 +839,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     });
                 crate::geom::record("archive_bar", bar_resp.rect());
-                if shell.archive_bar_menu {
-                    let projects = archive_projects(shell);
-                    let collapsed = load_archive_collapsed(shell);
-                    let group_count = projects.len();
-                    let folded_count = projects.iter().filter(|p| collapsed.iter().any(|k| k == &p.key)).count();
-                    let all_count: usize = projects.iter().map(|p| p.rows.len()).sum();
-                    let cutoff = archive_now_ms() - ARCHIVED_DELETE_AFTER_MS;
-                    let old_count: usize = projects.iter().flat_map(|p| p.rows.iter())
-                        .filter(|r| (r.archived_at as i64) < cutoff).count();
-                    let input = crate::lib::sidebar_menus::ArchiveMenuInput { group_count, folded_count, all_count, old_count };
-                    let items = crate::lib::sidebar_menus::archive_menu_items(&input, &archive_menu_t);
-                    let mut pending_action: Option<String> = None;
-                    ui.column().w_fill().p(4).border_b(1, c(theme::BORDER())).bg(c(theme::BG())).children(|ui| {
-                        for entry in items {
-                            if entry.entry_type == "separator" {
-                                ui.column().w_fill().h(1).my(4).bg(c(theme::BORDER())).children(|_| {});
-                                continue;
-                            }
-                            if crate::ui::menu_row(ui, &entry.label, entry.danger, entry.disabled) {
-                                pending_action = Some(entry.id);
-                            }
-                        }
-                    });
-                    if let Some(id) = pending_action {
-                        shell.archive_bar_menu = false;
-                        let keys: Vec<String> = projects.iter().map(|p| p.key.clone()).collect();
-                        match id.as_str() {
-                            "collapse-all" => {
-                                let next = set_all_archive_groups_expanded(&collapsed, &keys, false);
-                                save_archive_collapsed(shell, &next);
-                            }
-                            "expand-all" => {
-                                let next = set_all_archive_groups_expanded(&collapsed, &keys, true);
-                                save_archive_collapsed(shell, &next);
-                            }
-                            "restore-all" => archive_restore(shell, "all"),
-                            "delete-old" => shell.archive_delete_confirm = Some(("old".to_string(), old_count)),
-                            "delete-all" => shell.archive_delete_confirm = Some(("all".to_string(), all_count)),
-                            _ => {}
-                        }
-                    }
-                }
-                if let Some((scope, count)) = shell.archive_delete_confirm.clone() {
-                    // askArchiveDelete: the question replaces the menu.
-                    let (heading, note) = if scope == "old" {
-                        ("删除 30 天前归档的会话".to_string(), "它们的子代理会话也会删除，且无法撤销。")
-                    } else if scope == "all" {
-                        ("删除全部已归档会话".to_string(), "它们的子代理会话也会删除，且无法撤销。")
-                    } else {
-                        (format!("删除 {count} 个已归档会话"), "它们的子代理会话也会删除，且无法撤销。")
-                    };
-                    let mut confirmed = false;
-                    let mut cancelled = false;
-                    ui.column().w_fill().p(8).gap(6).border_b(1, c(theme::BORDER()))
-                        .bg(c(theme::BG())).children(|ui| {
-                            ui.text(format!("{heading}（{count}）")).text_size(12).text_color(c(theme::TEXT()));
-                            ui.text(note).text_size(11).text_color(c(theme::DIM()));
-                            ui.row().gap(6).children(|ui| {
-                                let (_, del) = ui.row().w(64).h(26).items_center().justify_center().rounded(6)
-                                    .bg(c(theme::DANGER_BG())).children_with_response(|ui| {
-                                        ui.text("删除").text_size(12).text_color(c(theme::ON_DANGER()));
-                                    });
-                                crate::ui::ptr(ui, &del);
-                                if del.clicked() { confirmed = true; }
-                                let (_, cancel) = ui.row().w(64).h(26).items_center().justify_center().rounded(6)
-                                    .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
-                                        ui.text("取消").text_size(12).text_color(c(theme::MUTED()));
-                                    });
-                                crate::ui::ptr(ui, &cancel);
-                                if cancel.clicked() { cancelled = true; }
-                            });
-                        });
-                    if confirmed {
-                        let scope = scope.clone();
-                        shell.archive_delete_confirm = None;
-                        archive_delete(shell, &scope);
-                    } else if cancelled {
-                        shell.archive_delete_confirm = None;
-                    }
-                }
             }
             let sessions_scroll_h = if archive_open { (sessions_h - 34.0).max(0.0) } else { sessions_h };
             // No-project page (pi-web SessionTree emptyLabel + footer-open):
@@ -1074,6 +999,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 crate::ui::set_hover(&gm_hover_key, now);
                                 crate::ui::tooltip(ui, &gm, format!("{} 的已归档会话", project.name));
                                 if gm.clicked() {
+                                    let r = gm.rect();
+                                    shell.archive_group_menu_anchor = (r.x, r.y, r.w, r.h);
+                                }
+                                if gm.clicked() {
                                     header_clicked = false;
                                     shell.archive_group_menu = if gmenu_open { None } else { Some(project.key.clone()) };
                                     shell.archive_bar_menu = false;
@@ -1088,32 +1017,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             let next = toggle_archive_group(&collapsed, &project.key, false, &group_keys);
                             save_archive_collapsed(shell, &next);
                             shell.archive_group_menu = None;
-                        }
-                        if shell.archive_group_menu.as_deref() == Some(project.key.as_str()) {
-                            let items = crate::lib::sidebar_menus::archive_group_menu_items(project.rows.len(), &archive_menu_t);
-                            let mut pending_action: Option<String> = None;
-                            ui.column().ml(ROW_ML).mr(ROW_MR).p(4).rounded(8)
-                                .border(1, c(theme::BORDER())).bg(c(theme::BG())).children(|ui| {
-                                    for entry in items {
-                                        if entry.entry_type == "separator" {
-                                            ui.column().w_fill().h(1).my(4).bg(c(theme::BORDER())).children(|_| {});
-                                            continue;
-                                        }
-                                        if crate::ui::menu_row(ui, &entry.label, entry.danger, entry.disabled) {
-                                            pending_action = Some(entry.id);
-                                        }
-                                    }
-                                });
-                            if let Some(action) = pending_action {
-                                shell.archive_group_menu = None;
-                                match action.as_str() {
-                                    "restore-all" => {
-                                        for r in &project.rows { shell.unarchive_session(&r.path); }
-                                    }
-                                    "delete-all" => shell.archive_delete_confirm = Some((project.key.clone(), project.rows.len())),
-                                    _ => {}
-                                }
-                            }
                         }
                         if expanded {
                             for row in &project.rows {
@@ -1158,7 +1061,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                         });
                                                     crate::ui::ptr(ui, &more);
                                                     crate::ui::tooltip(ui, &more, "已归档会话操作");
-                                                    if more.clicked() { more_clicked = true; }
+                                                    if more.clicked() {
+                                                        let mr = more.rect();
+                                                        shell.archived_menu_anchor = (mr.x, mr.y, mr.w, mr.h);
+                                                        more_clicked = true;
+                                                    }
                                                 } else {
                                                     // Meta: relative time (min-width 26, natural width).
                                                     let when = relative_when(row.modified_ms);
@@ -1176,7 +1083,11 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                             });
                                                         crate::ui::ptr(ui, &more);
                                                         crate::ui::tooltip(ui, &more, "已归档会话操作");
-                                                        if more.clicked() { more_clicked = true; }
+                                                        if more.clicked() {
+                                                            let mr = more.rect();
+                                                            shell.archived_menu_anchor = (mr.x, mr.y, mr.w, mr.h);
+                                                            more_clicked = true;
+                                                        }
                                                     }
                                                 }
                                             });
@@ -1205,53 +1116,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     // in pi-web (no auto-restore).
                                     shell.archived_menu = None;
                                     shell.select_session(&row.path);
-                                }
-                                if shell.archived_menu.as_deref() == Some(row.path.as_str()) {
-                                    let mut pending_action: Option<i32> = None;
-                                    ui.column().ml(ROW_ML).mr(ROW_MR).p(4).rounded(8)
-                                        .border(1, c(theme::BORDER())).bg(c(theme::BG())).children(|ui| {
-                                            for (label, action, danger) in [
-                                                ("恢复", 0, false),
-                                                ("置顶", 1, false),
-                                                ("插入到对话", 2, false),
-                                                ("复制 ID", 3, false),
-                                                ("删除…", 4, true),
-                                            ] {
-                                                if crate::ui::menu_row(ui, label, danger, false) {
-                                                    pending_action = Some(action);
-                                                }
-                                            }
-                                        });
-                                    if let Some(action) = pending_action {
-                                        shell.archived_menu = None;
-                                        match action {
-                                            0 => shell.unarchive_session(&row.path),
-                                            1 => {
-                                                // Pin and archive exclude each other: pinning restores it.
-                                                shell.pin_session(&row.path);
-                                            }
-                                            2 => {
-                                                let id = row.path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl").rsplit('_').next().unwrap_or("").to_string();
-                                                if crate::components::chat_input::can_add_session_reference(
-                                                    &shell.attached_refs.iter().map(|r| r.id.clone()).collect::<Vec<_>>(), &id) {
-                                                    shell.attached_refs.push(crate::lib::session_reference_target::SessionReferenceTarget {
-                                                        id,
-                                                        title: row.title.clone(),
-                                                        cwd: Some(project.key.clone()),
-                                                        modified: None,
-                                                    });
-                                                }
-                                            }
-                                            3 => {
-                                                let id = row.path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl").rsplit('_').next().unwrap_or("").to_string();
-                                                crate::clipboard::copy_text(id);
-                                            }
-                                            4 => {
-                                                shell.archive_delete_confirm = Some((format!("row:{}", row.path), 1));
-                                            }
-                                            _ => {}
-                                        }
-                                    }
                                 }
                             }
                         }

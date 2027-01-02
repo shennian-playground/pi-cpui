@@ -228,3 +228,33 @@ fn archived_session_row_click_opens_it() {
     // Selecting must not restore (unarchive) the row.
     assert!(h.shell.archived_ids.contains_key("01archive"));
 }
+
+#[test]
+fn archive_menus_float_above_the_view_and_close_on_outside_click() {
+    use pi_cpui::lib::session_list_scanner::SessionListRow;
+    let mut h = Harness::new(1280.0, 800.0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    let path = "/tmp/archive-menu-session.jsonl".to_string();
+    h.shell.groups = vec![("tmp".to_string(), vec![SessionListRow {
+        path: path.clone(),
+        id: "01am".to_string(),
+        cwd: "/tmp".to_string(),
+        title: "archived menu row".to_string(),
+        modified_ms: now - 100_000.0,
+        hidden: false,
+    }])];
+    h.shell.archived_ids.insert("01am".to_string(), now);
+    h.shell.archived_count = 1;
+    h.shell.sidebar_panel = Some("归档");
+    h.frame();
+    h.frame();
+    // The bar's ⋯ is the rightmost 26px control in the archive bar (y 36..70).
+    h.click(233.0, 53.0);
+    assert!(h.shell.archive_bar_menu, "bar menu opens");
+    assert!(!h.shell.archived_menu.is_some());
+    // Click far outside (chat area) closes it without touching the archive rows.
+    h.click(900.0, 500.0);
+    assert!(!h.shell.archive_bar_menu, "outside click closes the floating menu");
+    assert_eq!(h.shell.sidebar_panel, Some("归档"), "the archive view stays");
+}

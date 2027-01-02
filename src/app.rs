@@ -241,6 +241,11 @@ pub struct Shell {
     pub archive_bar_menu: bool,
     pub archive_group_menu: Option<String>,
     pub archive_delete_confirm: Option<(String, usize)>,
+    /// Anchor rects (x, y, w, h) of the archive ⋯ buttons for the floating
+    /// SidebarMenu (pi-web portals its menu to document.body).
+    pub archive_menu_anchor: (f32, f32, f32, f32),
+    pub archive_group_menu_anchor: (f32, f32, f32, f32),
+    pub archived_menu_anchor: (f32, f32, f32, f32),
     pub model_row_hover: String,
     pub group_rename: Option<(String, String)>,
     pub group_delete_confirm: Option<String>,
@@ -506,6 +511,9 @@ impl Default for Shell {
             archive_bar_menu: false,
             archive_group_menu: None,
             archive_delete_confirm: None,
+            archive_menu_anchor: (0.0, 0.0, 0.0, 0.0),
+            archive_group_menu_anchor: (0.0, 0.0, 0.0, 0.0),
+            archived_menu_anchor: (0.0, 0.0, 0.0, 0.0),
             model_row_hover: String::new(),
             group_rename: None,
             group_delete_confirm: None,
@@ -2263,6 +2271,12 @@ impl App for Shell {
                 None => {}
             }
         }
+        // The archive view's floating menus (SessionSidebar.tsx SidebarMenu
+        // portaled to document.body): the bar's ⋯, an archive project's ⋯,
+        // and an archived row's ⋯. One overlay layer above everything,
+        // placed by placeSidebarMenu from the opener's rect.
+        self.show_archive_menu(ui);
+
         // Top panel dropdown (AppShell topPanelPos): fixed under the top bar,
         // spanning the main area from the sidebar edge to the window edge,
         // above the chat and right panel.
@@ -2623,6 +2637,260 @@ impl Shell {
 
     /// Agent tabs (AppShell agentTabs): a member session as a right-panel
     /// tab, id `agent:<path>`, beside the file tabs.
+
+    /// Draw the open archive menu (bar / project / row) as a floating
+    /// SidebarMenu overlay, or its delete question when one is asked.
+    fn show_archive_menu(&mut self, ui: &mut Ui<'_>) {
+        use crate::components::sidebar_menu::{
+            open_archive_menu, place_sidebar_menu, ArchiveMenu, SidebarMenuAnchor,
+            SidebarMenuViewport, MENU_MARGIN,
+        };
+        let Some(menu) = open_archive_menu(self) else { return };
+        let (vw, vh) = ui.window_size();
+        // Close when the archive view is no longer the page on screen.
+        if self.sidebar_panel != Some("归档") {
+            self.archive_bar_menu = false;
+            self.archive_group_menu = None;
+            self.archived_menu = None;
+            self.archive_delete_confirm = None;
+            return;
+        }
+        // Click outside the menu (or Escape) closes it: a full-window
+        // transparent backdrop below the floating panel takes the press.
+        if ui.key_pressed(cpui::Key::Escape) {
+            self.archive_bar_menu = false;
+            self.archive_group_menu = None;
+            self.archived_menu = None;
+            self.archive_delete_confirm = None;
+            return;
+        }
+        let (ax, ay, aw, ah) = match &menu {
+            ArchiveMenu::Bar => self.archive_menu_anchor,
+            ArchiveMenu::Group(_) => self.archive_group_menu_anchor,
+            ArchiveMenu::Row(_) => self.archived_menu_anchor,
+        };
+        let projects = crate::components::session_sidebar::archive_projects(self);
+        let t = crate::components::session_sidebar::archive_menu_t;
+        let mut items: Vec<crate::lib::sidebar_menus::SidebarMenuEntry> = Vec::new();
+        match &menu {
+            ArchiveMenu::Bar => {
+                let collapsed = crate::components::session_sidebar::load_archive_collapsed(self);
+                let group_count = projects.len();
+                let folded_count = projects.iter().filter(|p| collapsed.iter().any(|k| k == &p.key)).count();
+                let all_count: usize = projects.iter().map(|p| p.rows.len()).sum();
+                let cutoff = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0) - 30 * 24 * 3600 * 1000;
+                let old_count: usize = projects.iter().flat_map(|p| p.rows.iter())
+                    .filter(|r| (r.archived_at as i64) < cutoff).count();
+                let input = crate::lib::sidebar_menus::ArchiveMenuInput { group_count, folded_count, all_count, old_count };
+                items = crate::lib::sidebar_menus::archive_menu_items(&input, &t);
+            }
+            ArchiveMenu::Group(key) => {
+                let count = projects.iter().find(|p| &p.key == key).map(|p| p.rows.len()).unwrap_or(0);
+                items = crate::lib::sidebar_menus::archive_group_menu_items(count, &t);
+            }
+            ArchiveMenu::Row(_) => {
+                let status = crate::lib::sidebar_menus::SidebarFamilyStatus::default();
+                items = crate::lib::sidebar_menus::session_menu_items(
+                    crate::lib::sidebar_menus::SessionRowContext::Archive, status, &t);
+            }
+        }
+        // The delete question replaces the menu (askArchiveDelete /
+        // askProjectDelete): heading, notes, Delete N / Cancel.
+        let question = self.archive_delete_confirm.clone().filter(|(scope, _)| match &menu {
+            ArchiveMenu::Bar => scope == "old" || scope == "all",
+            ArchiveMenu::Group(key) => scope == key,
+            ArchiveMenu::Row(path) => scope == &format!("row:{path}"),
+        });
+        let est_h: f32 = match &question {
+            Some(_) => 112.0,
+            None => {
+                let mut h = 8.0f32;
+                for item in &items {
+                    h += if item.entry_type == "separator" { 9.0 } else { 28.0 };
+                }
+                h
+            }
+        };
+        let width = crate::components::sidebar_menu::archive_menu_width(&menu);
+        let (left, top) = place_sidebar_menu(
+            SidebarMenuAnchor::Rect {
+                left: ax, top: ay, right: ax + aw, bottom: ay + ah, align_end: true,
+            },
+            (width, est_h),
+            SidebarMenuViewport { left: 0.0, top: 0.0, width: vw, height: vh },
+            MENU_MARGIN,
+        );
+        let (_, backdrop) = ui.column().absolute().left(0).top(0)
+            .w(vw as i32).h(vh as i32).children_with_response(|_| {});
+        if backdrop.clicked() {
+            self.archive_bar_menu = false;
+            self.archive_group_menu = None;
+            self.archived_menu = None;
+            self.archive_delete_confirm = None;
+            return;
+        }
+        let mut action: Option<String> = None;
+        let mut confirm_done = false;
+        let mut cancel_done = false;
+        ui.overlay(cpui::Place::At(left, top)).w(width as i32)
+            .p(4).rounded(8)
+            .border(1, theme::c(theme::BORDER()))
+            .bg(theme::c(theme::BG()))
+            .shadow(20, 6, cpui::Color::hex(0x000000).alpha(0.10))
+            .children(|ui| {
+                if let Some((scope, count)) = &question {
+                    let section = if scope == "old" || scope == "all" { Some(scope.as_str()) } else { None };
+                    let project_name = match &menu {
+                        ArchiveMenu::Group(key) => projects.iter().find(|p| &p.key == key).map(|p| p.name.as_str()),
+                        _ => None,
+                    };
+                    let q = crate::components::sidebar_menu::archive_delete_question_text(
+                        section, project_name, *count);
+                    ui.column().px(4).pt(2).pb(4).children(|ui| {
+                        ui.row().px(4).py(2).children(|ui| {
+                            ui.text(q.0.clone()).text_size(11).text_color(theme::c(theme::DIM()));
+                        });
+                        for note in &q.1 {
+                            ui.row().px(4).pt(2).children(|ui| {
+                                ui.text(note.clone()).text_size(12).line_height(16.8)
+                                    .text_color(theme::c(theme::TEXT()));
+                            });
+                        }
+                        ui.row().w_fill().gap(6).mt(8).children(|ui| {
+                            let (_, del) = ui.row().h(26).w_fill().items_center().justify_center()
+                                .rounded(6).border(1, cpui::Color::hex(0xef4444))
+                                .bg(cpui::Color::hex(0xef4444)).children_with_response(|ui| {
+                                    ui.text(format!("删除 {count} 个")).text_size(12).font_semibold()
+                                        .text_color(theme::c(theme::ON_DANGER()));
+                                });
+                            crate::ui::ptr(ui, &del);
+                            if del.clicked() && *count > 0 { confirm_done = true; }
+                            let (_, cancel) = ui.row().h(26).w_fill().items_center().justify_center()
+                                .rounded(6).border(1, theme::c(theme::BORDER()))
+                                .hover(|s| s.bg(theme::c(theme::HOVER())))
+                                .children_with_response(|ui| {
+                                    ui.text("取消").text_size(12).text_color(theme::c(theme::MUTED()));
+                                });
+                            crate::ui::ptr(ui, &cancel);
+                            if cancel.clicked() { cancel_done = true; }
+                        });
+                    });
+                } else {
+                    for entry in &items {
+                        if entry.entry_type == "separator" {
+                            ui.column().w_fill().h(1).mx(2).my(4)
+                                .bg(theme::c(theme::BORDER())).children(|_| {});
+                            continue;
+                        }
+                        let icon = entry.icon.and_then(crate::components::sidebar_menu::menu_icon_web);
+                        if crate::ui::menu_row_icon(ui, icon, &entry.label, entry.danger, false, entry.disabled) {
+                            action = Some(entry.id.clone());
+                        }
+                    }
+                }
+            });
+        if cancel_done {
+            self.archive_delete_confirm = None;
+            return;
+        }
+        if confirm_done {
+            if let Some((scope, _)) = self.archive_delete_confirm.take() {
+                crate::components::session_sidebar::archive_delete(self, &scope);
+            }
+            self.archive_bar_menu = false;
+            self.archive_group_menu = None;
+            self.archived_menu = None;
+            return;
+        }
+        let Some(id) = action else { return };
+        self.archive_bar_menu = false;
+        self.archive_group_menu = None;
+        self.archived_menu = None;
+        match &menu {
+            ArchiveMenu::Bar => match id.as_str() {
+                "collapse-all" | "expand-all" => {
+                    let collapsed = crate::components::session_sidebar::load_archive_collapsed(self);
+                    let keys: Vec<String> = projects.iter().map(|p| p.key.clone()).collect();
+                    let next = crate::components::session_sidebar::set_all_archive_groups_expanded(
+                        &collapsed, &keys, id == "expand-all");
+                    crate::components::session_sidebar::save_archive_collapsed(self, &next);
+                }
+                "restore-all" => crate::components::session_sidebar::archive_restore(self, "all"),
+                "delete-old" | "delete-all" => {
+                    let scope = if id == "delete-old" { "old" } else { "all" };
+                    let count = projects.iter().flat_map(|p| p.rows.iter()).filter(|r| {
+                        if scope == "all" { true } else {
+                            let cutoff = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis() as i64).unwrap_or(0) - 30 * 24 * 3600 * 1000;
+                            (r.archived_at as i64) < cutoff
+                        }
+                    }).count();
+                    self.archive_delete_confirm = Some((scope.to_string(), count));
+                    self.archive_bar_menu = true;
+                }
+                _ => {}
+            },
+            ArchiveMenu::Group(key) => match id.as_str() {
+                "restore-all" => {
+                    if let Some(p) = projects.iter().find(|p| &p.key == key) {
+                        for r in &p.rows { self.unarchive_session(&r.path); }
+                    }
+                }
+                "delete-all" => {
+                    let count = projects.iter().find(|p| &p.key == key).map(|p| p.rows.len()).unwrap_or(0);
+                    self.archive_delete_confirm = Some((key.clone(), count));
+                    self.archive_group_menu = Some(key.clone());
+                }
+                _ => {}
+            },
+            ArchiveMenu::Row(path) => match id.as_str() {
+                "unarchive" => self.unarchive_session(path),
+                "pin" => self.pin_session(path),
+                "rename" => {
+                    let title = projects.iter().flat_map(|p| p.rows.iter())
+                        .find(|r| &r.path == path).map(|r| r.title.clone()).unwrap_or_default();
+                    self.session_rename = Some((path.clone(), title));
+                }
+                "fork" => match crate::lib::pi_rpc_events::fork_session_branch(path) {
+                    Ok((p, _)) => {
+                        let title = p.rsplit('/').next().unwrap_or(&p).to_string();
+                        self.file_notice = format!("已分叉：{title}");
+                    }
+                    Err(e) => self.file_notice = e,
+                },
+                "insert-into-chat" => {
+                    let id = path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl")
+                        .rsplit('_').next().unwrap_or("").to_string();
+                    let ids: Vec<String> = self.attached_refs.iter().map(|r| r.id.clone()).collect();
+                    if crate::components::chat_input::can_add_session_reference(&ids, &id) {
+                        let title = projects.iter().flat_map(|p| p.rows.iter())
+                            .find(|r| &r.path == path).map(|r| r.title.clone()).unwrap_or_default();
+                        let cwd = projects.iter().find(|p| p.rows.iter().any(|r| &r.path == path))
+                            .map(|p| p.key.clone());
+                        self.attached_refs.push(crate::lib::session_reference_target::SessionReferenceTarget {
+                            id, title, cwd, modified: None,
+                        });
+                    }
+                }
+                "open-new-tab" => self.open_agent_tab(path),
+                "copy-id" => {
+                    let id = path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl")
+                        .rsplit('_').next().unwrap_or("").to_string();
+                    crate::clipboard::copy_text(id);
+                }
+                "delete" => {
+                    self.archive_delete_confirm = Some((format!("row:{path}"), 1));
+                    self.archived_menu = Some(path.clone());
+                }
+                _ => {}
+            },
+        }
+    }
+
     pub fn open_agent_tab(&mut self, path: &str) {
         let id = format!("agent:{path}");
         if !self.file_tabs.contains(&id) {

@@ -155,6 +155,7 @@ pub struct ProjectMove {
 pub enum SessionMenuActionId {
     OpenNewTab,
     InsertIntoChat,
+    CopyId,
     Pin,
     Unpin,
     Rename,
@@ -171,6 +172,7 @@ impl SessionMenuActionId {
         match self {
             SessionMenuActionId::OpenNewTab => "open-new-tab",
             SessionMenuActionId::InsertIntoChat => "insert-into-chat",
+            SessionMenuActionId::CopyId => "copy-id",
             SessionMenuActionId::Pin => "pin",
             SessionMenuActionId::Unpin => "unpin",
             SessionMenuActionId::Rename => "rename",
@@ -188,6 +190,7 @@ impl SessionMenuActionId {
         match self {
             SessionMenuActionId::OpenNewTab => "sidebar.openInNewTab",
             SessionMenuActionId::InsertIntoChat => "sidebar.insertIntoChat",
+            SessionMenuActionId::CopyId => "session.copyId",
             SessionMenuActionId::Pin => "sidebar.pin",
             SessionMenuActionId::Unpin => "sidebar.unpin",
             SessionMenuActionId::Rename => "sidebar.rename",
@@ -205,6 +208,7 @@ impl SessionMenuActionId {
         match self {
             SessionMenuActionId::OpenNewTab => "open-new-tab",
             SessionMenuActionId::InsertIntoChat => "message",
+            SessionMenuActionId::CopyId => "copy",
             SessionMenuActionId::Pin => "pin",
             SessionMenuActionId::Unpin => "pin-off",
             SessionMenuActionId::Rename => "pencil",
@@ -270,6 +274,11 @@ pub fn raw_session_menu_entries(
                 shortcut: "I",
                 disabled_reason: None,
             },
+            RawSessionMenuEntry::Action {
+                id: SessionMenuActionId::CopyId,
+                shortcut: "C",
+                disabled_reason: None,
+            },
             open_new_tab,
             RawSessionMenuEntry::Separator,
             RawSessionMenuEntry::Action {
@@ -317,6 +326,11 @@ pub fn raw_session_menu_entries(
         RawSessionMenuEntry::Action {
             id: SessionMenuActionId::InsertIntoChat,
             shortcut: "I",
+            disabled_reason: None,
+        },
+        RawSessionMenuEntry::Action {
+            id: SessionMenuActionId::CopyId,
+            shortcut: "C",
             disabled_reason: None,
         },
         open_new_tab,
@@ -821,7 +835,7 @@ mod tests {
         );
         // The separator id carries its index.
         let separator = items.iter().find(|item| item.entry_type == "separator").unwrap();
-        assert_eq!(separator.id, "separator-7");
+        assert_eq!(separator.id, "separator-8");
         // Delete asks first: its label gets the ellipsis, it is danger.
         let delete = items.last().unwrap();
         assert_eq!(delete.id, "delete");

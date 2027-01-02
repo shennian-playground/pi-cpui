@@ -57,6 +57,7 @@ pub const PROJECT_DELETE_IDS_PER_REQUEST: usize = 500;
 pub enum SessionMenuActionId {
     OpenNewTab,
     InsertIntoChat,
+    CopyId,
     Pin,
     Unpin,
     Rename,
@@ -73,6 +74,7 @@ impl SessionMenuActionId {
         match self {
             SessionMenuActionId::OpenNewTab => "open-new-tab",
             SessionMenuActionId::InsertIntoChat => "insert-into-chat",
+            SessionMenuActionId::CopyId => "copy-id",
             SessionMenuActionId::Pin => "pin",
             SessionMenuActionId::Unpin => "unpin",
             SessionMenuActionId::Rename => "rename",

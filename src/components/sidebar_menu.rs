@@ -1355,3 +1355,131 @@ mod sidebar_menu_depth_tests {
         assert_eq!(sheet.heading_title, None);
     }
 }
+
+// ── The floating archive menus (SessionSidebar.tsx archive kinds) ──────────
+
+/// One floating menu: its kind, the archive project it belongs to (group
+/// menu), and its anchor button rectangle.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ArchiveMenu {
+    Bar,
+    Group(String),
+    Row(String),
+}
+
+/// The single archive menu that is open, in web precedence: a row menu, an
+/// archive-group menu, then the bar's.
+pub fn open_archive_menu(shell: &crate::app::Shell) -> Option<ArchiveMenu> {
+    if let Some(path) = &shell.archived_menu {
+        return Some(ArchiveMenu::Row(path.clone()));
+    }
+    if let Some(key) = &shell.archive_group_menu {
+        return Some(ArchiveMenu::Group(key.clone()));
+    }
+    if shell.archive_bar_menu {
+        return Some(ArchiveMenu::Bar);
+    }
+    None
+}
+
+/// The menu surface width (`menuWidth` in SessionSidebar.tsx): 208 default,
+/// 248 for an archive project's menu, 280 for the bar's.
+pub fn archive_menu_width(menu: &ArchiveMenu) -> f32 {
+    match menu {
+        ArchiveMenu::Bar => 280.0,
+        ArchiveMenu::Group(_) => 248.0,
+        ArchiveMenu::Row(_) => DEFAULT_MENU_WIDTH,
+    }
+}
+
+/// Maps a `lib/sidebar-menus.ts` icon name to its CPUI drawing.
+pub fn menu_icon_web(name: &str) -> Option<crate::icons::WebIcon> {
+    use crate::icons::WebIcon;
+    match name {
+        "open-new-tab" => Some(WebIcon::External),
+        "message" => Some(WebIcon::MessagePlus),
+        "copy" => Some(WebIcon::Copy),
+        "pin" => Some(WebIcon::Lock),
+        "pin-off" => Some(WebIcon::Unlock),
+        "pencil" => Some(WebIcon::Edit),
+        "fork" => Some(WebIcon::Branch),
+        "dot-outline" | "dot" => Some(WebIcon::Check),
+        "archive" => Some(WebIcon::Archive),
+        "restore" => Some(WebIcon::Restore),
+        "trash" => Some(WebIcon::Trash),
+        "folder" => Some(WebIcon::Folder),
+        "folder-open" => Some(WebIcon::FolderOpen),
+        "file" => Some(WebIcon::File),
+        "chevron" => Some(WebIcon::ChevronRight),
+        "chevron-up" => Some(WebIcon::ChevronUp),
+        "chevron-down" => Some(WebIcon::ChevronDown),
+        _ => None,
+    }
+}
+
+/// The heading and notes of an archive delete question (`archiveDeleteQuestion`).
+pub fn archive_delete_question_text(
+    section: Option<&str>,
+    project: Option<&str>,
+    count: usize,
+) -> (String, Vec<String>) {
+    let t = crate::components::session_sidebar::archive_menu_t;
+    let heading = match project {
+        Some(_) => {
+            let template = crate::lib::lib_i18n_messages_zh_cn::message("sidebar.deleteArchivedInProjectHeading")
+                .unwrap_or("sidebar.deleteArchivedInProjectHeading");
+            crate::lib::lib_i18n_format::interpolate_message(template, &[("name", project.unwrap_or(""))])
+        }
+        None => {
+            let key = if section == Some("old") {
+                "sidebar.deleteOldArchivedHeading"
+            } else {
+                "sidebar.deleteAllArchivedHeading"
+            };
+            t(key, None)
+        }
+    };
+    let note = t("sidebar.deleteArchivedMessage", None);
+    (heading, vec![note])
+}
+
+#[cfg(test)]
+mod archive_menu_tests {
+    use super::*;
+
+    #[test]
+    fn archive_menu_precedence_and_widths() {
+        let mut shell = crate::app::Shell::default();
+        assert_eq!(open_archive_menu(&shell), None);
+        shell.archive_bar_menu = true;
+        assert_eq!(open_archive_menu(&shell), Some(ArchiveMenu::Bar));
+        shell.archive_group_menu = Some("/tmp".into());
+        assert_eq!(open_archive_menu(&shell), Some(ArchiveMenu::Group("/tmp".into())));
+        shell.archived_menu = Some("/tmp/a.jsonl".into());
+        assert_eq!(open_archive_menu(&shell), Some(ArchiveMenu::Row("/tmp/a.jsonl".into())));
+        assert_eq!(archive_menu_width(&ArchiveMenu::Bar), 280.0);
+        assert_eq!(archive_menu_width(&ArchiveMenu::Group("/tmp".into())), 248.0);
+        assert_eq!(archive_menu_width(&ArchiveMenu::Row("/tmp/a.jsonl".into())), 208.0);
+    }
+
+    #[test]
+    fn archive_menu_icons_map_to_web_drawings() {
+        assert_eq!(menu_icon_web("archive"), Some(crate::icons::WebIcon::Archive));
+        assert_eq!(menu_icon_web("restore"), Some(crate::icons::WebIcon::Restore));
+        assert_eq!(menu_icon_web("chevron"), Some(crate::icons::WebIcon::ChevronRight));
+        assert_eq!(menu_icon_web("chevron-down"), Some(crate::icons::WebIcon::ChevronDown));
+        assert_eq!(menu_icon_web("trash"), Some(crate::icons::WebIcon::Trash));
+        assert_eq!(menu_icon_web("nope"), None);
+    }
+
+    #[test]
+    fn archive_delete_question_headings() {
+        let (heading, notes) = archive_delete_question_text(None, None, 52);
+        assert_eq!(heading, "删除全部已归档会话");
+        assert_eq!(notes, vec!["它们的子代理会话也会删除，且无法撤销。"]);
+        let (heading, _) = archive_delete_question_text(Some("old"), None, 0);
+        assert_eq!(heading, "删除 30 天前归档的会话");
+        let (heading, _) = archive_delete_question_text(None, Some("tmp"), 3);
+        assert_eq!(heading, "删除 tmp 的已归档会话");
+    }
+}

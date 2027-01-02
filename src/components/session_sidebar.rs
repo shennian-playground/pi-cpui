@@ -367,6 +367,38 @@ pub fn archive_projects(shell: &Shell) -> Vec<ArchiveProject> {
     out
 }
 
+/// The OS file manager item's label for the group menu (`fileManagerLabel`
+/// in SessionSidebar.tsx): the platform's word, or none on a platform the
+/// desktop cannot open a file manager on (the item is then left out).
+pub fn file_manager_label() -> String {
+    let platform = std::env::consts::OS;
+    let key = file_manager_label_key(Some(platform));
+    crate::lib::lib_i18n_messages_zh_cn::message(key)
+        .map(str::to_string)
+        .unwrap_or_else(|| key.to_string())
+}
+
+/// The projects in sidebar order as the group menu reads them
+/// (`model.projects` in SessionSidebar.tsx): key = cwd, root = cwd, display
+/// name, pinned, and the custom name when one is set.
+pub fn project_list(shell: &Shell) -> Vec<crate::lib::sidebar_menus::SidebarProject> {
+    let mut out: Vec<crate::lib::sidebar_menus::SidebarProject> = Vec::new();
+    for (name, rows) in &shell.groups {
+        let cwd = rows.first().map(|r| r.cwd.clone()).unwrap_or_default();
+        let custom = shell.project_names.get(&cwd).cloned();
+        let display = custom.clone().unwrap_or_else(|| name.clone());
+        let pinned = shell.project_pinned_at.contains_key(&cwd);
+        out.push(crate::lib::sidebar_menus::SidebarProject {
+            key: cwd.clone(),
+            root: cwd,
+            name: display,
+            pinned,
+            custom_name: custom,
+        });
+    }
+    out
+}
+
 /// The archive view's folded projects (pi-web sidebar-prefs
 /// pi-web:sidebar-archive-collapsed; kept in the app settings texts).
 pub fn load_archive_collapsed(shell: &Shell) -> Vec<String> {
@@ -836,6 +868,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             shell.archive_group_menu = None;
                             shell.archive_delete_confirm = None;
                             shell.archived_menu = None;
+                            shell.row_menu_path = None;
+                            shell.group_menu = None;
+                            shell.upload_menu_open = false;
                         }
                     });
                 crate::geom::record("archive_bar", bar_resp.rect());
@@ -1008,6 +1043,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     shell.archive_bar_menu = false;
                                     shell.archive_delete_confirm = None;
                                     shell.archived_menu = None;
+                                    shell.row_menu_path = None;
+                                    shell.group_menu = None;
+                                    shell.upload_menu_open = false;
                                 }
                             }
                             header
@@ -1107,6 +1145,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     shell.unarchive_session(&row.path);
                                 } else if more_clicked {
                                     shell.archived_menu = if menu_open { None } else { Some(row.path.clone()) };
+                                    shell.row_menu_path = None;
+                                    shell.group_menu = None;
+                                    shell.upload_menu_open = false;
                                 } else if response.clicked()
                                     || row_inner_response.is_some_and(|r| r.clicked())
                                 {
@@ -1135,6 +1176,38 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // gap 3, name 12px/600 muted (current: text).
                     // sidebar.css:42 inset-left 6, inset-right
                     // max(0,6-scrollbar10)=0; rows end at 250 (w244).
+                    // A project being renamed shows its header as a name field
+                    // (`GroupRowView` is-renaming -> RenameInput), not a menu.
+                    if shell.group_rename.as_ref().map(|(k, _)| k == &group.cwd).unwrap_or(false) {
+                        let mut name = shell.group_rename.as_ref().map(|(_, n)| n.clone()).unwrap_or_default();
+                        let resp = ui.row()
+                            .h(row_h(lay.mobile))
+                            .w((lay.sidebar_w - 16).max(0))
+                            .ml(ROW_ML)
+                            .mr(ROW_MR)
+                            .pl(5)
+                            .pr(4)
+                            .gap(3)
+                            .items_center()
+                            .children_with_response(|ui| {
+                                crate::ui::text_field(ui, &mut name, 24, false);
+                            }).1;
+                        crate::ui::ptr(ui, &resp);
+                        let enter = ui.key_pressed(cpui::Key::Enter);
+                        let escape = ui.key_pressed(cpui::Key::Escape);
+                        if escape {
+                            shell.group_rename = None;
+                        } else if enter {
+                            let trimmed = name.trim().to_string();
+                            if trimmed.is_empty() { shell.project_names.remove(&group.cwd); }
+                            else { shell.project_names.insert(group.cwd.clone(), trimmed); }
+                            shell.save_project_state();
+                            shell.group_rename = None;
+                        } else if shell.group_rename.is_some() {
+                            shell.group_rename = Some((group.cwd.clone(), name));
+                        }
+                        continue;
+                    }
                     let mut header_clicked = false;
                     let header = ui
                         .stack()
@@ -1219,7 +1292,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     if !shell.list_recent
                         && (header.hovered()
                             || shell.group_hover == group.name
-                            || shell.group_menu.as_deref() == Some(&group.name))
+                            || shell.group_menu.as_deref() == Some(&group.cwd))
                     {
                         ui.row().absolute().left((header.rect().w as i32 - 54).max(0)).top(0).w(56).h(28).items_center().children(|ui| {
                             if crate::ui::icon_button(ui, crate::icons::WebIcon::Plus, 28, 8, 16.0,
@@ -1237,7 +1310,20 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                             crate::ui::ptr(ui, &dot_resp);
                             crate::ui::tooltip(ui, &dot_resp, &format!("{} 的操作", group.name));
                             if dot_resp.clicked() {
-                                shell.group_menu = if shell.group_menu.as_deref() == Some(group.name.as_str()) { None } else { Some(group.name.clone()) };
+                                let dr = dot_resp.rect();
+                                shell.group_menu_anchor = (dr.x, dr.y, dr.w, dr.h);
+                                if shell.group_menu.as_deref() == Some(group.cwd.as_str()) {
+                                    shell.group_menu = None;
+                                } else {
+                                    shell.row_menu_path = None;
+                                    shell.archive_bar_menu = false;
+                                    shell.archive_group_menu = None;
+                                    shell.archived_menu = None;
+                                    shell.upload_menu_open = false;
+                                    shell.group_menu = Some(group.cwd.clone());
+                                }
+                                shell.group_rename = None;
+                                shell.group_delete_confirm = None;
                             }
                         });
                     }
@@ -1246,103 +1332,7 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     crate::ui::ptr(ui, &header); if header.clicked() || header_clicked {
                         shell.group_expansion.insert(group.name.clone(), !expanded); shell.persist_group_expansion();
                     }
-                    if shell.group_menu.as_deref() == Some(&group.name) {
-                        // Project menu (groupMenuItems subset wired to
-                        // existing shell ops; pin/rename/move/archive
-                        // stay in TODO).
-                        ui.column().ml(ROW_ML).mr(ROW_MR).p(4).rounded(8)
-                            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
-                            .children(|ui| {
-                                let pin_label = if shell.project_pinned_at.contains_key(&group.cwd) { "取消置顶项目" } else { "置顶项目" };
-                                let has_custom_name = shell.project_names.contains_key(&group.cwd);
-                                let mut items: Vec<(&str, i32)> = vec![(pin_label, 5), ("重命名项目", 6)];
-                                // projectNameMenuEntries: Reset name only while the
-                                // project has a display name of its own.
-                                if has_custom_name { items.push(("重置项目名称", 12)); }
-                                items.extend([("上移", 7), ("下移", 8), ("在文件中打开", 0), ("在文件管理器中打开", 13), ("展开全部项目", 1), ("折叠全部项目", 2), ("归档 7 天前的会话", 9), ("归档全部会话", 10), ("查看已归档", 3), ("复制项目路径", 4), ("删除项目会话…", 11)]);
-                                for (label, action) in items {
-                                    if crate::ui::menu_row(ui, label, action == 11, false) {
-                                        shell.group_menu = None;
-                                        match action {
-                                            5 => { shell.pin_project(&group.cwd.clone()); }
-                                            6 => { shell.group_rename = Some((group.cwd.clone(), group.name.clone())); }
-                                            7 | 8 => {
-                                                let all: Vec<String> = shell.groups.iter().filter_map(|(_, rows)| rows.first().map(|r| r.cwd.clone())).collect();
-                                                shell.move_project(&group.cwd.clone(), if action == 7 { -1 } else { 1 }, &all);
-                                            }
-                                            9 | 10 => {
-                                                let cutoff = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0) - 7 * 24 * 3600 * 1000;
-                                                let paths: Vec<String> = group.rows.iter().filter(|r| action == 10 || r.modified_ms < cutoff).map(|r| r.path.clone()).collect();
-                                                for path in paths { shell.archive_session(&path); }
-                                            }
-                                            11 => { shell.group_delete_confirm = Some(group.cwd.clone()); }
-                                            12 => { shell.project_names.remove(&group.cwd); shell.save_project_state(); }
-                                            13 => { if !group.cwd.is_empty() { let _ = std::process::Command::new("xdg-open").arg(&group.cwd).spawn(); } }
-                                            0 => { if !group.cwd.is_empty() { shell.open_project(&group.cwd.clone()); } shell.right_panel_open = true; }
-                                            1 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, true); } shell.persist_group_expansion(); }
-                                            2 => { for (n, _) in shell.groups.clone() { shell.group_expansion.insert(n, false); } shell.persist_group_expansion(); }
-                                            3 => { shell.sidebar_panel = Some("归档"); }
-                                            _ => {
-                                                let path = group.cwd.clone();
-                                                std::thread::spawn(move || {
-                                                    use std::io::Write;
-                                                    crate::clipboard::copy_text(path.to_string());
-                                                });
-                                            }
-                                        }
-                                    }
-                                }
-                            });
-                    }
-                    if let Some((rcwd, _)) = shell.group_rename.clone() {
-                        if rcwd == group.cwd {
-                            let mut name = shell.group_rename.as_ref().map(|(_, n)| n.clone()).unwrap_or_default();
-                            ui.row().ml(ROW_ML).mr(ROW_MR).h(30).items_center().gap(6).children(|ui| {
-                                ui.text_input(&mut name).w_fill();
-                                let (_, ok) = ui.row().w(44).h(24).items_center().justify_center().rounded(6)
-                                    .bg(c(theme::SELECTED())).children_with_response(|ui| {
-                                        ui.text("保存").text_size(11).text_color(c(theme::TEXT()));
-                                    });
-                                if ok.clicked() {
-                                    if name.trim().is_empty() { shell.project_names.remove(&group.cwd); }
-                                    else { shell.project_names.insert(group.cwd.clone(), name.trim().to_string()); }
-                                    shell.save_project_state();
-                                    shell.group_rename = None;
-                                }
-                                let (_, cancel) = ui.row().w(44).h(24).items_center().justify_center().rounded(6)
-                                    .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
-                                        ui.text("取消").text_size(11).text_color(c(theme::MUTED()));
-                                    });
-                                if cancel.clicked() { shell.group_rename = None; }
-                            });
-                            if shell.group_rename.is_some() {
-                                shell.group_rename = Some((group.cwd.clone(), name));
-                            }
-                        }
-                    }
-                    if shell.group_delete_confirm.as_deref() == Some(&group.cwd) {
-                        ui.column().ml(ROW_ML).mr(ROW_MR).p(8).gap(6).rounded(8)
-                            .border(1, c(theme::BORDER())).bg(c(theme::BG())).children(|ui| {
-                                ui.text(format!("删除 {} 的 {} 个会话文件？不可恢复。", group.name, group.rows.len()))
-                                    .text_size(12).text_color(c(theme::TEXT()));
-                                ui.row().gap(6).children(|ui| {
-                                    let (_, del) = ui.row().w(64).h(26).items_center().justify_center().rounded(6)
-                                        .bg(c(theme::DANGER_BG())).children_with_response(|ui| {
-                                            ui.text("删除").text_size(12).text_color(c(theme::ON_DANGER()));
-                                        });
-                                    if del.clicked() {
-                                        for row in &group.rows { let _ = std::fs::remove_file(&row.path); }
-                                        shell.group_delete_confirm = None;
-                                        shell.file_notice = format!("已删除 {} 的会话", group.name);
-                                    }
-                                    let (_, cancel) = ui.row().w(64).h(26).items_center().justify_center().rounded(6)
-                                        .hover(|s| s.bg(c(theme::HOVER()))).children_with_response(|ui| {
-                                            ui.text("取消").text_size(12).text_color(c(theme::MUTED()));
-                                        });
-                                    if cancel.clicked() { shell.group_delete_confirm = None; }
-                                });
-                            });
-                    }
+
                     if !expanded {
                         continue;
                     }
@@ -1404,10 +1394,10 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                             }
                                         }
                                         ui.spacer();
-                                        if shell.row_menu_path.as_deref() == Some(&row.path)
-                                            && !row.path.is_empty()
+                                        if !row.path.is_empty()
+                                            && (shell.session_rename.as_ref().map(|(p, _)| p.as_str()) == Some(row.path.as_str())
+                                                || shell.session_delete_confirm.as_deref() == Some(row.path.as_str()))
                                         {
-                                            let pinned = row.pinned;
                                             if shell.session_rename.as_ref().map(|(p, _)| p.as_str()) == Some(row.path.as_str()) {
                                                 // Rename…: inline input, Enter saves (session_info
                                                 // name appended, rename rule: noop when equal),
@@ -1453,62 +1443,9 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                 if crate::ui::config_button(ui, "取消", 1, true, 44) {
                                                     shell.session_delete_confirm = None;
                                                 }
-                                            } else {
-                                                let __r = ui.button(if pinned { "取消置顶" } else { "置顶" }).ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                    let path = row.path.clone();
-                                                    shell.pin_session(&path);
-                                                    shell.row_menu_path = None;
-                                                }
-                                                let __r = ui.button("重命名").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                    shell.session_rename = Some((row.path.clone(), row.title.clone()));
-                                                }
-                                                let __r = ui.button("分叉").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                    match crate::lib::pi_rpc_events::fork_session_branch(&row.path) {
-                                                        Ok((path, _id)) => {
-                                                            let title = path.rsplit('/').next().unwrap_or(&path).to_string();
-                                                            shell.file_notice = format!("已分叉：{title}");
-                                                            shell.row_menu_path = None;
-                                                        }
-                                                        Err(e) => { shell.file_notice = e; }
-                                                    }
-                                                }
-                                                let __r = ui.button(if row.unread { "已读" } else { "未读" }).ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                    if row.unread {
-                                                        crate::lib::running_poll::clear_unread(&row.path);
-                                                    } else {
-                                                        crate::lib::running_poll::mark_unread(&row.path);
-                                                    }
-                                                    shell.row_menu_path = None;
-                                                }
-                                                let __r = ui.button("归档").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                    let path = row.path.clone();
-                                                    shell.archive_session(&path);
-                                                    shell.row_menu_path = None;
-                                                }
-                                                let __r = ui.button("插入到对话").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                    let id = row.path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl").rsplit('_').next().unwrap_or("").to_string();
-                                                    if crate::components::chat_input::can_add_session_reference(
-                                                        &shell.attached_refs.iter().map(|r| r.id.clone()).collect::<Vec<_>>(), &id) {
-                                                        shell.attached_refs.push(crate::lib::session_reference_target::SessionReferenceTarget {
-                                                            id,
-                                                            title: row.title.clone(),
-                                                            cwd: Some(group.cwd.clone()),
-                                                            modified: None,
-                                                        });
-                                                    }
-                                                    shell.row_menu_path = None;
-                                                }
-                                                let __r = ui.button("复制 ID").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                    let id = row.path.rsplit('/').next().unwrap_or("").trim_end_matches(".jsonl").rsplit('_').next().unwrap_or("").to_string();
-                                                    crate::clipboard::copy_text(id);
-                                                    shell.row_menu_path = None;
-                                                }
-                                                let __r = ui.button("删除").ghost().small().response(); crate::ui::ptr(ui, &__r); if __r.clicked() {
-                                                    shell.session_delete_confirm = Some(row.path.clone());
-                                                }
                                             }
                                         } else {
-                                            // Meta: min-width 26, right, 11px dim
+                                                // Meta: min-width 26, right, 11px dim
                                             // (sidebar.css .session-tree-meta).
                                             // Recent/pinned rows name their
                                             // project instead of the time
@@ -1553,7 +1490,18 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     });
                                 row_response = Some(inner);
                                 {
-                                    let hovered = inner.hovered() && !row.path.is_empty();
+                                    // The action buttons float over the row as an
+                                    // absolute sibling of `inner`: while the
+                                    // pointer sits on them `inner.hovered()` is
+                                    // already false, which would tear the buttons
+                                    // down before their press becomes a click. The
+                                    // stack `response` covers them too.
+                                    let hovered = (inner.hovered()
+                                        || ui.pointer().is_some_and(|(px, py)| {
+                                            let r = inner.rect();
+                                            px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h
+                                        }))
+                                        && !row.path.is_empty();
                                     if (hovered || selected) && shell.row_menu_path.as_deref() != Some(&row.path) {
                                         ui.row().absolute().left((inner.rect().w as i32 - 52).max(0)).top(2).h(24).gap(0).items_center()
                                             .bg(c(if selected { theme::SELECTED() } else { theme::HOVER() }))
@@ -1577,7 +1525,18 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                                     });
                                                 crate::ui::ptr(ui, &mresp);
                                                 if mresp.clicked() {
-                                                    shell.row_menu_path = Some(row.path.clone());
+                                                    let mr = mresp.rect();
+                                                    shell.row_menu_anchor = (mr.x, mr.y, mr.w, mr.h);
+                                                    if shell.row_menu_path.as_deref() == Some(row.path.as_str()) {
+                                                        shell.row_menu_path = None;
+                                                    } else {
+                                                        shell.group_menu = None;
+                                                        shell.archive_bar_menu = false;
+                                                        shell.archive_group_menu = None;
+                                                        shell.archived_menu = None;
+                                                        shell.upload_menu_open = false;
+                                                        shell.row_menu_path = Some(row.path.clone());
+                                                    }
                                                 }
                                             });
                                     }
@@ -1899,7 +1858,18 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                     // right panel yet, so the real system
                                     // terminal in the cwd stands in.
                                     crate::icons::WebIcon::Terminal => { shell.open_terminal(); }
-                                    crate::icons::WebIcon::Upload => { shell.set_files_collapsed(false); }
+                                    crate::icons::WebIcon::Upload => {
+                                        let kr = key.rect();
+                                        shell.upload_menu_anchor = (kr.x, kr.y, kr.w, kr.h);
+                                        let next_upload = !shell.upload_menu_open;
+                                        shell.row_menu_path = None;
+                                        shell.group_menu = None;
+                                        shell.archive_bar_menu = false;
+                                        shell.archive_group_menu = None;
+                                        shell.archived_menu = None;
+                                        shell.upload_menu_open = next_upload;
+                                        if shell.upload_menu_open { shell.set_files_collapsed(false); }
+                                    }
                                     crate::icons::WebIcon::FolderPlus => {
                                         shell.set_files_collapsed(false);
                                         shell.changes_open = false;
@@ -1938,17 +1908,6 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         }
                     });
                 });
-                // Upload menu (uploadMenuItems): 上传文件 / 上传文件夹.
-                if let Some(trigger) = upload_key {
-                    ui.dropdown_menu(&trigger).children(|ui| {
-                        if crate::ui::menu_row(ui, "上传文件", false, false) {
-                            ui.show_file_dialog("upload-files", cpui::FileDialog::open_files());
-                        }
-                        if crate::ui::menu_row(ui, "上传文件夹", false, false) {
-                            ui.show_file_dialog("upload-folder", cpui::FileDialog::open_folder());
-                        }
-                    });
-                }
                 if !shell.file_notice.is_empty() {
                     let notice = shell.file_notice.clone();
                     let (_, nresp) = ui.row().w_fill().px(10).py(4).gap(6).items_center().children_with_response(|ui| {

@@ -42,6 +42,11 @@ pub fn record_first(name: &str, r: Rect) {
     });
 }
 
+/// The last recorded rect for `name` (x, y, w, h), if any.
+pub fn get(name: &str) -> Option<[f32; 4]> {
+    RECTS.with(|m| m.borrow().iter().find(|(n, _)| n == name).map(|(_, r)| *r))
+}
+
 pub fn clear() {
     RECTS.with(|m| m.borrow_mut().clear());
 }

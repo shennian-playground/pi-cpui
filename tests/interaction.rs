@@ -279,9 +279,154 @@ fn project_group_actions_stay_hoverable_so_their_buttons_click() {
     h.click(120.0, 58.0);
     let before = h.shell.group_expansion.get("tmp").copied();
     h.click(228.0, 58.0);
-    assert_eq!(h.shell.group_menu.as_deref(), Some("tmp"), "group ⋯ opens the project menu");
+    assert_eq!(h.shell.group_menu.as_deref(), Some("/tmp"), "group ⋯ opens the project menu");
     assert_eq!(h.shell.group_expansion.get("tmp").copied(), before, "clicking ⋯ must not toggle the group");
     // And pressing it again closes.
     h.click(228.0, 58.0);
     assert_eq!(h.shell.group_menu, None);
+}
+#[test]
+fn group_menu_is_a_floating_overlay_not_an_inline_block() {
+    use pi_cpui::lib::session_list_scanner::SessionListRow;
+    let mut h = Harness::new(1280.0, 800.0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    h.shell.groups = vec![("tmp".to_string(), vec![SessionListRow {
+        path: "/tmp/group-menu-session.jsonl".to_string(),
+        id: "01gm".to_string(),
+        cwd: "/tmp".to_string(),
+        title: "a session".to_string(),
+        modified_ms: now - 10_000.0,
+        hidden: false,
+    }])];
+    h.frame();
+    h.frame();
+    // Record where the session row sits before opening the group menu.
+    let row_before = pi_cpui::geom::get("session_row");
+    // Hover the group header, then click its ⋯ button.
+    h.click(120.0, 58.0);
+    h.click(228.0, 58.0);
+    assert_eq!(h.shell.group_menu.as_deref(), Some("/tmp"));
+    h.frame();
+    // A floating menu must not move the session rows below: the row stays
+    // where it was (an inline menu pushed the list down).
+    let row_after = pi_cpui::geom::get("session_row");
+    assert_eq!(
+        row_before, row_after,
+        "opening the group menu must not shift the session rows");
+    // Clicking outside (in the chat area) closes the floating menu.
+    h.click(900.0, 500.0);
+    assert_eq!(h.shell.group_menu, None, "outside click closes the menu");
+}
+
+#[test]
+fn group_menu_floats_and_its_items_run() {
+    use pi_cpui::lib::session_list_scanner::SessionListRow;
+    let mut h = Harness::new(1280.0, 800.0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    h.shell.groups = vec![("tmp".to_string(), vec![SessionListRow {
+        path: "/tmp/group-rename-session.jsonl".to_string(),
+        id: "01gr".to_string(),
+        cwd: "/tmp".to_string(),
+        title: "a session".to_string(),
+        modified_ms: now - 10_000.0,
+        hidden: false,
+    }])];
+    h.shell.sidebar_width = Some(260.0);
+    h.frame();
+    h.frame();
+    h.click(120.0, 58.0);
+    h.click(228.0, 58.0);
+    assert_eq!(h.shell.group_menu.as_deref(), Some("/tmp"));
+    h.frame();
+    // The group menu is floating: opening it leaves the session row where it
+    // was (an inline menu pushed the list down).
+    let row_before = pi_cpui::geom::get("session_row");
+    assert!(row_before.is_some(), "the session row is laid out");
+    h.frame();
+    assert_eq!(pi_cpui::geom::get("session_row"), row_before,
+        "the floating group menu must not shift the session rows");
+    // The menu's first item (Pin project) sits at the placed panel's top;
+    // clicking it toggles the pin, proving the floating surface receives input.
+    let pin_before = h.shell.project_pinned_at.contains_key("/tmp");
+    let (ax, ay, aw, ah) = h.shell.group_menu_anchor;
+    assert!(aw > 0.0 && ah > 0.0, "the group ⋯ button recorded its anchor rect: {ax},{ay},{aw},{ah}");
+    let panel_left = (ax + aw - 264.0).max(8.0).min(1280.0 - 8.0 - 264.0);
+    let panel_top = ay + ah + 4.0;
+    // First item row is 28px tall inside the 4px padding.
+    h.click(panel_left + 100.0, panel_top + 4.0 + 14.0);
+    assert_eq!(h.shell.project_pinned_at.contains_key("/tmp"), !pin_before,
+        "clicking the floating menu's first item runs it");
+    assert_eq!(h.shell.group_menu, None, "selecting an item closes the menu");
+}
+
+#[test]
+fn session_row_menu_is_a_floating_overlay_with_web_items() {
+    use pi_cpui::lib::session_list_scanner::SessionListRow;
+    let mut h = Harness::new(1280.0, 800.0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    h.shell.groups = vec![("tmp".to_string(), vec![SessionListRow {
+        path: "/tmp/row-menu-session.jsonl".to_string(),
+        id: "01rm".to_string(),
+        cwd: "/tmp".to_string(),
+        title: "a session".to_string(),
+        modified_ms: now - 10_000.0,
+        hidden: false,
+    }])];
+    h.shell.sidebar_width = Some(260.0);
+    // The group defaults open only for the current project: make this one
+    // the current session so its group shows its row.
+    h.shell.selected_path = "/tmp/row-menu-session.jsonl".to_string();
+    h.frame();
+    h.frame();
+    let row = pi_cpui::geom::get("session_row").expect("the session row is laid out");
+    // Hover the row, then click the ⋯ action button at the row's right end.
+    let more_x = row[0] + (row[2] - 52.0) + 24.0 + 12.0;
+    let more_y = row[1] + 2.0 + 12.0;
+    h.ctx.input.pointer = Some((more_x, more_y));
+    h.frame();
+    h.click(more_x, more_y);
+    assert_eq!(h.shell.row_menu_path.as_deref(), Some("/tmp/row-menu-session.jsonl"),
+        "the row ⋯ opens the floating row menu");
+    h.frame();
+    assert_eq!(pi_cpui::geom::get("session_row").map(|r| (r[0], r[1], r[2], r[3])),
+        Some((row[0], row[1], row[2], row[3])),
+        "the floating row menu must not shift the rows");
+    // Outside click closes it.
+    h.click(900.0, 500.0);
+    assert_eq!(h.shell.row_menu_path, None, "outside click closes the row menu");
+}
+
+#[test]
+fn group_menu_rename_project_turns_the_group_header_into_a_field() {
+    use pi_cpui::lib::session_list_scanner::SessionListRow;
+    let mut h = Harness::new(1280.0, 800.0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    h.shell.groups = vec![("tmp".to_string(), vec![SessionListRow {
+        path: "/tmp/group-rename2.jsonl".to_string(),
+        id: "01gr2".to_string(),
+        cwd: "/tmp".to_string(),
+        title: "a session".to_string(),
+        modified_ms: now - 10_000.0,
+        hidden: false,
+    }])];
+    h.shell.sidebar_width = Some(260.0);
+    h.frame();
+    h.frame();
+    h.click(120.0, 58.0);
+    h.click(228.0, 58.0);
+    assert_eq!(h.shell.group_menu.as_deref(), Some("/tmp"));
+    h.frame();
+    let (ax, ay, aw, ah) = h.shell.group_menu_anchor;
+    let panel_left = (ax + aw - 264.0).max(8.0).min(1280.0 - 8.0 - 264.0);
+    let panel_top = ay + ah + 4.0;
+    // Item 2 is "Rename project" (after Pin project): 28px rows.
+    h.click(panel_left + 100.0, panel_top + 4.0 + 28.0 + 14.0);
+    assert_eq!(h.shell.group_menu, None, "rename closes the menu");
+    assert_eq!(h.shell.group_rename.as_ref().map(|(k, _)| k.as_str()), Some("/tmp"),
+        "rename project opens the group header name field");
+    h.frame();
 }

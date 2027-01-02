@@ -1356,7 +1356,7 @@ mod sidebar_menu_depth_tests {
     }
 }
 
-// ── The floating archive menus (SessionSidebar.tsx archive kinds) ──────────
+// ── The floating sidebar menus (SessionSidebar.tsx menu kinds) ──────────
 
 /// One floating menu: its kind, the archive project it belongs to (group
 /// menu), and its anchor button rectangle.
@@ -1365,6 +1365,76 @@ pub enum ArchiveMenu {
     Bar,
     Group(String),
     Row(String),
+}
+
+/// The one floating SidebarMenu that is open (`menu` in SessionSidebar.tsx):
+/// at most one at a time across the whole sidebar — a normal session row
+/// menu, a project group menu, the archive view's three kinds, and the
+/// files Upload menu. Each carries its anchor rect recorded when its ⋯ /
+/// trigger was clicked.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ShellMenu {
+    Row(String),
+    Group(String),
+    Archive(ArchiveMenu),
+    Upload,
+}
+
+impl ShellMenu {
+    /// The menu surface width (`menuWidth` in SessionSidebar.tsx): 208
+    /// default, 264 for a project group, 280 for the archive bar, 248 for an
+    /// archive project.
+    pub fn width(&self) -> f32 {
+        match self {
+            ShellMenu::Group(_) => 264.0,
+            ShellMenu::Archive(ArchiveMenu::Bar) => 280.0,
+            ShellMenu::Archive(ArchiveMenu::Group(_)) => 248.0,
+            ShellMenu::Row(_) | ShellMenu::Archive(ArchiveMenu::Row(_)) | ShellMenu::Upload => {
+                DEFAULT_MENU_WIDTH
+            }
+        }
+    }
+
+    /// The opener button's anchor rect (x, y, w, h).
+    pub fn anchor(&self, shell: &crate::app::Shell) -> (f32, f32, f32, f32) {
+        match self {
+            ShellMenu::Row(_) => shell.row_menu_anchor,
+            ShellMenu::Group(_) => shell.group_menu_anchor,
+            ShellMenu::Upload => shell.upload_menu_anchor,
+            ShellMenu::Archive(ArchiveMenu::Bar) => shell.archive_menu_anchor,
+            ShellMenu::Archive(ArchiveMenu::Group(_)) => shell.archive_group_menu_anchor,
+            ShellMenu::Archive(ArchiveMenu::Row(_)) => shell.archived_menu_anchor,
+        }
+    }
+}
+
+/// The single sidebar menu that is open, in pi-web precedence: a normal row
+/// menu, a group menu, then the archive menus (row, archive-group, bar),
+/// then the files upload menu.
+pub fn open_shell_menu(shell: &crate::app::Shell) -> Option<ShellMenu> {
+    if let Some(path) = &shell.row_menu_path {
+        return Some(ShellMenu::Row(path.clone()));
+    }
+    if let Some(key) = &shell.group_menu {
+        return Some(ShellMenu::Group(key.clone()));
+    }
+    if let Some(menu) = open_archive_menu(shell) {
+        return Some(ShellMenu::Archive(menu));
+    }
+    if shell.upload_menu_open {
+        return Some(ShellMenu::Upload);
+    }
+    None
+}
+
+/// Close every floating sidebar menu.
+pub fn close_shell_menus(shell: &mut crate::app::Shell) {
+    shell.row_menu_path = None;
+    shell.group_menu = None;
+    shell.archive_bar_menu = false;
+    shell.archive_group_menu = None;
+    shell.archived_menu = None;
+    shell.upload_menu_open = false;
 }
 
 /// The single archive menu that is open, in web precedence: a row menu, an
@@ -1470,6 +1540,40 @@ mod archive_menu_tests {
         assert_eq!(menu_icon_web("chevron-down"), Some(crate::icons::WebIcon::ChevronDown));
         assert_eq!(menu_icon_web("trash"), Some(crate::icons::WebIcon::Trash));
         assert_eq!(menu_icon_web("nope"), None);
+    }
+
+    #[test]
+    fn shell_menu_widths_priorities_and_closing() {
+        use super::*;
+        let mut shell = crate::app::Shell::default();
+        assert_eq!(open_shell_menu(&shell), None);
+        shell.row_menu_path = Some("/a.jsonl".into());
+        let m = open_shell_menu(&shell).unwrap();
+        assert_eq!(m.width(), 208.0);
+        // A group menu wins over archive menus but not over a row menu.
+        shell.group_menu = Some("/tmp".into());
+        assert_eq!(open_shell_menu(&shell), Some(ShellMenu::Row("/a.jsonl".into())));
+        shell.row_menu_path = None;
+        assert_eq!(open_shell_menu(&shell), Some(ShellMenu::Group("/tmp".into())));
+        assert_eq!(open_shell_menu(&shell).unwrap().width(), 264.0);
+        // Archive kinds: bar 280, archive group 248, archive row 208.
+        shell.group_menu = None;
+        shell.archive_bar_menu = true;
+        assert_eq!(open_shell_menu(&shell).unwrap().width(), 280.0);
+        shell.archive_group_menu = Some("/tmp".into());
+        assert_eq!(open_shell_menu(&shell).unwrap().width(), 248.0);
+        shell.archived_menu = Some("/a.jsonl".into());
+        assert_eq!(open_shell_menu(&shell).unwrap().width(), 208.0);
+        // The upload menu is last in precedence.
+        shell.group_menu = None;
+        shell.archive_bar_menu = false;
+        shell.archive_group_menu = None;
+        shell.archived_menu = None;
+        shell.upload_menu_open = true;
+        assert_eq!(open_shell_menu(&shell), Some(ShellMenu::Upload));
+        assert_eq!(open_shell_menu(&shell).unwrap().width(), 208.0);
+        close_shell_menus(&mut shell);
+        assert_eq!(open_shell_menu(&shell), None);
     }
 
     #[test]

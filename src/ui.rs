@@ -270,9 +270,25 @@ pub fn menu_row_icon(
     checked: bool,
     disabled: bool,
 ) -> bool {
+    menu_row_icon_ext(ui, icon, label, None, danger, checked, disabled, None)
+}
+
+/// SidebarMenu item with the right-hand shortcut hint (`.sidebar-menu-shortcut`,
+/// 10.5px mono dim) and an optional disabled reason (`.sidebar-menu-note`,
+/// 11px dim, shown in place of the shortcut).
+pub fn menu_row_icon_ext(
+    ui: &mut Ui<'_>,
+    icon: Option<WebIcon>,
+    label: &str,
+    shortcut: Option<&str>,
+    danger: bool,
+    checked: bool,
+    disabled: bool,
+    disabled_reason: Option<&str>,
+) -> bool {
     let text_color = c(if danger { theme::DANGER() } else { theme::TEXT() });
     let icon_color = c(if danger { theme::DANGER() } else if checked { theme::ACCENT() } else { theme::MUTED() });
-    let (_, resp) = ui.row().h(28).px(8).gap(8).items_center().rounded(5)
+    let (_, resp) = ui.row().w_fill().h(28).px(8).gap(8).items_center().rounded(5)
         .opacity(if disabled { 0.45 } else { 1.0 })
         .hover(|s| if disabled { s } else if danger { s.bg(cpui::Color::hex(theme::DANGER()).alpha(0.08)) } else { s.bg(c(theme::HOVER())) })
         .children_with_response(|ui| {
@@ -288,6 +304,12 @@ pub fn menu_row_icon(
                 ui.column().w(14).h(14).children(|_| {});
             }
             ui.text(label).text_size(12).truncate().text_color(text_color);
+            ui.spacer();
+            if let Some(reason) = disabled_reason {
+                ui.text(reason).text_size(11).truncate().text_color(c(theme::DIM()));
+            } else if let Some(shortcut) = shortcut {
+                ui.text(shortcut).text_size(10).mono().text_color(c(theme::DIM()));
+            }
         });
     ptr(ui, &resp);
     if disabled { false } else { resp.clicked() }
@@ -299,6 +321,64 @@ pub fn menu_panel(ui: &mut Ui<'_>, body: impl FnOnce(&mut Ui<'_>)) {
     ui.column().w(crate::components::sidebar_menu::DEFAULT_MENU_WIDTH as i32)
         .p(4).rounded(8).border(1, c(theme::BORDER()))
         .bg(c(theme::BG())).children(body);
+}
+
+/// Floating SidebarMenu surface (`.sidebar-menu`): width, p4, radius 8,
+/// 1px border, bg, web shadow `0 6px 20px rgba(0,0,0,.10)`. One surface for
+/// every sidebar popup so widths/paddings/shadows cannot drift per menu.
+pub fn sidebar_menu_surface(
+    ui: &mut Ui<'_>,
+    left: f32,
+    top: f32,
+    width: f32,
+    body: impl FnOnce(&mut Ui<'_>),
+) {
+    ui.overlay(cpui::Place::At(left, top)).w(width as i32)
+        .p(4).rounded(8)
+        .border(1, c(theme::BORDER()))
+        .bg(c(theme::BG()))
+        .shadow(20, 6, cpui::Color::hex(0x000000).alpha(0.10))
+        .children(body);
+}
+
+/// One separator of a SidebarMenu (`.sidebar-menu-separator`: h1 my4 mx2).
+pub fn menu_separator(ui: &mut Ui<'_>) {
+    ui.column().w_fill().h(1).mx(2).my(4).bg(c(theme::BORDER())).children(|_| {});
+}
+
+/// Render a `lib/sidebar_menus.rs` entry list inside a floating surface;
+/// returns the clicked item id. Shared by every sidebar menu (archive menus,
+/// project group menu, row menu, upload menu) so the rendering is one code
+/// path.
+pub fn sidebar_menu_entries(
+    ui: &mut Ui<'_>,
+    items: &[crate::lib::sidebar_menus::SidebarMenuEntry],
+) -> Option<String> {
+    let mut action: Option<String> = None;
+    for entry in items {
+        if entry.entry_type == "separator" {
+            menu_separator(ui);
+            continue;
+        }
+        let icon = entry.icon.and_then(crate::components::sidebar_menu::menu_icon_web);
+        if menu_row_icon_ext(
+            ui, icon, &entry.label, entry.shortcut, entry.danger, false, entry.disabled,
+            entry.disabled_reason.as_deref(),
+        ) {
+            action = Some(entry.id.clone());
+        }
+    }
+    action
+}
+
+/// Height of a floating menu surface for `items` (p4 + 28 per item + 9 per
+/// separator), used to place `sidebar_menu_surface` with `place_sidebar_menu`.
+pub fn sidebar_menu_height(items: &[crate::lib::sidebar_menus::SidebarMenuEntry]) -> f32 {
+    let mut h = 8.0f32;
+    for entry in items {
+        h += if entry.entry_type == "separator" { 9.0 } else { 28.0 };
+    }
+    h
 }
 
 /// Field/section text shapes (settings.css config-field/section).
@@ -497,4 +577,80 @@ pub fn slider(ui: &mut Ui<'_>, width: i32, pct: f32) -> Option<f32> {
         }
     }
     None
+}
+
+/// The delete question inside a floating SidebarMenu
+/// (`SidebarMenuQuestion` in components/SidebarMenu.tsx): heading, notes,
+/// Delete N / Cancel buttons. Returns true when the confirm was clicked
+/// (with count > 0). The cancel press is reported through the return value
+/// of a `(confirm, cancel)` pair: see `menu_question_buttons`.
+pub fn menu_question(
+    ui: &mut Ui<'_>,
+    heading: &str,
+    notes: &[String],
+    count: usize,
+    _sheet: bool,
+) -> bool {
+    let (confirm, _cancel) = menu_question_buttons(ui, heading, notes, count);
+    confirm
+}
+
+/// The question's two answers, read after drawing: confirm clicked, cancel
+/// clicked. Used by callers that need both (the menu swaps its body).
+fn menu_question_buttons(
+    ui: &mut Ui<'_>,
+    heading: &str,
+    notes: &[String],
+    count: usize,
+) -> (bool, bool) {
+    let mut confirm = false;
+    let mut cancel = false;
+    ui.column().px(4).pt(2).pb(4).children(|ui| {
+        ui.row().px(4).py(2).children(|ui| {
+            ui.text(heading.to_string()).text_size(11).truncate().text_color(c(theme::DIM()));
+        });
+        for note in notes {
+            ui.row().px(4).pt(2).children(|ui| {
+                ui.text(note.clone()).text_size(12).line_height(16.8).text_color(c(theme::TEXT()));
+            });
+        }
+        ui.row().w_fill().gap(6).mt(8).children(|ui| {
+            let (_, del) = ui.row().h(26).w_fill().items_center().justify_center()
+                .rounded(6).border(1, theme::c(theme::DANGER()))
+                .bg(cpui::Color::hex(0xef4444))
+                .opacity(if count == 0 { 0.65 } else { 1.0 })
+                .children_with_response(|ui| {
+                    let template = crate::lib::lib_i18n_messages_zh_cn::message("sidebar.deleteCount")
+                        .unwrap_or("sidebar.deleteCount");
+                    let label = crate::lib::lib_i18n_format::interpolate_message(
+                        template, &[("count", &count.to_string())]);
+                    ui.text(label).text_size(12).font_semibold().text_color(c(theme::ON_DANGER()));
+                });
+            ptr(ui, &del);
+            if del.clicked() && count > 0 { confirm = true; }
+            let (_, cancel_btn) = ui.row().h(26).w_fill().items_center().justify_center()
+                .rounded(6).border(1, c(theme::BORDER()))
+                .hover(|s| s.bg(c(theme::HOVER())))
+                .children_with_response(|ui| {
+                    let label = crate::lib::lib_i18n_messages_zh_cn::message("sidebar.cancel")
+                        .unwrap_or("取消");
+                    ui.text(label).text_size(12).text_color(c(theme::MUTED()));
+                });
+            ptr(ui, &cancel_btn);
+            if cancel_btn.clicked() { cancel = true; }
+        });
+    });
+    (confirm, cancel)
+}
+
+/// The question's answers as the callers see them: (confirm clicked, cancel
+/// clicked). `menu_question_answers` draws the same body as `menu_question`
+/// and reports both presses.
+pub fn menu_question_answers(
+    ui: &mut Ui<'_>,
+    heading: &str,
+    notes: &[String],
+    count: usize,
+) -> (bool, bool) {
+    menu_question_buttons(ui, heading, notes, count)
 }

@@ -884,6 +884,9 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             let composer_h = if lay.mobile { 50 } else if streaming {
                 if labels { 58 } else { 50 }
             } else { 56 };
+            // Menus above the composer anchor on its drawn height when it has
+            // grown with the textarea.
+            let composer_anchor_h = shell.composer_box_h.max(composer_h);
             // Input history (ChatInput.tsx historyMenu): Up on empty
             // input opens, Up/Down move, Enter applies, Esc closes.
             // pi-web ChatWindow: history = user texts from session
@@ -935,10 +938,12 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             // 70% border (amber while streaming); textarea flexes,
             // the send key sits at the row's end, bottom-aligned.
             let has_text = !shell.input.trim().is_empty();
-            let (_, box_resp) = ui.stack().w(box_w).h(composer_h).children_with_response(|ui| {
+            // The box grows with its textarea (web autoGrowTextarea up to
+            // COMPOSER_MAX_HEIGHT); a single line keeps composer_h.
+            let (_, box_resp) = ui.stack().w(box_w).min_h(composer_h).children_with_response(|ui| {
             let (_, box_resp) = ui.row()
                 .w(box_w)
-                .h(composer_h)
+                .min_h(composer_h)
                 .pl(if lay.mobile { 12 } else { 14 })
                 .pr(if lay.mobile { 6 } else { 10 })
                 .py(if lay.mobile { 6 } else { 10 })
@@ -1022,7 +1027,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 });
             if slash_open {
                 let slash_loading = shell.slash_loading;
-                draw_slash_palette(shell, ui, box_w, composer_h,
+                draw_slash_palette(shell, ui, box_w, composer_anchor_h,
                     slash_q.as_deref().unwrap_or(""), &slash_layout.groups,
                     &slash_commands, slash_loading, &slash_layout.commands);
             }
@@ -1031,7 +1036,7 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
                 let active = shell.history_index;
                 let mut picked: Option<usize> = None;
                 ui.column().style(crate::ui::surface_style(crate::ui::MenuShadow::Up))
-                    .absolute().left(0).bottom(composer_h + 8).w(box_w).max_h(320)
+                    .absolute().left(0).bottom(composer_anchor_h + 8).w(box_w).max_h(320)
                     .children(|ui| {
                         ui.row().px(12).py(4).children(|ui| {
                             ui.text("◷").text_size(13).text_color(c(theme::MUTED()));
@@ -1059,6 +1064,9 @@ pub fn composer(shell: &mut Shell, ui: &mut Ui<'_>) {
             box_resp
             });
             crate::geom::record("composer_row", box_resp.rect());
+            // The composer's drawn height (it grows with the textarea): the
+            // palettes above it anchor on it, one frame behind.
+            shell.composer_box_h = box_resp.rect().h as i32;
             if let Some(paths) = ui.file_dialog_result("attach-images").map(|p| p.to_vec()) {
                 // processImageFiles: image/* only, <=10MB, max 10 total.
                 for path in &paths {

@@ -287,26 +287,76 @@ pub fn menu_row_icon_ext(
     disabled_reason: Option<&str>,
     highlight: bool,
 ) -> bool {
+    menu_entry_row(
+        ui,
+        icon,
+        label,
+        shortcut,
+        danger,
+        if checked { Some(true) } else { None },
+        disabled,
+        disabled_reason,
+        highlight,
+        None,
+    )
+}
+
+/// One `.sidebar-menu-item` row (components/SidebarMenu.tsx MenuItemButton):
+/// h28 px8 gap8 radius5; 14px leading slot (a choice's check / empty slot, or
+/// the item icon); 12px label; right-hand note (disabled reason, 11px dim) or
+/// shortcut (10px mono dim). `checked`: `Some(true)` a checked choice (accent
+/// check), `Some(false)` an unchecked choice (empty slot), `None` an action
+/// (icon slot). `level`: an outline entry — indents by `level * 12px` in place
+/// of the icon slot (`.sidebar-menu-item.is-leveled`). `highlight`: the
+/// keyboard-active row takes the hover background.
+#[allow(clippy::too_many_arguments)]
+pub fn menu_entry_row(
+    ui: &mut Ui<'_>,
+    icon: Option<WebIcon>,
+    label: &str,
+    shortcut: Option<&str>,
+    danger: bool,
+    checked: Option<bool>,
+    disabled: bool,
+    disabled_reason: Option<&str>,
+    highlight: bool,
+    level: Option<u8>,
+) -> bool {
     let text_color = c(if danger { theme::DANGER() } else { theme::TEXT() });
-    let icon_color = c(if danger { theme::DANGER() } else if checked { theme::ACCENT() } else { theme::MUTED() });
+    let icon_color = c(if danger { theme::DANGER() } else { theme::MUTED() });
     let mut row = ui.row().w_fill().h(28).px(8).gap(8).items_center().rounded(5)
         .opacity(if disabled { 0.45 } else { 1.0 })
         .hover(|s| if disabled { s } else if danger { s.bg(cpui::Color::hex(theme::DANGER()).alpha(0.08)) } else { s.bg(c(theme::HOVER())) });
     if highlight && !disabled {
         row = row.bg(if danger { cpui::Color::hex(theme::DANGER()).alpha(0.08) } else { c(theme::HOVER()) });
     }
+    if let Some(level) = level {
+        // `.sidebar-menu-item.is-leveled`: padding-inline-start 8 + level*12.
+        row = row.pl(8 + level as i32 * 12);
+    }
     let (_, resp) = row
         .children_with_response(|ui| {
-            if checked {
-                ui.row().w(14).h(14).items_center().justify_center().children(|ui| {
-                    icons::draw(ui, WebIcon::Check, 13.0, c(theme::ACCENT()));
-                });
-            } else if let Some(icon) = icon {
-                ui.row().w(14).h(14).items_center().justify_center().children(|ui| {
-                    icons::draw(ui, icon, 14.0, icon_color);
-                });
-            } else if disabled || icon.is_some() {
-                ui.column().w(14).h(14).children(|_| {});
+            if level.is_none() {
+                match checked {
+                    Some(true) => {
+                        ui.row().w(14).h(14).items_center().justify_center().children(|ui| {
+                            let color = c(if danger { theme::DANGER() } else { theme::ACCENT() });
+                            icons::draw(ui, WebIcon::Check, 13.0, color);
+                        });
+                    }
+                    Some(false) => {
+                        ui.column().w(14).h(14).children(|_| {});
+                    }
+                    None => {
+                        if let Some(icon) = icon {
+                            ui.row().w(14).h(14).items_center().justify_center().children(|ui| {
+                                icons::draw(ui, icon, 14.0, icon_color);
+                            });
+                        } else if disabled {
+                            ui.column().w(14).h(14).children(|_| {});
+                        }
+                    }
+                }
             }
             ui.text(label).text_size(12).truncate().text_color(text_color);
             ui.spacer();
@@ -410,14 +460,62 @@ pub fn sidebar_menu_entries(
             continue;
         }
         let icon = entry.icon.and_then(crate::components::sidebar_menu::menu_icon_web);
-        if menu_row_icon_ext(
-            ui, icon, &entry.label, entry.shortcut, entry.danger, false, entry.disabled,
-            entry.disabled_reason.as_deref(), active == Some(index),
+        let highlighted = active
+            .and_then(|a| items.get(a))
+            .map(|a| a.id == entry.id)
+            .unwrap_or(active == Some(index));
+        if menu_entry_row(
+            ui,
+            icon,
+            &entry.label,
+            entry.shortcut,
+            entry.danger,
+            entry.checked,
+            entry.disabled,
+            entry.disabled_reason.as_deref(),
+            highlighted,
+            entry.level,
         ) {
             action = Some(entry.id.clone());
         }
     }
     action
+}
+
+/// The menu's filter field (`.sidebar-menu-filter`: sticky top, p4, bottom
+/// border, input h28 px8 radius5 border) above an item list that has
+/// `sidebar_menu_has_filter` choices. Returns the list to draw through
+/// `sidebar_menu_entries` (filtered when a query is typed) and the query's
+/// empty state. This is the same field/empty pair the web `SidebarMenuSurface`
+/// draws before its list.
+pub fn sidebar_menu_filter(
+    ui: &mut Ui<'_>,
+    items: &[crate::lib::sidebar_menus::SidebarMenuEntry],
+    query: &mut String,
+    placeholder: &str,
+    empty_label: &str,
+) -> Vec<crate::lib::sidebar_menus::SidebarMenuEntry> {
+    use crate::lib::sidebar_menus::{entries_have_filter, filter_has_no_choices, filter_menu_entries};
+    if !entries_have_filter(items, None) {
+        return items.to_vec();
+    }
+    // `.sidebar-menu-filter`: full menu width (it negates the menu's 4px),
+    // p4, bottom border, and a 28px input inside (px8, radius 5, border).
+    ui.column().w_fill().pt(4).pb(4).border_b(1, c(theme::BORDER())).children(|ui| {
+        ui.row().w_fill().h(28).px(8).items_center().rounded(5)
+            .border(1, c(theme::BORDER())).bg(c(theme::BG()))
+            .children(|ui| {
+                ui.text_input(query).unframed().w_fill()
+                    .placeholder(placeholder);
+            });
+    });
+    let shown = filter_menu_entries(items, query);
+    if filter_has_no_choices(items, query) {
+        ui.row().w_fill().px(8).py(6).children(|ui| {
+            ui.text(empty_label).text_size(12).text_color(c(theme::DIM()));
+        });
+    }
+    shown
 }
 
 /// Height of a floating menu surface for `items` (p4 + 28 per item + 9 per
@@ -711,6 +809,10 @@ pub fn menu_question_answers(
 pub struct SidebarMenuKeys {
     pub menu_id: String,
     pub active: Option<usize>,
+    /// The filter field's text (`.sidebar-menu-filter-input`): only when the
+    /// menu has `sidebar_menu_has_filter` choices; letters go to the field
+    /// instead of activating shortcut items.
+    pub filter: String,
 }
 
 impl SidebarMenuKeys {
@@ -728,7 +830,15 @@ impl SidebarMenuKeys {
         if self.menu_id != menu_id {
             self.menu_id = menu_id.to_string();
             self.active = None;
+            self.filter.clear();
         }
+        let filtered = crate::lib::sidebar_menus::entries_have_filter(items, None);
+        let shown: Vec<crate::lib::sidebar_menus::SidebarMenuEntry> = if filtered {
+            crate::lib::sidebar_menus::filter_menu_entries(items, &self.filter)
+        } else {
+            items.to_vec()
+        };
+        let items: &[crate::lib::sidebar_menus::SidebarMenuEntry] = &shown;
         let enabled: Vec<usize> = items
             .iter()
             .enumerate()
@@ -764,9 +874,14 @@ impl SidebarMenuKeys {
         if let Some(p) = next_pos {
             self.active = Some(enabled[p]);
         }
-        // A typed letter: activate the item whose shortcut matches (case
-        // insensitive); Shift decides nothing here beyond the letter.
-        let typed = ui.input().text.chars().find(|ch| !ch.is_whitespace());
+        // A typed letter: with a filter field it goes to the field (the
+        // input widget owns it); otherwise it activates the item whose
+        // shortcut matches (case insensitive).
+        let typed = if filtered {
+            None
+        } else {
+            ui.input().text.chars().find(|ch| !ch.is_whitespace())
+        };
         if let Some(ch) = typed {
             if ch.is_ascii_alphabetic() {
                 let wanted = ch.to_ascii_lowercase().to_string();

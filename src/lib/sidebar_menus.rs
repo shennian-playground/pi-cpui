@@ -93,6 +93,13 @@ pub struct SidebarMenuEntry {
     pub danger: bool,
     pub disabled: bool,
     pub disabled_reason: Option<String>,
+    /// A choice (`sidebar-menu-item.is-choice`): the leading slot shows a
+    /// check when `Some(true)`, an empty slot when `Some(false)`; `None` is
+    /// an action item (icon slot). Choices are what the filter narrows
+    /// (`sidebarMenuHasFilter` counts them).
+    pub checked: Option<bool>,
+    /// An outline depth (`is-leveled`): indents the label instead of an icon.
+    pub level: Option<u8>,
 }
 
 impl SidebarMenuEntry {
@@ -106,6 +113,8 @@ impl SidebarMenuEntry {
             danger: false,
             disabled: false,
             disabled_reason: None,
+            checked: None,
+            level: None,
         }
     }
 }
@@ -380,6 +389,8 @@ pub fn session_menu_items(
                     } else {
                         None
                     },
+                    checked: None,
+                    level: None,
                 }
             }
         })
@@ -407,7 +418,7 @@ pub struct GroupMenuInput {
     pub file_manager_label: Option<String>,
 }
 
-fn menu_item(
+pub fn menu_item(
     id: &str,
     label: String,
     icon: &'static str,
@@ -424,7 +435,90 @@ fn menu_item(
         danger,
         disabled,
         disabled_reason: None,
+        checked: None,
+        level: None,
     }
+}
+
+/// A choice item (`checked: true/false`): the leading slot is a check or an
+/// empty slot, and only choices are narrowed by the menu filter.
+pub fn choice_item(
+    id: &str,
+    label: String,
+    checked: bool,
+    disabled: bool,
+) -> SidebarMenuEntry {
+    SidebarMenuEntry {
+        entry_type: "item",
+        id: id.to_string(),
+        label,
+        icon: None,
+        shortcut: None,
+        danger: false,
+        disabled,
+        disabled_reason: None,
+        checked: Some(checked),
+        level: None,
+    }
+}
+
+/// An outline entry (`is-leveled`): in a rooted menu the label indents by
+/// `level` steps of 12px in place of the icon slot.
+pub fn level_item(
+    id: &str,
+    label: String,
+    level: u8,
+) -> SidebarMenuEntry {
+    SidebarMenuEntry {
+        entry_type: "item",
+        id: id.to_string(),
+        label,
+        icon: None,
+        shortcut: None,
+        danger: false,
+        disabled: false,
+        disabled_reason: None,
+        checked: None,
+        level: Some(level),
+    }
+}
+
+/// `sidebarMenuHasFilter` over entries: at least `min_choices` choices (8 by
+/// default) unlock the filter field.
+pub fn entries_have_filter(entries: &[SidebarMenuEntry], min_choices: Option<usize>) -> bool {
+    let min_choices = min_choices.unwrap_or(8);
+    entries
+        .iter()
+        .filter(|e| e.entry_type != "separator" && e.checked.is_some())
+        .count()
+        >= min_choices
+}
+
+/// `filterSidebarMenuItems` over entries: keep the choices whose label
+/// contains `query` (case-insensitive), and every non-choice entry (actions
+/// and separators). Text goes through the same lowercase compare as the web.
+pub fn filter_menu_entries(entries: &[SidebarMenuEntry], query: &str) -> Vec<SidebarMenuEntry> {
+    let wanted = query.trim().to_lowercase();
+    if wanted.is_empty() {
+        return entries.to_vec();
+    }
+    entries
+        .iter()
+        .filter(|entry| match entry.checked {
+            Some(_) => entry.label.to_lowercase().contains(&wanted),
+            None => true,
+        })
+        .cloned()
+        .collect()
+}
+
+/// Whether a filter query leaves no choice at all (the web shows the
+/// `sidebar-menu-empty` line then, instead of an empty list).
+pub fn filter_has_no_choices(entries: &[SidebarMenuEntry], query: &str) -> bool {
+    !query.trim().is_empty()
+        && !entries
+            .iter()
+            .any(|e| e.checked.is_some() && e.label.to_lowercase().contains(&query.trim().to_lowercase()))
 }
 
 /// `groupMenuItems(input, actions, t)`: a project group's ⋯ menu.
@@ -833,6 +927,39 @@ mod tests {
             Some(count) => format!("{key}#{count}"),
             None => key.to_string(),
         }
+    }
+
+    #[test]
+    fn choices_unlock_the_filter_and_narrow_their_entries() {
+        // Fewer than 8 choices: no filter.
+        let mut items: Vec<SidebarMenuEntry> = (0..7)
+            .map(|i| choice_item(&format!("c{i}"), format!("项目 {i}"), i == 3, false))
+            .collect();
+        assert!(!entries_have_filter(&items, None), "7 choices: no filter field");
+        // An action does not count as a choice.
+        let mut with_action = items.clone();
+        with_action.push(menu_item("act", "动作".into(), "pin", None, false, false));
+        assert!(!entries_have_filter(&with_action, None));
+        // The 8th choice unlocks it.
+        items.push(choice_item("c7", "项目 7".into(), false, false));
+        assert!(entries_have_filter(&items, None));
+        assert!(!filter_has_no_choices(&items, "项目 7"));
+        assert!(filter_has_no_choices(&items, "不存在"));
+        // The filter narrows choices by label and keeps non-choices.
+        let mut list = items.clone();
+        list.push(SidebarMenuEntry::separator("sep"));
+        list.push(menu_item("act", "动作".into(), "pin", None, false, false));
+        let narrowed = filter_menu_entries(&list, "项目 3");
+        let ids: Vec<&str> = narrowed.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["c3", "sep", "act"], "matches keep separators and actions");
+        assert_eq!(narrowed.iter().find(|e| e.id == "c3").unwrap().checked, Some(true));
+        // An empty query keeps everything.
+        assert_eq!(filter_menu_entries(&list, "  ").len(), list.len());
+        // A level item indents without an icon/check slot.
+        let outline = level_item("h2", "小节".into(), 2);
+        assert_eq!(outline.level, Some(2));
+        assert_eq!(outline.checked, None);
+        assert!(outline.icon.is_none());
     }
 
     #[test]

@@ -258,6 +258,9 @@ pub struct Shell {
     pub upload_menu_open: bool,
     /// Keyboard state of the open floating sidebar menu (active item).
     pub sidebar_menu_keys: crate::ui::SidebarMenuKeys,
+    /// The composer box's drawn height from the last frame (it grows with the
+    /// textarea up to 10 rows), so the menus above it anchor correctly.
+    pub composer_box_h: i32,
     /// A keyboard activation of the open sidebar menu recorded by
     /// `preempt_sidebar_menu_keys` at the top of the frame (the renderer
     /// consumes it after drawing).
@@ -537,6 +540,7 @@ impl Default for Shell {
             file_menu_anchor: (0.0, 0.0, 0.0, 0.0),
             upload_menu_open: false,
             sidebar_menu_keys: Default::default(),
+            composer_box_h: 0,
             pending_sidebar_action: None,
             model_row_hover: String::new(),
             group_rename: None,

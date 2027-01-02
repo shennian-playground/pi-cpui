@@ -52,6 +52,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => {}
     }
     let want_session = std::env::var("PI_CPUI_SHOT_SESSION").is_ok();
+    // PI_CPUI_SHOT_INPUT fills the composer with a multi-line draft.
+    if let Ok(text) = std::env::var("PI_CPUI_SHOT_INPUT") {
+        app.input = text.replace("\\n", "\n");
+    }
     // Menu scenes wait for the session scan to land, then set the open state
     // once (a later frame would otherwise keep the anchor stale).
     let menu_scene = std::env::var("PI_CPUI_SHOT_MENU").unwrap_or_default();

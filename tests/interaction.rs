@@ -516,3 +516,20 @@ fn menu_owns_the_keyboard_before_the_composer_history() {
     assert_eq!(h.shell.sidebar_menu_keys.active, Some(last_enabled),
         "Up wraps to the last enabled item");
 }
+
+#[test]
+fn composer_grows_with_multiline_input_instead_of_clipping() {
+    let mut h = Harness::new(1280.0, 800.0);
+    h.frame();
+    h.frame();
+    let one_line = pi_cpui::geom::get("composer_row").expect("composer row is laid out");
+    // A long wrapped text (multiple lines).
+    h.shell.input = "这是一段很长的输入，用来测试输入框在多行文本时是否会自动增高而不是让文字溢出边框。".repeat(4);
+    h.frame();
+    h.frame();
+    let grown = pi_cpui::geom::get("composer_row").expect("composer row is laid out");
+    assert!(
+        grown[3] > one_line[3] + 4.0,
+        "multi-line input grows the composer box: one line {one_line:?} vs grown {grown:?}"
+    );
+}

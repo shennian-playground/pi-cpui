@@ -1668,7 +1668,8 @@ pub fn show_shell_menu(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>) {
         let (ax, ay, aw, ah) = menu.anchor(shell);
         let t = crate::components::session_sidebar::archive_menu_t;
 
-        let (items, ctx) = build_shell_menu_items(shell, &menu);
+        let (all_items, ctx) = build_shell_menu_items(shell, &menu);
+        let mut items = all_items.clone();
         let row_context = ctx.row_context;
         let group_project = ctx.group_project;
         // The delete question replaces a menu's body (askArchiveDelete /
@@ -1691,7 +1692,15 @@ pub fn show_shell_menu(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>) {
         let est_h: f32 = if question.is_some() || group_question.is_some() {
             112.0
         } else {
-            crate::ui::sidebar_menu_height(&items)
+            // The filter field's row (36px) and the narrowed list stand above
+            // the items when the menu has choices.
+            let filtered = crate::lib::sidebar_menus::entries_have_filter(&items, None);
+            let shown = if filtered {
+                crate::lib::sidebar_menus::filter_menu_entries(&items, &shell.sidebar_menu_keys.filter)
+            } else {
+                items.clone()
+            };
+            crate::ui::sidebar_menu_height(&shown) + if filtered { 40.0 } else { 0.0 }
         };
         let width = menu.width();
         let (left, top) = place_sidebar_menu(
@@ -1766,10 +1775,23 @@ pub fn show_shell_menu(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>) {
                 if confirmed { confirm_done = true; }
                 if cancelled { cancel_done = true; }
             } else {
+                // The filter field (choices >= 8) stands above the list, as in
+                // web SidebarMenuSurface; the list it narrows is what is drawn.
+                let mut query = shell.sidebar_menu_keys.filter.clone();
+                let shown = crate::ui::sidebar_menu_filter(
+                    ui,
+                    &items,
+                    &mut query,
+                    "筛选…",
+                    "没有匹配项",
+                );
+                if query != shell.sidebar_menu_keys.filter {
+                    shell.sidebar_menu_keys.filter = query;
+                }
                 if action.is_none() {
-                    action = crate::ui::sidebar_menu_entries(ui, &items, active_index);
+                    action = crate::ui::sidebar_menu_entries(ui, &shown, active_index);
                 } else {
-                    let _ = crate::ui::sidebar_menu_entries(ui, &items, active_index);
+                    let _ = crate::ui::sidebar_menu_entries(ui, &shown, active_index);
                 }
             }
         });

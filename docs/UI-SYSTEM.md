@@ -85,3 +85,19 @@ history/thinking/tool；ui::select_disabled 下拉；ui::menu_panel。
 
 文件树行菜单从 `ui.dropdown_menu` 迁到 `ShellMenu::File`（同一浮层、同一
 `file_menu_items` 条目与 shortcut/图标）。
+
+## 代码形态（2026-01-03 第二轮：像 web 一样落点）
+- 侧栏菜单的状态机、条目构建、渲染和动作执行全部在
+  `src/components/sidebar_menu.rs`（对应 web `components/SidebarMenu.tsx` +
+  `components/SessionSidebar.tsx` 的 menu 逻辑）：`ShellMenu`（唯一打开的菜单）、
+  `open_shell_menu` / `close_shell_menus`、`build_shell_menu_items`、
+  `show_shell_menu`、`run_shell_menu_action`。`app.rs` 只调用
+  `show_shell_menu(self, ui)`。
+- 条目数据仍只在 `src/lib/sidebar_menus.rs`（web `lib/sidebar-menus.ts` + `sidebar-actions.ts`
+  的翻译），渲染只在 `ui::sidebar_menu_surface` / `sidebar_menu_entries` /
+  `ui::menu_row_icon_ext` / `menu_question_answers`。
+- 键盘：`ui::SidebarMenuKeys`（Down/Up/Home/End 在启用项间移动、字母 shortcut 激活、
+  Enter 激活活动项）；`preempt_sidebar_menu_keys` 在 `Shell::ui()` 最开头运行，
+  保证菜单打开时箭头/字母不会被 composer 输入历史、slash 面板或终端抢走。
+  活动项用 `HOVER` 底高亮。
+- `app.rs` 只保留 `Shell` 状态字段（各 `*_menu_*`）与调用点，不再含菜单逻辑。

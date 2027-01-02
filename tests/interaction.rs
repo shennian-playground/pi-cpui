@@ -466,3 +466,31 @@ fn file_row_menu_is_the_same_floating_sidebar_menu() {
     assert_eq!(h.shell.file_menu, None, "outside click closes the file menu");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn sidebar_menu_keyboard_navigation_and_shortcut() {
+    let mut h = Harness::new(1280.0, 800.0);
+    h.shell.file_menu = Some(("/tmp/note.txt".to_string(), false, "note.txt".to_string()));
+    h.shell.file_menu_anchor = (30.0, 400.0, 24.0, 24.0);
+    h.frame();
+    // Down moves the active item from none -> first enabled (mention).
+    h.ctx.input.keys = vec![cpui::Key::Down];
+    h.frame();
+    h.ctx.input.keys.clear();
+    assert_eq!(h.shell.sidebar_menu_keys.active, Some(0), "Down highlights the first item");
+    // Down again -> copy-path (index 1).
+    h.ctx.input.keys = vec![cpui::Key::Down];
+    h.frame();
+    h.ctx.input.keys.clear();
+    assert_eq!(h.shell.sidebar_menu_keys.active, Some(1));
+    // Up -> back to mention.
+    h.ctx.input.keys = vec![cpui::Key::Up];
+    h.frame();
+    h.ctx.input.keys.clear();
+    assert_eq!(h.shell.sidebar_menu_keys.active, Some(0));
+    // A typed shortcut letter runs its item: "c" = copy path -> the menu closes.
+    h.ctx.input.text = "c".to_string();
+    h.frame();
+    h.ctx.input.text.clear();
+    assert_eq!(h.shell.file_menu, None, "a shortcut letter activates and closes the menu");
+}

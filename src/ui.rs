@@ -270,7 +270,7 @@ pub fn menu_row_icon(
     checked: bool,
     disabled: bool,
 ) -> bool {
-    menu_row_icon_ext(ui, icon, label, None, danger, checked, disabled, None)
+    menu_row_icon_ext(ui, icon, label, None, danger, checked, disabled, None, false)
 }
 
 /// SidebarMenu item with the right-hand shortcut hint (`.sidebar-menu-shortcut`,
@@ -285,12 +285,17 @@ pub fn menu_row_icon_ext(
     checked: bool,
     disabled: bool,
     disabled_reason: Option<&str>,
+    highlight: bool,
 ) -> bool {
     let text_color = c(if danger { theme::DANGER() } else { theme::TEXT() });
     let icon_color = c(if danger { theme::DANGER() } else if checked { theme::ACCENT() } else { theme::MUTED() });
-    let (_, resp) = ui.row().w_fill().h(28).px(8).gap(8).items_center().rounded(5)
+    let mut row = ui.row().w_fill().h(28).px(8).gap(8).items_center().rounded(5)
         .opacity(if disabled { 0.45 } else { 1.0 })
-        .hover(|s| if disabled { s } else if danger { s.bg(cpui::Color::hex(theme::DANGER()).alpha(0.08)) } else { s.bg(c(theme::HOVER())) })
+        .hover(|s| if disabled { s } else if danger { s.bg(cpui::Color::hex(theme::DANGER()).alpha(0.08)) } else { s.bg(c(theme::HOVER())) });
+    if highlight && !disabled {
+        row = row.bg(if danger { cpui::Color::hex(theme::DANGER()).alpha(0.08) } else { c(theme::HOVER()) });
+    }
+    let (_, resp) = row
         .children_with_response(|ui| {
             if checked {
                 ui.row().w(14).h(14).items_center().justify_center().children(|ui| {
@@ -396,9 +401,10 @@ pub fn menu_separator(ui: &mut Ui<'_>) {
 pub fn sidebar_menu_entries(
     ui: &mut Ui<'_>,
     items: &[crate::lib::sidebar_menus::SidebarMenuEntry],
+    active: Option<usize>,
 ) -> Option<String> {
     let mut action: Option<String> = None;
-    for entry in items {
+    for (index, entry) in items.iter().enumerate() {
         if entry.entry_type == "separator" {
             menu_separator(ui);
             continue;
@@ -406,7 +412,7 @@ pub fn sidebar_menu_entries(
         let icon = entry.icon.and_then(crate::components::sidebar_menu::menu_icon_web);
         if menu_row_icon_ext(
             ui, icon, &entry.label, entry.shortcut, entry.danger, false, entry.disabled,
-            entry.disabled_reason.as_deref(),
+            entry.disabled_reason.as_deref(), active == Some(index),
         ) {
             action = Some(entry.id.clone());
         }
@@ -696,4 +702,93 @@ pub fn menu_question_answers(
     count: usize,
 ) -> (bool, bool) {
     menu_question_buttons(ui, heading, notes, count)
+}
+
+/// Keyboard state for a floating SidebarMenu across frames: which enabled
+/// item is active (highlighted) and which menu it belongs to. Cleared when
+/// the menu changes (a new menu opens or the old one closes).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct SidebarMenuKeys {
+    pub menu_id: String,
+    pub active: Option<usize>,
+}
+
+impl SidebarMenuKeys {
+    /// Advance the active item for a new frame of `menu_id` with `items`:
+    /// Up/Down/Home/End move among the enabled items, a typed letter
+    /// activates the item whose shortcut matches, Enter activates the active
+    /// one. Returns the shortcut/enter activation id, and stores the active
+    /// item index for the renderer to highlight.
+    pub fn update(
+        &mut self,
+        ui: &mut Ui<'_>,
+        menu_id: &str,
+        items: &[crate::lib::sidebar_menus::SidebarMenuEntry],
+    ) -> Option<String> {
+        if self.menu_id != menu_id {
+            self.menu_id = menu_id.to_string();
+            self.active = None;
+        }
+        let enabled: Vec<usize> = items
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.entry_type != "separator" && !e.disabled)
+            .map(|(i, _)| i)
+            .collect();
+        if enabled.is_empty() {
+            self.active = None;
+            return None;
+        }
+        let pos = self
+            .active
+            .and_then(|a| enabled.iter().position(|&i| i == a));
+        let mut next_pos = pos;
+        // The menu is the top layer while open: it takes the navigation keys
+        // before any focused field (the composer's text input would otherwise
+        // eat Up/Down/Home/End as caret motion).
+        if ui.take_key(cpui::Key::Down) {
+            next_pos = Some(match pos {
+                None => 0,
+                Some(p) => (p + 1) % enabled.len(),
+            });
+        } else if ui.take_key(cpui::Key::Up) {
+            next_pos = Some(match pos {
+                None => enabled.len() - 1,
+                Some(p) => (p + enabled.len() - 1) % enabled.len(),
+            });
+        } else if ui.take_key(cpui::Key::Home) {
+            next_pos = Some(0);
+        } else if ui.take_key(cpui::Key::End) {
+            next_pos = Some(enabled.len() - 1);
+        }
+        if let Some(p) = next_pos {
+            self.active = Some(enabled[p]);
+        }
+        // A typed letter: activate the item whose shortcut matches (case
+        // insensitive); Shift decides nothing here beyond the letter.
+        let typed = ui.input().text.chars().find(|ch| !ch.is_whitespace());
+        if let Some(ch) = typed {
+            if ch.is_ascii_alphabetic() {
+                let wanted = ch.to_ascii_lowercase().to_string();
+                if let Some(entry) = items.iter().find(|e| {
+                    e.entry_type != "separator"
+                        && !e.disabled
+                        && e.shortcut.map(|s| s.to_ascii_lowercase()) == Some(wanted.clone())
+                }) {
+                    return Some(entry.id.clone());
+                }
+            }
+        }
+        if ui.take_key(cpui::Key::Enter) {
+            if let Some(a) = self.active {
+                return Some(items[a].id.clone());
+            }
+        }
+        None
+    }
+
+    /// Whether the item at `index` is the active (keyboard-highlighted) one.
+    pub fn is_active(&self, items: &[crate::lib::sidebar_menus::SidebarMenuEntry], index: usize) -> bool {
+        self.active == Some(index)
+    }
 }

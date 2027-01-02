@@ -40,3 +40,28 @@
 4. session_sidebar / app_shell 菜单行 → menu_row
 5. message_view 卡片框 → scroll_frame
 6. 纯逻辑模块逐个核：引用了留、只剩测试的并入后删
+
+## 侧栏浮层菜单（2026-01-02）
+pi-web 只有 `<SidebarMenu>` 一个菜单组件（components/SidebarMenu.tsx，portaled
+到 document.body），所有侧栏弹菜单（行菜单、项目组菜单、归档三种、上传）都是
+它按不同 items 渲染。cpui 侧统一为：
+- 状态：`ShellMenu`（sidebar_menu.rs）：Row(path) / Group(cwd) / Archive(Bar|
+  Group|Row) / Upload，`open_shell_menu` 取唯一打开的那个，`close_shell_menus`
+  全关；点任一 ⋯ 先关其它菜单（互斥）。`group_menu` 按 cwd（=project.key），
+  与 `group_rename`/`group_delete_confirm` 一致。
+- 数据：`lib/sidebar_menus.rs` 的 `session_menu_items` / `group_menu_items` /
+  `archive_menu_items` / `archive_group_menu_items` / `upload_menu_items`
+  （标签、图标、shortcut、danger、disabled、顺序都在那里，均照 web 源码）。
+- 渲染：`ui::sidebar_menu_surface`（w=menuWidth、p4、radius8、1px border、bg、
+  shadow 0 6 20 rgba(0,0,0,.10)）+ `ui::sidebar_menu_entries`（分隔线
+  h1 my4 mx2；行 h28 px8 gap8 radius5；左槽 14；shortcut 10px mono dim 右对齐；
+  disabled .45；danger 红字 + hover 红 8%）+ `ui::menu_question_answers`
+  （删除问句：12px 正文、6 间隙双按钮、确认 #ef4444）。
+- 宽度（web `menuWidth`）：行 208 / 项目组 264 / 归档组 248 / 归档栏 280 /
+  上传 208。放置 `place_sidebar_menu` 从 ⋯ 的 rect，align_end，下方 4px，
+  翻上，8px 视口边距。
+- 禁止：把菜单内嵌进列表流（会推挤会话行，用户明确拒绝）。
+- 行内表单不是菜单：会话重命名/删除确认是行内（SessionTree is-renaming /
+  is-confirming）；项目重命名是组头替换成输入框（GroupRowView is-renaming）。
+- 文件树右键菜单暂用 `ui.dropdown_menu`（原生 popup），后续可迁到同一
+  `sidebar_menu_surface` 以统一样式。

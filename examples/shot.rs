@@ -31,6 +31,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.sidebar_panel = Some(Box::leak(panel.into_boxed_str()));
     }
     // PI_CPUI_SHOT_MENU=thinking|tool opens that composer dropdown.
+    // Also: group -> open the first project group's floating menu;
+    // row -> open the first session row's floating menu; upload -> the
+    // files upload menu.
     match std::env::var("PI_CPUI_SHOT_MENU").as_deref() {
         Ok("thinking") => {
             app.thinking_level = "off".to_string();
@@ -49,6 +52,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => {}
     }
     let want_session = std::env::var("PI_CPUI_SHOT_SESSION").is_ok();
+    // Menu scenes wait for the session scan to land, then set the open state
+    // once (a later frame would otherwise keep the anchor stale).
+    let menu_scene = std::env::var("PI_CPUI_SHOT_MENU").unwrap_or_default();
+    let mut menu_applied = false;
     let max_frames = if want_session { 100 } else { 30 };
     for i in 0..max_frames {
         if std::env::var("PI_CPUI_SHOT_END").is_ok() && !app.messages.is_empty() {
@@ -56,6 +63,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         if std::env::var("PI_CPUI_SHOT_LAST").is_ok() && app.messages.len() > 1 {
             app.messages = vec![app.messages.last().unwrap().clone()];
+        }
+        if !menu_applied && !app.groups.is_empty() {
+            match menu_scene.as_str() {
+                "group" => {
+                    let (_, rows) = &app.groups[0];
+                    if let Some(first) = rows.first() {
+                        app.group_menu = Some(first.cwd.clone());
+                        app.group_menu_anchor = (250.0, 44.0, 28.0, 28.0);
+                    }
+                }
+                "row" => {
+                    let (_, rows) = &app.groups[0];
+                    if let Some(first) = rows.first() {
+                        app.selected_path = first.path.clone();
+                        app.row_menu_path = Some(first.path.clone());
+                        app.row_menu_anchor = (250.0, 44.0, 24.0, 24.0);
+                    }
+                }
+                "upload" => {
+                    app.upload_menu_open = true;
+                    app.upload_menu_anchor = (150.0, 330.0, 24.0, 24.0);
+                }
+                _ => {}
+            }
+            menu_applied = true;
         }
         ctx.frame(&mut target, &mut app);
         std::thread::sleep(std::time::Duration::from_millis(100));

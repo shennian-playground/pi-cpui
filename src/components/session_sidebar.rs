@@ -1196,6 +1196,14 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                         });
                     crate::geom::record_first("group_header", header.rect());
                     if header.clicked() { header_clicked = true; }
+                    // The action buttons sit inside the header's rect: clicking
+                    // them would also reach the header. Only a press that did
+                    // not land on those controls counts as the header's toggle.
+                    let pointer_on_actions = ui.pointer().is_some_and(|(px, py)| {
+                        let h = header.rect();
+                        px >= h.x + h.w - 56.0 && px < h.x + h.w && py >= h.y && py < h.y + h.h
+                    });
+                    if pointer_on_actions { header_clicked = false; }
                     if header.hovered() && shell.group_hover != group.name {
                         shell.group_hover = group.name.clone();
                         ui.request_repaint();
@@ -1203,8 +1211,17 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                     // Group actions (SessionTree.tsx): + new session,
                     // ... project menu; shown on hover / menu open,
                     // overlaying the header end (28px buttons).
-                    if !shell.list_recent && (header.hovered() || shell.group_menu.as_deref() == Some(&group.name)) {
-                        ui.row().absolute().left((header.rect().w as i32 - 54).max(0)).top(0).h(28).items_center().children(|ui| {
+                    // The action buttons overlay the header's end: while the
+                    // pointer is on them the header is no longer hovered, so
+                    // keep them up for the group whose header was hovered
+                    // (group_hover) as well, else the hot widget flip-flops
+                    // and the press never becomes a click.
+                    if !shell.list_recent
+                        && (header.hovered()
+                            || shell.group_hover == group.name
+                            || shell.group_menu.as_deref() == Some(&group.name))
+                    {
+                        ui.row().absolute().left((header.rect().w as i32 - 54).max(0)).top(0).w(56).h(28).items_center().children(|ui| {
                             if crate::ui::icon_button(ui, crate::icons::WebIcon::Plus, 28, 8, 16.0,
                                 theme::DIM(), theme::SELECTED(),
                                 Some(&format!("在 {} 新建会话", group.name)))
@@ -1212,10 +1229,15 @@ pub fn sidebar(shell: &mut Shell, ui: &mut Ui<'_>) {
                                 shell.group_menu = None;
                                 shell.open_project(&group.cwd.clone());
                             }
-                            if crate::ui::icon_button(ui, crate::icons::WebIcon::MoreDots, 28, 8, 13.0,
-                                theme::DIM(), theme::SELECTED(),
-                                Some(&format!("{} 的操作", group.name))) {
-                                shell.group_menu = if shell.group_menu.as_deref() == Some(&group.name) { None } else { Some(group.name.clone()) };
+                            let (_, dot_resp) = ui.row().w(28).h(28).rounded(8).items_center()
+                                .justify_center().hover(|s| s.bg(c(theme::SELECTED())))
+                                .children_with_response(|ui| {
+                                    crate::icons::draw(ui, crate::icons::WebIcon::MoreDots, 13.0, c(theme::DIM()));
+                                });
+                            crate::ui::ptr(ui, &dot_resp);
+                            crate::ui::tooltip(ui, &dot_resp, &format!("{} 的操作", group.name));
+                            if dot_resp.clicked() {
+                                shell.group_menu = if shell.group_menu.as_deref() == Some(group.name.as_str()) { None } else { Some(group.name.clone()) };
                             }
                         });
                     }

@@ -258,3 +258,30 @@ fn archive_menus_float_above_the_view_and_close_on_outside_click() {
     assert!(!h.shell.archive_bar_menu, "outside click closes the floating menu");
     assert_eq!(h.shell.sidebar_panel, Some("归档"), "the archive view stays");
 }
+
+#[test]
+fn project_group_actions_stay_hoverable_so_their_buttons_click() {
+    use pi_cpui::lib::session_list_scanner::SessionListRow;
+    let mut h = Harness::new(1280.0, 800.0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    h.shell.groups = vec![("tmp".to_string(), vec![SessionListRow {
+        path: "/tmp/group-actions.jsonl".to_string(),
+        id: "01ga".to_string(),
+        cwd: "/tmp".to_string(),
+        title: "a session".to_string(),
+        modified_ms: now - 10_000.0,
+        hidden: false,
+    }])];
+    h.frame();
+    h.frame();
+    // Move onto the header first, then onto the ⋯ button in its right end.
+    h.click(120.0, 58.0);
+    let before = h.shell.group_expansion.get("tmp").copied();
+    h.click(228.0, 58.0);
+    assert_eq!(h.shell.group_menu.as_deref(), Some("tmp"), "group ⋯ opens the project menu");
+    assert_eq!(h.shell.group_expansion.get("tmp").copied(), before, "clicking ⋯ must not toggle the group");
+    // And pressing it again closes.
+    h.click(228.0, 58.0);
+    assert_eq!(h.shell.group_menu, None);
+}

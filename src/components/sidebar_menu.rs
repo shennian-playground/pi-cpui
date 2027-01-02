@@ -1444,6 +1444,7 @@ pub fn close_shell_menus(shell: &mut crate::app::Shell) {
     shell.upload_menu_open = false;
     shell.file_menu = None;
     shell.sidebar_menu_keys = Default::default();
+    shell.pending_sidebar_action = None;
 }
 
 /// The metadata the open menu's actions need: which row context the row
@@ -1623,6 +1624,7 @@ pub fn show_shell_menu(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>) {
         };
         let Some(menu) = open_shell_menu(shell) else {
             shell.sidebar_menu_keys = Default::default();
+            shell.pending_sidebar_action = None;
             return;
         };
         let (vw, vh) = ui.window_size();
@@ -1649,10 +1651,8 @@ pub fn show_shell_menu(shell: &mut crate::app::Shell, ui: &mut cpui::Ui<'_>) {
         }
         // The archive view's menus belong to the archive page only.
         if matches!(menu, ShellMenu::Archive(_)) && shell.sidebar_panel != Some("归档") {
-            shell.archive_bar_menu = false;
-            shell.archive_group_menu = None;
-            shell.archived_menu = None;
             shell.archive_delete_confirm = None;
+            close_shell_menus(shell);
             return;
         }
         // Escape closes any open sidebar menu.

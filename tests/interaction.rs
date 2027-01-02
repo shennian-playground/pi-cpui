@@ -494,3 +494,25 @@ fn sidebar_menu_keyboard_navigation_and_shortcut() {
     h.ctx.input.text.clear();
     assert_eq!(h.shell.file_menu, None, "a shortcut letter activates and closes the menu");
 }
+
+#[test]
+fn menu_owns_the_keyboard_before_the_composer_history() {
+    // With messages loaded the composer's input history would take Up; an open
+    // sidebar menu must take it first (preempt at the top of Shell::ui).
+    let mut h = Harness::new(1280.0, 800.0);
+    h.shell.messages = vec![pi_cpui::model::Message::user("previous prompt")];
+    h.shell.file_menu = Some(("/tmp/note.txt".to_string(), false, "note.txt".to_string()));
+    h.shell.file_menu_anchor = (30.0, 400.0, 24.0, 24.0);
+    h.frame();
+    h.ctx.input.keys = vec![cpui::Key::Up];
+    h.frame();
+    h.ctx.input.keys.clear();
+    assert!(!h.shell.history_open, "the open menu took Up, not the history");
+    // The file menu's last enabled row is Delete (reveal is present, two
+    // separators in between): Up from nothing lands on it.
+    let items = pi_cpui::lib::sidebar_menus::file_menu_items(
+        false, &|k, _| k.to_string(), true, Some("文件管理器"));
+    let last_enabled = items.iter().rposition(|e| e.entry_type != "separator" && !e.disabled).unwrap();
+    assert_eq!(h.shell.sidebar_menu_keys.active, Some(last_enabled),
+        "Up wraps to the last enabled item");
+}
